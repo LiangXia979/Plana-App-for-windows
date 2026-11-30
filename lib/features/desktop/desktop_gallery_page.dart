@@ -127,19 +127,21 @@ class DesktopLibraryButton extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (compact)
-              IconButton(
-                key: const ValueKey('desktop-library-picker'),
-                tooltip: context.l10n.desktopSwitchGallery,
-                style: IconButton.styleFrom(
-                  backgroundColor: context.scheme.primary.withValues(
-                    alpha: .08,
+              Flexible(
+                child: IconButton(
+                  key: const ValueKey('desktop-library-picker'),
+                  tooltip: context.l10n.desktopSwitchGallery,
+                  style: IconButton.styleFrom(
+                    backgroundColor: context.scheme.primary.withValues(
+                      alpha: .08,
+                    ),
+                    minimumSize: const Size(30, 30),
+                    padding: const EdgeInsets.all(5),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  minimumSize: const Size(30, 30),
-                  padding: const EdgeInsets.all(5),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onPressed: () => showDesktopLibraryPicker(context, ref),
+                  icon: libraryIcon,
                 ),
-                onPressed: () => showDesktopLibraryPicker(context, ref),
-                icon: libraryIcon,
               )
             else
               Flexible(
