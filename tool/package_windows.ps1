@@ -92,7 +92,6 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $bundle 'LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'THIRD_PARTY_NOTICES.md') -Destination $bundle
     Copy-Item -LiteralPath (Join-Path $projectRoot 'CHANGELOG.md') -Destination $bundle
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/drive-vault-v1.md') -Destination (Join-Path $sourceStage 'docs')
     Get-ChildItem -LiteralPath (Join-Path $projectRoot 'docs/runtime-licenses') -File | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination $licenses
     }
