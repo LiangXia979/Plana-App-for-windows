@@ -49,8 +49,7 @@ List<PromptPreset> parsePresetFile(String text) {
       throw const FormatException('预设的 isDefault 字段必须是布尔值');
     }
     final id = (entry['id'] as String? ?? '').trim();
-    if (entry['isDefault'] == true ||
-        kDefaultPromptPresets.any((preset) => preset.id == id)) {
+    if (entry['isDefault'] == true || reservedPromptPresetId(id)) {
       continue;
     }
     final positive = entry['positive'] as String? ?? '';

@@ -2,10 +2,12 @@ import 'dart:io';
 
 import '../../core/ui/settings_scaffold.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
+import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
 import '../generate/widgets/common.dart' show hintSnack, sharedAxisRoute;
 import '../onboarding/welcome_page.dart';
@@ -16,14 +18,14 @@ import 'manual/user_manual_entry.dart';
 import '../../l10n/l10n.dart';
 
 /// 版本、问题诊断、使用手册与应用出处。
-class AboutPage extends StatelessWidget {
+class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = context.scheme;
     return SettingsScaffold(
-      appBar: AppBar(title: Text(l10nNow.about)),
+      appBar: AppBar(title: Text(context.l10n.about)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
         children: [
@@ -51,7 +53,9 @@ class AboutPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  context.l10n.appTagline,
+                  ref.watch(desktopModeProvider)
+                      ? context.l10n.desktopAppTagline
+                      : context.l10n.appTagline,
                   style: context.texts.bodySmall!.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),

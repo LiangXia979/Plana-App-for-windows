@@ -9,6 +9,8 @@ import 'core/auth/auth_mode.dart';
 import 'core/net/network_proxy.dart';
 import 'core/platform/desktop.dart';
 import 'core/platform/windows_diagnostics.dart';
+import 'core/platform/diagnostic_environment.dart';
+import 'core/platform/session_history.dart';
 import 'core/platform/windows_semantics.dart';
 import 'core/store/app_stores.dart';
 import 'core/store/gen_settings.dart';
@@ -30,6 +32,7 @@ import 'features/editor/data/local_tag_db.dart';
 Future<void> main() async {
   if (Platform.isWindows) {
     PlanaWindowsBinding();
+    SessionHistory.installErrorHandlers();
     await windowsDiagnostics.initialize();
   } else {
     WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +41,7 @@ Future<void> main() async {
   try {
     await _startApplication();
   } catch (error, stack) {
+    SessionHistory.current?.error('startup-error', error, stack);
     RuntimeDiagnostics.current?.error('startup-error', error, stack);
     rethrow;
   }
@@ -52,6 +56,7 @@ Future<void> _startApplication() async {
   // 外观预读(首帧不闪色)现在直接取内存态 —— 设置已随 AppStores 一次读全,
   // 不再需要第二笔 I/O,也不必再解一次 Keystore。
   RuntimeDiagnostics.current?.event('boot-stores');
+  SessionHistory.current?.milestone('boot-stores');
   final stores = await AppStores.open();
   final networkProxy = NetworkProxyOverrides(
     NetworkProxySettings.decode(stores.prefs.get(kNetworkProxyKey)),
@@ -60,6 +65,7 @@ Future<void> _startApplication() async {
     HttpOverrides.global = networkProxy;
   }
   RuntimeDiagnostics.current?.event('boot-stores-ready');
+  SessionHistory.current?.milestone('boot-stores-ready');
   await tagDbReady;
   final themeInit = loadThemeSettings(stores.prefs);
   runApp(
@@ -98,6 +104,7 @@ class PlanaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ts = ref.watch(themeSettingsProvider);
+    if (Platform.isWindows) ref.watch(recordDiagnosticEnvironmentProvider);
     final desktop = ref.watch(desktopModeProvider);
     ThemeData adapt(ThemeData theme) => !desktop
         ? theme

@@ -7,6 +7,7 @@ import '../gallery/desktop_image_save.dart';
 import '../gallery/save_settings.dart';
 import '../gallery/temporary_gallery_state.dart';
 import '../generate/canvas_state.dart';
+import '../generate/display_names.dart';
 import '../profile/network_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -284,7 +285,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                         : needPick
                         ? TextButton(
                             onPressed: _skipAccess,
-                            child: Text(l10nNow.skipForNow),
+                            child: Text(context.l10n.skipForNow),
                           )
                         : null,
                   ),
@@ -568,7 +569,7 @@ class _IntroStep extends ConsumerWidget {
       active: active,
       icon: Icons.auto_awesome,
       title: context.l10n.welcomeTitle,
-      desc: 'NovelAI 移动创作端',
+      desc: context.l10n.appTagline,
       child: Column(
         children: [
           for (final f in [
@@ -648,7 +649,7 @@ class _AppearanceStep extends ConsumerWidget {
     return _Step(
       active: active,
       icon: Icons.color_lens_outlined,
-      title: l10nNow.appearanceColors,
+      title: context.l10n.appearanceColors,
       desc: desktop ? context.l10n.guideThemeLead : null,
       child: desktop
           ? _GuideGrid(
@@ -993,14 +994,14 @@ class _AccessStepState extends ConsumerState<_AccessStep>
     return _Step(
       active: widget.active,
       icon: Icons.key,
-      title: l10nNow.accessMethod,
+      title: context.l10n.accessMethod,
       desc: '之后可在「我的」里改',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _AccessCard(
             icon: Icons.vpn_key,
-            title: l10nNow.desktopConnectWithANovelAIToken,
+            title: context.l10n.desktopConnectWithANovelAIToken,
             note: savedToken ? '已保存' : null,
             selected: !bot,
             expand: _tokenExpand,
@@ -1011,7 +1012,7 @@ class _AccessStepState extends ConsumerState<_AccessStep>
           const SizedBox(height: 10),
           _AccessCard(
             icon: Icons.smart_toy_outlined,
-            title: l10nNow.desktopGenerateWithABotAccount,
+            title: context.l10n.desktopGenerateWithABotAccount,
             note: hasBot ? '已授权' : null,
             selected: bot,
             expand: _botExpand,
@@ -1023,7 +1024,9 @@ class _AccessStepState extends ConsumerState<_AccessStep>
             child: hasBot
                 ? null
                 : Text(
-                    l10nNow.desktopBotAccountsRequireAnInvitationYouCanAlso,
+                    context
+                        .l10n
+                        .desktopBotAccountsRequireAnInvitationYouCanAlso,
                     style: context.texts.labelSmall!.copyWith(
                       color: scheme.outline,
                     ),
@@ -1047,8 +1050,11 @@ class _AccessStepState extends ConsumerState<_AccessStep>
             width: double.infinity,
             child: SegmentedButton<bool>(
               segments: [
-                ButtonSegment(value: false, label: Text(l10nNow.official)),
-                ButtonSegment(value: true, label: Text(l10nNow.thirdParty)),
+                ButtonSegment(value: false, label: Text(context.l10n.official)),
+                ButtonSegment(
+                  value: true,
+                  label: Text(context.l10n.thirdParty),
+                ),
               ],
               selected: {_third},
               showSelectedIcon: false,
@@ -1105,14 +1111,14 @@ class _AccessStepState extends ConsumerState<_AccessStep>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              kNaiProxyTitle,
+                              context.l10n.relayUiTitle,
                               style: context.texts.labelMedium!.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              kNaiProxyHint,
+                              context.l10n.relayUiHint,
                               style: context.texts.labelSmall!.copyWith(
                                 color: scheme.outline,
                               ),
@@ -1234,7 +1240,7 @@ class _AccessStepState extends ConsumerState<_AccessStep>
                 padding: const EdgeInsets.symmetric(horizontal: 4),
               ),
               icon: const Icon(Icons.mail_outline, size: 15),
-              label: Text(l10nNow.noTokenUseLogin),
+              label: Text(context.l10n.noTokenUseLogin),
             ),
           ),
       ],
@@ -1406,7 +1412,7 @@ class _BotStep extends ConsumerWidget {
     return _Step(
       active: active,
       icon: Icons.smart_toy_outlined,
-      title: l10nNow.desktopExtensions,
+      title: context.l10n.desktopExtensions,
       desc: needForGen
           ? '你选了用 Bot 账户生成,需要先授权'
           : hasBot
@@ -1447,7 +1453,7 @@ class _BotStep extends ConsumerWidget {
                 Icon(Icons.verified_outlined, size: 17, color: scheme.tertiary),
                 const SizedBox(width: 6),
                 Text(
-                  l10nNow.desktopAuthorized,
+                  context.l10n.desktopAuthorized,
                   style: context.texts.bodyMedium!.copyWith(
                     color: scheme.tertiary,
                     fontWeight: FontWeight.w600,

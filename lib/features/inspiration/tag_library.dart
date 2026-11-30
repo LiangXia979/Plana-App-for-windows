@@ -999,6 +999,7 @@ class TagLibrary extends AsyncNotifier<TagLibraryState> {
     Map<String, dynamic>? custom,
     Map<String, dynamic>? pools,
     PreviewResolver? resolvePreview,
+    void Function()? beforeCommit,
   }) async {
     await future;
     final localIds = {for (final e in _s.entries) e.id};
@@ -1032,6 +1033,7 @@ class TagLibrary extends AsyncNotifier<TagLibraryState> {
           stat[cat] = (added: added, updated: updated);
         }
       }
+      beforeCommit?.call();
     } catch (_) {
       _gcPreviewFiles(
         created,

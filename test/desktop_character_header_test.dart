@@ -297,6 +297,9 @@ void main() {
           buttons: kSecondaryButton,
         );
         await tester.pumpAndSettle();
+        expect(find.text('选择角色'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
         expect(find.byType(Dialog), findsNothing);
         expect(character('c1').name, '角色甲');
         expect(character('c1').avatar, fixture.local);

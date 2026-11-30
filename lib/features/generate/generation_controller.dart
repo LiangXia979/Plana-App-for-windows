@@ -1,6 +1,8 @@
 import '../../core/util/log.dart';
 import 'dart:async';
+import '../../core/platform/diagnostic_operation.dart';
 import '../../core/platform/desktop.dart';
+import '../../core/platform/generation_trace.dart';
 import '../desktop/desktop_library_state.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -505,15 +507,20 @@ class GenerationNotifier extends Notifier<GenPool> {
     if (firstOfBatch && !_inFlow) {
       ref.read(shellIndexProvider.notifier).select(kTabGallery);
     }
+    final diagnostic = DiagnosticOperation(DiagnosticKind.upscale)
+      ..start(DiagnosticPhase.prepare);
     try {
+      final png = await ensurePng(source);
+      diagnostic.phase = DiagnosticPhase.request;
       final r = await ref.read(naiUpscaleRunnerProvider)(
-        await ensurePng(source),
+        png,
         width: width,
         height: height,
         abort: abort,
         onStage: (s) => _patch(job.id, (j) => j.copyWith(note: s)),
       );
       if (abort.aborted) return;
+      diagnostic.phase = DiagnosticPhase.save;
       _patch(job.id, (j) => j.copyWith(stage: GenJobStage.saving));
       await ref
           .read(galleryProvider.notifier)
@@ -528,8 +535,10 @@ class GenerationNotifier extends Notifier<GenPool> {
             input: input,
           );
       unawaited(ref.read(anlasProvider.notifier).refresh());
+      diagnostic.end(DiagnosticOutcome.ok);
     } catch (e) {
       if (abort.aborted) return;
+      diagnostic.fail(e);
       final msg = l10nNow.upscaleFailed('$e');
       _remove(job.id);
       if (state.jobs.isEmpty) {
@@ -538,6 +547,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         ref.read(genNoticeProvider.notifier).show(msg);
       }
     } finally {
+      if (abort.aborted) diagnostic.end(DiagnosticOutcome.cancelled);
       _upscales.remove(job.id);
       _remove(job.id);
     }
@@ -565,12 +575,12 @@ class GenerationNotifier extends Notifier<GenPool> {
     GenerateState s,
     PromptPresetsState ps,
   ) {
-    final id = remapPromptPresetId(
+    final p = resolvePromptPreset(
       selectedPromptPresetId(s, ps),
       ps.presets,
       s.params.model,
     );
-    final p = ps.presets.where((e) => e.id == id).firstOrNull;
+    final id = p?.id ?? 'none';
     final qt = p != null && p.positive.isNotEmpty;
     if (p == null || (p.positive.isEmpty && p.negative.isEmpty)) {
       return (state: s, presetId: id, qualityToggle: qt);
@@ -598,10 +608,28 @@ class GenerationNotifier extends Notifier<GenPool> {
     bool stay = false,
     void Function(String jobId)? onJob,
     CanvasOrigin? origin,
+  }) => GenerationTrace.run(
+    () => _generate(
+      galleryTarget: galleryTarget,
+      using: using,
+      stay: stay,
+      onJob: onJob,
+      origin: origin,
+    ),
+  );
+
+  Future<GenOutcome> _generate({
+    required GallerySaveTarget? galleryTarget,
+    required GenerateState? using,
+    required bool stay,
+    required void Function(String jobId)? onJob,
+    required CanvasOrigin? origin,
   }) async {
+    final trace = GenerationTrace.current;
     // 池满拒收。守卫与建卡之间**不能有 await**:按钮不再禁用,连点两下会各自
     // 走一遍这里,中间插一个 await 就等于没守。
     if (state.jobs.length >= kMaxPoolJobs) {
+      trace?.mark('rejected', {'reason': 'pool-full'});
       ref.read(genNoticeProvider.notifier).show(l10nNow.poolFull(kMaxPoolJobs));
       return GenOutcome.notCharged;
     }
@@ -614,14 +642,21 @@ class GenerationNotifier extends Notifier<GenPool> {
     final isBot = ref.read(authModeProvider).value == AuthMode.bot;
 
     // 前置拒收:压根不该受理的,不挂占位卡 —— 挂一张再立刻撤掉只会闪一下。
+    trace?.mark('input', {
+      ...generationReferenceCounts(using ?? ref.read(generateProvider)),
+      'route': isBot ? 'bot' : 'direct',
+      'inputSource': using == null ? 'panel' : 'snapshot',
+    });
     if (isModalModel(s.params.model)) {
       final modalName = isKreaModel(s.params.model) ? 'Krea 2' : 'Anima';
       // 服务端只认文生图,重绘/图生图快照(图库重绘、1.5× 放大)直接拦。
       if (s.inpaint != null || s.img2img?.image != null) {
+        trace?.mark('rejected', {'reason': 'unsupported-input'});
         return _reject('$modalName 不支持重绘/图生图');
       }
       // Anima / Krea 走服务端 Modal 后端,直连 token 模式没有服务器会话,无从代理。
       if (!isBot) {
+        trace?.mark('rejected', {'reason': 'unsupported-route'});
         return _reject('$modalName 仅 Bot 授权模式可用,请在「我的」页切换接入方式');
       }
     }
@@ -717,6 +752,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         // 「压根没存」和「存了但都不可用」得分开说:后者跑去设置页会看到令牌
         // 明明在那儿,只是参与条件没勾 —— 报「未设置」会把人送错方向。
         if (pass.token == null) {
+          trace?.mark('rejected', {'reason': 'no-eligible-key'});
           final saved =
               (ref.read(naiKeysStoreProvider).value ?? const <NaiKey>[])
                   .isNotEmpty;
@@ -728,6 +764,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         }
       }
       if (run.slot < 0) return _cancelled(job.id);
+      trace?.mark('preparing', generationReferenceCounts(s));
       _patch(
         job.id,
         (j) => j.copyWith(stage: GenJobStage.preparing, clearNote: true),
@@ -809,6 +846,10 @@ class GenerationNotifier extends Notifier<GenPool> {
     // 接口没有逐步预览(OpenAI 兼容)时按一次性走,进度条显示不确定态。
     // 流里缺终图累计满 3 次,之后都走一次性端点(同官方)。
     final streaming = _streamGen && client.streams && _streamMisses < 3;
+    GenerationTrace.current?.mark('route', {
+      'endpoint': client.diagnosticRoute,
+      'streaming': streaming,
+    });
 
     final abort = run.abort;
 
@@ -920,6 +961,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         if (streaming &&
             (e.status == 404 || e.status == 405) &&
             built != null) {
+          GenerationTrace.current?.retry('stream-to-single', status: e.status);
           try {
             final bytes = await client.generateImage(
               token: token,
@@ -928,6 +970,10 @@ class GenerationNotifier extends Notifier<GenPool> {
             await finish(bytes, built.seed);
             return GenOutcome.ok;
           } on NaiException catch (e2) {
+            GenerationTrace.current?.mark('failure', {
+              'type': 'NaiException',
+              if (e2.status != null) 'http': e2.status!,
+            });
             logd('[gen] fallback failed status=${e2.status} ${e2.message}');
             // 非流式回退已把请求发出去了,失败原因未知 → 按最坏情况算
             return _fail(jobId, e2.message, GenOutcome.maybeCharged);
@@ -938,6 +984,10 @@ class GenerationNotifier extends Notifier<GenPool> {
           continue;
         }
         // built == null 说明载荷还没拼出来(vibe 编码/图片预处理阶段就挂了),
+        GenerationTrace.current?.mark('failure', {
+          'type': 'NaiException',
+          if (e.status != null) 'http': e.status!,
+        });
         // 生成请求根本没发出;否则只认服务端明确拒收的状态码。
         return _fail(
           jobId,
@@ -948,6 +998,9 @@ class GenerationNotifier extends Notifier<GenPool> {
         );
       } catch (e) {
         if (abort.aborted) return _cancelled(jobId);
+        GenerationTrace.current?.mark('failure', {
+          'type': e.runtimeType.toString(),
+        });
         logd('[gen] $e');
         return _fail(
           jobId,
@@ -965,6 +1018,11 @@ class GenerationNotifier extends Notifier<GenPool> {
     final gs = ref.read(genSettingsProvider).value ?? const GenSettings();
     if (!gs.retryOn429 || attempt >= gs.retryCount) return false;
     final secs = gs.retryDelaySecs;
+    GenerationTrace.current?.retry(
+      'rate-limit',
+      status: status,
+      delayMs: secs * 1000,
+    );
     final label = secs > 0
         ? l10nNow.rateLimitedRetryIn(secs, attempt + 1, gs.retryCount)
         : l10nNow.rateLimitedRetryNow(attempt + 1, gs.retryCount);
@@ -1243,12 +1301,15 @@ class GenerationNotifier extends Notifier<GenPool> {
       session = await ref.read(botSessionProvider.future);
       base = await ref.read(backendBaseProvider.future);
     } catch (e) {
+      GenerationTrace.current?.mark('rejected', {'reason': 'bot-config-read'});
       return _fail(jobId, '读取授权信息失败:$e', GenOutcome.notCharged);
     }
     if (session == null) {
+      GenerationTrace.current?.mark('rejected', {'reason': 'no-bot-session'});
       return _fail(jobId, '尚未 Bot 授权,请在「我的」页完成授权', GenOutcome.notCharged);
     }
     if (base.isEmpty) {
+      GenerationTrace.current?.mark('rejected', {'reason': 'no-backend'});
       return _fail(jobId, '未配置后端地址,请在「我的」页或授权页填写', GenOutcome.notCharged);
     }
 
@@ -1321,6 +1382,7 @@ class GenerationNotifier extends Notifier<GenPool> {
           throw BackendException(sub.message.isEmpty ? '任务提交失败' : sub.message);
         }
         submitted = true;
+        GenerationTrace.current?.mark('accepted');
         run.taskId = sub.taskId; // 供 cancelJob() 撤单
         _patch(jobId, (j) => j.copyWith(taskId: sub.taskId));
 
@@ -1414,6 +1476,11 @@ class GenerationNotifier extends Notifier<GenPool> {
           attempt429++;
           continue;
         }
+        GenerationTrace.current?.mark('failure', {
+          'type': 'BackendException',
+          'accepted': submitted,
+          if (e.status != null) 'http': e.status!,
+        });
         logi(
           '[gen/bot] 失败: ${e.message} (submitted=$submitted)',
           diagnosticEvent: 'bot-generation-failed',
@@ -1433,6 +1500,10 @@ class GenerationNotifier extends Notifier<GenPool> {
           '[gen/bot] 失败: $e (submitted=$submitted)',
           diagnosticEvent: 'bot-generation-failed',
         );
+        GenerationTrace.current?.mark('failure', {
+          'type': e.runtimeType.toString(),
+          'accepted': submitted,
+        });
         return _botFail(
           jobId,
           '生成失败:$e',
@@ -1576,6 +1647,11 @@ class GenerationNotifier extends Notifier<GenPool> {
     int seed, {
     required String jobId,
   }) async {
+    final trace = GenerationTrace.current;
+    trace?.mark('received', {
+      'images': batch.length,
+      'bytes': batch.fold<int>(0, (n, image) => n + image.length),
+    });
     if (batch.isEmpty) return;
     if (s.inpaint != null) await _expectSendSize(s, batch.first);
     // 画布正跟着这条 → 出图后把画布交给成图;跟着别的(或在看历史)→ 只前插、
@@ -1587,6 +1663,9 @@ class GenerationNotifier extends Notifier<GenPool> {
     final focusRevision = _focusRevision;
     final galleryTarget =
         _job(jobId)?.galleryTarget ?? const GallerySaveTarget.all();
+    trace?.mark('saving', {
+      'target': galleryTarget.canvasId == null ? 'standard' : 'temporary',
+    });
     final firstFocused = s.inpaint?.paste?.focus != null
         ? await pasteFocusedInpaint(job: s.inpaint!, patch: batch.first)
         : null;
@@ -1622,6 +1701,10 @@ class GenerationNotifier extends Notifier<GenPool> {
       }
     } finally {
       // A later image can fail to save after earlier batch results succeeded.
+      trace?.mark('save-result', {
+        'saved': savedIds.length,
+        'expected': batch.length,
+      });
       if (origin != null &&
           savedIds.isNotEmpty &&
           galleryTarget.canvasId == null) {

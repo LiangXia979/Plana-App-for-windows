@@ -71,6 +71,36 @@ class TemporaryGallery extends ChangeNotifier {
   _Session? _current;
   Future<void>? _opening;
   Future<void> _tail = Future.value();
+  bool _recoveryNoticeDismissed = false;
+
+  int get recoveryNoticeCount => _recoveryNoticeDismissed
+      ? 0
+      : _buckets
+            .where((b) => b.recovered)
+            .fold<int>(0, (n, b) => n + b.images.length);
+
+  /// An archive from the filmstrip can cover just one canvas or a selection.
+  /// Keep offering recovery while any original was outside that export.
+  void dismissRecoveryNotice({
+    Iterable<String>? packedCanvases,
+    Set<String>? packedImageIds,
+  }) {
+    if (recoveryNoticeCount == 0) return;
+    for (final bucket in _buckets.where(
+      (b) => b.recovered && b.images.isNotEmpty,
+    )) {
+      if (packedCanvases != null && !packedCanvases.contains(bucket.canvas)) {
+        return;
+      }
+      if (packedImageIds != null &&
+          bucket.images.any((r) => !packedImageIds.contains(r.id))) {
+        return;
+      }
+    }
+    _recoveryNoticeDismissed = true;
+    notifyListeners();
+  }
+
   bool used = false;
   bool closing = false;
   final visitedCanvases = <String>{};
@@ -524,12 +554,18 @@ class TemporaryGallery extends ChangeNotifier {
     _selected.clear();
     _current = null;
     _opening = null;
+    _recoveryNoticeDismissed = false;
     visitedCanvases.clear();
     used = false;
   }
 
   /// Release a lease without committing an exit (also used by recovery tests).
   Future<void> abandon() async {
+    try {
+      await _opening;
+    } catch (_) {
+      // _load already released any partially claimed sessions.
+    }
     await idle;
     await _release();
   }

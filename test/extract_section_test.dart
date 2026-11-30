@@ -24,6 +24,7 @@ Future<void> _pumpPanel(WidgetTester tester, {VoidCallback? onExtract}) =>
                 alignment: Alignment.bottomCenter,
                 child: BatchPanel(
                   count: 2,
+                  showMenuButton: true,
                   mult: 1,
                   canWeight: true,
                   canDisable: true,
@@ -45,19 +46,19 @@ Future<void> _pumpPanel(WidgetTester tester, {VoidCallback? onExtract}) =>
     );
 
 void main() {
-  testWidgets('复制旁边有「提取为新分区」;不给回调(角色会话)就不出现', (tester) async {
+  testWidgets('提取为新分区在更多操作里，角色会话隐藏这一项', (tester) async {
     var tapped = 0;
     await _pumpPanel(tester, onExtract: () => tapped++);
-    expect(find.byTooltip('提取为新分区'), findsOneWidget);
-    // 紧挨在复制左边
-    final extract = tester.getCenter(find.byIcon(Icons.playlist_add));
-    final copy = tester.getCenter(find.byIcon(Icons.content_copy));
-    expect(extract.dx, lessThan(copy.dx));
-    await tester.tap(find.byIcon(Icons.playlist_add));
+    expect(find.byIcon(Icons.content_copy), findsOneWidget);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('提取为新分区'));
+    await tester.pumpAndSettle();
     expect(tapped, 1);
-
     await _pumpPanel(tester);
-    expect(find.byIcon(Icons.playlist_add), findsNothing);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('提取为新分区'), findsNothing);
     expect(find.byIcon(Icons.content_copy), findsOneWidget);
   });
 

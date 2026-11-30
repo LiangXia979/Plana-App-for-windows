@@ -100,6 +100,2184 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @vaultSetupPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'加密口令（至少 12 个字符）'**
+  String get vaultSetupPassword;
+
+  /// No description provided for @vaultSetupRepeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次输入口令'**
+  String get vaultSetupRepeat;
+
+  /// No description provided for @vaultSetupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启加密备份'**
+  String get vaultSetupTitle;
+
+  /// No description provided for @vaultFirstSetup.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次建库'**
+  String get vaultFirstSetup;
+
+  /// No description provided for @vaultSetupSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'为你的云端加密库设置专属口令'**
+  String get vaultSetupSubtitle;
+
+  /// No description provided for @vaultFirstTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次开启无需恢复文件'**
+  String get vaultFirstTitle;
+
+  /// No description provided for @vaultFirstBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步会生成恢复码，并可保存离线恢复文件。忘记口令或云端密钥文件丢失时，可用它们找回备份。'**
+  String get vaultFirstBody;
+
+  /// No description provided for @vaultSetupAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建并生成恢复码'**
+  String get vaultSetupAction;
+
+  /// No description provided for @vaultMissingBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'密钥缺失'**
+  String get vaultMissingBadge;
+
+  /// No description provided for @vaultMissingSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法自动解锁云端加密库'**
+  String get vaultMissingSubtitle;
+
+  /// No description provided for @vaultMissingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'云端缺少密钥文件（evault.json）'**
+  String get vaultMissingTitle;
+
+  /// No description provided for @vaultMissingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择此前保存的离线恢复文件并输入恢复码，找回这个加密库的密钥。已有备份可以继续使用。'**
+  String get vaultMissingBody;
+
+  /// No description provided for @vaultNoFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时没有离线恢复文件？'**
+  String get vaultNoFile;
+
+  /// No description provided for @vaultContinueCompatible.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续使用兼容模式'**
+  String get vaultContinueCompatible;
+
+  /// No description provided for @vaultRecoverTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线恢复并重设口令'**
+  String get vaultRecoverTitle;
+
+  /// No description provided for @vaultRecoverSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证恢复文件后自设新口令，原有云端备份保持可用'**
+  String get vaultRecoverSubtitle;
+
+  /// No description provided for @vaultRecoveryStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入原有恢复文件与恢复码'**
+  String get vaultRecoveryStep;
+
+  /// No description provided for @vaultNewPassStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'为这个加密库设置新口令'**
+  String get vaultNewPassStep;
+
+  /// No description provided for @vaultRecoveryFileHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择此前导出的 plana-recovery-*.json'**
+  String get vaultRecoveryFileHint;
+
+  /// No description provided for @vaultCodeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入恢复码中的 40 位十六进制字符，可保留连字符'**
+  String get vaultCodeHint;
+
+  /// No description provided for @vaultPasswordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入一段好记的长口令'**
+  String get vaultPasswordHint;
+
+  /// No description provided for @vaultRepeatHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'再输入一次以防拼错'**
+  String get vaultRepeatHint;
+
+  /// No description provided for @vaultMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'两次输入一致'**
+  String get vaultMatch;
+
+  /// No description provided for @vaultMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'两次口令不一致'**
+  String get vaultMismatch;
+
+  /// No description provided for @vaultResetAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复并重设口令'**
+  String get vaultResetAction;
+
+  /// No description provided for @backupChooseSections.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择同步内容'**
+  String get backupChooseSections;
+
+  /// No description provided for @backupSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} / {total} 项'**
+  String backupSelection(int count, int total);
+
+  /// No description provided for @backupApproximate.
+  ///
+  /// In zh, this message translates to:
+  /// **'约 {size}'**
+  String backupApproximate(String size);
+
+  /// No description provided for @backupSelectOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'请至少勾选 1 项'**
+  String get backupSelectOne;
+
+  /// No description provided for @backupPlanaUploadHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将所选分类上传至 Plana 云端，可继续在后台备份'**
+  String get backupPlanaUploadHint;
+
+  /// No description provided for @backupPlanaRestoreHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'从 Plana 云端拉取数据，按 ID 与本机内容合并'**
+  String get backupPlanaRestoreHint;
+
+  /// No description provided for @backupDriveUploadHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'对比电脑与云端差异，增量上传并同步两端变更'**
+  String get backupDriveUploadHint;
+
+  /// No description provided for @backupDriveRestoreHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'从 Google 云端硬盘的最新备份恢复到当前电脑'**
+  String get backupDriveRestoreHint;
+
+  /// No description provided for @backupReplaceSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'用当前电脑的清单替换 Google 云端硬盘中所选分类的记录'**
+  String get backupReplaceSubtitle;
+
+  /// No description provided for @backupMergeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'双向智能合并说明'**
+  String get backupMergeTitle;
+
+  /// No description provided for @backupReplaceWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖云端 · 谨慎操作'**
+  String get backupReplaceWarning;
+
+  /// No description provided for @backupCloudOnlyRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅在云端的条目将被移除'**
+  String get backupCloudOnlyRemoved;
+
+  /// No description provided for @backupWillReplace.
+  ///
+  /// In zh, this message translates to:
+  /// **'云端清单将被本机替换'**
+  String get backupWillReplace;
+
+  /// No description provided for @backupStartAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始备份'**
+  String get backupStartAction;
+
+  /// No description provided for @backupRestoreAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始恢复'**
+  String get backupRestoreAction;
+
+  /// No description provided for @backupReplaceAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认覆盖云端'**
+  String get backupReplaceAction;
+
+  /// No description provided for @vaultImportCompatible.
+  ///
+  /// In zh, this message translates to:
+  /// **'从兼容备份导入'**
+  String get vaultImportCompatible;
+
+  /// No description provided for @vaultImportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将旧版手机的备份合并到本机。随后可用「备份到 Google 云端硬盘」写入加密库。'**
+  String get vaultImportHint;
+
+  /// No description provided for @vaultTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'加密备份'**
+  String get vaultTitle;
+
+  /// No description provided for @vaultOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容模式'**
+  String get vaultOff;
+
+  /// No description provided for @vaultOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已启用加密'**
+  String get vaultOn;
+
+  /// No description provided for @vaultIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'加密保护灵感、预览图和 Vibe。旧版手机只读写兼容模式的备份，两种模式分别保留记录。'**
+  String get vaultIntro;
+
+  /// No description provided for @vaultCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建加密库'**
+  String get vaultCreate;
+
+  /// No description provided for @vaultUnlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'解锁加密库'**
+  String get vaultUnlock;
+
+  /// No description provided for @vaultPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份口令'**
+  String get vaultPassword;
+
+  /// No description provided for @vaultNewPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'新口令（至少 12 个字符）'**
+  String get vaultNewPassword;
+
+  /// No description provided for @vaultRepeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次输入新口令'**
+  String get vaultRepeat;
+
+  /// No description provided for @vaultPassHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请使用至少 12 个字符，并确认两次输入一致。'**
+  String get vaultPassHint;
+
+  /// No description provided for @vaultCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复码'**
+  String get vaultCode;
+
+  /// No description provided for @vaultKeepCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'请将恢复码保存在安全的离线位置。下方的恢复文件需与恢复码配合，云端密钥文件丢失时也能找回备份。'**
+  String get vaultKeepCode;
+
+  /// No description provided for @vaultSaveRecovery.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存恢复文件'**
+  String get vaultSaveRecovery;
+
+  /// No description provided for @vaultSavedRecovery.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复文件已保存'**
+  String get vaultSavedRecovery;
+
+  /// No description provided for @vaultSavedCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已保存恢复码'**
+  String get vaultSavedCode;
+
+  /// No description provided for @vaultEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用加密备份'**
+  String get vaultEnable;
+
+  /// No description provided for @vaultSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到兼容模式'**
+  String get vaultSwitch;
+
+  /// No description provided for @vaultSwitchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一次备份会以明文写入兼容模式。已有加密备份会保留。'**
+  String get vaultSwitchHint;
+
+  /// No description provided for @vaultChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'更换口令'**
+  String get vaultChange;
+
+  /// No description provided for @vaultChangeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用当前口令或恢复码验证，再设置新口令。已备份文件无需重新上传。'**
+  String get vaultChangeHint;
+
+  /// No description provided for @vaultRecover.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用离线恢复文件'**
+  String get vaultRecover;
+
+  /// No description provided for @vaultChooseFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择离线恢复文件'**
+  String get vaultChooseFile;
+
+  /// No description provided for @vaultRepairHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择这个加密库的恢复文件并输入恢复码，再为同一批备份设置新口令。'**
+  String get vaultRepairHint;
+
+  /// No description provided for @vaultDeviceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'此设备使用系统安全存储记住密钥。'**
+  String get vaultDeviceHint;
+
+  /// No description provided for @vaultUnlockFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证失败，请检查口令、恢复码或备份文件是否完整。'**
+  String get vaultUnlockFailed;
+
+  /// No description provided for @vaultLockedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请打开「加密备份」解锁这个设备。'**
+  String get vaultLockedHint;
+
+  /// No description provided for @vaultMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'云端缺少密钥文件，请使用这个加密库的离线恢复文件。'**
+  String get vaultMissing;
+
+  /// No description provided for @vaultAmbiguous.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现多个密钥文件，请用对应的恢复文件选择加密库。'**
+  String get vaultAmbiguous;
+
+  /// No description provided for @vaultWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复文件或密钥与此账号的加密库不匹配。'**
+  String get vaultWrong;
+
+  /// No description provided for @vaultInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'加密文件格式、完整性或版本校验失败。请检查文件后重试。'**
+  String get vaultInvalid;
+
+  /// No description provided for @quickInspirationButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'快捷灵感弹窗按钮'**
+  String get quickInspirationButton;
+
+  /// No description provided for @quickInspirationButtonHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在提示词和角色提示词旁显示灵感库按钮。'**
+  String get quickInspirationButtonHint;
+
+  /// No description provided for @removeCurrentImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除当前图片'**
+  String get removeCurrentImage;
+
+  /// No description provided for @selectInspiration.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择灵感'**
+  String get selectInspiration;
+
+  /// No description provided for @selectCharacter.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择角色'**
+  String get selectCharacter;
+
+  /// No description provided for @replaceCharacter.
+  ///
+  /// In zh, this message translates to:
+  /// **'替换角色'**
+  String get replaceCharacter;
+
+  /// No description provided for @replaceFromInspiration.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用「{name}」的提示词替换当前角色的提示词？'**
+  String replaceFromInspiration(String name);
+
+  /// No description provided for @quickAvatarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击预览，右键更换角色'**
+  String get quickAvatarHint;
+
+  /// No description provided for @promptTabPositive.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示'**
+  String get promptTabPositive;
+
+  /// No description provided for @promptTabNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除'**
+  String get promptTabNegative;
+
+  /// No description provided for @enterPromptHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入提示词…'**
+  String get enterPromptHint;
+
+  /// No description provided for @expandPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开提示词'**
+  String get expandPrompt;
+
+  /// No description provided for @collapsePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起提示词'**
+  String get collapsePrompt;
+
+  /// No description provided for @tapExpandPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击展开编辑提示词…'**
+  String get tapExpandPrompt;
+
+  /// No description provided for @selectSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择分区'**
+  String get selectSection;
+
+  /// No description provided for @sectionPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'分区提示词'**
+  String get sectionPrompt;
+
+  /// No description provided for @expandSectionPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开分区提示词'**
+  String get expandSectionPrompt;
+
+  /// No description provided for @collapseSectionPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起分区提示词'**
+  String get collapseSectionPrompt;
+
+  /// No description provided for @disableSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用分区'**
+  String get disableSection;
+
+  /// No description provided for @enableSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用分区'**
+  String get enableSection;
+
+  /// No description provided for @expandCharacterPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开角色提示词'**
+  String get expandCharacterPrompt;
+
+  /// No description provided for @collapseCharacterPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起角色提示词'**
+  String get collapseCharacterPrompt;
+
+  /// No description provided for @avatarUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'这张角色图片暂时无法读取'**
+  String get avatarUnavailable;
+
+  /// No description provided for @chooseSaveFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择保存文件夹'**
+  String get chooseSaveFolder;
+
+  /// No description provided for @continueProcessing.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续处理'**
+  String get continueProcessing;
+
+  /// No description provided for @useImageAsInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'将当前图片放入图生图'**
+  String get useImageAsInput;
+
+  /// No description provided for @noImg2img.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前模型不支持图生图'**
+  String get noImg2img;
+
+  /// No description provided for @loadingImageUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在载入'**
+  String get loadingImageUi;
+
+  /// No description provided for @baseImageAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'用作基础图像'**
+  String get baseImageAction;
+
+  /// No description provided for @saveArtworkUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存作品'**
+  String get saveArtworkUi;
+
+  /// No description provided for @allTimeUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部时间'**
+  String get allTimeUi;
+
+  /// No description provided for @noGroupUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'不分组'**
+  String get noGroupUi;
+
+  /// No description provided for @groupUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组'**
+  String get groupUi;
+
+  /// No description provided for @backToGalleryList.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回图库列表'**
+  String get backToGalleryList;
+
+  /// No description provided for @autoByDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'按日期自动'**
+  String get autoByDate;
+
+  /// No description provided for @viewEveryImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看所有图片'**
+  String get viewEveryImage;
+
+  /// No description provided for @browseSaveHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览并保存到这里'**
+  String get browseSaveHere;
+
+  /// No description provided for @selectedDateUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选日期'**
+  String get selectedDateUi;
+
+  /// No description provided for @pleaseChoose.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择'**
+  String get pleaseChoose;
+
+  /// No description provided for @roundBrushUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'圆形刷'**
+  String get roundBrushUi;
+
+  /// No description provided for @squareBrushUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'方形刷'**
+  String get squareBrushUi;
+
+  /// No description provided for @rectSelectUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'框选'**
+  String get rectSelectUi;
+
+  /// No description provided for @edgeTopUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'上'**
+  String get edgeTopUi;
+
+  /// No description provided for @edgeBottomUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'下'**
+  String get edgeBottomUi;
+
+  /// No description provided for @edgeLeftUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'左'**
+  String get edgeLeftUi;
+
+  /// No description provided for @edgeRightUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'右'**
+  String get edgeRightUi;
+
+  /// No description provided for @edgeInteger.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入非负整数'**
+  String get edgeInteger;
+
+  /// No description provided for @edgeHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'每边向上取整到 64 像素；新增区域自动加蒙版。再次打开可继续添加。'**
+  String get edgeHelp;
+
+  /// No description provided for @globalTextSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'全局字体大小'**
+  String get globalTextSize;
+
+  /// No description provided for @pageAlignUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'页面对齐方式'**
+  String get pageAlignUi;
+
+  /// No description provided for @navBarUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'导航栏'**
+  String get navBarUi;
+
+  /// No description provided for @hideAiTopHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'关掉后顶部导航不再显示 AI 入口'**
+  String get hideAiTopHint;
+
+  /// No description provided for @collapsePromptOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词卡片折叠'**
+  String get collapsePromptOption;
+
+  /// No description provided for @collapsePromptOptionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许折叠主体、分区和角色提示词，关闭后卡片始终展开'**
+  String get collapsePromptOptionHint;
+
+  /// No description provided for @compactRolesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起头像预览，保留名称、位置与提示词'**
+  String get compactRolesHint;
+
+  /// No description provided for @botUnauthorizedUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'未授权'**
+  String get botUnauthorizedUi;
+
+  /// No description provided for @expiresOnUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'有效期至'**
+  String get expiresOnUi;
+
+  /// No description provided for @backendUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'后端'**
+  String get backendUi;
+
+  /// No description provided for @revokeUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除'**
+  String get revokeUi;
+
+  /// No description provided for @noBotHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未授权 Bot,当前无法生成'**
+  String get noBotHint;
+
+  /// No description provided for @useBotGeneration.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Bot 账户生成图片,需按月结算费用'**
+  String get useBotGeneration;
+
+  /// No description provided for @relayUiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'NovelAI 云端转发'**
+  String get relayUiTitle;
+
+  /// No description provided for @relayUiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'无本机代理且直连 NovelAI 失败时可开启：通过 Plana 的 Cloudflare 中转访问官方接口（账号令牌与请求内容会经由该服务）。已有 Clash 等代理软件或使用 Bot 生成时通常保持关闭。'**
+  String get relayUiHint;
+
+  /// No description provided for @relayActiveUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前通过 Cloudflare 云端转发访问 NovelAI 官方接口。'**
+  String get relayActiveUi;
+
+  /// No description provided for @systemProxyUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前正使用运行环境提供的系统代理。'**
+  String get systemProxyUi;
+
+  /// No description provided for @directActiveUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前为直连模式（未启用应用内本机代理与云端转发）。'**
+  String get directActiveUi;
+
+  /// No description provided for @rulesSettingsTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'资料与规则'**
+  String get rulesSettingsTab;
+
+  /// No description provided for @chatReadingUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读与回复'**
+  String get chatReadingUi;
+
+  /// No description provided for @chatTextSizeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话消息的文字大小'**
+  String get chatTextSizeHint;
+
+  /// No description provided for @saveInlineHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成图片仍会保存至图库'**
+  String get saveInlineHint;
+
+  /// No description provided for @sidebarImagesUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'侧栏图片按钮'**
+  String get sidebarImagesUi;
+
+  /// No description provided for @sidebarFilesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在创作页侧栏显示文件选择按钮，支持多选'**
+  String get sidebarFilesHint;
+
+  /// No description provided for @sidebarHistHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在创作页侧栏显示历史图片按钮'**
+  String get sidebarHistHint;
+
+  /// No description provided for @sidebarPasteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在创作页侧栏显示图片粘贴按钮'**
+  String get sidebarPasteHint;
+
+  /// No description provided for @ocReferenceUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'OC 引用'**
+  String get ocReferenceUi;
+
+  /// No description provided for @chatMemoryUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话记忆'**
+  String get chatMemoryUi;
+
+  /// No description provided for @promptResultUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词结果'**
+  String get promptResultUi;
+
+  /// No description provided for @promptTextOnlyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词只显示为文本，不导入也不出图'**
+  String get promptTextOnlyHint;
+
+  /// No description provided for @autoActionsUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动操作'**
+  String get autoActionsUi;
+
+  /// No description provided for @autoWriteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成的提示词自动写回创作页'**
+  String get autoWriteHint;
+
+  /// No description provided for @autoDrawHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词完成后立即生成图片'**
+  String get autoDrawHint;
+
+  /// No description provided for @referenceDataUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考资料'**
+  String get referenceDataUi;
+
+  /// No description provided for @creationRulesUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'创作规则'**
+  String get creationRulesUi;
+
+  /// No description provided for @recordUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录'**
+  String get recordUi;
+
+  /// No description provided for @saveChatLogHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存当前对话的请求与回复'**
+  String get saveChatLogHint;
+
+  /// No description provided for @allowAiNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许 AI 修改负面提示词'**
+  String get allowAiNegative;
+
+  /// No description provided for @allowAiNegativeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许导入和直接生成使用 AI 的全局负面提示词'**
+  String get allowAiNegativeHint;
+
+  /// No description provided for @importDestHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动导入和自动写入使用同一位置'**
+  String get importDestHint;
+
+  /// No description provided for @closeTempChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭临时聊天'**
+  String get closeTempChat;
+
+  /// No description provided for @sendShortcutUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送 (Enter) · Shift + Enter 换行'**
+  String get sendShortcutUi;
+
+  /// No description provided for @preparingImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备图片…'**
+  String get preparingImages;
+
+  /// No description provided for @emptyHistoryFilter.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的会话'**
+  String get emptyHistoryFilter;
+
+  /// No description provided for @historyEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有历史会话\\n普通聊天开始后会显示在这里。'**
+  String get historyEmptyHint;
+
+  /// No description provided for @unpinUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消置顶'**
+  String get unpinUi;
+
+  /// No description provided for @pinUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'置顶'**
+  String get pinUi;
+
+  /// No description provided for @emptyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'待填写'**
+  String get emptyRequired;
+
+  /// No description provided for @optionalParen.
+  ///
+  /// In zh, this message translates to:
+  /// **'(可选)'**
+  String get optionalParen;
+
+  /// No description provided for @exampleCharacter.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如: 1girl, cat ears, white hair'**
+  String get exampleCharacter;
+
+  /// No description provided for @exampleScene.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如: cherry blossoms, garden, sunlight'**
+  String get exampleScene;
+
+  /// No description provided for @ocPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议竖图 832×1216,用于展示角色全身'**
+  String get ocPreviewHint;
+
+  /// No description provided for @stylePreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'横图 1216×832 · 四格画风样例,首张为封面'**
+  String get stylePreviewHint;
+
+  /// No description provided for @portraitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议竖图 832×1216'**
+  String get portraitHint;
+
+  /// No description provided for @landscapeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议横图 1216×832'**
+  String get landscapeHint;
+
+  /// No description provided for @sceneSizeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议方图 1024×1024,展示场景氛围'**
+  String get sceneSizeHint;
+
+  /// No description provided for @linkBotHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'公共库需要 Bot 授权'**
+  String get linkBotHint;
+
+  /// No description provided for @publicUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'公共库加载失败'**
+  String get publicUnavailable;
+
+  /// No description provided for @emptyPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'公共库暂无内容'**
+  String get emptyPublic;
+
+  /// No description provided for @noneInCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有{category}'**
+  String noneInCategory(String category);
+
+  /// No description provided for @noCategoryMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的{category}'**
+  String noCategoryMatches(String category);
+
+  /// No description provided for @newInCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建{category}'**
+  String newInCategory(String category);
+
+  /// No description provided for @editInCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑{category}'**
+  String editInCategory(String category);
+
+  /// No description provided for @nameInCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'给{category}起个名字'**
+  String nameInCategory(String category);
+
+  /// No description provided for @sortModeTip.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序:{mode}'**
+  String sortModeTip(String mode);
+
+  /// No description provided for @aliasesAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'（已加 {n} 个）'**
+  String aliasesAdded(int n);
+
+  /// No description provided for @movePickedUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'移动 ({n})'**
+  String movePickedUi(int n);
+
+  /// No description provided for @copyPickedUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制 ({n})'**
+  String copyPickedUi(int n);
+
+  /// No description provided for @pasteImageShortcut.
+  ///
+  /// In zh, this message translates to:
+  /// **'从剪贴板粘贴图片 ({shortcut})'**
+  String pasteImageShortcut(String shortcut);
+
+  /// No description provided for @imageSizeUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'尺寸 {width}×{height}'**
+  String imageSizeUi(int width, int height);
+
+  /// No description provided for @perImagePrice.
+  ///
+  /// In zh, this message translates to:
+  /// **'{price}/张'**
+  String perImagePrice(String price);
+
+  /// No description provided for @totalImagePrice.
+  ///
+  /// In zh, this message translates to:
+  /// **'{price} · 共 {total}'**
+  String totalImagePrice(String price, String total);
+
+  /// No description provided for @expandHistoryUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开历史'**
+  String get expandHistoryUi;
+
+  /// No description provided for @historyCountUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史 · {n}'**
+  String historyCountUi(int n);
+
+  /// No description provided for @historyPartUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史 · {n} / {total}'**
+  String historyPartUi(int n, int total);
+
+  /// No description provided for @expandEdgeMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'{edge}增加 64 像素'**
+  String expandEdgeMore(String edge);
+
+  /// No description provided for @expandEdgeLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'{edge}减少 64 像素'**
+  String expandEdgeLess(String edge);
+
+  /// No description provided for @aiSectionTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 专属分区'**
+  String get aiSectionTarget;
+
+  /// No description provided for @appendMainTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'加到主提示词后方'**
+  String get appendMainTarget;
+
+  /// No description provided for @bothLibrariesUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地库 + 公共库'**
+  String get bothLibrariesUi;
+
+  /// No description provided for @unusedLibrariesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'完全不使用你的灵感库内容'**
+  String get unusedLibrariesHint;
+
+  /// No description provided for @localLibraryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用你在灵感库中创建和收藏的内容'**
+  String get localLibraryHint;
+
+  /// No description provided for @bothLibrariesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用本地和公共库的所有内容'**
+  String get bothLibrariesHint;
+
+  /// No description provided for @desktopDragPhotoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按 0.2 秒进入多选；右键图片可预览、复用参数、保存或删除'**
+  String get desktopDragPhotoHint;
+
+  /// No description provided for @mobilePhotoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按一张图可放大预览,并导入 / 保存 / 删除'**
+  String get mobilePhotoHint;
+
+  /// No description provided for @emptyCategoryNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有{category},点右上角 + 新建'**
+  String emptyCategoryNew(String category);
+
+  /// No description provided for @localCategoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的{category}'**
+  String localCategoryTitle(String category);
+
+  /// No description provided for @publicCategoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'公共{category}'**
+  String publicCategoryTitle(String category);
+
+  /// No description provided for @favoriteCategoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏的{category}'**
+  String favoriteCategoryTitle(String category);
+
+  /// No description provided for @visibleEntriesCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 个条目'**
+  String visibleEntriesCount(int n);
+
+  /// No description provided for @visibleCharCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 个角色'**
+  String visibleCharCount(int n);
+
+  /// No description provided for @localProxyAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'已启用本机代理：{address}'**
+  String localProxyAddress(String address);
+
+  /// No description provided for @saveFolderStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存到：{folder}'**
+  String saveFolderStatus(String folder);
+
+  /// No description provided for @clickFolderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击更换文件夹'**
+  String get clickFolderHint;
+
+  /// No description provided for @chooseAssetName.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择作品保存文件夹'**
+  String get chooseAssetName;
+
+  /// No description provided for @selectionMetaReadFail.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取图片失败：{error}'**
+  String selectionMetaReadFail(String error);
+
+  /// No description provided for @historyImageReadFail.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取历史图片失败：{error}'**
+  String historyImageReadFail(String error);
+
+  /// No description provided for @readMetaFail.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取失败：{error}'**
+  String readMetaFail(String error);
+
+  /// No description provided for @chooseIncidentSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要导出的会话'**
+  String get chooseIncidentSession;
+
+  /// No description provided for @assistantImageLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'每条消息最多添加 {n} 张图片'**
+  String assistantImageLimit(int n);
+
+  /// No description provided for @assistantImageNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片 {n}'**
+  String assistantImageNumber(int n);
+
+  /// No description provided for @assistantAttachedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加 {n} 张图片'**
+  String assistantAttachedCount(int n);
+
+  /// No description provided for @assistantImageName.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片 {n}：{name}'**
+  String assistantImageName(int n, String name);
+
+  /// No description provided for @assistantAttachmentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'消息附图 {n} / {total}'**
+  String assistantAttachmentTitle(int n, int total);
+
+  /// No description provided for @removeNamedImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除{label}'**
+  String removeNamedImage(String label);
+
+  /// No description provided for @chooseImageUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前应用无法打开文件选择器，请更新应用后重试'**
+  String get chooseImageUpdate;
+
+  /// No description provided for @chooseImageRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开图片选择器，请重试'**
+  String get chooseImageRetry;
+
+  /// No description provided for @clipboardImageFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取剪贴板图片'**
+  String get clipboardImageFailed;
+
+  /// No description provided for @editAskLaterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存后会从这条提问重新回答，并替换之后的对话。已导入创作页的内容保留。'**
+  String get editAskLaterHint;
+
+  /// No description provided for @editAskHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存后会从这条提问重新回答。'**
+  String get editAskHint;
+
+  /// No description provided for @editAnswerHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存回复正文，之后续聊会使用修改后的内容。'**
+  String get editAnswerHint;
+
+  /// No description provided for @editAskLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'提问内容'**
+  String get editAskLabel;
+
+  /// No description provided for @editAnswerLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'回复正文'**
+  String get editAnswerLabel;
+
+  /// No description provided for @saveAndAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并重新回答'**
+  String get saveAndAnswer;
+
+  /// No description provided for @proxyOcrLength.
+  ///
+  /// In zh, this message translates to:
+  /// **'识别内容过长，请只截取代理端口区域'**
+  String get proxyOcrLength;
+
+  /// No description provided for @proxyImageAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图 / 文本中的地址'**
+  String get proxyImageAddress;
+
+  /// No description provided for @proxyHostPort.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机与端口'**
+  String get proxyHostPort;
+
+  /// No description provided for @proxyLocalMixed.
+  ///
+  /// In zh, this message translates to:
+  /// **'HTTP / Mixed 端口（本机）'**
+  String get proxyLocalMixed;
+
+  /// No description provided for @proxyMaxScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'请使用一张不超过 32 MB 的代理设置截图'**
+  String get proxyMaxScreenshot;
+
+  /// No description provided for @proxyNoOcr.
+  ///
+  /// In zh, this message translates to:
+  /// **'此平台暂不支持截图识别，可以复制代理地址后粘贴'**
+  String get proxyNoOcr;
+
+  /// No description provided for @proxyCropScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图过大，请只截取代理端口区域后重试'**
+  String get proxyCropScreenshot;
+
+  /// No description provided for @proxyOcrBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在识别，请稍后重试'**
+  String get proxyOcrBusy;
+
+  /// No description provided for @proxyOcrUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows 文字识别暂不可用，请检查系统 OCR 语言组件；也可复制文字地址后粘贴'**
+  String get proxyOcrUnavailable;
+
+  /// No description provided for @proxyOcrFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图识别失败，请重新截图或粘贴文字地址'**
+  String get proxyOcrFailed;
+
+  /// No description provided for @proxyClipReadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪贴板暂不可读，请重新复制截图后重试'**
+  String get proxyClipReadFailed;
+
+  /// No description provided for @proxyOneScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'请一次只复制一张代理设置截图'**
+  String get proxyOneScreenshot;
+
+  /// No description provided for @proxyImageTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图不能超过 32 MB'**
+  String get proxyImageTooLarge;
+
+  /// No description provided for @proxyHttpAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写 http://主机:端口，使用 Clash 的 HTTP / Mixed 端口'**
+  String get proxyHttpAddress;
+
+  /// No description provided for @proxyInvalidPort.
+  ///
+  /// In zh, this message translates to:
+  /// **'地址需包含主机和 1–65535 的端口，不含路径、账号或密码'**
+  String get proxyInvalidPort;
+
+  /// No description provided for @proxyAuthRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理要求身份验证；请使用无需账号密码的本机 HTTP / Mixed 端口。'**
+  String get proxyAuthRequired;
+
+  /// No description provided for @proxyProbeResponse.
+  ///
+  /// In zh, this message translates to:
+  /// **'已通过代理收到目标响应（HTTP {status}）。这不代表账号或生成可用。'**
+  String proxyProbeResponse(int status);
+
+  /// No description provided for @proxyProbeTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接超时，请检查 Clash 是否运行、端口及节点是否可用。'**
+  String get proxyProbeTimeout;
+
+  /// No description provided for @proxyProbeOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法连接，请检查 Clash 是否运行、HTTP / Mixed 地址与端口是否正确。'**
+  String get proxyProbeOffline;
+
+  /// No description provided for @proxyProbeTls.
+  ///
+  /// In zh, this message translates to:
+  /// **'安全连接失败，请检查节点和证书；未跳过证书验证。'**
+  String get proxyProbeTls;
+
+  /// No description provided for @proxyProbeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理未能建立连接，请检查 HTTP / Mixed 端口、节点及代理认证设置。'**
+  String get proxyProbeFailed;
+
+  /// No description provided for @codexCreatedSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'已创建分区并导入'**
+  String get codexCreatedSection;
+
+  /// No description provided for @codexOverflowCharacters.
+  ///
+  /// In zh, this message translates to:
+  /// **'另 {count} 个超出上限'**
+  String codexOverflowCharacters(int count);
+
+  /// No description provided for @clipboardCopyUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制到剪贴板'**
+  String get clipboardCopyUi;
+
+  /// No description provided for @organizedImagesUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'已整理 {count} 张'**
+  String organizedImagesUi(int count);
+
+  /// No description provided for @phoneAlbumUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机相册'**
+  String get phoneAlbumUi;
+
+  /// No description provided for @superSourceLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分辨率：源图最多 3,145,728 像素'**
+  String get superSourceLimit;
+
+  /// No description provided for @superCostFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定 2× · {cost} 点 · 保存到当前选定图库'**
+  String superCostFolder(int cost);
+
+  /// No description provided for @cannotEnlargeUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前图片不可放大'**
+  String get cannotEnlargeUi;
+
+  /// No description provided for @noMagnificationUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'无可用倍率'**
+  String get noMagnificationUi;
+
+  /// No description provided for @seedAppliedUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'已应用种子 {seed}'**
+  String seedAppliedUi(String seed);
+
+  /// No description provided for @seedAppliedCopiedUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'已应用并复制种子 {seed}'**
+  String seedAppliedCopiedUi(String seed);
+
+  /// No description provided for @proxyToggleUnsaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'开关已在本次运行生效，但保存失败，重启可能丢失。请检查磁盘后重试。'**
+  String get proxyToggleUnsaved;
+
+  /// No description provided for @proxyOptionsSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存并应用。新请求使用当前设置，进行中的任务和连接不会被重启。'**
+  String get proxyOptionsSaved;
+
+  /// No description provided for @proxyOptionsUnsaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在本次运行生效，但保存失败，重启可能丢失。请检查磁盘后重新保存。'**
+  String get proxyOptionsUnsaved;
+
+  /// No description provided for @proxyAddressNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到 HTTP / Mixed 代理地址。请截取端口设置区域，或复制完整地址后粘贴。'**
+  String get proxyAddressNotFound;
+
+  /// No description provided for @proxyAddressFilled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已填入 {address}，确认后点「保存并应用」。'**
+  String proxyAddressFilled(String address);
+
+  /// No description provided for @proxyReadAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取失败，请重新复制截图或代理地址后重试'**
+  String get proxyReadAgain;
+
+  /// No description provided for @proxyClipboardEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪贴板中没有截图或文字地址，请先复制代理设置截图或地址'**
+  String get proxyClipboardEmpty;
+
+  /// No description provided for @proxyTestIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试未完成，请检查代理地址后重试。'**
+  String get proxyTestIncomplete;
+
+  /// No description provided for @proxyPasteLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴识别'**
+  String get proxyPasteLabel;
+
+  /// No description provided for @proxySaveApply.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并应用'**
+  String get proxySaveApply;
+
+  /// No description provided for @proxyTestBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试中…'**
+  String get proxyTestBusy;
+
+  /// No description provided for @proxyTestButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试代理'**
+  String get proxyTestButton;
+
+  /// No description provided for @proxyNameManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示名称：已手动指定'**
+  String get proxyNameManual;
+
+  /// No description provided for @proxyNameGeneric.
+  ///
+  /// In zh, this message translates to:
+  /// **'未识别出具体代理软件，暂显示为「代理软件」'**
+  String get proxyNameGeneric;
+
+  /// No description provided for @proxyNameDetected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动识别为 {name}'**
+  String proxyNameDetected(String name);
+
+  /// No description provided for @relayContinuousTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'无限循环生成'**
+  String get relayContinuousTitle;
+
+  /// No description provided for @relayContinuousCharge.
+  ///
+  /// In zh, this message translates to:
+  /// **'每张按 {price} 计费，将持续生成直到停止。'**
+  String relayContinuousCharge(String price);
+
+  /// No description provided for @relayPricesShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'每张 · V5 {v5} · V4.5 及更早 {earlier}'**
+  String relayPricesShared(String v5, String earlier);
+
+  /// No description provided for @relayPricesSeparate.
+  ///
+  /// In zh, this message translates to:
+  /// **'每张 · V5 {v5} · V4.5 {v45} · 更早 {earlier}'**
+  String relayPricesSeparate(String v5, String v45, String earlier);
+
+  /// No description provided for @artworkFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品文件夹'**
+  String get artworkFolder;
+
+  /// No description provided for @openingFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在打开…'**
+  String get openingFolder;
+
+  /// No description provided for @autoSavePath.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动保存：{path}'**
+  String autoSavePath(String path);
+
+  /// No description provided for @cannotOpenArtFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开作品文件夹，请检查目录是否可用：{path}'**
+  String cannotOpenArtFolder(String path);
+
+  /// No description provided for @promptTokenPriceQuery.
+  ///
+  /// In zh, this message translates to:
+  /// **'查询价格…'**
+  String get promptTokenPriceQuery;
+
+  /// No description provided for @noQuote.
+  ///
+  /// In zh, this message translates to:
+  /// **'价格暂不可用'**
+  String get noQuote;
+
+  /// No description provided for @relayUnavailableUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'中转不可用'**
+  String get relayUnavailableUi;
+
+  /// No description provided for @relayDisabledUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'中转未启用'**
+  String get relayDisabledUi;
+
+  /// No description provided for @metaChooseImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要处理的图片'**
+  String get metaChooseImage;
+
+  /// No description provided for @metaInFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择输入文件夹'**
+  String get metaInFolder;
+
+  /// No description provided for @metaOutFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择输出文件夹'**
+  String get metaOutFolder;
+
+  /// No description provided for @metaFolderError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法选择文件夹：{error}'**
+  String metaFolderError(String error);
+
+  /// No description provided for @metaReadFolderError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取输入文件夹：{error}'**
+  String metaReadFolderError(String error);
+
+  /// No description provided for @metaStripping.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在清除元数据…'**
+  String get metaStripping;
+
+  /// No description provided for @metaWriting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在写入元数据…'**
+  String get metaWriting;
+
+  /// No description provided for @metaOneExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导出 1 张'**
+  String get metaOneExported;
+
+  /// No description provided for @metaExportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出失败：{error}'**
+  String metaExportFailed(String error);
+
+  /// No description provided for @metaPreparing.
+  ///
+  /// In zh, this message translates to:
+  /// **'准备处理…'**
+  String get metaPreparing;
+
+  /// No description provided for @metaFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'处理失败：{error}'**
+  String metaFailed(String error);
+
+  /// No description provided for @metaCopyPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'请复制输出路径，在资源管理器中打开'**
+  String get metaCopyPath;
+
+  /// No description provided for @metaOpenFolderError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开文件夹：{error}'**
+  String metaOpenFolderError(String error);
+
+  /// No description provided for @metaReadImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取图片元数据'**
+  String get metaReadImage;
+
+  /// No description provided for @metaAddBatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入批量处理'**
+  String get metaAddBatch;
+
+  /// No description provided for @metaCurrentImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前图片'**
+  String get metaCurrentImage;
+
+  /// No description provided for @metaNoImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未选择图片 · PNG / JPEG / WebP'**
+  String get metaNoImage;
+
+  /// No description provided for @metaPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择图片后显示预览'**
+  String get metaPreviewHint;
+
+  /// No description provided for @metaNoParams.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到生成参数，可以直接填写新参数'**
+  String get metaNoParams;
+
+  /// No description provided for @metaReadSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'已读取 {source} 的生成参数'**
+  String metaReadSource(String source);
+
+  /// No description provided for @metaGuidance.
+  ///
+  /// In zh, this message translates to:
+  /// **'引导强度'**
+  String get metaGuidance;
+
+  /// No description provided for @metaNoise.
+  ///
+  /// In zh, this message translates to:
+  /// **'噪声强度'**
+  String get metaNoise;
+
+  /// No description provided for @metaInputFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入文件夹'**
+  String get metaInputFolder;
+
+  /// No description provided for @metaOutputFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出文件夹'**
+  String get metaOutputFolder;
+
+  /// No description provided for @metaFolderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择或粘贴文件夹路径'**
+  String get metaFolderHint;
+
+  /// No description provided for @metaDefaultFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空则使用输入文件夹'**
+  String get metaDefaultFolder;
+
+  /// No description provided for @metaSaveLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择保存位置'**
+  String get metaSaveLocation;
+
+  /// No description provided for @metaInputImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入图片'**
+  String get metaInputImages;
+
+  /// No description provided for @metaOutputDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出目录'**
+  String get metaOutputDir;
+
+  /// No description provided for @metaProcessMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'处理内容'**
+  String get metaProcessMode;
+
+  /// No description provided for @metaStripHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除生成参数和隐藏元数据'**
+  String get metaStripHint;
+
+  /// No description provided for @metaWriteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将「单张处理」中当前编辑的参数写入所选图片'**
+  String get metaWriteHint;
+
+  /// No description provided for @metaPreviewEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择输入文件夹或从历史选图，在这里预览图片'**
+  String get metaPreviewEmpty;
+
+  /// No description provided for @metaPreviewNoFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有图片，请确认路径后刷新（不含子文件夹）'**
+  String get metaPreviewNoFiles;
+
+  /// No description provided for @metaResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'处理结果'**
+  String get metaResults;
+
+  /// No description provided for @metaCancelling.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在完成当前图片，随后取消…'**
+  String get metaCancelling;
+
+  /// No description provided for @metaDestination.
+  ///
+  /// In zh, this message translates to:
+  /// **'实际输出：{folder}'**
+  String metaDestination(String folder);
+
+  /// No description provided for @metaChooseFolderFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先选择文件夹'**
+  String get metaChooseFolderFirst;
+
+  /// No description provided for @metaStartBatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始批量处理'**
+  String get metaStartBatch;
+
+  /// No description provided for @metaBatchSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片预览 · {total} 张 · 已选 {n}'**
+  String metaBatchSelected(int total, int n);
+
+  /// No description provided for @metaSavedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存位置：{folder}'**
+  String metaSavedAt(String folder);
+
+  /// No description provided for @metaFailureDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败详情（{n}）'**
+  String metaFailureDetails(int n);
+
+  /// No description provided for @metaExportCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导出 {n} 张'**
+  String metaExportCount(int n);
+
+  /// No description provided for @metaFailures.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 张失败'**
+  String metaFailures(int n);
+
+  /// No description provided for @weightSdPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'SD 提示词'**
+  String get weightSdPrompt;
+
+  /// No description provided for @weightNaiPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'NAI 提示词'**
+  String get weightNaiPrompt;
+
+  /// No description provided for @weightSdResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'SD 转换结果'**
+  String get weightSdResult;
+
+  /// No description provided for @weightNaiResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'NAI 转换结果'**
+  String get weightNaiResult;
+
+  /// No description provided for @weightMacShortcut.
+  ///
+  /// In zh, this message translates to:
+  /// **'⌘Enter 转换'**
+  String get weightMacShortcut;
+
+  /// No description provided for @weightWinShortcut.
+  ///
+  /// In zh, this message translates to:
+  /// **'Ctrl+Enter 转换'**
+  String get weightWinShortcut;
+
+  /// No description provided for @editAsText.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换文本编辑'**
+  String get editAsText;
+
+  /// No description provided for @editAsTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换标签视图'**
+  String get editAsTags;
+
+  /// No description provided for @routeDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机直连：Plana → NovelAI'**
+  String get routeDirect;
+
+  /// No description provided for @routeEnvironment.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理软件（环境代理）'**
+  String get routeEnvironment;
+
+  /// No description provided for @routeCloudflare.
+  ///
+  /// In zh, this message translates to:
+  /// **'Cloudflare 转发'**
+  String get routeCloudflare;
+
+  /// No description provided for @recentSessionHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留最近会话的简要记录'**
+  String get recentSessionHistory;
+
+  /// No description provided for @recentSessionHistoryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在本机记录切页、生图、窗口状态和明显较慢的图库操作，供反馈时导出。'**
+  String get recentSessionHistoryHint;
+
+  /// No description provided for @exportIncidentReport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出诊断报告'**
+  String get exportIncidentReport;
+
+  /// No description provided for @exportIncidentReportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择本次运行或最近四次已结束的会话，将操作经过和当时可用的环境信息保存为 ZIP。'**
+  String get exportIncidentReportHint;
+
+  /// No description provided for @noPreviousSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时没有可导出的会话。'**
+  String get noPreviousSession;
+
+  /// No description provided for @currentDiagnosticSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'本次运行'**
+  String get currentDiagnosticSession;
+
+  /// No description provided for @incompleteDiagnosticSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次未完整退出'**
+  String get incompleteDiagnosticSession;
+
+  /// No description provided for @endedDiagnosticSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'已结束的会话'**
+  String get endedDiagnosticSession;
+
+  /// No description provided for @incidentDumpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'附加进程内存转储？'**
+  String get incidentDumpTitle;
+
+  /// No description provided for @incidentDumpHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'本次故障有可用的内存转储，可能包含提示词、图片或凭据。常规反馈可以只导出文本报告。'**
+  String get incidentDumpHint;
+
+  /// No description provided for @incidentWithDump.
+  ///
+  /// In zh, this message translates to:
+  /// **'附加内存转储'**
+  String get incidentWithDump;
+
+  /// No description provided for @incidentTextOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅导出文本报告'**
+  String get incidentTextOnly;
+
+  /// No description provided for @incidentExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'诊断报告已保存'**
+  String get incidentExported;
+
+  /// No description provided for @incidentExportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'诊断报告保存失败，请检查目标位置后重试。'**
+  String get incidentExportFailed;
+
   /// No description provided for @updateReleaseNotes.
   ///
   /// In zh, this message translates to:
@@ -1786,6 +3964,138 @@ abstract class AppLocalizations {
   /// **'形态图片'**
   String get externalOcImages;
 
+  /// No description provided for @inspirationLibraryBlocklist.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵感库黑名单'**
+  String get inspirationLibraryBlocklist;
+
+  /// No description provided for @blocklistCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已屏蔽 {n} 项'**
+  String blocklistCount(int n);
+
+  /// No description provided for @blocklistBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已屏蔽'**
+  String get blocklistBlocked;
+
+  /// No description provided for @ocBlocklistHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'外部 OC 库 · 勾选要隐藏的角色'**
+  String get ocBlocklistHint;
+
+  /// No description provided for @blocklistUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'已不在目录中'**
+  String get blocklistUnavailable;
+
+  /// No description provided for @blocklistUncredited.
+  ///
+  /// In zh, this message translates to:
+  /// **'未署名'**
+  String get blocklistUncredited;
+
+  /// No description provided for @deletePublishedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除公共库条目和本地副本，无法撤销。'**
+  String get deletePublishedBody;
+
+  /// No description provided for @deleteFavoriteCopyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除收藏？'**
+  String get deleteFavoriteCopyTitle;
+
+  /// No description provided for @deleteFavoriteCopyBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将移除「{name}」的本地副本，公共库原作会保留。'**
+  String deleteFavoriteCopyBody(String name);
+
+  /// No description provided for @deletePublishedNLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'已发布的 {n} 项会同时从公共库和本地移除。'**
+  String deletePublishedNLine(int n);
+
+  /// No description provided for @deleteFavoritesNLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏的 {n} 项将移除本地副本，公共库原作会保留。'**
+  String deleteFavoritesNLine(int n);
+
+  /// No description provided for @inspirationLibraryBlocklistHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'公共库可按作者或条目屏蔽，外部库可按来源屏蔽角色或作者。'**
+  String get inspirationLibraryBlocklistHint;
+
+  /// No description provided for @blockOcCharacter.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏蔽此角色'**
+  String get blockOcCharacter;
+
+  /// No description provided for @driveCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 {local} · 云端 {cloud}'**
+  String driveCounts(int local, int cloud);
+
+  /// No description provided for @driveSmartBackup.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能合并备份'**
+  String get driveSmartBackup;
+
+  /// No description provided for @driveMergeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'会合并电脑和云端各自新增的条目，并将云端新增或更新的内容带回电脑。两端都改了同一条时采用电脑版本。'**
+  String get driveMergeHint;
+
+  /// No description provided for @driveReplaceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'以本机覆盖所选云端内容'**
+  String get driveReplaceTitle;
+
+  /// No description provided for @driveReplaceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将用电脑当前内容替换所选分类的云端清单。仅在云端的条目会从新清单移除。'**
+  String get driveReplaceHint;
+
+  /// No description provided for @driveSyncChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份期间内容发生变化，请重试。'**
+  String get driveSyncChanged;
+
+  /// No description provided for @driveSyncInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份缺少文件或内容校验失败，请检查后重试。'**
+  String get driveSyncInvalid;
+
+  /// No description provided for @blockPublicStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏蔽此画风'**
+  String get blockPublicStyle;
+
+  /// No description provided for @blockOcAuthor.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏蔽此作者'**
+  String get blockOcAuthor;
+
   /// No description provided for @publicLibraryBlocklist.
   ///
   /// In zh, this message translates to:
@@ -3454,18 +5764,6 @@ abstract class AppLocalizations {
   /// **'光标停在词条上时显示权重与操作栏'**
   String get enableTagPanelDesc;
 
-  /// No description provided for @compactTagBar.
-  ///
-  /// In zh, this message translates to:
-  /// **'精简词条栏'**
-  String get compactTagBar;
-
-  /// No description provided for @compactTagBarDesc.
-  ///
-  /// In zh, this message translates to:
-  /// **'压成一行,只留权重与删除,正文多露两行'**
-  String get compactTagBarDesc;
-
   /// No description provided for @weightStep.
   ///
   /// In zh, this message translates to:
@@ -4420,6 +6718,144 @@ abstract class AppLocalizations {
   /// **'浅蓝'**
   String get colorLightBlue;
 
+  /// No description provided for @inspirationCategoryBar.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵感分类栏'**
+  String get inspirationCategoryBar;
+
+  /// No description provided for @inspirationCategoryBarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类放不下时，可收入更多菜单，或用滚轮和箭头横向浏览。'**
+  String get inspirationCategoryBarHint;
+
+  /// No description provided for @categoryMoreMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多菜单'**
+  String get categoryMoreMenu;
+
+  /// No description provided for @categoryHorizontalScroll.
+  ///
+  /// In zh, this message translates to:
+  /// **'横向滚动'**
+  String get categoryHorizontalScroll;
+
+  /// No description provided for @categoryScrollBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'向前浏览分类'**
+  String get categoryScrollBack;
+
+  /// No description provided for @categoryScrollForward.
+  ///
+  /// In zh, this message translates to:
+  /// **'向后浏览分类'**
+  String get categoryScrollForward;
+
+  /// No description provided for @floatingPalette.
+  ///
+  /// In zh, this message translates to:
+  /// **'浮卡主题'**
+  String get floatingPalette;
+
+  /// No description provided for @materialPalette.
+  ///
+  /// In zh, this message translates to:
+  /// **'Material 种子色'**
+  String get materialPalette;
+
+  /// No description provided for @colorSakura.
+  ///
+  /// In zh, this message translates to:
+  /// **'樱浅粉'**
+  String get colorSakura;
+
+  /// No description provided for @colorBlush.
+  ///
+  /// In zh, this message translates to:
+  /// **'甜桃粉'**
+  String get colorBlush;
+
+  /// No description provided for @colorPeachApricot.
+  ///
+  /// In zh, this message translates to:
+  /// **'蜜桃杏'**
+  String get colorPeachApricot;
+
+  /// No description provided for @colorPeachPink.
+  ///
+  /// In zh, this message translates to:
+  /// **'蜜桃粉'**
+  String get colorPeachPink;
+
+  /// No description provided for @colorIceCyan.
+  ///
+  /// In zh, this message translates to:
+  /// **'冰晴青'**
+  String get colorIceCyan;
+
+  /// No description provided for @colorIceBlue.
+  ///
+  /// In zh, this message translates to:
+  /// **'冰雾蓝'**
+  String get colorIceBlue;
+
+  /// No description provided for @colorCreamGold.
+  ///
+  /// In zh, this message translates to:
+  /// **'奶霜金'**
+  String get colorCreamGold;
+
+  /// No description provided for @colorLilac.
+  ///
+  /// In zh, this message translates to:
+  /// **'淡丁香'**
+  String get colorLilac;
+
+  /// No description provided for @colorMint.
+  ///
+  /// In zh, this message translates to:
+  /// **'薄荷青'**
+  String get colorMint;
+
+  /// No description provided for @colorLatte.
+  ///
+  /// In zh, this message translates to:
+  /// **'奶茶杏'**
+  String get colorLatte;
+
+  /// No description provided for @colorSeedRed.
+  ///
+  /// In zh, this message translates to:
+  /// **'红'**
+  String get colorSeedRed;
+
+  /// No description provided for @colorSeedPlum.
+  ///
+  /// In zh, this message translates to:
+  /// **'梅'**
+  String get colorSeedPlum;
+
+  /// No description provided for @colorSeedIndigo.
+  ///
+  /// In zh, this message translates to:
+  /// **'靛'**
+  String get colorSeedIndigo;
+
+  /// No description provided for @colorSeedBrown.
+  ///
+  /// In zh, this message translates to:
+  /// **'棕'**
+  String get colorSeedBrown;
+
+  /// No description provided for @colorSeedGrey.
+  ///
+  /// In zh, this message translates to:
+  /// **'灰'**
+  String get colorSeedGrey;
+
   /// No description provided for @colorTeal.
   ///
   /// In zh, this message translates to:
@@ -4755,6 +7191,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'NovelAI 移动创作端'**
   String get appTagline;
+
+  /// No description provided for @desktopAppTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'NovelAI 桌面创作端'**
+  String get desktopAppTagline;
+
+  /// No description provided for @quickPickerHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'单击或拖选卡片，右键查看提示词。按选择顺序加入。'**
+  String get quickPickerHint;
+
+  /// No description provided for @quickPickerWheelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Shift + 滚轮横向浏览已选条目'**
+  String get quickPickerWheelHint;
+
+  /// No description provided for @quickPickerCodexHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'从收藏的法典词条中选择'**
+  String get quickPickerCodexHint;
 
   /// No description provided for @legaleseBody.
   ///
@@ -7867,7 +10327,7 @@ abstract class AppLocalizations {
   /// No description provided for @localOnlyNLine.
   ///
   /// In zh, this message translates to:
-  /// **'· 本地的 {n} 项:仅删除本地'**
+  /// **'将从本地删除 {n} 项。'**
   String localOnlyNLine(int n);
 
   /// No description provided for @cantUndoShort.
@@ -8392,6 +10852,114 @@ abstract class AppLocalizations {
   /// **'类别名称'**
   String get categoryName;
 
+  /// No description provided for @manageInspirationCategories.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理灵感类别'**
+  String get manageInspirationCategories;
+
+  /// No description provided for @categoryManageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动或用上下箭头调整顶栏顺序，点击类别可编辑'**
+  String get categoryManageHint;
+
+  /// No description provided for @categoryManagerCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {total} 个类别 · {removable} 个可删除'**
+  String categoryManagerCount(int total, int removable);
+
+  /// No description provided for @categoryMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移'**
+  String get categoryMoveUp;
+
+  /// No description provided for @categoryMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移'**
+  String get categoryMoveDown;
+
+  /// No description provided for @categoryEditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义灵感库分类名称、图标与卡片比例'**
+  String get categoryEditHint;
+
+  /// No description provided for @categoryNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入类别名称（例如服装、动作、光影）'**
+  String get categoryNameHint;
+
+  /// No description provided for @categoryIconCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个内置图标'**
+  String categoryIconCount(int count);
+
+  /// No description provided for @categoryCoverRatio.
+  ///
+  /// In zh, this message translates to:
+  /// **'卡片预览图比例'**
+  String get categoryCoverRatio;
+
+  /// No description provided for @categoryRatioHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'决定该类别下词条卡片的封面形状'**
+  String get categoryRatioHint;
+
+  /// No description provided for @categoryTextOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯文字'**
+  String get categoryTextOnly;
+
+  /// No description provided for @categoryBackToManager.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回管理'**
+  String get categoryBackToManager;
+
+  /// No description provided for @categoryCreateAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建类别'**
+  String get categoryCreateAction;
+
+  /// No description provided for @temporaryBatchCanvas.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时图库批量操作 · 当前画布 {count} 张'**
+  String temporaryBatchCanvas(int count);
+
+  /// No description provided for @temporaryBatchMoveTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'整批转入「{name}」'**
+  String temporaryBatchMoveTo(String name);
+
+  /// No description provided for @temporaryUnfiledCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张未收录'**
+  String temporaryUnfiledCount(int count);
+
+  /// No description provided for @temporaryBatchMoveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'存入标准图库，退出时也会保留'**
+  String get temporaryBatchMoveHint;
+
+  /// No description provided for @temporaryBatchPickHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可将所选图片转入相册或打包 ZIP'**
+  String get temporaryBatchPickHint;
+
   /// No description provided for @icon.
   ///
   /// In zh, this message translates to:
@@ -8419,7 +10987,7 @@ abstract class AppLocalizations {
   /// No description provided for @addLibN.
   ///
   /// In zh, this message translates to:
-  /// **'加入 ({n})'**
+  /// **'加入创作 ({n})'**
   String addLibN(int n);
 
   /// No description provided for @addCharsN.
@@ -14320,12 +16888,6 @@ abstract class AppLocalizations {
   /// **'下一项'**
   String get sidebarNextEntry;
 
-  /// No description provided for @inspirationRowSnap.
-  ///
-  /// In zh, this message translates to:
-  /// **'灵感界面自动吸附'**
-  String get inspirationRowSnap;
-
   /// No description provided for @temporaryInspirationBlocks.
   ///
   /// In zh, this message translates to:
@@ -14355,6 +16917,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'编辑灵感'**
   String get editInspirationBlock;
+
+  /// No description provided for @blockEditorPlacement.
+  ///
+  /// In zh, this message translates to:
+  /// **'块编辑面板位置'**
+  String get blockEditorPlacement;
+
+  /// No description provided for @blockEditorPlacementHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击命名块时，在词块附近或提示词侧边栏旁打开编辑面板。'**
+  String get blockEditorPlacementHint;
 
   /// No description provided for @completionPlacement.
   ///
@@ -14452,6 +17026,96 @@ abstract class AppLocalizations {
   /// **'正负配对'**
   String get pairedPromptBlock;
 
+  /// No description provided for @vibeOriginalPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考原图'**
+  String get vibeOriginalPreview;
+
+  /// No description provided for @vibePreviewFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看完整比例'**
+  String get vibePreviewFull;
+
+  /// No description provided for @vibePreviewFill.
+  ///
+  /// In zh, this message translates to:
+  /// **'铺满预览'**
+  String get vibePreviewFill;
+
+  /// No description provided for @vibeDetailStrength.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认强度'**
+  String get vibeDetailStrength;
+
+  /// No description provided for @vibeDetailExtracted.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认信息提取'**
+  String get vibeDetailExtracted;
+
+  /// No description provided for @vibeEncodeOnGenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'未编码（生成时自动编码）'**
+  String get vibeEncodeOnGenerate;
+
+  /// No description provided for @vibeRemoveFromPanel.
+  ///
+  /// In zh, this message translates to:
+  /// **'从生成面板移除'**
+  String get vibeRemoveFromPanel;
+
+  /// No description provided for @materialLibrarySamples.
+  ///
+  /// In zh, this message translates to:
+  /// **'示例预览'**
+  String get materialLibrarySamples;
+
+  /// No description provided for @materialLibraryMyAssets.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的素材'**
+  String get materialLibraryMyAssets;
+
+  /// No description provided for @materialLibraryLocalFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地文件夹'**
+  String get materialLibraryLocalFolder;
+
+  /// No description provided for @publicVibeSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索公共库名称…'**
+  String get publicVibeSearchHint;
+
+  /// No description provided for @publicVibeSelectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点选公共 Vibe，确认后下载并加入创作'**
+  String get publicVibeSelectHint;
+
+  /// No description provided for @libraryCollectLocally.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏到本地'**
+  String get libraryCollectLocally;
+
+  /// No description provided for @foldLibraryImports.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入时自动成块'**
+  String get foldLibraryImports;
+
+  /// No description provided for @foldLibraryImportsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'控制灵感库、外部库、法典和 AI 助手基础预设导入的库词。关闭后可逐词编辑，语义分块预设仍会生成命名块。'**
+  String get foldLibraryImportsHint;
+
   /// No description provided for @foldAfterInspirationSave.
   ///
   /// In zh, this message translates to:
@@ -14469,12 +17133,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已存入灵感库。当前选区已变化或与其他块共用权重，保留原文。'**
   String get savedWithoutFolding;
-
-  /// No description provided for @inspirationRowSnapHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'在灵感主界面的分类栏滚动鼠标滚轮时，每次切换一排并自动对齐。'**
-  String get inspirationRowSnapHint;
 
   /// No description provided for @sidebarLocalEntries.
   ///
@@ -14793,6 +17451,150 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'收起详细设置'**
   String get proxyCollapseDetails;
+
+  /// No description provided for @modelPresetMemory.
+  ///
+  /// In zh, this message translates to:
+  /// **'按模型独立记住启用状态'**
+  String get modelPresetMemory;
+
+  /// No description provided for @modelPresetOfficial.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方预设'**
+  String get modelPresetOfficial;
+
+  /// No description provided for @modelPresetCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义'**
+  String get modelPresetCustom;
+
+  /// No description provided for @modelPresetNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建自定义'**
+  String get modelPresetNew;
+
+  /// No description provided for @modelPresetNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'无预设'**
+  String get modelPresetNone;
+
+  /// No description provided for @modelPresetOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get modelPresetOff;
+
+  /// No description provided for @modelPresetEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已启用'**
+  String get modelPresetEnabled;
+
+  /// No description provided for @modelPresetUsingCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在使用自定义'**
+  String get modelPresetUsingCustom;
+
+  /// No description provided for @modelPresetIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已关闭（无拼接）'**
+  String get modelPresetIdle;
+
+  /// No description provided for @modelPresetOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接使用画布中的原始提示词。'**
+  String get modelPresetOriginal;
+
+  /// No description provided for @modelPresetQuality.
+  ///
+  /// In zh, this message translates to:
+  /// **'正面质量词'**
+  String get modelPresetQuality;
+
+  /// No description provided for @modelPresetNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'负面预设'**
+  String get modelPresetNegative;
+
+  /// No description provided for @modelPresetView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全文'**
+  String get modelPresetView;
+
+  /// No description provided for @modelPresetCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'存为自定义'**
+  String get modelPresetCopy;
+
+  /// No description provided for @modelPresetShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的自定义预设（全模型共用）'**
+  String get modelPresetShared;
+
+  /// No description provided for @modelPresetImportSort.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖入 JSON 导入，拖动卡片排序'**
+  String get modelPresetImportSort;
+
+  /// No description provided for @modelPresetEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无自定义预设'**
+  String get modelPresetEmpty;
+
+  /// No description provided for @modelPresetBound.
+  ///
+  /// In zh, this message translates to:
+  /// **'已绑定'**
+  String get modelPresetBound;
+
+  /// No description provided for @modelPresetTemporary.
+  ///
+  /// In zh, this message translates to:
+  /// **'画布临时使用'**
+  String get modelPresetTemporary;
+
+  /// No description provided for @modelPresetReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'{model} 设为无'**
+  String modelPresetReset(String model);
+
+  /// No description provided for @modelPresetMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'Medium 档生成时使用固定的 Heavy 负面预设。'**
+  String get modelPresetMedium;
+
+  /// No description provided for @modelPresetHuman.
+  ///
+  /// In zh, this message translates to:
+  /// **'Human Focus 人物'**
+  String get modelPresetHuman;
+
+  /// No description provided for @modelPresetFurry.
+  ///
+  /// In zh, this message translates to:
+  /// **'Furry Focus 兽人'**
+  String get modelPresetFurry;
+
+  /// No description provided for @modelPresetQualityTier.
+  ///
+  /// In zh, this message translates to:
+  /// **'Quality 质量词'**
+  String get modelPresetQualityTier;
 
   /// No description provided for @promptPresetDesktopImportHint.
   ///
@@ -16345,7 +19147,7 @@ abstract class AppLocalizations {
   /// No description provided for @guideTempTipBody.
   ///
   /// In zh, this message translates to:
-  /// **'在临时图库打开「打包 ZIP」旁的箭头，可挑图转入标准图库，或只打包所选。'**
+  /// **'在临时图库打开「批量处理」，可挑图转入标准图库，或只打包所选。'**
   String get guideTempTipBody;
 
   /// No description provided for @guideToolsTip.
@@ -16383,6 +19185,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新画布默认临时图库'**
   String get guideNewTempShort;
+
+  /// No description provided for @captureCrashDumps.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留原生崩溃转储'**
+  String get captureCrashDumps;
+
+  /// No description provided for @captureCrashDumpsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows 闪退时在本机保留小型内存转储。导出报告时可单独选择是否附带。'**
+  String get captureCrashDumpsHint;
+
+  /// No description provided for @interruptedSessionNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次运行未完整退出。要导出那次的诊断报告吗？'**
+  String get interruptedSessionNotice;
+
+  /// No description provided for @cleanDiagnosticLogs.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理历史诊断日志'**
+  String get cleanDiagnosticLogs;
+
+  /// No description provided for @cleanDiagnosticLogsBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除已结束会话的诊断记录、详细文本日志和本机崩溃转储。如需反馈，请先导出。正在运行的窗口会继续记录。'**
+  String get cleanDiagnosticLogsBody;
+
+  /// No description provided for @diagnosticStorageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {size}，右侧为已结束会话可释放的空间。'**
+  String diagnosticStorageHint(String size);
+
+  /// No description provided for @diagnosticCleanupPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分诊断文件正被占用或无法删除，可稍后重试。'**
+  String get diagnosticCleanupPartial;
 }
 
 class _AppLocalizationsDelegate

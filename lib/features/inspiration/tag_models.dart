@@ -619,25 +619,29 @@ List<String> _strList(Object? v) => v is List
       ]
     : const [];
 
-/// 追加正向到**编辑器原文草稿**:每个条目各自包成一个命名折叠(名字取条目名,
-/// 单枚标签不折),加入后在编辑器里就是一个可收起的整体。
-///
-/// 去重按**定稿**判定:草稿里有折叠/禁用记号,直接分词会把记号当成标签,
-/// 既漏判也可能误判。
-String appendTagPositivesFolded(String draft, Iterable<TagEntry> entries) {
+/// Appends complete entries unless all their words already occur in the draft.
+/// Fold markers and muted words in existing text stay in place.
+String appendTagPositives(
+  String draft,
+  Iterable<TagEntry> entries, {
+  required bool asBlocks,
+}) {
   var out = draft.trim();
   final have = tokenizeSet(outputOf(out));
   for (final e in entries) {
-    final p = e.positive.trim();
+    final p = (asBlocks ? e.positive : stripFolds(e.positive)).trim();
     if (p.isEmpty) continue;
     final toks = tokenizeSet(p);
     if (toks.isNotEmpty && have.containsAll(toks)) continue;
     have.addAll(toks);
-    final piece = foldWrap(e.name, p);
+    final piece = asBlocks ? foldWrap(e.name, p) : p;
     out = out.isEmpty ? piece : '$out, $piece';
   }
   return out;
 }
+
+String appendTagPositivesFolded(String draft, Iterable<TagEntry> entries) =>
+    appendTagPositives(draft, entries, asBlocks: true);
 
 String _newTagBody(String prompt, Set<String> have, {bool deduplicate = true}) {
   var body = stripFolds(prompt).trim();
@@ -765,6 +769,16 @@ foldTagEntry(TagEntry entry) => appendTagPromptsFolded(
   entries: [entry],
   deduplicate: false,
 );
+
+/// Both import styles keep the original weights, order and muted words.
+({String positiveDraft, String negativeDraft, List<PromptFoldLink> links})
+entryPromptDraft(TagEntry entry, {required bool asBlock}) => asBlock
+    ? foldTagEntry(entry)
+    : (
+        positiveDraft: stripFolds(entry.positive).trim(),
+        negativeDraft: stripFolds(entry.negative).trim(),
+        links: const <PromptFoldLink>[],
+      );
 
 /// 编号自然序(A1 < A2 < A10,画风列表用):文本段不分大小写比较,
 /// 数字段按数值比较。

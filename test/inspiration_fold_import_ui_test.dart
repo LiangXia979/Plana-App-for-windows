@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
+import 'package:plana_app/core/ui/horizontal_scroll_strip.dart';
 import 'package:plana_app/core/util/prompt_block.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart'
@@ -27,12 +29,15 @@ import 'package:plana_app/features/generate/prompt_sections.dart';
 import 'package:plana_app/features/generate/state_codec.dart';
 import 'package:plana_app/features/generate/widgets/desktop_prompt_card.dart';
 import 'package:plana_app/features/generate/widgets/prompt_card.dart';
+import 'package:plana_app/features/generate/widgets/character_card.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/features/inspiration/inspiration_page.dart';
 import 'package:plana_app/features/inspiration/codex/codex_models.dart';
 import 'package:plana_app/features/inspiration/codex/codex_sheets.dart';
 import 'package:plana_app/features/inspiration/public_tags.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
+import 'package:plana_app/features/inspiration/widgets/char_pick_sheet.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
 import 'support/desktop_capture.dart';
 import 'support/pump_until.dart';
@@ -147,7 +152,11 @@ void main() {
   CharacterPrompt character(String id) =>
       gen.state.characters.singleWhere((c) => c.id == id);
 
-  Future<void> mount(WidgetTester tester, {Widget? proposal}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    Widget? proposal,
+    bool withCharacterCard = false,
+  }) async {
     tester.view.physicalSize = const Size(1300, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -180,15 +189,18 @@ void main() {
                             children: [
                               ?proposal,
                               const PromptCard(),
-                              for (final c
-                                  in ref.watch(generateProvider).characters)
-                                Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: DesktopPromptCard(
-                                    key: ValueKey(c.id),
-                                    charId: c.id,
+                              if (withCharacterCard)
+                                const CharacterCard()
+                              else
+                                for (final c
+                                    in ref.watch(generateProvider).characters)
+                                  Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: DesktopPromptCard(
+                                      key: ValueKey(c.id),
+                                      charId: c.id,
+                                    ),
                                   ),
-                                ),
                             ],
                           ),
                         ),
@@ -290,6 +302,210 @@ void main() {
     container.read(shellIndexProvider.notifier).select(kTabCreate);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'quick pickers add to the main or character prompts and follow both preferences',
+    (tester) async {
+      await mount(tester, withCharacterCard: true);
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      final settings = container.read(themeSettingsProvider.notifier);
+      settings.patch((s) => s.copyWith(foldLibraryImports: false));
+      await tap(tester, key('prompt-quick-inspiration'));
+      final dialog = find.byType(Dialog);
+      final l = tester.element(dialog).l10n;
+      await tap(
+        tester,
+        find.descendant(of: dialog, matching: find.text(l.catStyle)),
+      );
+      await tap(tester, key('inspiration-select-a12'));
+      await captureDesktop(tester, capture, 'quick-inspiration-picker');
+      await tap(tester, find.text(l.addLibN(1)));
+      expect(gen.state.sections.last.name, 'A12');
+      expect(gen.state.sections.last.positive, contains('artist:wlop'));
+      expect(gen.state.sections.last.foldLinks, isEmpty);
+      settings.patch((s) => s.copyWith(foldLibraryImports: true));
+      await tap(tester, key('character-quick-inspiration'));
+      expect(find.text(l.catStyle), findsNothing);
+      await tap(tester, key('inspiration-select-traveler'));
+      await tap(tester, find.text(l.addCharsN(1)));
+      final added = gen.state.characters.single;
+      expect(added.source, 'traveler');
+      expect(added.positive, contains('forest'));
+      expect(added.negative, contains('rain'));
+      expect(added.foldLinks, isNotEmpty);
+      settings.patch((s) => s.copyWith(showQuickInspiration: false));
+      await tester.pumpAndSettle();
+      expect(key('character-quick-inspiration'), findsNothing);
+      expect(key('prompt-quick-inspiration'), findsNothing);
+      expect(
+        ThemeSettings.fromJson(
+          container.read(themeSettingsProvider).toJson(),
+        ).showQuickInspiration,
+        isFalse,
+      );
+      expect(ThemeSettings.fromJson({}).showQuickInspiration, isTrue);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'quick picker orders a mouse sweep across categories and separates vertical and Shift scrolling',
+    (tester) async {
+      // Seed the on-disk library before mounting the Create entry point.
+      File('${temp.path}/tag_library.json').writeAsStringSync(
+        jsonEncode({
+          'entries': [
+            for (final entry in entries) entry.toJson(),
+            for (var i = 0; i < 22; i++)
+              TagEntry(
+                id: 'sweep-$i',
+                category: TagCategory.character,
+                name: '灵感角色横向滚动测试长名称 $i',
+                positive: 'test $i',
+                createdAt: 100 - i,
+              ).toJson(),
+          ],
+        }),
+      );
+      await mount(tester, withCharacterCard: true);
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      await tap(tester, key('prompt-quick-inspiration'));
+      final dialog = find.byType(Dialog);
+      final l = tester.element(dialog).l10n;
+      final confirm = key('quick-picker-confirm');
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tap(tester, key('inspiration-select-a12'));
+      await tap(
+        tester,
+        find.descendant(
+          of: key('quick-picker-categories'),
+          matching: find.text(l.catCharacter),
+        ),
+      );
+      final grid = tester.widget<GridView>(key('quick-picker-grid'));
+      expect(
+        (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisCount,
+        5,
+      );
+      Future<void> sweep(int from, int to) async {
+        final start = tester.getCenter(key('inspiration-card-sweep-$from'));
+        final end = tester.getCenter(key('inspiration-card-sweep-$to'));
+        final drag = await tester.startGesture(
+          start,
+          kind: PointerDeviceKind.mouse,
+        );
+        await drag.moveBy(Offset(end.dx < start.dx ? -24 : 24, 0));
+        await tester.pump();
+        await drag.moveTo(end);
+        await tester.pump();
+        await drag.up();
+        await tester.pumpAndSettle();
+      }
+
+      await sweep(4, 0);
+      expect(find.text(l.addLibN(6)), findsOneWidget);
+      expect(find.text('1. A12'), findsOneWidget);
+      expect(find.text('2. 灵感角色横向滚动测试长名称 4'), findsOneWidget);
+      expect(find.text('6. 灵感角色横向滚动测试长名称 0'), findsOneWidget);
+      await captureDesktop(tester, capture, 'quick-picker-desktop-sweep');
+      final strip = tester.widget<HorizontalScrollStrip>(
+        key('quick-picker-tray'),
+      );
+      expect(strip.controller.position.maxScrollExtent, greaterThan(0));
+      Future<void> wheel(Offset point) async {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: point,
+            kind: PointerDeviceKind.mouse,
+            scrollDelta: const Offset(0, 120),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final overTray = tester.getCenter(key('quick-picker-tray'));
+      await wheel(overTray);
+      expect(grid.controller!.offset, greaterThan(0));
+      expect(strip.controller.offset, 0);
+      final vertical = grid.controller!.offset;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await wheel(tester.getCenter(key('quick-picker-grid')));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(strip.controller.offset, greaterThan(0));
+      expect(grid.controller!.offset, vertical);
+      strip.controller.jumpTo(0);
+      grid.controller!.jumpTo(0);
+      await tester.pumpAndSettle();
+      final track = tester.getRect(key('quick-picker-tray'));
+      final thumb = await tester.startGesture(
+        Offset(track.left + 16, track.bottom - 4),
+        kind: PointerDeviceKind.mouse,
+      );
+      await thumb.moveBy(const Offset(100, 0));
+      await thumb.up();
+      await tester.pumpAndSettle();
+      expect(strip.controller.offset, greaterThan(0));
+      expect(grid.controller!.offset, 0);
+      strip.controller.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tap(tester, key('quick-unpick-tag:artist/a12'));
+      expect(find.text('1. 灵感角色横向滚动测试长名称 4'), findsOneWidget);
+      await sweep(1, 3);
+      expect(find.text(l.addLibN(2)), findsOneWidget);
+      await tap(tester, key('quick-picker-clear'));
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tester.tap(find.byTooltip(l.close).last);
+      await tester.pumpAndSettle();
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'a narrow desktop picker keeps search, selection and confirmation reachable',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() => container.read(tagLibraryProvider.future));
+      LibraryPicks? result;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    result = await showLibraryPickSheet(context);
+                  },
+                  child: const Text('Pick'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Pick'));
+      await tester.pumpAndSettle();
+      final search = key('quick-picker-search');
+      await tester.enterText(search, 'A13');
+      await tester.pumpAndSettle();
+      expect(key('inspiration-select-a12'), findsNothing);
+      await tap(tester, key('inspiration-select-a13'));
+      await tester.enterText(search, 'no matching card');
+      await tester.pumpAndSettle();
+      expect(find.text('1. A13'), findsOneWidget);
+      expect(key('quick-picker-confirm').hitTestable(), findsOneWidget);
+      await tap(tester, key('quick-picker-confirm'));
+      expect(result!.single.tag!.entry.id, 'a13');
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
 
   for (final (inCanvas, paired, unlabelled) in [
     (false, false, false),
@@ -657,6 +873,129 @@ void main() {
   }
 
   testWidgets(
+    'turning off library blocks keeps each new entry editable by name',
+    (tester) async {
+      await mount(tester);
+      await importEntries(tester, ['traveler']);
+      final original = gen.state.sections.last;
+      expect(original.foldLinks, isNotEmpty);
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldLibraryImports: false));
+      container.read(shellIndexProvider.notifier).select(kTabInspiration);
+      await tester.pumpAndSettle();
+      await importEntries(tester, ['traveler', 'cat']);
+      final rows = gen.state.sections.skip(2).toList();
+      expect(rows.map((s) => s.name), ['林间旅人', '夜色猫娘']);
+      for (final (i, row) in rows.indexed) {
+        expect(
+          (row.positive, row.negative),
+          (entries[i].positive, entries[i].negative),
+        );
+        expect((row.positiveRaw, row.negativeRaw), ('', ''));
+        expect(row.foldLinks, isEmpty);
+        expect(row.sources, [entries[i].id]);
+      }
+      expect(gen.state.sections[1].positiveRaw, original.positiveRaw);
+      container.read(shellIndexProvider.notifier).select(kTabInspiration);
+      await tester.pumpAndSettle();
+      await importEntries(tester, ['cat'], asCharacters: true);
+      final cat = gen.state.characters.last;
+      expect(
+        (cat.name, cat.source, cat.positive, cat.negative),
+        ('夜色猫娘', 'cat', entries[1].positive, entries[1].negative),
+      );
+      expect((cat.positiveRaw, cat.negativeRaw), ('', ''));
+      expect(cat.foldLinks, isEmpty);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'plain Codex sections split NAI roles and explicit append preserves the main draft',
+    (tester) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldLibraryImports: false));
+      const oldDraft = '<#原块: stars, sky#>, ~muted~';
+      gen.setPrompts(positive: outputOf(oldDraft), positiveRaw: oldDraft);
+      const inline = CodexEntry(
+        id: 'night',
+        title: '夜景',
+        tags:
+            'night, 1.4::moon, stars::, [char1+] red hair, [char1-] hat, [char2+] blue hair',
+      );
+      const fromField = CodexEntry(
+        id: 'single',
+        title: '凉夏',
+        tags: 'summer',
+        characters: [CodexCharacter('char1', '1.3::cat ears, blue eyes::')],
+      );
+      late WidgetRef view;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: Consumer(
+            builder: (_, ref, _) {
+              view = ref;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(codexAddToPrompt(view, inline), (added: 2, dropped: 0));
+      final section = gen.state.sections.last;
+      expect(
+        (section.name, section.positive, section.positiveRaw),
+        ('夜景', 'night, 1.4::moon, stars::', ''),
+      );
+      expect(section.foldLinks, isEmpty);
+      expect(gen.state.characters.map((c) => c.name), [
+        '夜景 · 角色 1',
+        '夜景 · 角色 2',
+      ]);
+      expect(gen.state.characters.first.negative, 'hat');
+      expect(gen.state.characters.last.positive, 'blue hair');
+      expect(gen.state.characters.every((c) => c.foldLinks.isEmpty), isTrue);
+      codexAddToPrompt(view, fromField);
+      expect(gen.state.characters.last.name, '凉夏');
+      final beforeAppend = gen.state;
+      codexAddToPrompt(view, fromField, asSection: false);
+      codexAddToPrompt(view, fromField, asSection: false);
+      expect(gen.state.sections, beforeAppend.sections);
+      expect(gen.state.characters, beforeAppend.characters);
+      expect(
+        gen.state.promptRaw,
+        '$oldDraft, summer, 1.3::cat ears, blue eyes::',
+      );
+      expect(
+        gen.state.prompt,
+        'stars, sky, summer, 1.3::cat ears, blue eyes::',
+      );
+      final settings = container.read(themeSettingsProvider.notifier);
+      settings.patch((s) => s.copyWith(foldLibraryImports: true));
+      expect(codexAddToPrompt(view, inline), (added: 2, dropped: 0));
+      final foldedRole = gen.state.characters[3];
+      expect(foldedRole.foldLinks.single.positiveName, foldedRole.name);
+      expect(
+        parseFolds(foldedRole.negativeRaw).single.name,
+        '${foldedRole.name}·排除',
+      );
+      expect((foldedRole.positive, foldedRole.negative), ('red hair', 'hat'));
+      expect(gen.state.characters.first.foldLinks, isEmpty);
+      expect(codexAddToPrompt(view, inline), (added: 1, dropped: 1));
+      settings.patch((s) => s.copyWith(foldLibraryImports: false));
+      gen.setModel('Anima');
+      final oldCount = gen.state.characters.length;
+      codexAddToPrompt(view, fromField);
+      expect(gen.state.characters.length, oldCount);
+      expect(gen.state.sections.last.positive, fromField.fullText);
+      expect(gen.state.sections.last.positiveRaw, isEmpty);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'codex import defaults to a complete named section, including repeated content',
     (tester) async {
       gen.setPrompts(positive: 'forest, night');
@@ -717,7 +1056,7 @@ void main() {
       expect(traveler.negativeBody, 'unwanted blur');
 
       await tap(tester, key('desktop-prompt-preset'));
-      await tap(tester, key('prompt-preset-card-none'));
+      await tap(tester, key('preset-reset'));
       await tap(tester, key('prompt-preset-manager-close'));
       expect(container.read(activePromptPresetIdProvider), 'none');
       expect(gen.state.promptFoldLinks, imported.promptFoldLinks);

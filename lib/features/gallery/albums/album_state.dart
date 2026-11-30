@@ -205,24 +205,20 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
     }
     var applied = false;
     await _edit((data) {
-      final present = {
-        for (final a in data.albums)
-          if (participants.contains(a.id)) a.id: a,
-      };
-      final previous = before.where(present.containsKey).toList();
-      final next = after.where(present.containsKey).toList();
-      if (!listEquals(present.keys.toList(), previous) ||
+      final order = data.overviewOrder;
+      final present = order.where(participants.contains).toSet();
+      final previous = before.where(present.contains).toList();
+      final next = after.where(present.contains).toList();
+      if (!listEquals(present.toList(), previous) ||
           listEquals(previous, next)) {
         return data;
       }
       var i = 0;
       applied = true;
-      return data.copyWith(
-        albums: [
-          for (final a in data.albums)
-            if (present.containsKey(a.id)) present[next[i++]]! else a,
-        ],
-      );
+      return data.withOverviewOrder([
+        for (final id in order)
+          if (present.contains(id)) next[i++] else id,
+      ]);
     });
     return applied;
   }

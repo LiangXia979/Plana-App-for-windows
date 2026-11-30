@@ -36,6 +36,7 @@ class TagFilterChips extends StatelessWidget {
     required this.onChanged,
     required this.onManageTags,
     this.edge = 14,
+    this.compact = false,
   });
 
   final List<String> tags;
@@ -43,6 +44,7 @@ class TagFilterChips extends StatelessWidget {
   final ValueChanged<InspirationTagFilter> onChanged;
   final VoidCallback onManageTags;
   final double edge;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -80,11 +82,61 @@ class TagFilterChips extends StatelessWidget {
           color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
         ),
         selectedColor: scheme.primary,
-        backgroundColor: scheme.surfaceContainerHigh,
-        side: BorderSide.none,
+        backgroundColor: compact
+            ? scheme.surfaceContainerLowest
+            : scheme.surfaceContainerHigh,
+        side: compact
+            ? BorderSide(
+                color: selected ? scheme.primary : scheme.outlineVariant,
+              )
+            : BorderSide.none,
+        materialTapTargetSize: compact
+            ? MaterialTapTargetSize.shrinkWrap
+            : null,
         showCheckmark: false,
       ),
     );
+    final chips = [
+      chip(
+        context.l10n.all,
+        !filter.active,
+        () => onChanged(const InspirationTagFilter()),
+      ),
+      chip(
+        context.l10n.favorites,
+        filter.favorites,
+        () => onChanged(filter.toggleFavorites()),
+        icon: Icons.star_rounded,
+      ),
+      for (final tag in tags)
+        chip(
+          tag,
+          filter.tags.contains(tag),
+          () => onChanged(filter.toggle(tag)),
+        ),
+    ];
+    final manage = IconButton(
+      tooltip: context.l10n.manageTagPool,
+      icon: Icon(
+        Icons.settings_outlined,
+        size: 20,
+        color: scheme.onSurfaceVariant,
+      ),
+      onPressed: onManageTags,
+    );
+    final clearTags = filter.tags.length >= 2
+        ? TextButton(
+            onPressed: () => onChanged(filter.withTags({})),
+            child: Text(context.l10n.clear),
+          )
+        : null;
+    if (compact) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        primary: false,
+        child: Row(children: [...chips, ?clearTags, manage]),
+      );
+    }
     return SizedBox(
       height: 48,
       child: Row(
@@ -93,41 +145,11 @@ class TagFilterChips extends StatelessWidget {
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.fromLTRB(edge, 4, 4, 4),
-              children: [
-                chip(
-                  context.l10n.all,
-                  !filter.active,
-                  () => onChanged(const InspirationTagFilter()),
-                ),
-                chip(
-                  '收藏',
-                  filter.favorites,
-                  () => onChanged(filter.toggleFavorites()),
-                  icon: Icons.star_rounded,
-                ),
-                for (final tag in tags)
-                  chip(
-                    tag,
-                    filter.tags.contains(tag),
-                    () => onChanged(filter.toggle(tag)),
-                  ),
-              ],
+              children: chips,
             ),
           ),
-          if (filter.tags.length >= 2)
-            TextButton(
-              onPressed: () => onChanged(filter.withTags({})),
-              child: Text(context.l10n.clear),
-            ),
-          IconButton(
-            tooltip: context.l10n.manageTagPool,
-            icon: Icon(
-              Icons.settings_outlined,
-              size: 20,
-              color: scheme.onSurfaceVariant,
-            ),
-            onPressed: onManageTags,
-          ),
+          ?clearTags,
+          manage,
           SizedBox(width: edge - 8),
         ],
       ),

@@ -20,6 +20,8 @@ import 'package:plana_app/features/generate/prompt_presets.dart';
 import 'package:plana_app/features/generate/widgets/desktop_prompt_card.dart';
 import 'package:plana_app/features/generate/widgets/prompt_card.dart';
 
+import 'support/desktop_capture.dart';
+
 class _MemoryPresets extends PromptPresetsNotifier {
   int activations = 0;
   int adds = 0;
@@ -55,7 +57,7 @@ class _MemoryPresets extends PromptPresetsNotifier {
   @override
   Future<void> setActive(String id) async {
     activations++;
-    ref.read(generateProvider.notifier).setPromptPreset(id);
+    await super.setActive(id);
   }
 
   @override
@@ -171,7 +173,11 @@ void main() {
   late _Picker picker;
   late FilePicker originalPicker;
 
-  setUpAll(() => FilePicker.platform = _Picker());
+  final frame = GlobalKey();
+  setUpAll(() async {
+    FilePicker.platform = _Picker();
+    await loadDesktopCaptureFonts();
+  });
 
   setUp(() async {
     stores = AppStores.ephemeral();
@@ -227,16 +233,20 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final theme = AppTheme.light(const Color(0xFF00897B));
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: theme.copyWith(
+            platform: TargetPlatform.windows,
+            textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
+          ),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(
               context,
             ).copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child!,
+            child: RepaintBoundary(key: frame, child: child!),
           ),
           home: Scaffold(
             body: Align(
@@ -301,6 +311,11 @@ void main() {
   }
 
   Future<void> select(WidgetTester tester, String id) async {
+    if (id == 'none') {
+      await tap(tester, key('preset-reset'));
+      expect(presets.activeId, 'none');
+      return;
+    }
     await reveal(tester, id);
     await tap(tester, presetItem(id));
     expect(key('prompt-preset-manager-dialog'), findsOneWidget);
@@ -364,7 +379,7 @@ void main() {
         );
         expect(
           dialogRect(tester, 'prompt-preset-manager-dialog').size,
-          const Size(740, 640),
+          const Size(760, 676),
         );
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
@@ -375,53 +390,92 @@ void main() {
   }
 
   testWidgets(
-    'shared manager shows all scopes and selection never changes the generation model',
+    'model tabs restore independent official tiers and cross-model custom bindings',
     (tester) async {
       gen.setModel('NAI 5.0 Full');
       gen.setPrompts(positive: 'sunrise', negative: 'rain');
       await mount(tester);
       final before = gen.state;
       await open(tester);
-      expect(
-        find.descendant(
-          of: presetItem('heavy'),
-          matching: find.byIcon(Icons.radio_button_checked),
-        ),
-        findsOneWidget,
-      );
-      expect(presets.activeId, 'heavy');
-      expect(presets.activations, 0);
-      for (final id in [
-        'heavy',
-        'light',
-        'v5-standard',
-        'v5-light',
-        'none',
-        'custom',
-        'custom-v5',
-      ]) {
-        await reveal(tester, id);
-        expect(presetItem(id), findsOneWidget);
+      for (final model in presetModelLabels.keys) {
+        expect(key('preset-model-$model'), findsOneWidget);
       }
-      expect(
-        find.descendant(of: presetItem('custom-v5'), matching: find.text('V5')),
-        findsOneWidget,
-      );
-      await select(tester, 'v5-light');
+      expect(presets.activeId, 'none');
+      await tap(tester, key('preset-positive-light'));
+      await tap(tester, key('preset-negative-furryFocus'));
+      final combined = const OfficialPromptChoice(
+        'NAI 5.0 Full',
+        'light',
+        'furryFocus',
+      ).id;
+      expect(presets.activeId, combined);
       expect(gen.state.params, same(before.params));
       expect(gen.state.prompt, before.prompt);
       expect(gen.state.negativePrompt, before.negativePrompt);
-      expect(gen.state.characters, same(before.characters));
-      gen.setModel('NAI 4.5 Full');
-      await tester.pumpAndSettle();
+      await tap(tester, key('preset-model-NAI 4.5 Curated'));
+      expect(gen.state.params.model, 'NAI 4.5 Curated');
+      expect(presets.activeId, 'none');
+      expect(key('preset-negative-furryFocus'), findsNothing);
       await select(tester, 'custom-v5');
+      await tap(tester, key('preset-model-NAI 5.0 Full'));
+      expect(presets.activeId, combined);
+      await tap(tester, key('preset-model-NAI 4.5 Curated'));
       expect(presets.activeId, 'custom-v5');
-      expect(gen.state.params.model, 'NAI 4.5 Full');
       await close(tester);
       expect(presets.activeId, 'custom-v5');
       await finish(tester);
     },
   );
+
+  testWidgets('official text can be copied, edited and shared by two models', (
+    tester,
+  ) async {
+    gen.setModel('NAI 5.0 Full');
+    await mount(tester);
+    await open(tester);
+    await captureDesktop(tester, frame, 'model-prompt-presets');
+    await tap(tester, key('preset-positive-standard'));
+    await tap(tester, key('preset-negative-humanFocus'));
+    final choice = const OfficialPromptChoice(
+      'NAI 5.0 Full',
+      'standard',
+      'humanFocus',
+    );
+    await tap(tester, key('preset-copy-official'));
+    expect(
+      tester.widget<TextField>(detailFields().at(1)).controller!.text,
+      choice.preset.positive,
+    );
+    expect(
+      tester.widget<TextField>(detailFields().at(2)).controller!.text,
+      choice.preset.negative,
+    );
+    await tester.enterText(detailFields().at(0), 'Line art');
+    await tap(tester, find.widgetWithText(FilledButton, '保存'));
+    expect(presets.activeId, choice.id);
+    await select(tester, 'created-1');
+    await tap(tester, key('preset-model-NAI 4.5 Curated'));
+    await select(tester, 'created-1');
+    expect(
+      find.descendant(
+        of: presetItem('created-1'),
+        matching: find.text('NAI 5F 已绑定'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: presetItem('created-1'),
+        matching: find.text('NAI 4.5C 已启用'),
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, key('preset-reset'));
+    await tap(tester, key('preset-model-NAI 5.0 Full'));
+    expect(presets.activeId, 'created-1');
+    await close(tester);
+    await finish(tester);
+  });
 
   testWidgets(
     'selecting custom or none preserves drafts, caret, tabs and undo',
@@ -567,17 +621,29 @@ void main() {
       await select(tester, 'extra-29');
       expect(presets.activeId, 'extra-29');
       expect(presets.activations, 1);
-      await reveal(tester, 'heavy');
-      await tap(tester, key('prompt-preset-edit-heavy'));
+      final scrollable = find
+          .descendant(
+            of: find.byType(ReorderableListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tap(tester, key('preset-view-full'));
+      expect(find.byType(SelectableText), findsWidgets);
+      await tap(tester, key('preset-copy-official'));
       final detail = dialogRect(tester, 'prompt-preset-editor-dialog');
       expect(detail.width, lessThanOrEqualTo(308));
       expect(detail.height, lessThanOrEqualTo(568));
       expect(
-        tester.widgetList<TextField>(detailFields()).every((f) => f.readOnly),
+        tester.widgetList<TextField>(detailFields()).every((f) => !f.readOnly),
         isTrue,
       );
-      expect(find.widgetWithText(FilledButton, '保存'), findsNothing);
-      await tap(tester, find.widgetWithText(TextButton, '关闭'));
+      expect(
+        tester.widget<TextField>(detailFields().at(1)).controller!.text,
+        kDefaultPromptPresets.first.positive,
+      );
+      await tap(tester, find.widgetWithText(TextButton, '取消'));
       expect(key('prompt-preset-manager-dialog'), findsOneWidget);
       expect(presets.activeId, 'extra-29');
       expect(presets.updates, 0);
@@ -600,11 +666,8 @@ void main() {
       expect(presets.current, same(before));
       expect(presets.updates, 0);
 
-      final create = tester.widget<IconButton>(
-        find.ancestor(
-          of: find.byTooltip('新建预设'),
-          matching: find.byType(IconButton),
-        ),
+      final create = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, '新建自定义'),
       );
       create.onPressed!();
       create.onPressed!();
@@ -613,7 +676,13 @@ void main() {
       await tester.enterText(detailFields().at(0), 'New preset');
       await tester.enterText(detailFields().at(1), 'soft light');
       await tester.enterText(detailFields().at(2), 'blur');
-      await tap(tester, find.text('末尾'));
+      await tap(
+        tester,
+        find.descendant(
+          of: key('prompt-preset-editor-dialog'),
+          matching: find.text('末尾'),
+        ),
+      );
       await tap(tester, find.widgetWithText(FilledButton, '保存'));
       expect(presets.adds, 1);
       var created = presets.current.presets.singleWhere(
@@ -653,7 +722,7 @@ void main() {
   );
 
   testWidgets(
-    'compact JSON import preserves state on cancel or invalid data and shows imported scope',
+    'compact JSON import preserves state on cancel or invalid data and shows placement',
     (tester) async {
       await mount(tester);
       await open(tester);
@@ -694,7 +763,7 @@ void main() {
       expect(
         find.descendant(
           of: presetItem('imported'),
-          matching: find.text('4.5 及更早'),
+          matching: find.text('正向后缀'),
         ),
         findsOneWidget,
       );

@@ -18,6 +18,8 @@
 /// 桌面主会话点击「展开」直接显示明细;移动端与创作页小助手保留详情弹层。
 library;
 
+import '../../../l10n/l10n.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -90,7 +92,7 @@ class _ResultStripState extends ConsumerState<ResultStrip>
       positive: p.positive,
       characters: chars,
       tokens: totalPromptTokens(tok, main: p.positive, parts: parts),
-      emptyNote: '和上一轮的提示词一样',
+      emptyNote: context.l10n.sameAsLastTurn,
       msg: msg,
     );
 
@@ -108,7 +110,7 @@ class _ResultStripState extends ConsumerState<ResultStrip>
                 Icon(Icons.auto_awesome, size: 14, color: scheme.outline),
                 const SizedBox(width: 6),
                 Text(
-                  '生成了 $tags tag',
+                  context.l10n.generatedNTags(tags),
                   style: context.texts.labelMedium!.copyWith(
                     color: scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
@@ -150,7 +152,7 @@ class _ResultStripState extends ConsumerState<ResultStrip>
                             words: markChangedWords(diff),
                             positive: p.positive,
                             characters: chars,
-                            emptyNote: '和上一轮的提示词一样',
+                            emptyNote: context.l10n.sameAsLastTurn,
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -189,17 +191,19 @@ class _ResultStripState extends ConsumerState<ResultStrip>
   String _title(PromptDiff diff, List<ProposalChar> chars) {
     final charsChanged = chars.isNotEmpty && _charsChanged(chars);
     if (!_live) {
-      return charsChanged ? '已写入 · ${chars.length} 个角色' : '已写入创作页';
+      return charsChanged
+          ? context.l10n.writtenNChars(chars.length)
+          : context.l10n.writtenToCreate;
     }
-    if (charsChanged) return 'AI 给了 ${chars.length} 个角色';
+    if (charsChanged) return context.l10n.aiGaveNChars(chars.length);
     // 从空白开始写的那一轮:说「新增 42」不如说清楚它是一整份。
     if (diff.removed.isEmpty &&
         diff.added.isNotEmpty &&
         (prev?.positive ?? '').trim().isEmpty) {
-      return 'AI 写了一整份提示词';
+      return context.l10n.aiWroteFull;
     }
-    if (diff.isEmpty) return '和你现在的提示词一样';
-    return 'AI 的改动';
+    if (diff.isEmpty) return context.l10n.sameAsYours;
+    return context.l10n.aiChanges;
   }
 
   /// 展开钮。做成实心小胶囊而不是图标 —— 它是这一条**唯一**的展开入口,
@@ -228,7 +232,7 @@ class _ResultStripState extends ConsumerState<ResultStrip>
             ),
             const SizedBox(width: 5),
             Text(
-              _expanded ? '收起' : '展开',
+              _expanded ? context.l10n.collapse : context.l10n.expand,
               style: context.texts.labelSmall!.copyWith(
                 color: scheme.onSecondaryContainer,
                 fontWeight: FontWeight.w700,

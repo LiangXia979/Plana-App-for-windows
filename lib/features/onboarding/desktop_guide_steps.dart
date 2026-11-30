@@ -290,7 +290,7 @@ class _GuideStorageStepState extends ConsumerState<_GuideStorageStep> {
           ),
           const Divider(height: 28),
           Text(
-            '${l.guideCurrentGallery} · ${canvas.name}',
+            '${l.guideCurrentGallery} · ${canvasDisplayName(l, canvas.name)}',
             style: text.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -402,8 +402,8 @@ class _GuideSummary extends ConsumerWidget {
         ? l.temporaryName
         : '${l.guideStandard} · ${desktopLibraryLabel(ref.watch(desktopLibraryProvider), ref.watch(albumsProvider))}';
     final modeSummary = options.temporaryForNewCanvases
-        ? '${canvas.name} · $album · ${l.guideNewTempShort}'
-        : '${canvas.name} · $album';
+        ? '${canvasDisplayName(l, canvas.name)} · $album · ${l.guideNewTempShort}'
+        : '${canvasDisplayName(l, canvas.name)} · $album';
     final folder = ref.watch(desktopSaveDirectoryProvider) ?? l.guideUnset;
     final format =
         ref.watch(saveSettingsProvider).value?.format ?? SaveFormat.png;
@@ -426,7 +426,10 @@ class _GuideSummary extends ConsumerWidget {
               child: Column(
                 children: [
                   for (final row in [
-                    (l.guideAppearance, '$appearance · ${theme.seed.label}'),
+                    (
+                      l.guideAppearance,
+                      '$appearance · ${themeColorName(l, theme.floatAccent?.key ?? theme.seed.key, theme.floatAccent?.label ?? theme.seed.label, floating: theme.float)}',
+                    ),
                     (l.guideGeneration, connection),
                     (
                       l.desktopExtensions,

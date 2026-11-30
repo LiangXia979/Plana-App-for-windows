@@ -14,12 +14,7 @@ import '../generate_state.dart';
 import '../generation_controller.dart';
 import '../loop_controller.dart';
 import '../models.dart'
-    show
-        GenParams,
-        kBatchMax,
-        stepsRangeOf,
-        isAnimaModel,
-        isKreaModel;
+    show GenParams, kBatchMax, stepsRangeOf, isAnimaModel, isKreaModel;
 import '../vibe_encoder.dart';
 import '../../import/import_panel.dart';
 import 'advanced_sheet.dart';
@@ -337,7 +332,7 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
                 const SizedBox(width: 9),
                 // 循环伴钮:进循环面板(选张数并开始);运行中高亮,面板里可停
                 Tooltip(
-                  message: l10nNow.loopGenerate,
+                  message: context.l10n.loopGenerate,
                   child: AnimatedContainer(
                     duration: Motion.fast,
                     width: 52,
@@ -667,9 +662,9 @@ class GenerationCostPill extends ConsumerWidget {
     if (quote.free) return const CostPill(cost: 0);
     return Tooltip(
       message:
-          quote.status ??
-          l10nNow.desktopTheRelayChargesPerImageCheckWalletTransactions,
-      child: CostPill(cost: 0, relayLabel: quote.label),
+          quote.statusLabel(context.l10n) ??
+          context.l10n.desktopTheRelayChargesPerImageCheckWalletTransactions,
+      child: CostPill(cost: 0, relayLabel: quote.label(context.l10n)),
     );
   }
 }
@@ -773,7 +768,14 @@ class CostPill extends StatelessWidget {
                       ),
                     ]
                   : !paid
-                  ? [Text(l10nNow.free, maxLines: 1, softWrap: false, style: style)]
+                  ? [
+                      Text(
+                        context.l10n.free,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: style,
+                      ),
+                    ]
                   : [
                       Icon(Icons.toll, size: _icon, color: fg),
                       const SizedBox(width: _gap),
@@ -1167,8 +1169,6 @@ class _ReadoutChip extends StatelessWidget {
           color: context.scheme.onSurfaceVariant,
         )
       : mono(context, size: 13);
-
-
 
   @override
   Widget build(BuildContext context) {

@@ -122,7 +122,9 @@ class _WeightConvertViewState extends ConsumerState<WeightConvertView> {
         );
         final hasOutput = _output != null && _output!.isNotEmpty;
         final input = _panel(
-          title: _dir == _Dir.sd2nai ? 'SD 提示词' : 'NAI 提示词',
+          title: _dir == _Dir.sd2nai
+              ? context.l10n.weightSdPrompt
+              : context.l10n.weightNaiPrompt,
           editor: SizedBox(
             height: height,
             child: TextField(
@@ -154,8 +156,8 @@ class _WeightConvertViewState extends ConsumerState<WeightConvertView> {
             children: [
               Tooltip(
                 message: Theme.of(context).platform == TargetPlatform.macOS
-                    ? '⌘Enter 转换'
-                    : 'Ctrl+Enter 转换',
+                    ? context.l10n.weightMacShortcut
+                    : context.l10n.weightWinShortcut,
                 child: FilledButton.icon(
                   key: const ValueKey('weight-convert-run'),
                   onPressed: _input.text.trim().isEmpty ? null : _convert,
@@ -177,7 +179,9 @@ class _WeightConvertViewState extends ConsumerState<WeightConvertView> {
           ),
         );
         final output = _panel(
-          title: _dir == _Dir.sd2nai ? 'NAI 转换结果' : 'SD 转换结果',
+          title: _dir == _Dir.sd2nai
+              ? context.l10n.weightNaiResult
+              : context.l10n.weightSdResult,
           editor: SizedBox(
             height: height,
             child: DecoratedBox(

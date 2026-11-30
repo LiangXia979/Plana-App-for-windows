@@ -37,7 +37,7 @@ Future<void> showAssistantSettings(BuildContext context) async {
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: '关闭助手设置',
+      barrierLabel: context.l10n.desktopCloseAssistantSettings,
       barrierColor: Colors.black.withValues(alpha: .12),
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (_, _, _) => const _DesktopSettingsPanel(),
@@ -186,7 +186,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    l10nNow.assistantSettings,
+                                    context.l10n.assistantSettings,
                                     style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w600,
@@ -194,29 +194,32 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                   ),
                                   SizedBox(height: 3),
                                   Text(
-                                    l10nNow.desktopChatAndCreationPreferences,
+                                    context
+                                        .l10n
+                                        .desktopChatAndCreationPreferences,
                                     style: TextStyle(fontSize: 12),
                                   ),
                                 ],
                               ),
                             ),
                             IconButton(
-                              tooltip: l10nNow.desktopCloseAssistantSettings,
+                              tooltip:
+                                  context.l10n.desktopCloseAssistantSettings,
                               onPressed: () => Navigator.pop(context),
                               icon: const Icon(Icons.close, size: 20),
                             ),
                           ],
                         ),
                       ),
-                      const TabBar(
+                      TabBar(
                         labelStyle: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                         tabs: [
-                          Tab(text: '对话'),
-                          Tab(text: '生成'),
-                          Tab(text: '资料与规则'),
+                          Tab(text: context.l10n.settingChat),
+                          Tab(text: context.l10n.generate),
+                          Tab(text: context.l10n.rulesSettingsTab),
                         ],
                       ),
                       Expanded(
@@ -225,11 +228,11 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                             : TabBarView(
                                 children: [
                                   page([
-                                    section('阅读与回复', [
+                                    section(context.l10n.chatReadingUi, [
                                       SettingStepperRow(
                                         icon: Icons.format_size,
-                                        title: l10nNow.settingMessageSize,
-                                        desc: '对话消息的文字大小',
+                                        title: context.l10n.settingMessageSize,
+                                        desc: context.l10n.chatTextSizeHint,
                                         value: s.fontSize,
                                         min: AssistantSettings.fontSizeMin,
                                         max: AssistantSettings.fontSizeMax,
@@ -241,8 +244,8 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       ),
                                       SettingRow(
                                         icon: Icons.keyboard_outlined,
-                                        title: l10nNow.streamOutput,
-                                        desc: '逐字显示回复',
+                                        title: context.l10n.streamOutput,
+                                        desc: context.l10n.streamOutputDesc,
                                         value: s.stream,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(stream: v),
@@ -250,19 +253,19 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       ),
                                       SettingRow(
                                         icon: Icons.image_outlined,
-                                        title: l10nNow.inlineImages,
-                                        desc: '生成图片仍会保存至图库',
+                                        title: context.l10n.inlineImages,
+                                        desc: context.l10n.saveInlineHint,
                                         value: s.inlineImage,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(inlineImage: v),
                                         ),
                                       ),
                                     ]),
-                                    section('侧栏图片按钮', [
+                                    section(context.l10n.sidebarImagesUi, [
                                       SettingRow(
                                         icon: Icons.image_outlined,
-                                        title: l10nNow.addImages,
-                                        desc: '在创作页侧栏显示文件选择按钮，支持多选',
+                                        title: context.l10n.addImages,
+                                        desc: context.l10n.sidebarFilesHint,
                                         value: s.showSidebarImagePicker,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(
@@ -272,8 +275,10 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       ),
                                       SettingRow(
                                         icon: Icons.photo_library_outlined,
-                                        title: l10nNow.desktopChooseFromHistory,
-                                        desc: '在创作页侧栏显示历史图片按钮',
+                                        title: context
+                                            .l10n
+                                            .desktopChooseFromHistory,
+                                        desc: context.l10n.sidebarHistHint,
                                         value: s.showSidebarHistoryPicker,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(
@@ -283,9 +288,10 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       ),
                                       SettingRow(
                                         icon: Icons.content_paste,
-                                        title:
-                                            l10nNow.desktopPasteFromClipboard,
-                                        desc: '在创作页侧栏显示图片粘贴按钮',
+                                        title: context
+                                            .l10n
+                                            .desktopPasteFromClipboard,
+                                        desc: context.l10n.sidebarPasteHint,
                                         value: s.showSidebarClipboardButton,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(
@@ -294,23 +300,23 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         ),
                                       ),
                                     ]),
-                                    section('OC 引用', [
+                                    section(context.l10n.ocReferenceUi, [
                                       SettingRow(
                                         icon: Icons.person_outline,
-                                        title: l10nNow.ocPlaceholder,
-                                        desc: l10nNow.ocPlaceholderDesc,
+                                        title: context.l10n.ocPlaceholder,
+                                        desc: context.l10n.ocPlaceholderDesc,
                                         value: s.ocPlaceholders,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(ocPlaceholders: v),
                                         ),
                                       ),
                                     ]),
-                                    section('对话记忆', [
+                                    section(context.l10n.chatMemoryUi, [
                                       ..._retrySettings(context, s, n),
                                       SettingStepperRow(
                                         icon: Icons.history,
-                                        title: l10nNow.contextTurns,
-                                        desc: '每次发送带上最近几轮对话',
+                                        title: context.l10n.contextTurns,
+                                        desc: context.l10n.contextTurnsDesc,
                                         value: s.historyTurns.toDouble(),
                                         min: AssistantSettings.historyTurnsMin
                                             .toDouble(),
@@ -327,11 +333,11 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                     ]),
                                   ]),
                                   page([
-                                    section('提示词结果', [
+                                    section(context.l10n.promptResultUi, [
                                       SettingRow(
                                         icon: Icons.notes,
-                                        title: l10nNow.plainTextFormat,
-                                        desc: '提示词只显示为文本，不导入也不出图',
+                                        title: context.l10n.plainTextFormat,
+                                        desc: context.l10n.promptTextOnlyHint,
                                         value: s.noDraw,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(noDraw: v),
@@ -344,13 +350,13 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                           (o) => o.copyWith(importTo: v),
                                         ),
                                       ),
-                                      _negativeSetting(s, n),
+                                      _negativeSetting(context, s, n),
                                     ]),
-                                    section('自动操作', [
+                                    section(context.l10n.autoActionsUi, [
                                       SettingRow(
                                         icon: Icons.draw_outlined,
-                                        title: l10nNow.autoWrite,
-                                        desc: '生成的提示词自动写回创作页',
+                                        title: context.l10n.autoWrite,
+                                        desc: context.l10n.autoWriteHint,
                                         enabled: !s.noDraw,
                                         value: s.autoImport,
                                         onChanged: (v) => n.patch(
@@ -359,8 +365,8 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       ),
                                       SettingRow(
                                         icon: Icons.bolt_outlined,
-                                        title: l10nNow.autoDraw,
-                                        desc: '提示词完成后立即生成图片',
+                                        title: context.l10n.autoDraw,
+                                        desc: context.l10n.autoDrawHint,
                                         enabled: !s.noDraw,
                                         value: s.autoGenerate,
                                         onChanged: (v) => n.patch(
@@ -370,7 +376,8 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                     ]),
                                     if (s.noDraw)
                                       Text(
-                                        l10nNow
+                                        context
+                                            .l10n
                                             .desktopPlainTextIsOnAutomaticImportAndGeneration,
                                         style: TextStyle(
                                           fontSize: 12,
@@ -380,7 +387,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       ),
                                   ]),
                                   page([
-                                    section('参考资料', [
+                                    section(context.l10n.referenceDataUi, [
                                       Padding(
                                         padding: const EdgeInsets.all(16),
                                         child: Column(
@@ -388,7 +395,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              l10nNow.libraryScope,
+                                              context.l10n.libraryScope,
                                               style: TextStyle(
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w600,
@@ -396,7 +403,8 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                             ),
                                             const SizedBox(height: 6),
                                             Text(
-                                              l10nNow
+                                              context
+                                                  .l10n
                                                   .desktopSourcesUsedToLookUpArtistPromptsAnd,
                                               style: TextStyle(
                                                 fontSize: 11,
@@ -417,12 +425,12 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         ),
                                       ),
                                     ]),
-                                    section('创作规则', [
+                                    section(context.l10n.creationRulesUi, [
                                       SettingNavRow(
                                         icon: Icons.rule_outlined,
-                                        title: l10nNow.rulePresets,
-                                        desc: '生成提示词时遵循的规则',
-                                        value: _rulesValue(ref),
+                                        title: context.l10n.rulePresets,
+                                        desc: context.l10n.rulePresetsDesc,
+                                        value: _rulesValue(context, ref),
                                         onTap: () => Navigator.of(context).push(
                                           MaterialPageRoute<void>(
                                             builder: (_) =>
@@ -431,11 +439,11 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         ),
                                       ),
                                     ]),
-                                    section('记录', [
+                                    section(context.l10n.recordUi, [
                                       SettingNavRow(
                                         icon: Icons.file_download_outlined,
-                                        title: l10nNow.exportChatLog,
-                                        desc: '保存当前对话的请求与回复',
+                                        title: context.l10n.exportChatLog,
+                                        desc: context.l10n.saveChatLogHint,
                                         value: '',
                                         onTap: () => _exportTrace(context, ref),
                                       ),
@@ -451,7 +459,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.all(12),
                         child: Text(
-                          l10nNow.desktopChangesAreSavedAutomatically,
+                          context.l10n.desktopChangesAreSavedAutomatically,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 11,
@@ -471,15 +479,18 @@ class _DesktopSettingsPanel extends ConsumerWidget {
   }
 }
 
-Widget _negativeSetting(AssistantSettings s, AssistantSettingsNotifier n) =>
-    SettingRow(
-      icon: Icons.block_outlined,
-      title: '允许 AI 修改负面提示词',
-      desc: '允许导入和直接生成使用 AI 的全局负面提示词',
-      enabled: !s.noDraw,
-      value: s.allowEditNegative,
-      onChanged: (v) => n.patch((o) => o.copyWith(allowEditNegative: v)),
-    );
+Widget _negativeSetting(
+  BuildContext context,
+  AssistantSettings s,
+  AssistantSettingsNotifier n,
+) => SettingRow(
+  icon: Icons.block_outlined,
+  title: context.l10n.allowAiNegative,
+  desc: context.l10n.allowAiNegativeHint,
+  enabled: !s.noDraw,
+  value: s.allowEditNegative,
+  onChanged: (v) => n.patch((o) => o.copyWith(allowEditNegative: v)),
+);
 
 /// Give the explanation and the full-width selection field separate space.
 class _DesktopImportChoice extends StatelessWidget {
@@ -516,8 +527,8 @@ class _DesktopImportChoice extends StatelessWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: SettingRowTexts(
-                    title: l10nNow.importMode,
-                    desc: '手动导入和自动写入使用同一位置',
+                    title: context.l10n.importMode,
+                    desc: context.l10n.importDestHint,
                   ),
                 ),
               ],
@@ -525,7 +536,7 @@ class _DesktopImportChoice extends StatelessWidget {
             const SizedBox(height: 12),
             DesktopSettingsDropdown<SectionImport>(
               id: 'assistant-import-dropdown',
-              label: l10nNow.importMode,
+              label: context.l10n.importMode,
               value: value,
               enabled: enabled,
               options: SectionImport.values,
@@ -551,7 +562,7 @@ class _SettingsSheet extends ConsumerWidget {
     final n = ref.read(assistantSettingsProvider.notifier);
     final authorized = ref.watch(assistantBotAuthorizedProvider);
     return SettingSheet(
-      title: l10nNow.assistantSettings,
+      title: context.l10n.assistantSettings,
       children: [
         if (s == null)
           const Padding(
@@ -559,11 +570,11 @@ class _SettingsSheet extends ConsumerWidget {
             child: Center(child: CircularProgressIndicator()),
           )
         else ...[
-          settingSection(context, l10nNow.settingDisplay),
+          settingSection(context, context.l10n.settingDisplay),
           SettingStepperRow(
             icon: Icons.format_size,
-            title: l10nNow.settingMessageSize,
-            desc: '对话消息的文字显示大小',
+            title: context.l10n.settingMessageSize,
+            desc: context.l10n.settingMessageSizeDesc,
             value: s.fontSize,
             min: AssistantSettings.fontSizeMin,
             max: AssistantSettings.fontSizeMax,
@@ -573,35 +584,35 @@ class _SettingsSheet extends ConsumerWidget {
           ),
           SettingRow(
             icon: Icons.keyboard_outlined,
-            title: l10nNow.streamOutput,
-            desc: '逐字显示回复',
+            title: context.l10n.streamOutput,
+            desc: context.l10n.streamOutputDesc,
             value: s.stream,
             onChanged: (v) => n.patch((o) => o.copyWith(stream: v)),
           ),
-          settingSection(context, l10nNow.settingDraw),
+          settingSection(context, context.l10n.settingDraw),
           SettingRow(
             icon: Icons.notes,
-            title: l10nNow.plainTextFormat,
+            title: context.l10n.plainTextFormat,
             desc: '提示词只显示为文本,不导入也不出图',
             value: s.noDraw,
             onChanged: (v) => n.patch((o) => o.copyWith(noDraw: v)),
           ),
           SettingChoiceRow<SectionImport>(
             icon: Icons.splitscreen_outlined,
-            title: l10nNow.importMode,
-            desc: '手动导入和自动写入使用同一位置',
+            title: context.l10n.importMode,
+            desc: context.l10n.importDestHint,
             enabled: !s.noDraw,
             value: s.importTo,
             options: SectionImport.values,
             labelOf: sectionImportLabel,
             onChanged: (v) => n.patch((o) => o.copyWith(importTo: v)),
           ),
-          _negativeSetting(s, n),
-          settingSection(context, l10nNow.aiChoice),
+          _negativeSetting(context, s, n),
+          settingSection(context, context.l10n.aiChoice),
           // 纯文本格式开着时这两项不会发生,淡显
           SettingRow(
             icon: Icons.bolt_outlined,
-            title: l10nNow.autoDraw,
+            title: context.l10n.autoDraw,
             desc: '提示词生成完成后立即开始出图',
             enabled: !s.noDraw,
             value: s.autoGenerate,
@@ -609,25 +620,25 @@ class _SettingsSheet extends ConsumerWidget {
           ),
           SettingRow(
             icon: Icons.image_outlined,
-            title: l10nNow.inlineImages,
+            title: context.l10n.inlineImages,
             desc: '生成的图片显示在对话内,同时保存至图库',
             value: s.inlineImage,
             onChanged: (v) => n.patch((o) => o.copyWith(inlineImage: v)),
           ),
           SettingRow(
             icon: Icons.draw_outlined,
-            title: l10nNow.autoWrite,
+            title: context.l10n.autoWrite,
             desc: '生成的提示词自动写回创作页,无需手动导入',
             enabled: !s.noDraw,
             value: s.autoImport,
             onChanged: (v) => n.patch((o) => o.copyWith(autoImport: v)),
           ),
-          settingSection(context, l10nNow.settingChat),
+          settingSection(context, context.l10n.settingChat),
           ..._retrySettings(context, s, n),
           SettingStepperRow(
             icon: Icons.history,
-            title: l10nNow.contextTurns,
-            desc: '每次发送带上最近几轮对话',
+            title: context.l10n.contextTurns,
+            desc: context.l10n.contextTurnsDesc,
             value: s.historyTurns.toDouble(),
             min: AssistantSettings.historyTurnsMin.toDouble(),
             max: AssistantSettings.historyTurnsMax.toDouble(),
@@ -636,7 +647,7 @@ class _SettingsSheet extends ConsumerWidget {
             onChanged: (v) =>
                 n.patch((o) => o.copyWith(historyTurns: v.round())),
           ),
-          settingSection(context, l10nNow.settingLibrary),
+          settingSection(context, context.l10n.settingLibrary),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: LibraryScopePicker(
@@ -647,29 +658,29 @@ class _SettingsSheet extends ConsumerWidget {
           ),
           SettingRow(
             icon: Icons.person_outline,
-            title: l10nNow.ocPlaceholder,
-            desc: l10nNow.ocPlaceholderDesc,
+            title: context.l10n.ocPlaceholder,
+            desc: context.l10n.ocPlaceholderDesc,
             value: s.ocPlaceholders,
             onChanged: (v) => n.patch((o) => o.copyWith(ocPlaceholders: v)),
           ),
-          settingSection(context, l10nNow.settingRules),
+          settingSection(context, context.l10n.settingRules),
           SettingNavRow(
             icon: Icons.rule_outlined,
-            title: l10nNow.rulePresets,
-            desc: '生成提示词时遵循的规则',
-            value: _rulesValue(ref),
+            title: context.l10n.rulePresets,
+            desc: context.l10n.rulePresetsDesc,
+            value: _rulesValue(context, ref),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const RulesPresetPage()),
             ),
           ),
-          settingSection(context, l10nNow.settingDebug),
+          settingSection(context, context.l10n.settingDebug),
           SettingNavRow(
             icon: Icons.bug_report_outlined,
-            title: l10nNow.exportChatLog,
+            title: context.l10n.exportChatLog,
             desc: '当前对话每一轮发给 AI 的内容和返回',
             value: switch (ref.read(assistantProvider.notifier).traceCount) {
               0 => '',
-              final n => '$n 轮',
+              final n => context.l10n.turnsN(n),
             },
             onTap: () => _exportTrace(context, ref),
           ),
@@ -682,7 +693,7 @@ class _SettingsSheet extends ConsumerWidget {
 /// 导出成一个文本文件,存到用户选的位置。内容见 `renderTraceExport`。
 Future<void> _exportTrace(BuildContext context, WidgetRef ref) async {
   if (ref.read(assistantProvider).msgs.isEmpty) {
-    hintSnack(context, l10nNow.chatEmpty, icon: Icons.info_outline);
+    hintSnack(context, context.l10n.chatEmpty, icon: Icons.info_outline);
     return;
   }
   try {
@@ -698,7 +709,7 @@ Future<void> _exportTrace(BuildContext context, WidgetRef ref) async {
     if (path != null && context.mounted) {
       hintSnack(
         context,
-        l10nNow.chatLogExported,
+        context.l10n.chatLogExported,
         icon: Icons.check_circle_outline,
       );
     }
@@ -710,12 +721,12 @@ Future<void> _exportTrace(BuildContext context, WidgetRef ref) async {
 }
 
 /// 与助手生成提示词时使用同一个画布模型。
-String _rulesValue(WidgetRef ref) {
+String _rulesValue(BuildContext context, WidgetRef ref) {
   final lib = ref.watch(rulesLibraryProvider).value;
   final model = ref.watch(generateProvider.select((g) => g.params.model));
   if (lib == null) return '';
   return lib.activeFor(rulesFamilyOf(agentImageModel(model)))?.settingsLabel ??
-      l10nNow.notEnabled;
+      context.l10n.notEnabled;
 }
 
 List<Widget> _retrySettings(

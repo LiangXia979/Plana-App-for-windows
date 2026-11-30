@@ -32,13 +32,13 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
   late ProxySoftware _software;
   late bool _expanded = widget.initiallyExpanded;
   bool _toggling = false;
-  String? _toggleError;
+  bool _toggleSaveFailed = false;
   bool _importing = false;
   int _importGeneration = 0;
-  String? _importMessage;
+  String Function(AppLocalizations)? _importMessage;
   bool _saving = false;
   bool _testing = false;
-  String? _saveMessage;
+  String Function(AppLocalizations)? _saveMessage;
   String? _testMessage;
   int _probeGeneration = 0;
 
@@ -76,14 +76,14 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     if (_toggling || _saving) return;
     setState(() {
       _toggling = true;
-      _toggleError = null;
+      _toggleSaveFailed = false;
     });
     try {
       await ref.read(networkProxyProvider.notifier).setEnabled(enabled);
     } catch (_) {
       if (mounted) {
         setState(() {
-          _toggleError = '开关已在本次运行生效，但保存失败，重启可能丢失。请检查磁盘后重试。';
+          _toggleSaveFailed = true;
         });
       }
     } finally {
@@ -110,14 +110,14 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
       if (!mounted) return;
       setState(() {
         _address.text = ref.read(networkProxyProvider).address;
-        _toggleError = null;
-        _saveMessage = '已保存并应用。新请求使用当前设置，进行中的任务和连接不会被重启。';
+        _toggleSaveFailed = false;
+        _saveMessage = (l) => l.proxyOptionsSaved;
       });
       _form.currentState!.validate();
     } catch (_) {
       if (mounted) {
         setState(() {
-          _saveMessage = '已在本次运行生效，但保存失败，重启可能丢失。请检查磁盘后重新保存。';
+          _saveMessage = (l) => l.proxyOptionsUnsaved;
         });
       }
     } finally {
@@ -144,16 +144,15 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
         return;
       }
       if (candidates.isEmpty) {
-        throw const FormatException(
-          '未找到 HTTP / Mixed 代理地址。请截取端口设置区域，或复制完整地址后粘贴。',
-        );
+        setState(() => _importMessage = (l) => l.proxyAddressNotFound);
+        return;
       }
       final selected = candidates.length == 1
           ? candidates.single
           : await showDialog<ProxyAddressCandidate>(
               context: context,
               builder: (context) => SimpleDialog(
-                title: Text(l10nNow.desktopChooseADetectedProxyAddress),
+                title: Text(context.l10n.desktopChooseADetectedProxyAddress),
                 children: [
                   for (final candidate in candidates)
                     SimpleDialogOption(
@@ -174,7 +173,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                     ),
                   SimpleDialogOption(
                     onPressed: () => Navigator.pop(context),
-                    child: Text(l10nNow.cancel),
+                    child: Text(context.l10n.cancel),
                   ),
                 ],
               ),
@@ -186,16 +185,16 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
         _address.text = selected.address;
         _software = ProxySoftware.auto;
         _changed();
-        _importMessage = '已填入 ${selected.address}，确认后点「保存并应用」。';
+        _importMessage = (l) => l.proxyAddressFilled(selected.address);
       });
       _form.currentState?.validate();
     } on FormatException catch (e) {
       if (mounted && generation == _importGeneration) {
-        setState(() => _importMessage = e.message);
+        setState(() => _importMessage = (_) => e.message);
       }
     } catch (_) {
       if (mounted && generation == _importGeneration) {
-        setState(() => _importMessage = '读取失败，请重新复制截图或代理地址后重试');
+        setState(() => _importMessage = (l) => l.proxyReadAgain);
       }
     } finally {
       if (mounted) setState(() => _importing = false);
@@ -206,7 +205,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     final content = await ref.read(proxyClipboardReaderProvider)();
     if (content.hasImage) return _recognize(await proxyClipboardImage(content));
     if (content.hasText) return parseProxyAddresses(content.text!);
-    throw const FormatException('剪贴板中没有截图或文字地址，请先复制代理设置截图或地址');
+    throw FormatException(l10nNow.proxyClipboardEmpty);
   });
 
   Future<void> _pickScreenshot() => _import(() async {
@@ -226,7 +225,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     try {
       result = await ref.read(networkProxyProbeProvider)(draft);
     } catch (_) {
-      result = '测试未完成，请检查代理地址后重试。';
+      result = l10nNow.proxyTestIncomplete;
     }
     if (!mounted) return;
     setState(() {
@@ -276,9 +275,9 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
       color: context.scheme.onSurfaceVariant,
     );
     return SettingsScaffold(
-      appBar: AppBar(title: Text(l10nNow.desktopNetworkAndProxy)),
+      appBar: AppBar(title: Text(context.l10n.desktopNetworkAndProxy)),
       body: ImageDropRegion(
-        label: l10nNow.desktopReadProxySettingsFromAScreenshot,
+        label: context.l10n.desktopReadProxySettingsFromAScreenshot,
         acceptInternal: false,
         pasteDefault: true,
         // Keep claiming repeated pastes during OCR, so they cannot fall through
@@ -309,7 +308,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  l10nNow.desktopLocalProxy,
+                                  context.l10n.desktopLocalProxy,
                                   style: context.texts.titleMedium,
                                 ),
                               ),
@@ -322,7 +321,9 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                                 child: SizedBox.square(
                                   dimension: 40,
                                   child: Icon(
-                                    _expanded ? Icons.expand_less : Icons.expand_more,
+                                    _expanded
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
                                     color: context.scheme.onSurfaceVariant,
                                   ),
                                 ),
@@ -333,23 +334,32 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(l10nNow.desktopConnectThroughClashOrAnotherProxyAppStart, style: small),
+                    Text(
+                      context
+                          .l10n
+                          .desktopConnectThroughClashOrAnotherProxyAppStart,
+                      style: small,
+                    ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(l10nNow.desktopUseLocalHTTPProxy),
-                      subtitle: Text(l10nNow.desktopTakesEffectImmediatelyUsingTheSavedAddress),
+                      title: Text(context.l10n.desktopUseLocalHTTPProxy),
+                      subtitle: Text(
+                        context
+                            .l10n
+                            .desktopTakesEffectImmediatelyUsingTheSavedAddress,
+                      ),
                       value: saved.enabled,
                       onChanged: _saving || _toggling ? null : _setEnabled,
                     ),
-                    if (_toggleError != null) ...[
-                      Text(_toggleError!, style: small),
+                    if (_toggleSaveFailed) ...[
+                      Text(context.l10n.proxyToggleUnsaved, style: small),
                       TextButton(
                         onPressed: _saving || _toggling
                             ? null
                             : () => _setEnabled(
                                 ref.read(networkProxyProvider).enabled,
                               ),
-                        child: Text(l10nNow.desktopRetrySavingProxyToggle),
+                        child: Text(context.l10n.desktopRetrySavingProxyToggle),
                       ),
                     ],
                     TextFormField(
@@ -359,7 +369,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                       autocorrect: false,
                       enableSuggestions: false,
                       decoration: InputDecoration(
-                        labelText: l10nNow.desktopHTTPOrMixedProxyAddress,
+                        labelText: context.l10n.desktopHTTPOrMixedProxyAddress,
                         hintText: kDefaultNetworkProxyAddress,
                         border: OutlineInputBorder(),
                         errorMaxLines: 3,
@@ -379,13 +389,15 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      l10nNow.desktop7890IsAnExampleUseYourProxyApp,
+                      context.l10n.desktop7890IsAnExampleUseYourProxyApp,
                       style: small,
                     ),
                     if (!_expanded && dirty)
                       TextButton(
                         onPressed: () => setState(() => _expanded = true),
-                        child: Text(l10nNow.desktopUnsavedChangesExpandToSave),
+                        child: Text(
+                          context.l10n.desktopUnsavedChangesExpandToSave,
+                        ),
                       ),
                     if (_expanded) ...[
                       const SizedBox(height: 10),
@@ -396,26 +408,32 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           OutlinedButton.icon(
                             onPressed: _saving || _importing ? null : _paste,
                             icon: const Icon(Icons.content_paste, size: 18),
-                            label: Text(_importing ? '识别中…' : '粘贴识别'),
+                            label: Text(
+                              _importing
+                                  ? context.l10n.detecting
+                                  : context.l10n.proxyPasteLabel,
+                            ),
                           ),
                           TextButton.icon(
                             onPressed: _saving || _importing
                                 ? null
                                 : _pickScreenshot,
                             icon: const Icon(Icons.image_search, size: 18),
-                            label: Text(l10nNow.desktopSelectScreenshot),
+                            label: Text(context.l10n.desktopSelectScreenshot),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        l10nNow.desktopCopyAScreenshotOrAddressThenChoosePaste,
+                        context
+                            .l10n
+                            .desktopCopyAScreenshotOrAddressThenChoosePaste,
                         style: small,
                       ),
                       if (_importMessage != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
-                          child: Text(_importMessage!),
+                          child: Text(_importMessage!(context.l10n)),
                         ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<ProxySoftware>(
@@ -423,13 +441,14 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         initialValue: _software,
                         isExpanded: true,
                         decoration: InputDecoration(
-                          labelText: l10nNow.desktopAppNameForTheConnectionPath,
+                          labelText:
+                              context.l10n.desktopAppNameForTheConnectionPath,
                           border: OutlineInputBorder(),
                         ),
                         items: [
                           DropdownMenuItem(
                             value: ProxySoftware.auto,
-                            child: Text(l10nNow.autoDetect),
+                            child: Text(context.l10n.autoDetect),
                           ),
                           DropdownMenuItem(
                             value: ProxySoftware.clash,
@@ -437,7 +456,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           ),
                           DropdownMenuItem(
                             value: ProxySoftware.other,
-                            child: Text(l10nNow.desktopProxyApplication),
+                            child: Text(context.l10n.desktopProxyApplication),
                           ),
                         ],
                         onChanged: _saving
@@ -450,8 +469,16 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
-                        title: Text(l10nNow.desktopConnectDirectlyToLocalNetworkAddresses),
-                        subtitle: Text(l10nNow.desktopBypassLocalhostLocalNamesAndPrivateIPAddresses),
+                        title: Text(
+                          context
+                              .l10n
+                              .desktopConnectDirectlyToLocalNetworkAddresses,
+                        ),
+                        subtitle: Text(
+                          context
+                              .l10n
+                              .desktopBypassLocalhostLocalNamesAndPrivateIPAddresses,
+                        ),
                         value: _bypassLocal,
                         onChanged: _saving
                             ? null
@@ -470,29 +497,48 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                                 ? null
                                 : _save,
                             icon: const Icon(Icons.check, size: 18),
-                            label: Text(_saving ? '保存中…' : '保存并应用'),
+                            label: Text(
+                              _saving
+                                  ? context.l10n.savingEllipsis
+                                  : context.l10n.proxySaveApply,
+                            ),
                           ),
                           OutlinedButton.icon(
                             onPressed: _saving || _testing || _importing
                                 ? null
                                 : _test,
                             icon: const Icon(Icons.network_check, size: 18),
-                            label: Text(_testing ? '测试中…' : '测试代理'),
+                            label: Text(
+                              _testing
+                                  ? context.l10n.proxyTestBusy
+                                  : context.l10n.proxyTestButton,
+                            ),
                           ),
-                          if (dirty) Text(l10nNow.desktopUnappliedChanges, style: small),
+                          if (dirty)
+                            Text(
+                              context.l10n.desktopUnappliedChanges,
+                              style: small,
+                            ),
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Text(l10nNow.desktopSaveAndApplyUpdatesTheAddressAppName, style: small),
+                      Text(
+                        context
+                            .l10n
+                            .desktopSaveAndApplyUpdatesTheAddressAppName,
+                        style: small,
+                      ),
                       const SizedBox(height: 6),
                       Text(
-                        l10nNow.desktopTestTheEnteredProxyWithNovelAITestingDoes,
+                        context
+                            .l10n
+                            .desktopTestTheEnteredProxyWithNovelAITestingDoes,
                         style: small,
                       ),
                       if (_saveMessage != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
-                          child: Text(_saveMessage!),
+                          child: Text(_saveMessage!(context.l10n)),
                         ),
                       if (_testMessage != null)
                         Padding(
@@ -511,11 +557,15 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l10nNow.desktopActiveConnectionPath, style: context.texts.titleSmall),
+                  Text(
+                    context.l10n.desktopActiveConnectionPath,
+                    style: context.texts.titleSmall,
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     appliedProxyRoute(
                       saved,
+                      labels: context.l10n,
                       relay: relay,
                       detected: detected,
                       environmentProxy: environmentProxy,
@@ -524,12 +574,12 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                   const SizedBox(height: 8),
                   Text(
                     saved.enabled
-                        ? '已启用本机代理：${saved.address}'
+                        ? context.l10n.localProxyAddress(saved.address)
                         : relay
-                        ? '当前通过 Cloudflare 云端转发访问 NovelAI 官方接口。'
+                        ? context.l10n.relayActiveUi
                         : environmentProxy
-                        ? '当前正使用运行环境提供的系统代理。'
-                        : '当前为直连模式（未启用应用内本机代理与云端转发）。',
+                        ? context.l10n.systemProxyUi
+                        : context.l10n.directActiveUi,
                     style: small,
                   ),
                   if (saved.enabled)
@@ -538,10 +588,15 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                       children: [
                         Text(
                           saved.software != ProxySoftware.auto
-                              ? '显示名称：已手动指定'
+                              ? context.l10n.proxyNameManual
                               : detected == ProxySoftware.auto
-                              ? '未识别出具体代理软件，暂显示为「代理软件」'
-                              : '已自动识别为 ${proxySoftwareLabel(detected)}',
+                              ? context.l10n.proxyNameGeneric
+                              : context.l10n.proxyNameDetected(
+                                  proxySoftwareLabel(
+                                    detected,
+                                    labels: context.l10n,
+                                  ),
+                                ),
                           style: small,
                         ),
                         if (saved.software == ProxySoftware.auto)
@@ -549,18 +604,22 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                             onPressed: () => ref.invalidate(
                               detectedProxySoftwareProvider(saved.address),
                             ),
-                            child: Text(l10nNow.desktopDetectAgain),
+                            child: Text(context.l10n.desktopDetectAgain),
                           ),
                       ],
                     ),
                   const SizedBox(height: 8),
                   Text(
-                    l10nNow.desktopTheLocalProxyAppliesToPlanaNetworkRequests,
+                    context
+                        .l10n
+                        .desktopTheLocalProxyAppliesToPlanaNetworkRequests,
                     style: small,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    l10nNow.desktopThePathAboveIsForOfficialNovelAIRequests,
+                    context
+                        .l10n
+                        .desktopThePathAboveIsForOfficialNovelAIRequests,
                     style: small,
                   ),
                 ],
@@ -580,8 +639,8 @@ class NaiRelayCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => _NetworkCard(
     child: SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(kNaiProxyTitle, style: context.texts.titleSmall),
-      subtitle: const Text(kNaiProxyHint),
+      title: Text(context.l10n.relayUiTitle, style: context.texts.titleSmall),
+      subtitle: Text(context.l10n.relayUiHint),
       value: ref.watch(naiProxyProvider),
       onChanged: (value) => ref.read(naiProxyProvider.notifier).set(value),
     ),

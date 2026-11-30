@@ -6,6 +6,10 @@ import 'package:path/path.dart' as p;
 
 import '../app_info.dart';
 
+abstract interface class DiagnosticHttpError implements Exception {
+  int? get status;
+}
+
 /// Local diagnostics survive process exit. Never pass request bodies or images.
 class RuntimeDiagnostics {
   RuntimeDiagnostics._(this.file, this.maxBytes, this.shareable);
@@ -58,6 +62,7 @@ class RuntimeDiagnostics {
   static RuntimeDiagnostics? initialize({
     Directory? directory,
     bool shareable = false,
+    String? windowsSession,
   }) {
     if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
       return null;
@@ -66,6 +71,7 @@ class RuntimeDiagnostics {
     final diagnostics = open(
       directory ?? defaultDirectory(),
       shareable: shareable,
+      windowsSession: windowsSession,
     );
     current = diagnostics;
     diagnostics?.installHandlers();
@@ -76,6 +82,7 @@ class RuntimeDiagnostics {
     Directory directory, {
     int maxBytes = 1024 * 1024,
     bool shareable = false,
+    String? windowsSession,
   }) {
     if (maxBytes < 128) throw ArgumentError.value(maxBytes, 'maxBytes');
     try {
@@ -97,7 +104,7 @@ class RuntimeDiagnostics {
       }
       final name =
           'dart-${DateTime.now().toUtc().microsecondsSinceEpoch}'
-          '-$pid-${_session++}.log';
+          '-$pid-${_session++}${windowsSession == null ? '' : '-s$windowsSession'}.log';
       final diagnostics = RuntimeDiagnostics._(
         File(p.join(directory.path, name))..createSync(),
         maxBytes,
@@ -177,12 +184,35 @@ class RuntimeDiagnostics {
       event(source, '${error.runtimeType}: $error\n$stack');
       return;
     }
-    // Exception messages can echo entire requests or local paths. Keep only
-    // the type and source positions from Dart packages in a shareable report.
+    event(source, safeError(error, stack));
+  }
+
+  static Map<String, Object> errorCodes(Object error) {
+    final os = switch (error) {
+      SocketException e => e.osError,
+      FileSystemException e => e.osError,
+      TlsException e => e.osError,
+      OSError e => e,
+      _ => null,
+    };
+    final http = error is DiagnosticHttpError ? error.status : null;
+    return {
+      'type': error.runtimeType.toString(),
+      if (os != null) 'osCode': os.errorCode,
+      if (http != null && http >= 100 && http <= 599) 'http': http,
+    };
+  }
+
+  static String safeError(Object error, StackTrace stack) {
     final locations = RegExp(
       r'(?:package:[\w./-]+\.dart|dart:[\w./-]+):\d+(?::\d+)?',
     ).allMatches(stack.toString()).take(12).map((match) => match[0]!);
-    event(source, [error.runtimeType, ...locations].join('\n'));
+    final codes = errorCodes(error);
+    return [
+      codes.remove('type'),
+      for (final e in codes.entries) '${e.key}=${e.value}',
+      ...locations,
+    ].join('\n');
   }
 
   void installHandlers() {

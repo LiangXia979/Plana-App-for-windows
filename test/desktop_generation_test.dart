@@ -11,6 +11,11 @@ import 'package:plana_app/core/auth/nai_keys.dart';
 import 'package:plana_app/core/net/gen_abort.dart';
 import 'package:plana_app/core/net/nai_client.dart';
 import 'package:plana_app/core/platform/desktop.dart';
+import 'package:plana_app/core/platform/generation_trace.dart';
+import 'package:plana_app/core/platform/session_history.dart';
+import 'package:plana_app/core/platform/windows_incident_report.dart';
+import 'package:archive/archive.dart';
+import 'package:plana_app/core/store/gen_settings.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/features/desktop/desktop_library_state.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
@@ -58,6 +63,8 @@ class _Client extends NaiClient {
   );
 }
 
+class _RealHttp extends HttpOverrides {}
+
 class _LoopClient extends _Client {
   _LoopClient(this.bytes, {this.steps = 28, int capacity = 4})
     : requests = List.generate(capacity, (_) => Completer<void>()),
@@ -86,6 +93,158 @@ class _LoopClient extends _Client {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'one exported generation links references, real 429 retry, stream fallback and gallery save',
+    () async {
+      final root = Directory.systemTemp.createTempSync(
+        'plana-generation-report-',
+      );
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final bytes = Uint8List.fromList(
+        img.encodePng(img.Image(width: 32, height: 32)),
+      );
+      final store = AppStores.ephemeral();
+      final wire = <Map>[];
+      final client = NaiClient(base: 'http://127.0.0.1:${server.port}');
+      server.listen((req) async {
+        if (req.uri.path == '/user/subscription') {
+          req.response.write(
+            '{"active":true,"tier":3,"trainingStepsLeft":{"fixedTrainingStepsLeft":10000}}',
+          );
+        } else {
+          wire.add(jsonDecode(await utf8.decodeStream(req)) as Map);
+          if (wire.length <= 2) {
+            req.response.statusCode = wire.length == 1 ? 429 : 404;
+            req.response.write('{"message":"private-server-body"}');
+          } else {
+            req.response.add(bytes);
+          }
+        }
+        await req.response.close();
+      });
+      final c = ProviderContainer(
+        overrides: [
+          appStoresProvider.overrideWithValue(store),
+          desktopModeProvider.overrideWithValue(true),
+          authModeProvider.overrideWith(_Auth.new),
+          naiKeysStoreProvider.overrideWith(_Keys.new),
+          naiClientProvider.overrideWith((ref, base) => client),
+        ],
+      );
+      const id = '134371441230000000-417';
+      final sessions = Directory('${root.path}/recent-sessions')..createSync();
+      SessionHistory.current = SessionHistory(sessions, id);
+      try {
+        await c.read(authModeProvider.future);
+        await c.read(naiKeysStoreProvider.future);
+        await c.read(genSettingsProvider.future);
+        await c
+            .read(genSettingsProvider.notifier)
+            .patch((s) => s.copyWith(retryOn429: true, retryDelaySecs: 0));
+        final input = GenerateState.initial().copyWith(
+          prompt: 'private-prompt-canary',
+          params: const GenParams(model: 'NAI 4.5 Full', width: 64, height: 64),
+          img2img: Img2ImgConfig(image: bytes),
+          charRefs: [
+            CharRefItem(id: 'private-reference-id', image: bytes),
+            CharRefItem(
+              id: 'private-disabled-reference',
+              image: bytes,
+              enabled: false,
+            ),
+          ],
+        );
+        final outcome = await HttpOverrides.runWithHttpOverrides(
+          () => GenerationTrace.fromAssistant(
+            77,
+            () => c.read(generationProvider.notifier).generate(using: input),
+          ),
+          _RealHttp(),
+        );
+        expect(outcome, GenOutcome.ok);
+        expect(wire, hasLength(3));
+        for (final actual in wire) {
+          expect(actual['action'], 'img2img');
+          expect(
+            actual['parameters']['director_reference_images'],
+            hasLength(1),
+          );
+        }
+        expect(c.read(galleryProvider).results, hasLength(1));
+        final target = File('${root.path}/report.zip');
+        await WindowsIncidentReport(
+          Directory('${root.path}/logs'),
+          id,
+          isCurrent: true,
+        ).export(target, includeDump: false);
+        final zip = ZipDecoder().decodeBytes(
+          target.readAsBytesSync(),
+          verify: true,
+        );
+        final readable = utf8.decode(zip.findFile('summary.txt')!.content);
+        expect(readable, contains('接口返回 HTTP 429'));
+        expect(readable, contains('参考图 2 张，启用 1 张'));
+        expect(readable, contains('成功保存 1 / 1 张'));
+        final actions = utf8.decode(zip.findFile('actions.jsonl')!.content);
+        final entries = const LineSplitter()
+            .convert(actions)
+            .map((s) => jsonDecode(s) as Map)
+            .toList();
+        List<Map> at(String stage) =>
+            entries.where((e) => e['event'] == 'generation-$stage').toList();
+        expect(at('start').single['parentOp'], 77);
+        expect(at('input').single['references'], 2);
+        expect(at('preparing').single['enabledReferences'], 1);
+        expect(
+          at('request').map(
+            (e) =>
+                (e['attempt'], e['transport'], e['img2img'], e['references']),
+          ),
+          [
+            (1, 'nai-stream', true, 1),
+            (2, 'nai-stream', true, 1),
+            (3, 'nai-single', true, 1),
+          ],
+        );
+        expect(at('response').map((e) => e['http']), [429, 404, 200]);
+        expect(at('retry').map((e) => e['reason']), [
+          'rate-limit',
+          'stream-to-single',
+        ]);
+        expect(at('received').single['bytes'], bytes.length);
+        expect(at('saving').single['target'], 'standard');
+        expect(at('save-result').single['saved'], 1);
+        expect(at('end').single['outcome'], 'ok');
+        final lastGen =
+            jsonDecode(
+                  utf8.decode(zip.findFile('report.json')!.content),
+                )['lastGeneration']
+                as List;
+        expect(
+          lastGen.length,
+          entries
+              .where((e) => (e['event'] as String).startsWith('generation-'))
+              .length,
+        );
+        for (final secret in [
+          'private-',
+          'local-test-only',
+          base64Encode(bytes),
+          '127.0.0.1',
+        ]) {
+          expect(actions, isNot(contains(secret)));
+        }
+      } finally {
+        SessionHistory.current = null;
+        c.dispose();
+        store.flushNow();
+        await store.gallery.idle;
+        await store.albums.idle;
+        await server.close(force: true);
+        root.deleteSync(recursive: true);
+      }
+    },
+  );
   test(
     'custom loop sends exactly the requested images and locks total at start',
     () async {

@@ -27,6 +27,9 @@ import '../vibe_library/vibe_cloud_sync.dart';
 import '../vibe_library/vibe_library.dart';
 import 'cloud_backup_job.dart';
 import 'drive_backup.dart';
+import 'drive_crypto.dart';
+import 'drive_vault.dart';
+import 'drive_vault_dialog.dart';
 import 'local_backup.dart';
 import 'widgets/settings_ui.dart';
 import '../../l10n/l10n.dart';
@@ -65,6 +68,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   ({DriveSection? tags, DriveSection? vibes})? _drive;
   bool _driveLoading = false;
   bool _driveRead = false;
+  int _driveReadId = 0;
 
   /// 进行中的进度(「Vibe 42/300」「推送 Vibe 3/48」),空 = 还没开始报数。
   String _progress = '';
@@ -187,6 +191,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final picked = await showImportPicker(
       context,
       title: l10nNow.desktopChooseContentToBackUp,
+      cloudAction: CloudPickerAction.planaBackup,
       confirmLabel: l10nNow.backup,
       mergeHint: false,
       options: [
@@ -194,6 +199,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           key: 'tag',
           label: l10nNow.inspirationLibrary,
           detail: l10nNow.itemsN(tagN),
+          uploadBytes: picBytes,
           size: picBytes > 0
               ? l10nNow.backupPreviewSize(fmtBytes(picBytes))
               : null,
@@ -209,6 +215,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           key: 'vibe',
           label: 'Vibe',
           detail: l10nNow.itemsN(vibeList.length),
+          uploadBytes: vibeBytes,
           size: vibeBytes > 0
               ? l10nNow.backupUploadSize(fmtBytes(vibeBytes))
               : l10nNow.backupUnchanged,
@@ -276,6 +283,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final picked = await showImportPicker(
       context,
       title: l10nNow.desktopChooseContentToRestore,
+      cloudAction: CloudPickerAction.planaRestore,
       confirmLabel: l10nNow.restore,
       options: [
         ImportOption(
@@ -322,6 +330,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   // ---- Google 云端硬盘 ----
 
   Future<void> _loadDrive() async {
+    final readId = ++_driveReadId;
     if (ref.read(googleDriveAuthProvider) == null) return;
     setState(() => _driveLoading = true);
     ({DriveSection? tags, DriveSection? vibes})? st;
@@ -330,12 +339,32 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       st = await ref.read(driveBackupProvider).status();
       ok = true;
     } catch (_) {}
-    if (mounted) {
+    if (mounted && readId == _driveReadId && ref.read(googleDriveAuthProvider) != null) {
       setState(() {
         _drive = st;
         _driveRead = ok;
         _driveLoading = false;
       });
+    }
+  }
+
+  Future<void> _driveVault() async {
+    if (!_idle || !await _ensureDrive() || !mounted) return;
+    final backup = ref.read(driveBackupProvider);
+    final scope = backup.accountScope;
+    setState(() => _busy = 'drive-vault');
+    try {
+      final changed = await DriveVaultDialog.show(
+        context,
+        repository: backup.vaultRepository(),
+        settings: backup.vaults!,
+        scope: scope,
+      );
+      if (changed && mounted) await _loadDrive();
+    } catch (e) {
+      if (mounted) hintSnack(context, vaultErrorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -430,18 +459,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
   }
 
-  Future<void> _driveBackup() async {
+  Future<void> _driveBackup({bool overwrite = false}) async {
     if (!_idle) return;
-    final tagN = ref.read(tagLibraryProvider).value?.entries.length ?? 0;
-    final vibeN = ref.read(vibeLibraryProvider).value?.length ?? 0;
-    if (tagN == 0 && vibeN == 0) {
-      hintSnack(
-        context,
-        l10nNow.desktopNoLocalContentToBackUp,
-        icon: Icons.info_outline,
-      );
-      return;
-    }
     if (!await _ensureDrive()) return;
     setState(() {
       _busy = 'drive-backup-check';
@@ -454,7 +473,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       if (mounted) {
         hintSnack(
           context,
-          e is DriveException ? e.message : l10nNow.backupDriveReadFailed('$e'),
+          e is VaultProblem || e is DriveException
+              ? vaultErrorText(e)
+              : l10nNow.backupDriveReadFailed('$e'),
           icon: Icons.cloud_off_outlined,
         );
       }
@@ -468,6 +489,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
     if (plan == null) return;
     if (!mounted) return plan.drive.close();
+    if (!plan.hasTags && !plan.hasVibes) {
+      hintSnack(context, l10nNow.desktopNoLocalContentToBackUp, icon: Icons.info_outline);
+      return plan.drive.close();
+    }
     final free = plan.free;
     final pic = plan.previewBytes, vb = plan.vibeBytes;
     bool fits(int n) => free == null || n <= free;
@@ -476,26 +501,33 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         : l10nNow.backupDriveInsufficient(fmtBytes(free));
     final picked = await showImportPicker(
       context,
-      title: l10nNow.desktopChooseContentToBackUp,
-      confirmLabel: l10nNow.backup,
+      title: overwrite ? l10nNow.driveReplaceTitle : l10nNow.driveSmartBackup,
+      cloudAction: overwrite
+          ? CloudPickerAction.driveOverwrite
+          : CloudPickerAction.driveBackup,
+      availableBytes: free,
+      notice: overwrite ? l10nNow.driveReplaceHint : l10nNow.driveMergeHint,
+      confirmLabel: overwrite ? l10nNow.driveReplaceTitle : l10nNow.backup,
       mergeHint: false,
       options: [
         ImportOption(
           key: 'tag',
           label: l10nNow.inspirationLibrary,
-          detail: l10nNow.itemsN(plan.tagCount),
+          detail: l10nNow.driveCounts(plan.tagCount, plan.cloudTagCount),
+          uploadBytes: pic,
           size: pic > 0 ? l10nNow.backupUploadPreviews(fmtBytes(pic)) : null,
-          enabled: plan.tagCount > 0 && fits(pic),
+          enabled: plan.hasTags && fits(pic),
           warning: fits(pic) ? null : full,
         ),
         ImportOption(
           key: 'vibe',
           label: 'Vibe',
-          detail: l10nNow.itemsN(plan.vibes.length),
+          detail: l10nNow.driveCounts(plan.vibeState.length, plan.cloudVibeCount),
+          uploadBytes: vb,
           size: vb > 0
               ? l10nNow.backupUploadSize(fmtBytes(vb))
               : l10nNow.backupUnchanged,
-          enabled: plan.vibes.isNotEmpty && fits(vb),
+          enabled: plan.hasVibes && fits(vb),
           warning: fits(vb) ? null : full,
         ),
       ],
@@ -520,11 +552,12 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             plan,
             inspiration: picked.contains('tag'),
             vibes: picked.contains('vibe'),
+            overwrite: overwrite,
           ),
     );
   }
 
-  Future<void> _driveRestore() async {
+  Future<void> _driveRestore({bool fromCompatible = false}) async {
     if (!_idle) return;
     if (!await _ensureDrive()) return;
     setState(() {
@@ -534,11 +567,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     DriveSnapshot? snap;
     var failed = false;
     try {
-      snap = await ref.read(driveBackupProvider).snapshot();
+      snap = await ref.read(driveBackupProvider).snapshot(
+        fromCompatible: fromCompatible,
+      );
     } catch (e) {
       failed = true;
       if (mounted) {
         hintSnack(context, switch (e) {
+          VaultProblem() => vaultErrorText(e),
           DriveException(:final message) ||
           FormatException(:final message) => message,
           _ => l10nNow.backupDriveReadFailed('$e'),
@@ -584,7 +620,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final vibes = snap.vibes;
     final picked = await showImportPicker(
       context,
-      title: l10nNow.desktopChooseContentToRestore,
+      title: fromCompatible
+          ? l10nNow.vaultImportCompatible
+          : l10nNow.desktopChooseContentToRestore,
+      cloudAction: CloudPickerAction.driveRestore,
+      notice: fromCompatible ? l10nNow.vaultImportHint : null,
       confirmLabel: l10nNow.restore,
       options: [
         ImportOption(
@@ -1039,6 +1079,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 ),
               if (driveEmail != null) ...[
                 SettingsRow(
+                  icon: Icons.enhanced_encryption_outlined,
+                  title: context.l10n.vaultTitle,
+                  value: ref.read(driveBackupProvider).vaultId == null
+                      ? context.l10n.vaultOff
+                      : context.l10n.vaultOn,
+                  onTap: idle ? _driveVault : null,
+                ),
+                SettingsRow(
                   icon: Icons.lightbulb_outline,
                   title: context.l10n.inspirationLibrary,
                   value: _driveStatus(_drive?.tags),
@@ -1071,6 +1119,21 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   collapsedShape: const Border(),
                   title: Text(context.l10n.advancedSettings),
                   children: [
+                    if (driveEmail != null &&
+                        ref.read(driveBackupProvider).vaultId != null)
+                      SettingsRow(
+                        icon: Icons.cloud_download_outlined,
+                        title: context.l10n.vaultImportCompatible,
+                        onTap: idle
+                            ? () => _driveRestore(fromCompatible: true)
+                            : null,
+                      ),
+                    if (driveEmail != null)
+                      SettingsRow(
+                        icon: Icons.cloud_upload_outlined,
+                        title: context.l10n.driveReplaceTitle,
+                        onTap: idle ? () => _driveBackup(overwrite: true) : null,
+                      ),
                     SettingsRow(
                       icon: Icons.file_open_outlined,
                       title: context.l10n.desktopDriveImportConfig,

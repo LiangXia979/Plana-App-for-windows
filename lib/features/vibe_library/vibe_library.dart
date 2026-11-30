@@ -240,7 +240,7 @@ typedef _VibeEdit = ({
 Future<List<int?>> _editVibeFilesInIsolate(List<_VibeEdit> edits) =>
     Isolate.run(() => [for (final e in edits) _editVibeFile(e)]);
 
-/// 后台 isolate:读改写一条 vibe 文件(原子替换)。返回新文本长度,失败 null。
+/// 后台 isolate:读改写一条 vibe 文件(原子替换)。返回文件字节数,失败 null。
 int? _editVibeFile(_VibeEdit ed) {
   try {
     final raw =
@@ -262,8 +262,7 @@ int? _editVibeFile(_VibeEdit ed) {
     }
     final text = jsonEncode(raw);
     final tmp = File('${ed.path}.tmp')..writeAsStringSync(text, flush: true);
-    tmp.renameSync(ed.path);
-    return text.length;
+    return tmp.renameSync(ed.path).lengthSync();
   } catch (_) {
     return null;
   }
@@ -290,6 +289,9 @@ Uint8List? _thumbPngSync(Uint8List bytes) {
     ),
   );
 }
+
+/// Stable tag stored in Vibe files, independent of the display language.
+const kVibeFavoriteTag = '收藏';
 
 /// 库索引条目(轻量,列表页只碰它和缩略图,不 parse 大 JSON)。
 class VibeEntry {
@@ -525,10 +527,12 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
                   if (t is String) t,
               ]);
           }
+          final owner = ref;
           unawaited(
             Future(() async {
+              if (!owner.mounted) return;
               await future;
-              await _adoptOrphans();
+              if (owner.mounted) await _adoptOrphans();
             }),
           );
           return [
@@ -702,6 +706,7 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
 
   /// 导入到一半被杀:文件落了盘、索引没来得及写。启动后把这些文件收回来。
   Future<void> _adoptOrphans() async {
+    final owner = ref;
     final known = {for (final e in _entries) e.fileName};
     final orphans = <String>{};
     try {
@@ -712,8 +717,9 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
         }
       }
     } catch (_) {}
-    if (orphans.isEmpty) return;
+    if (orphans.isEmpty || !owner.mounted) return;
     final got = await _scanEntries(only: orphans);
+    if (!owner.mounted) return;
     final ids = {for (final e in _entries) e.id};
     final add = [
       for (final e in got)
@@ -821,8 +827,10 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
   );
 
   /// 批量导入 .naiv4vibe 文件字节(备份恢复用):解析也在后台做。
-  Future<List<VibeEntry>> importVibeFiles(List<Uint8List> files) =>
-      _ingest(files);
+  Future<List<VibeEntry>> importVibeFiles(
+    List<Uint8List> files, {
+    void Function()? beforeWrite,
+  }) => _ingest(files, beforeWrite: beforeWrite);
 
   /// 每批这么多条交给一个后台 isolate。
   static const _ingestBatch = 10;
@@ -832,8 +840,10 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
     String fallbackName = '',
     String? originFilename,
     void Function(int done, int total)? onProgress,
-  }) async {
+    void Function()? beforeWrite,
+  }) => _editMetadata(() async {
     await future;
+    beforeWrite?.call();
     final kept = [..._entries]; // 库里原有的,按 id 就地覆盖
     final keptAt = {for (var i = 0; i < kept.length; i++) kept[i].id: i};
     final fresh = <VibeEntry>[]; // 本批新增的,最后整体插到最前
@@ -875,10 +885,16 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
     }
 
     // 与逐条 upsert 同序:新增的排在最前,后导入的更靠前
-    await _setEntries([...fresh.reversed, ...kept]);
+    final imported = {for (final entry in out) entry.id: entry};
+    final currentIds = {for (final entry in _entries) entry.id};
+    await _setEntries([
+      for (final entry in fresh.reversed)
+        if (!currentIds.contains(entry.id)) entry,
+      for (final entry in _entries) imported[entry.id] ?? entry,
+    ]);
     await enforceCap();
     return out;
-  }
+  });
 
   // ---- 导出 ----
 
@@ -902,6 +918,7 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
 
   /// [rawForUpload] 那份内容的出处,交给后台 isolate 用 [readRawMergedSync] 读。
   Future<VibeRawSource> rawSourceOf(VibeEntry e) async {
+    await _metadataWrite;
     final encs =
         <({String modelKey, double ie, String? path, String? encoding})>[];
     final hash = e.imageHash;
@@ -997,13 +1014,25 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
     fallbackIe: e.defaultInfoExtracted ?? 1.0,
   );
 
+  // Renaming, tagging and parameter edits all rewrite the same Vibe file.
+  Future<void> _metadataWrite = Future.value();
+
+  Future<T> _editMetadata<T>(Future<T> Function() edit) {
+    final result = _metadataWrite.then((_) => edit());
+    _metadataWrite = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
   /// 改名 / 默认参数:同时回写文件(name / importInfo)与索引。
   Future<void> updateMeta(
     String id, {
     String? name,
     double? defaultStrength,
     double? defaultInfoExtracted,
-  }) async {
+  }) => _editMetadata(() async {
     await future;
     final e = _byId(id);
     if (e == null) return;
@@ -1016,49 +1045,67 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
       ),
     ])).single;
     if (size == null) {
-      logd('[vibe-lib] 更新失败: ${e.id}');
-      return;
+      throw FileSystemException('Vibe metadata write failed', fileOf(e).path);
     }
+    final current = _byId(id);
+    if (current == null) return;
     await _upsert(
-      e.copyWith(
+      current.copyWith(
         name: name,
         defaultStrength: defaultStrength,
         defaultInfoExtracted: defaultInfoExtracted,
         sizeBytes: size,
       ),
     );
-  }
+  });
 
   /// 设置某条标签(整表覆盖):回写文件 tags + 索引。
-  Future<void> setTags(String id, List<String> tags) async {
+  Future<void> setTags(String id, List<String> tags) => _editMetadata(() async {
     await future;
     await _retag({id: tags});
-  }
+  });
+
+  Future<void> toggleTag(String id, String tag) => _editMetadata(() async {
+    await future;
+    final entry = _byId(id);
+    if (entry == null) return;
+    final tags = [...entry.tags];
+    if (!tags.remove(tag)) tags.add(tag);
+    await _retag({id: tags});
+  });
 
   /// 若干条换标签:文件在后台逐个改写,索引最后写一次。
   Future<void> _retag(Map<String, List<String>> tagsById) async {
-    final edits = [
-      for (final en in tagsById.entries)
-        if (_byId(en.key) case final e?) _editOf(e, tags: en.value),
-    ];
-    if (edits.isEmpty) return;
-    final sizes = await _editVibeFilesInIsolate(edits);
-    if (sizes.contains(null)) logd('[vibe-lib] 部分标签没写进文件');
-    await _setEntries([
-      for (final e in _entries)
-        if (tagsById[e.id] case final t?) e.copyWith(tags: t) else e,
+    final entries = [for (final id in tagsById.keys) ?_byId(id)];
+    if (entries.isEmpty) return;
+    final sizes = await _editVibeFilesInIsolate([
+      for (final e in entries) _editOf(e, tags: tagsById[e.id]),
     ]);
+    final savedSizes = {
+      for (var i = 0; i < entries.length; i++) entries[i].id: ?sizes[i],
+    };
+    if (sizes.contains(null)) logd('[vibe-lib] 部分标签没写进文件');
+    if (savedSizes.isNotEmpty) {
+      await _setEntries([
+        for (final e in _entries)
+          if (savedSizes[e.id] case final size?)
+            e.copyWith(tags: tagsById[e.id], sizeBytes: size)
+          else
+            e,
+      ]);
+    }
   }
 
   /// 批量给多条**追加**标签(已有则跳过)。
-  Future<void> addTagToAll(Iterable<String> ids, String tag) async {
-    await future;
-    await _retag({
-      for (final id in ids)
-        if (_byId(id) case final e? when !e.tags.contains(tag))
-          id: [...e.tags, tag],
-    });
-  }
+  Future<void> addTagToAll(Iterable<String> ids, String tag) =>
+      _editMetadata(() async {
+        await future;
+        await _retag({
+          for (final id in ids)
+            if (_byId(id) case final e? when !e.tags.contains(tag))
+              id: [...e.tags, tag],
+        });
+      });
 
   /// 全部已知标签:条目在用的 ∪ 登记表里新建的空标签,升序。
   List<String> get knownTags =>
@@ -1081,7 +1128,7 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
 
   /// 全局重命名标签(所有含 [old] 的条目改成 [neu],neu 已存在则合并去重;
   /// 仅登记、未挂条目的空标签也一并改名)。
-  Future<void> renameTag(String old, String neu) async {
+  Future<void> renameTag(String old, String neu) => _editMetadata(() async {
     await future;
     final n = neu.trim();
     if (old == n || n.isEmpty) return;
@@ -1094,10 +1141,10 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
     });
     if (_registryTags.remove(old)) _registryTags.add(n);
     await _setEntries([..._entries]);
-  }
+  });
 
   /// 全局删除标签(从所有条目移除,并从登记表移除)。
-  Future<void> removeTag(String tag) async {
+  Future<void> removeTag(String tag) => _editMetadata(() async {
     await future;
     await _retag({
       for (final e in _entries)
@@ -1109,9 +1156,9 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
     });
     _registryTags.remove(tag);
     await _setEntries([..._entries]);
-  }
+  });
 
-  Future<void> delete(String id) async {
+  Future<void> delete(String id) => _editMetadata(() async {
     await future;
     final e = _byId(id);
     if (e == null) return;
@@ -1122,7 +1169,7 @@ class VibeLibrary extends AsyncNotifier<List<VibeEntry>> {
       await thumbOf(e).delete();
     } catch (_) {}
     await _setEntries([..._entries]..removeWhere((x) => x.id == id));
-  }
+  });
 
   /// 清空整库(存储管理页):原图/缩略图/索引一并删净,不在索引里的残留也删。
   Future<void> clearAll() async {

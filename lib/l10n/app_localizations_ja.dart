@@ -9,6 +9,1245 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get vaultSetupPassword => '暗号化パスフレーズ（12 文字以上）';
+
+  @override
+  String get vaultSetupRepeat => 'パスフレーズを再入力';
+
+  @override
+  String get vaultSetupTitle => '暗号化バックアップを設定';
+
+  @override
+  String get vaultFirstSetup => '初回設定';
+
+  @override
+  String get vaultSetupSubtitle => 'クラウド保管庫のパスフレーズを設定します';
+
+  @override
+  String get vaultFirstTitle => '初回設定に復旧ファイルは不要です';
+
+  @override
+  String get vaultFirstBody =>
+      '次の画面で復旧コードが発行され、オフライン復旧ファイルを保存できます。パスフレーズを忘れたりクラウドの鍵ファイルを失った場合に備え、両方を保管してください。';
+
+  @override
+  String get vaultSetupAction => '作成して復旧コードを発行';
+
+  @override
+  String get vaultMissingBadge => '鍵ファイルがありません';
+
+  @override
+  String get vaultMissingSubtitle => 'クラウド保管庫を自動で解除できません';
+
+  @override
+  String get vaultMissingTitle => 'クラウドの鍵ファイル（evault.json）がありません';
+
+  @override
+  String get vaultMissingBody =>
+      '保存しておいたオフライン復旧ファイルを選び、復旧コードを入力すると、既存のバックアップに再びアクセスできます。';
+
+  @override
+  String get vaultNoFile => '復旧ファイルが手元にない場合';
+
+  @override
+  String get vaultContinueCompatible => '互換モードを続ける';
+
+  @override
+  String get vaultRecoverTitle => 'オフラインで復旧してパスフレーズを再設定';
+
+  @override
+  String get vaultRecoverSubtitle => '復旧ファイルを確認し、既存のバックアップに新しいパスフレーズを設定します';
+
+  @override
+  String get vaultRecoveryStep => '復旧ファイルと復旧コードを入力';
+
+  @override
+  String get vaultNewPassStep => '保管庫に新しいパスフレーズを設定';
+
+  @override
+  String get vaultRecoveryFileHint => 'エクスポート済みの plana-recovery-*.json を選択';
+
+  @override
+  String get vaultCodeHint => '40 桁の16進数を入力してください。ハイフンは省略できます。';
+
+  @override
+  String get vaultPasswordHint => '覚えやすい長めのパスフレーズを入力';
+
+  @override
+  String get vaultRepeatHint => '確認のため同じパスフレーズを再入力';
+
+  @override
+  String get vaultMatch => '一致しています';
+
+  @override
+  String get vaultMismatch => 'パスフレーズが一致しません';
+
+  @override
+  String get vaultResetAction => '復旧して再設定';
+
+  @override
+  String get backupChooseSections => '同期する内容を選択';
+
+  @override
+  String backupSelection(int count, int total) {
+    return '$total 項目中 $count 項目を選択';
+  }
+
+  @override
+  String backupApproximate(String size) {
+    return '約 $size';
+  }
+
+  @override
+  String get backupSelectOne => '1 項目以上選択してください';
+
+  @override
+  String get backupPlanaUploadHint => '選んだカテゴリをバックグラウンドで Plana クラウドに送信します';
+
+  @override
+  String get backupPlanaRestoreHint => 'Plana クラウドのデータを ID ごとにこの端末の内容と統合します';
+
+  @override
+  String get backupDriveUploadHint => 'PC とクラウドの差分を比較し、変更を同期します';
+
+  @override
+  String get backupDriveRestoreHint => 'Google ドライブの最新バックアップをこの PC に復元します';
+
+  @override
+  String get backupReplaceSubtitle => 'Google ドライブの選択したカテゴリを、この PC の内容で置き換えます';
+
+  @override
+  String get backupMergeTitle => '双方向の統合について';
+
+  @override
+  String get backupReplaceWarning => 'クラウドを上書き';
+
+  @override
+  String get backupCloudOnlyRemoved => 'クラウドにのみ存在する項目は削除されます';
+
+  @override
+  String get backupWillReplace => 'クラウドの一覧をこの PC の内容に置き換えます';
+
+  @override
+  String get backupStartAction => 'バックアップ開始';
+
+  @override
+  String get backupRestoreAction => '復元開始';
+
+  @override
+  String get backupReplaceAction => 'クラウドの上書きを確定';
+
+  @override
+  String get vaultImportCompatible => '互換バックアップから取り込む';
+
+  @override
+  String get vaultImportHint =>
+      '旧版スマホのバックアップをこの端末に統合します。その後 Google ドライブへのバックアップで暗号化保管庫に保存できます。';
+
+  @override
+  String get vaultTitle => '暗号化バックアップ';
+
+  @override
+  String get vaultOff => '互換モード';
+
+  @override
+  String get vaultOn => '暗号化中';
+
+  @override
+  String get vaultIntro =>
+      'インスピレーション、プレビュー画像、Vibe を暗号化します。旧版のスマホは互換モードのバックアップを使います。履歴は別々に保持されます。';
+
+  @override
+  String get vaultCreate => '暗号化保管庫を作成';
+
+  @override
+  String get vaultUnlock => '保管庫のロックを解除';
+
+  @override
+  String get vaultPassword => 'バックアップのパスフレーズ';
+
+  @override
+  String get vaultNewPassword => '新しいパスフレーズ（12文字以上）';
+
+  @override
+  String get vaultRepeat => '新しいパスフレーズを再入力';
+
+  @override
+  String get vaultPassHint => '12文字以上の同じパスフレーズを2回入力してください。';
+
+  @override
+  String get vaultCode => '復旧コード';
+
+  @override
+  String get vaultKeepCode =>
+      '復旧コードを安全な場所にオフラインで保管してください。復旧ファイルも保存すれば、クラウド上の鍵ファイルを失っても復元できます。';
+
+  @override
+  String get vaultSaveRecovery => '復旧ファイルを保存';
+
+  @override
+  String get vaultSavedRecovery => '復旧ファイルを保存しました';
+
+  @override
+  String get vaultSavedCode => '復旧コードを保存しました';
+
+  @override
+  String get vaultEnable => '暗号化バックアップを有効にする';
+
+  @override
+  String get vaultSwitch => '互換モードに切り替える';
+
+  @override
+  String get vaultSwitchHint => '次のバックアップは互換モードに平文で保存されます。既存の暗号化バックアップは保持されます。';
+
+  @override
+  String get vaultChange => 'パスフレーズを変更';
+
+  @override
+  String get vaultChangeHint =>
+      '現在のパスフレーズまたは復旧コードで確認し、新しいパスフレーズを設定します。ファイルの再アップロードは不要です。';
+
+  @override
+  String get vaultRecover => 'オフライン復旧ファイルを使用';
+
+  @override
+  String get vaultChooseFile => 'オフライン復旧ファイルを選択';
+
+  @override
+  String get vaultRepairHint =>
+      'この保管庫の復旧ファイルを選び、復旧コードを入力して、既存のバックアップに新しいパスフレーズを設定します。';
+
+  @override
+  String get vaultDeviceHint => 'この端末ではシステムの安全なストレージに鍵を保存します。';
+
+  @override
+  String get vaultUnlockFailed =>
+      '認証に失敗しました。パスフレーズ、復旧コード、バックアップファイルの破損を確認してください。';
+
+  @override
+  String get vaultLockedHint => '「暗号化バックアップ」を開いてこの端末のロックを解除してください。';
+
+  @override
+  String get vaultMissing => 'クラウドの鍵ファイルがありません。この保管庫のオフライン復旧ファイルを使用してください。';
+
+  @override
+  String get vaultAmbiguous => '鍵ファイルが複数見つかりました。対応する復旧ファイルで保管庫を選択してください。';
+
+  @override
+  String get vaultWrong => '復旧ファイルまたは鍵がこのアカウントの保管庫と一致しません。';
+
+  @override
+  String get vaultInvalid =>
+      '暗号化ファイルの形式、整合性、またはバージョンを確認できません。ファイルを確認して再試行してください。';
+
+  @override
+  String get quickInspirationButton => 'ひらめき選択ボタン';
+
+  @override
+  String get quickInspirationButtonHint => 'メインとキャラクターのプロンプトの横にライブラリボタンを表示します。';
+
+  @override
+  String get removeCurrentImage => '現在の画像を取り外す';
+
+  @override
+  String get selectInspiration => 'ひらめきを選択';
+
+  @override
+  String get selectCharacter => 'キャラクターを選択';
+
+  @override
+  String get replaceCharacter => 'キャラクターを置き換え';
+
+  @override
+  String replaceFromInspiration(String name) {
+    return 'このキャラクターのプロンプトを「$name」のものに置き換えますか？';
+  }
+
+  @override
+  String get quickAvatarHint => 'クリックでプレビュー、右クリックでキャラクターを変更';
+
+  @override
+  String get promptTabPositive => 'プロンプト';
+
+  @override
+  String get promptTabNegative => '除外';
+
+  @override
+  String get enterPromptHint => 'プロンプトを入力…';
+
+  @override
+  String get expandPrompt => 'プロンプトを展開';
+
+  @override
+  String get collapsePrompt => 'プロンプトを折りたたむ';
+
+  @override
+  String get tapExpandPrompt => 'クリックしてプロンプトを展開・編集…';
+
+  @override
+  String get selectSection => 'セクションを選択';
+
+  @override
+  String get sectionPrompt => 'セクションのプロンプト';
+
+  @override
+  String get expandSectionPrompt => 'セクションのプロンプトを展開';
+
+  @override
+  String get collapseSectionPrompt => 'セクションのプロンプトを折りたたむ';
+
+  @override
+  String get disableSection => 'セクションを無効にする';
+
+  @override
+  String get enableSection => 'セクションを有効にする';
+
+  @override
+  String get expandCharacterPrompt => 'キャラクターのプロンプトを展開';
+
+  @override
+  String get collapseCharacterPrompt => 'キャラクターのプロンプトを折りたたむ';
+
+  @override
+  String get avatarUnavailable => 'キャラクター画像を読み込めません';
+
+  @override
+  String get chooseSaveFolder => '保存先フォルダーを選択';
+
+  @override
+  String get continueProcessing => '編集を続ける';
+
+  @override
+  String get useImageAsInput => '現在の画像を img2img に使用';
+
+  @override
+  String get noImg2img => 'このモデルは img2img に対応していません';
+
+  @override
+  String get loadingImageUi => '読み込み中';
+
+  @override
+  String get baseImageAction => 'ベース画像として使用';
+
+  @override
+  String get saveArtworkUi => '作品を保存';
+
+  @override
+  String get allTimeUi => '全期間';
+
+  @override
+  String get noGroupUi => 'グループ化なし';
+
+  @override
+  String get groupUi => 'グループ';
+
+  @override
+  String get backToGalleryList => 'ギャラリー一覧に戻る';
+
+  @override
+  String get autoByDate => '日付ごとに自動選択';
+
+  @override
+  String get viewEveryImage => 'すべての画像を表示';
+
+  @override
+  String get browseSaveHere => 'ここで閲覧・保存';
+
+  @override
+  String get selectedDateUi => '選択した日付';
+
+  @override
+  String get pleaseChoose => '選択してください';
+
+  @override
+  String get roundBrushUi => '丸ブラシ';
+
+  @override
+  String get squareBrushUi => '四角ブラシ';
+
+  @override
+  String get rectSelectUi => '矩形選択';
+
+  @override
+  String get edgeTopUi => '上';
+
+  @override
+  String get edgeBottomUi => '下';
+
+  @override
+  String get edgeLeftUi => '左';
+
+  @override
+  String get edgeRightUi => '右';
+
+  @override
+  String get edgeInteger => '0 以上の整数を入力してください';
+
+  @override
+  String get edgeHelp =>
+      '各辺は 64 ピクセル単位で切り上げられ、追加領域には自動でマスクがかかります。再度開くとさらに拡張できます。';
+
+  @override
+  String get globalTextSize => 'アプリ全体の文字サイズ';
+
+  @override
+  String get pageAlignUi => 'ページの配置';
+
+  @override
+  String get navBarUi => 'ナビゲーションバー';
+
+  @override
+  String get hideAiTopHint => 'オフにすると上部ナビゲーションの AI アシスタントを非表示にします。';
+
+  @override
+  String get collapsePromptOption => 'プロンプトカードの折りたたみ';
+
+  @override
+  String get collapsePromptOptionHint =>
+      'メイン・セクション・キャラクターのプロンプトカードを折りたためるようにします。';
+
+  @override
+  String get compactRolesHint => '顔画像を隠し、名前・位置・プロンプトを表示します。';
+
+  @override
+  String get botUnauthorizedUi => '未認証';
+
+  @override
+  String get expiresOnUi => '有効期限';
+
+  @override
+  String get backendUi => 'バックエンド';
+
+  @override
+  String get revokeUi => '解除';
+
+  @override
+  String get noBotHint => '生成するには Bot アカウントを認証してください。';
+
+  @override
+  String get useBotGeneration => 'Bot アカウントで画像を生成します。料金は月ごとに精算されます。';
+
+  @override
+  String get relayUiTitle => 'NovelAI クラウド中継';
+
+  @override
+  String get relayUiHint =>
+      'ローカルプロキシがなく NovelAI に直接接続できない場合、Plana の Cloudflare 中継を利用できます。トークンとリクエスト内容は中継サービスを経由します。Clash などのプロキシや Bot アカウントを利用する場合は通常オフのままで構いません。';
+
+  @override
+  String get relayActiveUi => 'Cloudflare 中継経由で NovelAI 公式 API に接続しています。';
+
+  @override
+  String get systemProxyUi => 'システムのプロキシを使用しています。';
+
+  @override
+  String get directActiveUi => '直接接続中です。アプリ内プロキシとクラウド中継はオフです。';
+
+  @override
+  String get rulesSettingsTab => '資料とルール';
+
+  @override
+  String get chatReadingUi => '表示と返信';
+
+  @override
+  String get chatTextSizeHint => '会話メッセージの文字サイズ';
+
+  @override
+  String get saveInlineHint => '生成した画像はギャラリーにも保存されます。';
+
+  @override
+  String get sidebarImagesUi => 'サイドバーの画像ボタン';
+
+  @override
+  String get sidebarFilesHint => '作成画面のサイドバーにファイル選択ボタンを表示します。複数選択できます。';
+
+  @override
+  String get sidebarHistHint => '作成画面のサイドバーに画像履歴ボタンを表示します。';
+
+  @override
+  String get sidebarPasteHint => '作成画面のサイドバーに画像の貼り付けボタンを表示します。';
+
+  @override
+  String get ocReferenceUi => 'OC の参照';
+
+  @override
+  String get chatMemoryUi => '会話の記憶';
+
+  @override
+  String get promptResultUi => 'プロンプトの結果';
+
+  @override
+  String get promptTextOnlyHint => 'プロンプトをテキストで表示し、インポートと画像生成を省略します。';
+
+  @override
+  String get autoActionsUi => '自動操作';
+
+  @override
+  String get autoWriteHint => '生成したプロンプトを作成画面に書き込みます。';
+
+  @override
+  String get autoDrawHint => 'プロンプトが完成したらすぐに画像を生成します。';
+
+  @override
+  String get referenceDataUi => '参考資料';
+
+  @override
+  String get creationRulesUi => '作成ルール';
+
+  @override
+  String get recordUi => '記録';
+
+  @override
+  String get saveChatLogHint => '現在の会話のリクエストと返信を保存します。';
+
+  @override
+  String get allowAiNegative => 'AI が負のプロンプトを編集できるようにする';
+
+  @override
+  String get allowAiNegativeHint => 'インポートや直接生成に AI のグローバル負プロンプトを使用します。';
+
+  @override
+  String get importDestHint => '手動インポートと自動書き込みに同じ位置を使用します。';
+
+  @override
+  String get closeTempChat => '一時チャットを閉じる';
+
+  @override
+  String get sendShortcutUi => 'Enter で送信・Shift + Enter で改行';
+
+  @override
+  String get preparingImages => '画像を準備中…';
+
+  @override
+  String get emptyHistoryFilter => '一致する会話はありません';
+
+  @override
+  String get historyEmptyHint => '会話履歴はまだありません。通常のチャットを始めるとここに表示されます。';
+
+  @override
+  String get unpinUi => '固定を解除';
+
+  @override
+  String get pinUi => '固定';
+
+  @override
+  String get emptyRequired => '未入力';
+
+  @override
+  String get optionalParen => '（任意）';
+
+  @override
+  String get exampleCharacter => '例：1girl, cat ears, white hair';
+
+  @override
+  String get exampleScene => '例：cherry blossoms, garden, sunlight';
+
+  @override
+  String get ocPreviewHint => 'キャラクターの全身が見える縦長画像（832×1216）がおすすめです。';
+
+  @override
+  String get stylePreviewHint => '横長 1216×832・画風のサンプルは4枚。1枚目がカバーになります。';
+
+  @override
+  String get portraitHint => '縦長 832×1216 を推奨';
+
+  @override
+  String get landscapeHint => '横長 1216×832 を推奨';
+
+  @override
+  String get sceneSizeHint => 'シーンの雰囲気が伝わる正方形画像（1024×1024）がおすすめです。';
+
+  @override
+  String get linkBotHint => '公開ライブラリを使用するには Bot 認証が必要です。';
+
+  @override
+  String get publicUnavailable => '公開ライブラリを読み込めませんでした';
+
+  @override
+  String get emptyPublic => '公開ライブラリにはまだ項目がありません';
+
+  @override
+  String noneInCategory(String category) {
+    return '「$category」にはまだ項目がありません';
+  }
+
+  @override
+  String noCategoryMatches(String category) {
+    return '「$category」に一致する項目はありません';
+  }
+
+  @override
+  String newInCategory(String category) {
+    return '「$category」の項目を作成';
+  }
+
+  @override
+  String editInCategory(String category) {
+    return '「$category」の項目を編集';
+  }
+
+  @override
+  String nameInCategory(String category) {
+    return '「$category」の項目名を入力';
+  }
+
+  @override
+  String sortModeTip(String mode) {
+    return '並べ替え：$mode';
+  }
+
+  @override
+  String aliasesAdded(int n) {
+    return '（$n 件追加済み）';
+  }
+
+  @override
+  String movePickedUi(int n) {
+    return '移動（$n）';
+  }
+
+  @override
+  String copyPickedUi(int n) {
+    return 'コピー（$n）';
+  }
+
+  @override
+  String pasteImageShortcut(String shortcut) {
+    return 'クリップボードから画像を貼り付け（$shortcut）';
+  }
+
+  @override
+  String imageSizeUi(int width, int height) {
+    return 'サイズ $width×$height';
+  }
+
+  @override
+  String perImagePrice(String price) {
+    return '$price/枚';
+  }
+
+  @override
+  String totalImagePrice(String price, String total) {
+    return '$price・合計 $total';
+  }
+
+  @override
+  String get expandHistoryUi => '履歴を展開';
+
+  @override
+  String historyCountUi(int n) {
+    return '履歴・$n';
+  }
+
+  @override
+  String historyPartUi(int n, int total) {
+    return '履歴・$n / $total';
+  }
+
+  @override
+  String expandEdgeMore(String edge) {
+    return '$edgeを 64 ピクセル拡張';
+  }
+
+  @override
+  String expandEdgeLess(String edge) {
+    return '$edgeを 64 ピクセル縮小';
+  }
+
+  @override
+  String get aiSectionTarget => 'AI 専用セクション';
+
+  @override
+  String get appendMainTarget => 'メインプロンプトの末尾に追加';
+
+  @override
+  String get bothLibrariesUi => 'ローカル・公開ライブラリ';
+
+  @override
+  String get unusedLibrariesHint => 'ひらめきライブラリの項目を使用しません。';
+
+  @override
+  String get localLibraryHint => '自作の項目とお気に入りを使用します。';
+
+  @override
+  String get bothLibrariesHint => 'ローカルと公開ライブラリの項目を使用します。';
+
+  @override
+  String get desktopDragPhotoHint =>
+      '0.2 秒長押しで複数選択。画像を右クリックするとプレビュー、設定の再利用、保存、削除ができます。';
+
+  @override
+  String get mobilePhotoHint => '画像を長押しするとプレビュー、インポート、保存、削除ができます。';
+
+  @override
+  String emptyCategoryNew(String category) {
+    return '「$category」にはまだ項目がありません。右上の＋から追加できます。';
+  }
+
+  @override
+  String localCategoryTitle(String category) {
+    return 'マイ$category';
+  }
+
+  @override
+  String publicCategoryTitle(String category) {
+    return '公開$category';
+  }
+
+  @override
+  String favoriteCategoryTitle(String category) {
+    return 'お気に入りの$category';
+  }
+
+  @override
+  String visibleEntriesCount(int n) {
+    return '$n 件の項目';
+  }
+
+  @override
+  String visibleCharCount(int n) {
+    return '$n キャラクター';
+  }
+
+  @override
+  String localProxyAddress(String address) {
+    return 'ローカルプロキシ：$address';
+  }
+
+  @override
+  String saveFolderStatus(String folder) {
+    return '保存先：$folder';
+  }
+
+  @override
+  String get clickFolderHint => 'クリックしてフォルダーを変更';
+
+  @override
+  String get chooseAssetName => '作品の保存先を選択';
+
+  @override
+  String selectionMetaReadFail(String error) {
+    return '画像を読み込めませんでした：$error';
+  }
+
+  @override
+  String historyImageReadFail(String error) {
+    return '履歴画像を読み込めませんでした：$error';
+  }
+
+  @override
+  String readMetaFail(String error) {
+    return 'メタデータを読み込めませんでした：$error';
+  }
+
+  @override
+  String get chooseIncidentSession => '書き出すセッションを選択';
+
+  @override
+  String assistantImageLimit(int n) {
+    return '1 件のメッセージに添付できる画像は $n 枚までです';
+  }
+
+  @override
+  String assistantImageNumber(int n) {
+    return '画像 $n';
+  }
+
+  @override
+  String assistantAttachedCount(int n) {
+    return '画像 $n 枚を添付済み';
+  }
+
+  @override
+  String assistantImageName(int n, String name) {
+    return '画像 $n：$name';
+  }
+
+  @override
+  String assistantAttachmentTitle(int n, int total) {
+    return '添付画像 $n / $total';
+  }
+
+  @override
+  String removeNamedImage(String label) {
+    return '$label を外す';
+  }
+
+  @override
+  String get chooseImageUpdate => 'ファイル選択を開けません。アプリを更新して再試行してください';
+
+  @override
+  String get chooseImageRetry => '画像選択を開けません。もう一度お試しください';
+
+  @override
+  String get clipboardImageFailed => 'クリップボードの画像を読み取れません';
+
+  @override
+  String get editAskLaterHint =>
+      '保存するとこの質問から答え直し、それ以降の会話を置き換えます。作成画面へのインポート内容は残ります。';
+
+  @override
+  String get editAskHint => '保存するとこの質問にもう一度回答します。';
+
+  @override
+  String get editAnswerHint => '保存後は編集した返信内容を使って会話を続けます。';
+
+  @override
+  String get editAskLabel => '質問内容';
+
+  @override
+  String get editAnswerLabel => '返信本文';
+
+  @override
+  String get saveAndAnswer => '保存して再回答';
+
+  @override
+  String get proxyOcrLength => '文字数が多すぎます。プロキシのポート設定だけを撮影してください';
+
+  @override
+  String get proxyImageAddress => '画像・テキスト内のアドレス';
+
+  @override
+  String get proxyHostPort => 'ホストとポート';
+
+  @override
+  String get proxyLocalMixed => 'ローカル HTTP / Mixed ポート';
+
+  @override
+  String get proxyMaxScreenshot => '32 MB 以下のプロキシ設定画像を 1 枚選んでください';
+
+  @override
+  String get proxyNoOcr => 'この環境では画像認識を利用できません。プロキシアドレスを貼り付けてください';
+
+  @override
+  String get proxyCropScreenshot => '画像が大きすぎます。ポート設定だけを撮影して再試行してください';
+
+  @override
+  String get proxyOcrBusy => '認識中です。しばらくして再試行してください';
+
+  @override
+  String get proxyOcrUnavailable =>
+      'Windows の文字認識を利用できません。OCR 言語パックを確認するか、アドレスを貼り付けてください';
+
+  @override
+  String get proxyOcrFailed => '画像を認識できません。撮影し直すかアドレスを貼り付けてください';
+
+  @override
+  String get proxyClipReadFailed => 'クリップボードを読み取れません。画像を再度コピーしてください';
+
+  @override
+  String get proxyOneScreenshot => 'プロキシ設定画像は 1 枚ずつコピーしてください';
+
+  @override
+  String get proxyImageTooLarge => '画像は 32 MB 以下にしてください';
+
+  @override
+  String get proxyHttpAddress =>
+      'Clash の HTTP または Mixed ポートを使い、http://ホスト:ポート と入力してください';
+
+  @override
+  String get proxyInvalidPort => 'ホストと 1～65535 のポートを入力してください。パスや認証情報は含めません';
+
+  @override
+  String get proxyAuthRequired =>
+      'このプロキシは認証が必要です。認証不要のローカル HTTP または Mixed ポートを指定してください。';
+
+  @override
+  String proxyProbeResponse(int status) {
+    return 'プロキシ経由で対象サーバーが応答しました（HTTP $status）。このテストでは接続のみを確認します。';
+  }
+
+  @override
+  String get proxyProbeTimeout =>
+      '接続がタイムアウトしました。Clash が起動しているか、ポートとノードを確認してください。';
+
+  @override
+  String get proxyProbeOffline =>
+      '接続できません。Clash の起動状態と HTTP または Mixed のアドレス・ポートを確認してください。';
+
+  @override
+  String get proxyProbeTls => '安全な接続に失敗しました。ノードと証明書を確認してください。証明書の検証は有効です。';
+
+  @override
+  String get proxyProbeFailed =>
+      'プロキシ接続を確立できません。HTTP または Mixed ポート、ノード、認証設定を確認してください。';
+
+  @override
+  String get codexCreatedSection => '新しいセクションにインポートしました';
+
+  @override
+  String codexOverflowCharacters(int count) {
+    return 'ほか $count 人は上限を超えています';
+  }
+
+  @override
+  String get clipboardCopyUi => 'クリップボードにコピー';
+
+  @override
+  String organizedImagesUi(int count) {
+    return '画像 $count 枚を整理しました';
+  }
+
+  @override
+  String get phoneAlbumUi => '端末の写真';
+
+  @override
+  String get superSourceLimit => '超解像に使える元画像は 3,145,728 ピクセルまでです';
+
+  @override
+  String superCostFolder(int cost) {
+    return '2 倍固定 · $cost ポイント · 選択中のギャラリーに保存';
+  }
+
+  @override
+  String get cannotEnlargeUi => 'この画像は拡大できません';
+
+  @override
+  String get noMagnificationUi => '利用できる倍率がありません';
+
+  @override
+  String seedAppliedUi(String seed) {
+    return 'シード $seed を適用しました';
+  }
+
+  @override
+  String seedAppliedCopiedUi(String seed) {
+    return 'シード $seed を適用してコピーしました';
+  }
+
+  @override
+  String get proxyToggleUnsaved =>
+      'このセッションに切り替えを適用しましたが、保存できませんでした。ディスクを確認して再試行してください。';
+
+  @override
+  String get proxyOptionsSaved => '保存して適用しました。新しいリクエストから反映され、実行中のタスクと接続は継続します。';
+
+  @override
+  String get proxyOptionsUnsaved =>
+      'このセッションに適用しましたが、保存できませんでした。ディスクを確認して再度保存してください。';
+
+  @override
+  String get proxyAddressNotFound =>
+      'HTTP または Mixed プロキシのアドレスが見つかりません。ポート設定を撮影するか、完全なアドレスを貼り付けてください。';
+
+  @override
+  String proxyAddressFilled(String address) {
+    return '$address を入力しました。確認後に「保存して適用」を押してください。';
+  }
+
+  @override
+  String get proxyReadAgain => '読み込めません。スクリーンショットまたはプロキシアドレスを再度コピーしてください';
+
+  @override
+  String get proxyClipboardEmpty => '先にプロキシ設定のスクリーンショットまたはアドレスをコピーしてください';
+
+  @override
+  String get proxyTestIncomplete => 'テストが完了しませんでした。プロキシのアドレスを確認して再試行してください。';
+
+  @override
+  String get proxyPasteLabel => '貼り付けて検出';
+
+  @override
+  String get proxySaveApply => '保存して適用';
+
+  @override
+  String get proxyTestBusy => 'テスト中…';
+
+  @override
+  String get proxyTestButton => 'プロキシをテスト';
+
+  @override
+  String get proxyNameManual => '表示名は手動で設定されています';
+
+  @override
+  String get proxyNameGeneric => 'プロキシを識別できないため、汎用名で表示します';
+
+  @override
+  String proxyNameDetected(String name) {
+    return '$name を自動検出しました';
+  }
+
+  @override
+  String get relayContinuousTitle => '連続生成';
+
+  @override
+  String relayContinuousCharge(String price) {
+    return '1 枚あたり $price です。停止するまで生成を続けます。';
+  }
+
+  @override
+  String relayPricesShared(String v5, String earlier) {
+    return '1 枚あたり · V5 $v5 · V4.5 以前 $earlier';
+  }
+
+  @override
+  String relayPricesSeparate(String v5, String v45, String earlier) {
+    return '1 枚あたり · V5 $v5 · V4.5 $v45 · それ以前 $earlier';
+  }
+
+  @override
+  String get artworkFolder => '作品フォルダー';
+
+  @override
+  String get openingFolder => '開いています…';
+
+  @override
+  String autoSavePath(String path) {
+    return '自動保存先：$path';
+  }
+
+  @override
+  String cannotOpenArtFolder(String path) {
+    return '作品フォルダーを開けませんでした。パスを確認してください：$path';
+  }
+
+  @override
+  String get promptTokenPriceQuery => '料金を確認中…';
+
+  @override
+  String get noQuote => '料金を取得できません';
+
+  @override
+  String get relayUnavailableUi => '中継を利用できません';
+
+  @override
+  String get relayDisabledUi => '中継が無効です';
+
+  @override
+  String get metaChooseImage => '処理する画像を選択';
+
+  @override
+  String get metaInFolder => '入力フォルダーを選択';
+
+  @override
+  String get metaOutFolder => '出力フォルダーを選択';
+
+  @override
+  String metaFolderError(String error) {
+    return 'フォルダーを選択できませんでした：$error';
+  }
+
+  @override
+  String metaReadFolderError(String error) {
+    return '入力フォルダーを読み込めませんでした：$error';
+  }
+
+  @override
+  String get metaStripping => 'メタデータを削除中…';
+
+  @override
+  String get metaWriting => 'メタデータを書き込み中…';
+
+  @override
+  String get metaOneExported => '画像を1枚書き出しました';
+
+  @override
+  String metaExportFailed(String error) {
+    return '書き出しに失敗しました：$error';
+  }
+
+  @override
+  String get metaPreparing => '処理を準備中…';
+
+  @override
+  String metaFailed(String error) {
+    return '処理に失敗しました：$error';
+  }
+
+  @override
+  String get metaCopyPath => '出力先のパスをコピーしてエクスプローラーで開いてください。';
+
+  @override
+  String metaOpenFolderError(String error) {
+    return 'フォルダーを開けませんでした：$error';
+  }
+
+  @override
+  String get metaReadImage => '画像のメタデータを読み取る';
+
+  @override
+  String get metaAddBatch => '一括処理に追加';
+
+  @override
+  String get metaCurrentImage => '現在の画像';
+
+  @override
+  String get metaNoImage => '画像未選択・PNG / JPEG / WebP';
+
+  @override
+  String get metaPreviewHint => '画像を選ぶとプレビューが表示されます。';
+
+  @override
+  String get metaNoParams => '生成設定が見つかりませんでした。新しい値を入力できます。';
+
+  @override
+  String metaReadSource(String source) {
+    return '$source の生成設定を読み込みました。';
+  }
+
+  @override
+  String get metaGuidance => 'ガイダンス';
+
+  @override
+  String get metaNoise => 'ノイズ強度';
+
+  @override
+  String get metaInputFolder => '入力フォルダー';
+
+  @override
+  String get metaOutputFolder => '出力フォルダー';
+
+  @override
+  String get metaFolderHint => 'フォルダーを選択するかパスを貼り付け';
+
+  @override
+  String get metaDefaultFolder => '空欄の場合は入力フォルダーを使用';
+
+  @override
+  String get metaSaveLocation => '保存先を選択';
+
+  @override
+  String get metaInputImages => '入力画像';
+
+  @override
+  String get metaOutputDir => '出力先';
+
+  @override
+  String get metaProcessMode => '処理内容';
+
+  @override
+  String get metaStripHint => '生成設定と隠しメタデータを削除します。';
+
+  @override
+  String get metaWriteHint => '「単一画像」で編集中の設定を選択した画像に書き込みます。';
+
+  @override
+  String get metaPreviewEmpty => '入力フォルダーまたは履歴の画像を選ぶと、ここに表示されます。';
+
+  @override
+  String get metaPreviewNoFiles => '画像がありません。パスを確認して更新してください。サブフォルダーは対象外です。';
+
+  @override
+  String get metaResults => '処理結果';
+
+  @override
+  String get metaCancelling => '現在の画像を処理した後にキャンセルします…';
+
+  @override
+  String metaDestination(String folder) {
+    return '出力先：$folder';
+  }
+
+  @override
+  String get metaChooseFolderFirst => '先にフォルダーを選択してください';
+
+  @override
+  String get metaStartBatch => '一括処理を開始';
+
+  @override
+  String metaBatchSelected(int total, int n) {
+    return 'プレビュー・$total 枚中 $n 枚選択';
+  }
+
+  @override
+  String metaSavedAt(String folder) {
+    return '保存先：$folder';
+  }
+
+  @override
+  String metaFailureDetails(int n) {
+    return 'エラーの詳細（$n）';
+  }
+
+  @override
+  String metaExportCount(int n) {
+    return '$n 枚書き出しました';
+  }
+
+  @override
+  String metaFailures(int n) {
+    return '$n 枚失敗';
+  }
+
+  @override
+  String get weightSdPrompt => 'SD プロンプト';
+
+  @override
+  String get weightNaiPrompt => 'NAI プロンプト';
+
+  @override
+  String get weightSdResult => 'SD 変換結果';
+
+  @override
+  String get weightNaiResult => 'NAI 変換結果';
+
+  @override
+  String get weightMacShortcut => '⌘Enter で変換';
+
+  @override
+  String get weightWinShortcut => 'Ctrl+Enter で変換';
+
+  @override
+  String get editAsText => 'テキスト編集に切り替え';
+
+  @override
+  String get editAsTags => 'タグ表示に切り替え';
+
+  @override
+  String get routeDirect => '直接接続：Plana → NovelAI';
+
+  @override
+  String get routeEnvironment => '環境プロキシ';
+
+  @override
+  String get routeCloudflare => 'Cloudflare 中継';
+
+  @override
+  String get recentSessionHistory => '最近のセッションの簡易記録を保存';
+
+  @override
+  String get recentSessionHistoryHint =>
+      '画面切り替え、画像生成、ウィンドウ状態、時間のかかったギャラリー操作を端末内に記録します。';
+
+  @override
+  String get exportIncidentReport => '診断レポートを書き出す';
+
+  @override
+  String get exportIncidentReportHint =>
+      '現在の実行または直近の終了済みセッション4件から選び、操作履歴とその時点で取得できた環境情報を ZIP に保存します。';
+
+  @override
+  String get noPreviousSession => '書き出せるセッションがありません。';
+
+  @override
+  String get currentDiagnosticSession => '現在の実行';
+
+  @override
+  String get incompleteDiagnosticSession => '正常終了を確認できないセッション';
+
+  @override
+  String get endedDiagnosticSession => '終了済みセッション';
+
+  @override
+  String get incidentDumpTitle => 'プロセスのメモリダンプを添付しますか？';
+
+  @override
+  String get incidentDumpHint =>
+      'この障害のダンプにはプロンプト、画像、認証情報などが含まれる可能性があります。通常の報告にはテキストのみを選べます。';
+
+  @override
+  String get incidentWithDump => 'メモリダンプを添付';
+
+  @override
+  String get incidentTextOnly => 'テキストのみ';
+
+  @override
+  String get incidentExported => '診断レポートを保存しました';
+
+  @override
+  String get incidentExportFailed => '保存に失敗しました。保存先を確認して再試行してください。';
+
+  @override
   String get updateReleaseNotes => '更新内容';
 
   @override
@@ -498,350 +1737,353 @@ class AppLocalizationsJa extends AppLocalizations {
   String get randomShort => 'ランダム';
 
   @override
-  String get ok => '确定';
+  String get ok => '決定';
 
   @override
-  String get add => '添加';
+  String get add => '追加';
 
   @override
-  String get remove => '移除';
+  String get remove => '取り外す';
 
   @override
-  String get enable => '启用';
+  String get enable => '有効にする';
 
   @override
-  String get start => '开始';
+  String get start => '開始';
 
   @override
-  String get free => '免费';
+  String get free => '無料';
 
   @override
-  String get loading => '加载中';
+  String get loading => '読み込み中';
 
   @override
-  String get notFetched => '未获取';
+  String get notFetched => '未取得';
 
   @override
-  String get commaSep => '，';
+  String get commaSep => '、';
 
   @override
-  String get tapToView => '点按查看';
+  String get tapToView => 'タップして表示';
 
   @override
-  String get tapToReturn => '点按回到应用';
+  String get tapToReturn => 'タップしてアプリに戻る';
 
   @override
-  String get shortDone => '完成';
+  String get shortDone => '完了';
 
   @override
   String get shortStopped => '中止';
 
   @override
-  String get shortPaused => '暂停';
+  String get shortPaused => '一時停止';
 
   @override
-  String get shortFailed => '失败';
+  String get shortFailed => '失敗';
 
   @override
-  String get shortPreparing => '准备';
+  String get shortPreparing => '準備';
 
   @override
-  String get lpPreparing => '准备生成…';
+  String get lpPreparing => '生成を準備中…';
 
   @override
-  String get lpGenDone => '生成完成';
+  String get lpGenDone => '生成完了';
 
   @override
-  String get lpAssistantThinking => 'AI 助手思考中…';
+  String get lpAssistantThinking => 'AI アシスタントが考えています…';
 
   @override
   String get lpAssistantThinkingShort => '思考中';
 
   @override
-  String get lpAssistantReplied => 'AI 助手已回复';
+  String get lpAssistantReplied => 'AI アシスタントから返信が届きました';
 
   @override
-  String get lpAssistantFailed => 'AI 助手回复失败';
+  String get lpAssistantFailed => 'AI アシスタントの返信に失敗しました';
 
   @override
-  String get loopGenerate => '循环生成';
+  String get loopGenerate => 'ループ生成';
 
   @override
   String vibesDisabledNoEncoding(int n) {
-    return '$n 个 Vibe 缺当前模型编码,已停用';
+    return '現在のモデル用のエンコードがない Vibe $n 件を無効にしました';
   }
 
   @override
   String cancelTrackedJob(int count) {
-    return '取消当前跟随的这条($count 条在跑)';
+    return '追跡中のタスクをキャンセル（実行中 $count 件）';
   }
 
   @override
-  String get cancelGeneration => '取消生成';
+  String get cancelGeneration => '生成をキャンセル';
 
   @override
   String stepsFixed(String model, int steps) {
-    return '$model 步数固定为 $steps';
+    return '$model のステップ数は $steps 固定です';
   }
 
   @override
   String samplerFixed(String model, String sampler) {
-    return '$model 采样器固定为 $sampler';
+    return '$model のサンプラーは $sampler 固定です';
   }
 
   @override
   String noiseScheduleFixed(String model) {
-    return '$model 噪声调度固定为 karras';
+    return '$model のノイズスケジュールは karras 固定です';
   }
 
   @override
   String paramUnsupported(String model, String param) {
-    return '$model 不支持「$param」';
+    return '$model は「$param」に対応していません';
   }
 
   @override
-  String get batchLockedHires => '重绘放大开着时只能出 1 张:二段采样要按放大后的尺寸再跑一遍,显存吃不下一批。';
+  String get batchLockedHires =>
+      '再描画による拡大では、拡大後のサイズでもう一度サンプリングするため、一度に生成できるのは1枚です。';
 
   @override
-  String get refDisable => '停用此参考图';
+  String get refDisable => 'この参照画像を無効にする';
 
   @override
   String refIndex(int index) {
-    return '参考图 $index';
+    return '参照画像 $index';
   }
 
   @override
   String switchModelTooltip(String model) {
-    return '切换模型：$model';
+    return 'モデルを切り替え：$model';
   }
 
   @override
   String switchModelSemantics(String model) {
-    return '切换模型，当前 $model';
+    return 'モデルを切り替え。現在は $model';
   }
 
   @override
-  String get descNai5Full => '最新旗舰模型 · 1471 token · NSFW';
+  String get descNai5Full => '最新の最上位モデル・1471 トークン・NSFW';
 
   @override
-  String get descNai5Medium => '最新旗舰 Medium 档 · 节约 40% 额度 · NSFW';
+  String get descNai5Medium => '最新の最上位モデルの Medium 設定・使用量を 40% 節約・NSFW';
 
   @override
-  String get descNai5Curated => '最新精选版 · 703 token · SFW';
+  String get descNai5Curated => '最新の Curated 版・703 トークン・SFW';
 
   @override
-  String get descNai45Full => 'V4.5 旧模型 · NSFW';
+  String get descNai45Full => '旧 V4.5 モデル・NSFW';
 
   @override
-  String get descNai45Curated => 'V4.5 旧模型精选版 · SFW';
+  String get descNai45Curated => '旧 V4.5 Curated モデル・SFW';
 
   @override
-  String get descNai4Full => 'V4 旧模型 · NSFW';
+  String get descNai4Full => '旧 V4 モデル・NSFW';
 
   @override
-  String get descNai4Curated => 'V4 旧模型精选版 · SFW';
+  String get descNai4Curated => '旧 V4 Curated モデル・SFW';
 
   @override
   String positionHint(int w, int h) {
-    return '$w×$h · 点按或拖动放置角色';
+    return '$w×$h・タップまたはドラッグでキャラクターを配置';
   }
 
   @override
-  String get sizeMine => '我的';
+  String get sizeMine => 'マイサイズ';
 
   @override
-  String get sizePhone => '手机';
+  String get sizePhone => 'スマートフォン';
 
   @override
-  String get savePreset => '存为预设';
+  String get savePreset => 'プリセットに保存';
 
   @override
-  String get overPixelLimit => '超出像素上限';
+  String get overPixelLimit => '画素数の上限を超えています';
 
   @override
   String confirmSize(int w, int h) {
-    return '确认 · $w×$h';
+    return '決定・$w×$h';
   }
 
   @override
-  String get tierCostsAnlas => '消耗点数';
+  String get tierCostsAnlas => 'ポイント消費あり';
 
   @override
-  String get tierOverLimit => '超出上限';
+  String get tierOverLimit => '上限超過';
 
   @override
-  String get shrinkToLimit => '缩到上限';
+  String get shrinkToLimit => '上限まで縮小';
 
   @override
-  String get shrinkToFree => '缩到免费';
+  String get shrinkToFree => '無料サイズまで縮小';
 
   @override
-  String get promptPresets => '提示词预设';
+  String get promptPresets => 'プロンプトプリセット';
 
   @override
-  String get promptPresetsHelp => '生成时自动拼进正/负提示词,不占用输入框。V5 与 4.5 各有一套档。';
+  String get promptPresetsHelp =>
+      '生成時に正・負のプロンプトに自動で追加されます。入力欄には表示されません。V5 と 4.5 にそれぞれ設定できます。';
 
   @override
-  String get sectionSampling => '采样';
+  String get sectionSampling => 'サンプリング';
 
   @override
-  String get sectionAdjust => '修正';
+  String get sectionAdjust => '補正';
 
   @override
-  String get freeUpTo28 => '≤28 免费';
+  String get freeUpTo28 => '28 以下は無料';
 
   @override
-  String get seedRandomTooltip => '每次随机 · 点击手填种子';
+  String get seedRandomTooltip => '毎回ランダム・クリックしてシードを入力';
 
   @override
-  String get seedManualTooltip => '手填种子 · 点击改为每次随机';
+  String get seedManualTooltip => '手動シード・クリックで毎回ランダムに変更';
 
   @override
-  String get managePresets => '管理预设';
+  String get managePresets => 'プリセットを管理';
 
   @override
-  String get loopIntro => '按当前参数一张接一张地出图,种子留空就每张随机。中途出错会自动停下,也可以退到后台,进度在通知栏继续。';
+  String get loopIntro =>
+      '現在の設定で順番に生成します。シードが空なら毎回ランダムです。エラー時は自動停止します。バックグラウンドでも通知から進行状況を確認できます。';
 
   @override
-  String get estimatedCost => '预估消耗';
+  String get estimatedCost => '推定消費量';
 
   @override
   String costPerImageTotal(int cost, int total) {
-    return '$cost/张 · 共 $total Anlas';
+    return '1枚 $cost・合計 $total Anlas';
   }
 
   @override
   String costPerImage(int cost) {
-    return '$cost Anlas/张';
+    return '1枚あたり $cost Anlas';
   }
 
   @override
   String costEncodeExtra(int fee) {
-    return ' + 编码 $fee';
+    return ' ＋ エンコード $fee';
   }
 
   @override
-  String get infiniteLoopTitle => '无限循环会持续扣点';
+  String get infiniteLoopTitle => '無限ループではポイントを継続して消費します';
 
   @override
   String infiniteLoopBody(int cost) {
-    return '当前参数每张约 $cost Anlas,张数为无限——不点停止就会一直生成,退到后台也会继续。确定开始?';
+    return '1枚あたり約 $cost Anlas で、枚数は無制限です。停止するまでバックグラウンドでも生成を続けます。開始しますか？';
   }
 
   @override
   String infiniteLoopBodyFee(int cost, int fee) {
-    return '当前参数每张约 $cost Anlas(另首张含 $fee 点 Vibe 编码费),张数为无限——不点停止就会一直生成,退到后台也会继续。确定开始?';
+    return '1枚あたり約 $cost Anlas、初回は Vibe のエンコードに別途 $fee ポイントかかります。枚数は無制限で、停止するまでバックグラウンドでも生成します。開始しますか？';
   }
 
   @override
-  String get generationBusy => '当前有生成进行中';
+  String get generationBusy => '生成が進行中です';
 
   @override
   String startLoop(String count) {
-    return '开始循环 $count';
+    return 'ループ生成を開始 $count';
   }
 
   @override
-  String get loopRunning => '循环生成中';
+  String get loopRunning => 'ループ生成中';
 
   @override
   String loopImageOf(int n, int total) {
-    return '第 $n / $total 张';
+    return '$total 枚中 $n 枚目';
   }
 
   @override
   String loopImage(int n) {
-    return '第 $n 张';
+    return '$n 枚目';
   }
 
   @override
-  String get loopStopping => '本张后停止';
+  String get loopStopping => 'この画像の後で停止';
 
   @override
-  String get loopStopAfterThis => '停止(本张跑完后)';
+  String get loopStopAfterThis => '停止（現在の画像の完了後）';
 
   @override
-  String get loopDone => '循环完成';
+  String get loopDone => 'ループ生成完了';
 
   @override
-  String get loopAborted => '循环中止';
+  String get loopAborted => 'ループ生成中止';
 
   @override
-  String get generationFailed => '生成失败';
+  String get generationFailed => '生成に失敗しました';
 
   @override
   String loopDoneText(int n) {
-    return '已出 $n 张 · 点按查看';
+    return '$n 枚生成しました・タップして表示';
   }
 
   @override
-  String get queueDone => '队列完成';
+  String get queueDone => 'キュー完了';
 
   @override
-  String get queuePaused => '队列暂停';
+  String get queuePaused => 'キューを一時停止しました';
 
   @override
   String queueDoneText(int n) {
-    return '共 $n 张 · 点按查看';
+    return '全 $n 枚・タップして表示';
   }
 
   @override
   String queueLeftText(int n) {
-    return '剩 $n 项';
+    return '残り $n 件';
   }
 
   @override
-  String get delete => '删除';
+  String get delete => '削除';
 
   @override
   String get save => '保存';
 
   @override
-  String get rename => '重命名';
+  String get rename => '名前を変更';
 
   @override
-  String get disable => '停用';
+  String get disable => '無効にする';
 
   @override
-  String get edit => '编辑';
+  String get edit => '編集';
 
   @override
-  String get view => '查看';
+  String get view => '表示';
 
   @override
-  String get close => '关闭';
+  String get close => 'オフ';
 
   @override
-  String get name => '名称';
+  String get name => '名前';
 
   @override
-  String get on => '开';
+  String get on => 'オン';
 
   @override
-  String get off => '关';
+  String get off => 'オフ';
 
   @override
-  String get untitled => '未命名';
+  String get untitled => '無題';
 
   @override
-  String get sectionMain => '主体';
+  String get sectionMain => 'メイン';
 
   @override
-  String get sectionStyle => '画风';
+  String get sectionStyle => '画風';
 
   @override
   String get sectionCodex => '法典';
 
   @override
   String sectionN(int n) {
-    return '分区 $n';
+    return 'セクション $n';
   }
 
   @override
-  String get clearPositivePrompt => '清空正向提示词';
+  String get clearPositivePrompt => '正のプロンプトをクリア';
 
   @override
-  String get clearPromptAndSections => '清空提示词和分区';
+  String get clearPromptAndSections => 'プロンプトとセクションをクリア';
 
   @override
   String get inspirationTagMatch => 'インスピレーションのタグ条件';
@@ -904,6 +2146,85 @@ class AppLocalizationsJa extends AppLocalizations {
   String get externalOcImages => '形態の画像';
 
   @override
+  String get inspirationLibraryBlocklist => 'ひらめきライブラリのブロックリスト';
+
+  @override
+  String blocklistCount(int n) {
+    return 'ブロック中 $n 件';
+  }
+
+  @override
+  String get blocklistBlocked => 'ブロック中';
+
+  @override
+  String get ocBlocklistHint => '外部 OC ライブラリ · 非表示にするキャラクターを選択';
+
+  @override
+  String get blocklistUnavailable => 'カタログ掲載終了';
+
+  @override
+  String get blocklistUncredited => '作者未記載';
+
+  @override
+  String get deletePublishedBody => '公開項目とローカルコピーを削除します。元に戻せません。';
+
+  @override
+  String get deleteFavoriteCopyTitle => 'お気に入りを削除しますか？';
+
+  @override
+  String deleteFavoriteCopyBody(String name) {
+    return '「$name」のローカルコピーを削除します。公開元の項目は残ります。';
+  }
+
+  @override
+  String deletePublishedNLine(int n) {
+    return '公開済みの $n 件を公開ライブラリとこの端末から削除します。';
+  }
+
+  @override
+  String deleteFavoritesNLine(int n) {
+    return 'お気に入り $n 件のローカルコピーを削除します。公開元の項目は残ります。';
+  }
+
+  @override
+  String get inspirationLibraryBlocklistHint =>
+      '公開ライブラリでは作者と項目を、外部ライブラリではライブラリごとにキャラクターと作者をブロックできます。';
+
+  @override
+  String get blockOcCharacter => 'このキャラクターをブロック';
+
+  @override
+  String driveCounts(int local, int cloud) {
+    return 'この端末 $local 件 · クラウド $cloud 件';
+  }
+
+  @override
+  String get driveSmartBackup => '統合してバックアップ';
+
+  @override
+  String get driveMergeHint =>
+      '両端末の追加分を統合し、クラウドの追加・更新をこのパソコンに取り込みます。同じ項目を両方で編集した場合はパソコン版を優先します。';
+
+  @override
+  String get driveReplaceTitle => '選択したクラウドの内容をこの端末で置換';
+
+  @override
+  String get driveReplaceHint =>
+      '選択した項目の新しいバックアップをこのパソコンの内容で置き換えます。クラウドのみにある項目は新しい一覧から除かれます。';
+
+  @override
+  String get driveSyncChanged => 'バックアップ中に内容が変更されました。もう一度お試しください。';
+
+  @override
+  String get driveSyncInvalid => 'バックアップファイルが見つからないか、検証に失敗しました。確認して再試行してください。';
+
+  @override
+  String get blockPublicStyle => 'この画風をブロック';
+
+  @override
+  String get blockOcAuthor => 'この作者をブロック';
+
+  @override
   String get publicLibraryBlocklist => '公開ライブラリのブロックリスト';
 
   @override
@@ -916,119 +2237,119 @@ class AppLocalizationsJa extends AppLocalizations {
   String get searchPublicEntries => '作者・名前・IDを検索';
 
   @override
-  String get inspirationLibrary => '灵感库';
+  String get inspirationLibrary => 'ひらめきライブラリ';
 
   @override
-  String get addSection => '添加分区';
+  String get addSection => 'セクションを追加';
 
   @override
-  String get tapToEditPositive => '点击编辑正面提示词…';
+  String get tapToEditPositive => 'クリックして正のプロンプトを編集…';
 
   @override
-  String get tapToEditNegative => '点击编辑负面提示词…';
+  String get tapToEditNegative => 'クリックして負のプロンプトを編集…';
 
   @override
-  String get tapToEdit => '点击编辑…';
+  String get tapToEdit => 'クリックして編集…';
 
   @override
-  String get exitMultiSelect => '退出多选';
+  String get exitMultiSelect => '複数選択を終了';
 
   @override
   String selectedCount(int n) {
-    return '已选 $n';
+    return '$n 件選択中';
   }
 
   @override
-  String get saveToInspiration => '存到灵感库';
+  String get saveToInspiration => 'ひらめきライブラリに保存';
 
   @override
-  String get merge => '合并';
+  String get merge => '結合';
 
   @override
   String sectionsDeleted(int n) {
-    return '已删除 $n 个分区';
+    return '$n 個のセクションを削除しました';
   }
 
   @override
   String mergedInto(String name) {
-    return '已合并到「$name」';
+    return '「$name」に結合しました';
   }
 
   @override
-  String get inspirationAllExist => '灵感库里都已有了';
+  String get inspirationAllExist => 'すべてひらめきライブラリにあります';
 
   @override
   String inspirationSavedSkipped(int saved, int skipped) {
-    return '已存 $saved 条到灵感库,$skipped 条已有';
+    return 'ひらめきライブラリに $saved 件保存しました。$skipped 件は登録済みです';
   }
 
   @override
   String inspirationSaved(int saved) {
-    return '已存 $saved 条到灵感库';
+    return 'ひらめきライブラリに $saved 件保存しました';
   }
 
   @override
   String inspirationAlreadyHas(String name) {
-    return '灵感库里已有「$name」';
+    return '「$name」はひらめきライブラリに登録済みです';
   }
 
   @override
-  String get clearedPositivePrompt => '已清空正向提示词';
+  String get clearedPositivePrompt => '正のプロンプトをクリアしました';
 
   @override
-  String get clearedPromptAndSections => '已清空提示词和分区';
+  String get clearedPromptAndSections => 'プロンプトとセクションをクリアしました';
 
   @override
   String charactersFull(int cap, int dropped) {
-    return '角色已满 $cap 个,$dropped 个没加进去';
+    return 'キャラクター数が上限の $cap に達したため、$dropped 件を追加できませんでした';
   }
 
   @override
-  String get disableKeepConfig => '停用(保留配置)';
+  String get disableKeepConfig => '設定を保持して無効にする';
 
   @override
-  String get deleteSection => '删除分区';
+  String get deleteSection => 'セクションを削除';
 
   @override
   String deletedNamed(String name) {
-    return '已删除「$name」';
+    return '「$name」を削除しました';
   }
 
   @override
-  String get deletePreset => '删除预设';
+  String get deletePreset => 'プリセットを削除';
 
   @override
   String deletePresetBody(String name) {
-    return '「$name」将被删除;若正在激活,回落到「无」。';
+    return '「$name」を削除します。使用中の場合は「なし」に戻ります。';
   }
 
   @override
-  String get newPreset => '新建预设';
+  String get newPreset => 'プリセットを新規作成';
 
   @override
-  String get viewPreset => '查看预设';
+  String get viewPreset => 'プリセットを表示';
 
   @override
-  String get editPreset => '编辑预设';
+  String get editPreset => 'プリセットを編集';
 
   @override
   String get presetPageIntro =>
       '生成時にプリセットの正負のプロンプトが指定の位置に追加されます。内蔵プリセットは読み取り専用です。右上から新規作成できます。';
 
   @override
-  String get presetGroupLegacy => '4.5 及更早';
+  String get presetGroupLegacy => '4.5 以前';
 
   @override
-  String get presetGroupDefault => '默认';
+  String get presetGroupDefault => '既定';
 
   @override
-  String get noPrefix => '无前缀';
+  String get noPrefix => '接頭辞なし';
 
   @override
-  String get placement => '拼接位置';
+  String get placement => '追加位置';
 
   @override
-  String get placementStart => '开头';
+  String get placementStart => '先頭';
 
   @override
   String get placementEnd => '末尾';
@@ -1037,256 +2358,256 @@ class AppLocalizationsJa extends AppLocalizations {
   String get emptyHint => '空…';
 
   @override
-  String get presetName => '预设名称';
+  String get presetName => 'プリセット名';
 
   @override
-  String get defaultPresetReadOnly => '默认预设不可修改,可新建自定义预设替代。';
+  String get defaultPresetReadOnly => '既定のプリセットは編集できません。カスタムプリセットを作成してください。';
 
   @override
-  String get positivePrefix => '正向前缀';
+  String get positivePrefix => '正のプロンプトの接頭辞';
 
   @override
-  String get positiveSuffix => '正向后缀';
+  String get positiveSuffix => '正のプロンプトの接尾辞';
 
   @override
-  String get negativePrefix => '负向前缀';
+  String get negativePrefix => '負のプロンプトの接頭辞';
 
   @override
   String stepsN(int n) {
-    return '$n 步';
+    return '$n ステップ';
   }
 
   @override
-  String get sampler => '采样器';
+  String get sampler => 'サンプラー';
 
   @override
-  String get noiseSchedule => '噪声调度';
+  String get noiseSchedule => 'ノイズスケジュール';
 
   @override
-  String get scheduler => '调度器';
+  String get scheduler => 'スケジューラ';
 
   @override
   String applyRecipeTitle(String name) {
-    return '套用「$name」的推荐参数?';
+    return '「$name」の推奨設定を適用しますか？';
   }
 
   @override
-  String get apply => '套用';
+  String get apply => '適用';
 
   @override
-  String get dontApply => '不用';
+  String get dontApply => '使用しない';
 
   @override
   String recipeApplied(String name) {
-    return '已套用「$name」的推荐参数';
+    return '「$name」の推奨設定を適用しました';
   }
 
   @override
-  String get more => '更多';
+  String get more => 'その他';
 
   @override
-  String get refDefaultName => '参考图';
+  String get refDefaultName => '参照画像';
 
   @override
-  String get refMutexVibePaused => '与 Vibe 互斥,已暂停 Vibe 参考';
+  String get refMutexVibePaused => '精密参照と併用できないため Vibe 参照を一時停止しました';
 
   @override
-  String get refMutexCharRefPaused => '与精确参考互斥,已暂停精确参考';
+  String get refMutexCharRefPaused => 'Vibe と併用できないため精密参照を一時停止しました';
 
   @override
-  String get refLibrary => '参考图库';
+  String get refLibrary => '参照画像ライブラリ';
 
   @override
-  String get importCharRef => '导入精确参考图';
+  String get importCharRef => '精密参照画像をインポート';
 
   @override
   String filesImportFailed(int n) {
-    return '$n 个文件无法导入';
+    return '$n 個のファイルをインポートできませんでした';
   }
 
   @override
-  String get nothingToImport => '没有可导入的内容';
+  String get nothingToImport => 'インポートできる項目がありません';
 
   @override
-  String get inactiveWhenInpainting => '重绘时不生效';
+  String get inactiveWhenInpainting => '再描画時は適用されません';
 
   @override
-  String get vibeLibrary => 'Vibe 库';
+  String get vibeLibrary => 'Vibe ライブラリ';
 
   @override
-  String get importVibe => '导入 Vibe 参考图';
+  String get importVibe => 'Vibe 参照画像をインポート';
 
   @override
-  String get infoExtractedFixed => 'Info Extracted 信息提取(随编码固定)';
+  String get infoExtractedFixed => '情報抽出量（エンコード時に固定）';
 
   @override
   String resolutionMatchedBase(int w, int h) {
-    return '分辨率已按底图调整为 $w×$h';
+    return 'ベース画像に合わせて解像度を $w×$h に変更しました';
   }
 
   @override
-  String get removeBaseImage => '移除底图';
+  String get removeBaseImage => 'ベース画像を取り外す';
 
   @override
-  String get changeBaseImage => '更换底图';
+  String get changeBaseImage => 'ベース画像を変更';
 
   @override
-  String get selectBaseImage => '选择底图';
+  String get selectBaseImage => 'ベース画像を選択';
 
   @override
-  String get cantReadRef => '无法读取该参考图';
+  String get cantReadRef => '参照画像を読み込めませんでした';
 
   @override
-  String get deleteRefImage => '删除参考图';
+  String get deleteRefImage => '参照画像を削除';
 
   @override
   String deleteRefsBody(int n) {
-    return '将从库中删除选中的 $n 张(文件与缩略图一并移除),不可恢复。';
+    return '選択した $n 枚と、そのファイル・サムネイルをライブラリから削除します。この操作は元に戻せません。';
   }
 
   @override
-  String get refImageName => '参考图名称';
+  String get refImageName => '参照画像名';
 
   @override
   String deleteRefBody(String name) {
-    return '「$name」将从图库移除(不影响已添加到生成面板的),不可恢复。';
+    return '「$name」をライブラリから削除します。すでに生成パネルに追加した画像には影響しません。この操作は元に戻せません。';
   }
 
   @override
   String refsAdded(int n) {
-    return '已入库 $n 张参考图';
+    return '参照画像を $n 枚追加しました';
   }
 
   @override
-  String get charRefLibrary => '精确参考图库';
+  String get charRefLibrary => '精密参照ライブラリ';
 
   @override
-  String get searchName => '搜索名称…';
+  String get searchName => '名前を検索…';
 
   @override
-  String get noCharRefs => '还没有精确参考图';
+  String get noCharRefs => '精密参照画像はまだありません';
 
   @override
-  String get noMatchingRefs => '没有匹配的参考图';
+  String get noMatchingRefs => '一致する参照画像はありません';
 
   @override
-  String get charRefLibraryHint => '在生成页导入参考图后会自动收藏到这里';
+  String get charRefLibraryHint => '生成画面で参照画像をインポートすると、ここに自動で保存されます';
 
   @override
   String confirmSelectionN(int n) {
-    return '确认选择 ($n)';
+    return '選択を確定（$n）';
   }
 
   @override
-  String get confirmSelection => '确认选择';
+  String get confirmSelection => '選択を確定';
 
   @override
-  String get defaultCanvas => '默认画布';
+  String get defaultCanvas => '既定のキャンバス';
 
   @override
   String canvasN(int n) {
-    return '画布 $n';
+    return 'キャンバス $n';
   }
 
   @override
-  String get canvasCopySuffix => ' · 副本';
+  String get canvasCopySuffix => '・コピー';
 
   @override
   String characterN(int n) {
-    return '角色 $n';
+    return 'キャラクター $n';
   }
 
   @override
-  String get switchCanvas => '切换画布';
+  String get switchCanvas => 'キャンバスを切り替え';
 
   @override
   String currentCanvasSemantics(String name, int count) {
-    return '当前画布：$name，共 $count 张';
+    return '現在のキャンバス：$name、全 $count 枚';
   }
 
   @override
-  String get renameCanvas => '重命名画布';
+  String get renameCanvas => 'キャンバス名を変更';
 
   @override
-  String get canvasName => '画布名称';
+  String get canvasName => 'キャンバス名';
 
   @override
-  String get canvases => '画布';
+  String get canvases => 'キャンバス';
 
   @override
-  String get newCanvas => '新建画布';
+  String get newCanvas => 'キャンバスを新規作成';
 
   @override
-  String get duplicateCurrent => '复制当前';
+  String get duplicateCurrent => '現在のキャンバスを複製';
 
   @override
-  String get history => '历史';
+  String get history => '履歴';
 
   @override
-  String get defaultCanvasLocked => '默认画布，固定在最上面，不能删除或改名';
+  String get defaultCanvasLocked => '既定のキャンバスは先頭に固定され、削除や名前の変更はできません';
 
   @override
-  String get noPromptYet => '尚未填写提示词';
+  String get noPromptYet => 'プロンプト未入力';
 
   @override
-  String get noCharacters => '无角色';
+  String get noCharacters => 'キャラクターなし';
 
   @override
-  String get previewOnlyNoImage => '没收到成图,只拿到了预览帧';
+  String get previewOnlyNoImage => '完成画像を受信できませんでした。プレビューのみ取得しました';
 
   @override
   String poolFull(int n) {
-    return '同时最多 $n 条任务,等前面的出完再提交';
+    return '同時に実行できるタスクは $n 件までです。先行タスクの完了後に送信してください';
   }
 
   @override
-  String get jobWaiting => '等待中';
+  String get jobWaiting => '待機中';
 
   @override
   String get jobSaving => '保存中';
 
   @override
-  String get noEligibleToken => '没有能接这一单的令牌(检查各令牌的参与条件)';
+  String get noEligibleToken => 'このタスクに使用できるトークンがありません。各トークンの利用条件を確認してください';
 
   @override
-  String get naiTokenNotSet => '未设置 NovelAI 令牌';
+  String get naiTokenNotSet => 'NovelAI トークンが設定されていません';
 
   @override
   String generationFailedWith(String error) {
-    return '生成失败:$error';
+    return '生成に失敗しました：$error';
   }
 
   @override
   String rateLimitedRetryIn(int secs, int n, int total) {
-    return '限流 · ${secs}s 后重试($n/$total)';
+    return 'レート制限・$secs 秒後に再試行（$n/$total）';
   }
 
   @override
   String rateLimitedRetryNow(int n, int total) {
-    return '限流 · 立即重试($n/$total)';
+    return 'レート制限・今すぐ再試行（$n/$total）';
   }
 
   @override
-  String get shortRateLimited => '限流';
+  String get shortRateLimited => 'レート制限';
 
   @override
   String notifyImageOf(int n, int total) {
-    return '第 $n/$total 张';
+    return '$total 枚中 $n 枚目';
   }
 
   @override
   String notifyQueueOf(int n, int total) {
-    return '队列 $n/$total';
+    return 'キュー $n/$total';
   }
 
   @override
   String shortImages(int n) {
-    return '$n 张';
+    return '$n 枚';
   }
 
   @override
   String generatingCount(int n) {
-    return '生成中 · $n 张';
+    return '生成中・$n 枚';
   }
 
   @override
@@ -1294,7 +2615,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String generatingCountStep(int n, int step, int total) {
-    return '生成中 · $n 张 ($step/$total)';
+    return '生成中・$n 枚（$step/$total）';
   }
 
   @override
@@ -1303,999 +2624,993 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get noTokenCantEncode => '未设置令牌,无法编码';
+  String get noTokenCantEncode => 'トークンが設定されていないためエンコードできません';
 
   @override
-  String get anlasAndQuota => '点数与额度';
+  String get anlasAndQuota => 'ポイントと利用枠';
 
   @override
-  String get refresh => '刷新';
+  String get refresh => '更新';
 
   @override
-  String get subscriptionTier => '订阅档位';
+  String get subscriptionTier => 'サブスクリプションプラン';
 
   @override
-  String get anlasPoints => 'Anlas 点数';
+  String get anlasPoints => 'Anlas ポイント';
 
   @override
-  String get refillRate => '回充速率';
+  String get refillRate => '回復速度';
 
   @override
   String imagesPerHour(String n) {
-    return '$n 张 / 时';
+    return '1時間に $n 枚';
   }
 
   @override
-  String get timeToFull => '距充满';
+  String get timeToFull => '全回復まで';
 
   @override
-  String get nai5Quota => 'NAI 5 额度';
+  String get nai5Quota => 'NAI 5 利用枠';
 
   @override
   String nai5QuotaAccounts(int n) {
-    return 'NAI 5 额度 · $n 号';
+    return 'NAI 5 利用枠・$n 番';
   }
 
   @override
-  String get notProvided => '接口未下发';
+  String get notProvided => 'API からの情報なし';
 
   @override
-  String get opusOnly => '仅 Opus';
+  String get opusOnly => 'Opus のみ';
 
   @override
   String aboutImages(String n) {
-    return '约 $n 张';
+    return '約 $n 枚';
   }
 
   @override
-  String get quotaExhausted => '已用尽 · 免费尺寸图改扣 Anlas';
+  String get quotaExhausted => '利用枠を使い切りました。無料サイズの画像も Anlas を消費します';
 
   @override
-  String get quotaFull => '已充满';
+  String get quotaFull => '全回復';
 
   @override
   String quotaIn24h(String pct) {
-    return '24 小时后 $pct%';
+    return '24 時間後に $pct%';
   }
 
   @override
   String aboutHours(int n) {
-    return '约 $n 小时';
+    return '約 $n 時間';
   }
 
   @override
   String aboutDays(String n) {
-    return '约 $n 天';
+    return '約 $n 日';
   }
 
   @override
   String switchedToModel(String model) {
-    return '已切换到 $model 模型';
+    return 'モデルを $model に切り替えました';
   }
 
   @override
   String moduleOfProvider(String module, String provider) {
-    return '「$module」是 $provider 的功能';
+    return '「$module」は $provider の機能です';
   }
 
   @override
   String moduleHidden(String module) {
-    return '「$module」已在创作页模块里隐藏';
+    return '「$module」は作成画面のモジュール設定で非表示です';
   }
 
   @override
   String importedPreset(String name) {
-    return '预设 $name';
+    return 'プリセット $name';
   }
 
   @override
   String vibesEncodingOnly(int n, String model) {
-    return '$n 个 Vibe 仅编码,只在 $model 下可用';
+    return '$n 件の Vibe はエンコードデータのみで、$model で使用できます';
   }
 
   @override
-  String get importedToCreate => '已导入到创作页';
+  String get importedToCreate => '作成画面にインポートしました';
 
   @override
   String importedWith(String details) {
-    return '已导入 · $details';
+    return 'インポート済み・$details';
   }
 
   @override
   String setAsBaseImageRes(int w, int h) {
-    return '已设为图生图底图 · 分辨率 $w×$h';
+    return 'img2img のベース画像に設定しました・解像度 $w×$h';
   }
 
   @override
-  String get setAsBaseImage => '已设为图生图底图';
+  String get setAsBaseImage => 'img2img のベース画像に設定しました';
 
   @override
-  String get addedVibeMutex => '已加入 Vibe · 与精确参考互斥,已暂停精确参考';
+  String get addedVibeMutex => 'Vibe を追加し、併用できない精密参照を一時停止しました';
 
   @override
-  String get addedVibe => '已加入 Vibe 参考';
+  String get addedVibe => 'Vibe 参照に追加しました';
 
   @override
-  String get addedCharRefMutex => '已加入精确参考 · 与 Vibe 互斥,已暂停 Vibe';
+  String get addedCharRefMutex => '精密参照を追加し、併用できない Vibe を一時停止しました';
 
   @override
-  String get addedCharRef => '已加入精确参考';
+  String get addedCharRef => '精密参照に追加しました';
 
   @override
-  String get importReplace => '完全覆盖';
+  String get importReplace => 'すべて置き換え';
 
   @override
-  String get importNewSection => '新建分区';
+  String get importNewSection => 'セクションを新規作成';
 
   @override
-  String get importAppend => '额外添加';
+  String get importAppend => '追加';
 
   @override
-  String get noParamsUseAsRef => '未在这张图里找到生成参数,仍可把它用作参考。';
+  String get noParamsUseAsRef => 'この画像から生成設定は見つかりませんでした。参照画像としては使用できます。';
 
   @override
-  String get useImageAs => '把这张图用作';
+  String get useImageAs => 'この画像の用途';
 
   @override
-  String get importToCreate => '导入到生成页';
+  String get importToCreate => '生成画面にインポート';
 
   @override
   String promptOnlyCrossModel(String image, String current) {
-    return '这是 $image 模型的图片,当前为 $current 模型,只能导入提示词。';
+    return 'この画像のモデルは $image、現在のモデルは $current です。プロンプトのみインポートできます。';
   }
 
   @override
   String promptOnlyUnknown(String source) {
-    return '$source 图片在本机没有对应的模型,只能导入提示词。';
+    return '$source の画像に対応するモデルがないため、プロンプトのみインポートできます。';
   }
 
   @override
   String partialCrossModel(String other, String current) {
-    return '这张图用的是 $other 的模型,当前为 $current,仅能导入部分参数';
+    return '画像のモデルは $other、現在のモデルは $current です。一部の設定のみインポートできます';
   }
 
   @override
-  String get partialUnknown => '这张图用的模型本机没有,仅能导入部分参数';
+  String get partialUnknown => 'この画像のモデルは利用できません。一部の設定のみインポートできます';
 
   @override
   String foreignModel(String other) {
-    return '这张图用的是 $other 的模型';
+    return 'この画像は $other のモデルで生成されました';
   }
 
   @override
-  String get notLocalModel => '不是本机支持的模型';
+  String get notLocalModel => 'この端末で対応していないモデルです';
 
   @override
-  String get presetNeedPrompt => '需要先勾选正向或负向提示词';
+  String get presetNeedPrompt => '先に正または負のプロンプトを選択してください';
 
   @override
   String presetStripSwitch(String name) {
-    return '以上文本会从提示词里删掉,档位切成「$name」。';
+    return '上記のテキストをプロンプトから削除し、「$name」に切り替えます。';
   }
 
   @override
-  String get presetStripKeep => '以上文本会从提示词里删掉,档位不变。';
+  String get presetStripKeep => '上記のテキストをプロンプトから削除します。設定は維持されます。';
 
   @override
-  String get presetNoPositive => '(这一档不加正向文本)';
+  String get presetNoPositive => '（この設定は正のプロンプトを追加しません）';
 
   @override
-  String get autoConvertPrompt => '自动转换提示词格式';
+  String get autoConvertPrompt => 'プロンプト形式を自動変換';
 
   @override
-  String get autoConvertPromptHint => '把 (tag:1.2) 转成 NovelAI 的 1.2::tag::';
+  String get autoConvertPromptHint => '(tag:1.2) を NovelAI 形式の 1.2::tag:: に変換';
 
   @override
   String noParamsSize(String size) {
-    return '未找到生成参数 · $size';
+    return '生成設定が見つかりません・$size';
   }
 
   @override
   String charactersBadge(int n) {
-    return '$n 角色';
+    return 'キャラクター $n 人';
   }
 
   @override
   String copyWhat(String what) {
-    return '复制$what';
+    return '$whatをコピー';
   }
 
   @override
   String copiedWhat(String what) {
-    return '已复制$what';
+    return '$whatをコピーしました';
   }
 
   @override
-  String get seed => '种子';
+  String get seed => 'シード';
 
   @override
   String copiedSeed(String value) {
-    return '已复制种子 $value';
+    return 'シード $value をコピーしました';
   }
 
   @override
   String vibeParams(String strength, String ie) {
-    return '强度 $strength · IE $ie';
+    return '強度 $strength・IE $ie';
   }
 
   @override
   String encodingOnlyParams(String params) {
-    return '仅编码 · $params';
+    return 'エンコードのみ・$params';
   }
 
   @override
-  String get encodingOnlyUnknown => '仅编码 · 来源模型未知,无法导入';
+  String get encodingOnlyUnknown => 'エンコードのみ・元のモデルが不明なためインポートできません';
 
   @override
-  String get paramsOnlyCantImport => '仅有参数,无法导入';
+  String get paramsOnlyCantImport => '設定のみのためインポートできません';
 
   @override
-  String get genSettings => '生成设置';
+  String get genSettings => '生成設定';
 
   @override
   String unsupportedParams(String params) {
-    return '含当前版本不支持的参数($params),无法导入生成设置。';
+    return 'このバージョンで未対応のパラメーター（$params）が含まれるため、生成設定をインポートできません。';
   }
 
   @override
-  String get importMode => '导入方式';
+  String get importMode => 'インポート先';
 
   @override
-  String get emptyParen => '(空)';
+  String get emptyParen => '（空）';
 
   @override
-  String get importSelected => '导入所选内容';
+  String get importSelected => '選択した内容をインポート';
 
   @override
-  String get useAsReference => '参考';
+  String get useAsReference => '参照';
 
   @override
-  String get unknownSource => '未知来源';
+  String get unknownSource => '不明なソース';
 
   @override
-  String get fullMetadataTwoLine => '完整\n元数据';
+  String get fullMetadataTwoLine => 'すべての\nメタデータ';
 
   @override
-  String get fullMetadata => '完整元数据';
+  String get fullMetadata => 'すべてのメタデータ';
 
   @override
-  String get closeImport => '关闭导入';
+  String get closeImport => 'インポートを閉じる';
 
   @override
-  String get goToImportPanel => '去导入面板(导入参数 / 用作参考)';
+  String get goToImportPanel => 'インポート画面へ（設定の取り込み・参照への使用）';
 
   @override
-  String get fileSize => '大小';
+  String get fileSize => 'サイズ';
 
   @override
-  String get format => '格式';
+  String get format => '形式';
 
   @override
-  String get source => '来源';
+  String get source => 'ソース';
 
   @override
-  String get copy => '复制';
+  String get copy => 'コピー';
 
   @override
-  String get copied => '已复制';
+  String get copied => 'コピーしました';
 
   @override
   String get transparentBg => '透明背景';
 
   @override
-  String get yes => '是';
+  String get yes => 'はい';
 
   @override
-  String get no => '否';
+  String get no => 'いいえ';
 
   @override
-  String get alphaStraight => '直通 Straight';
+  String get alphaStraight => 'ストレートアルファ';
 
   @override
-  String get alphaPremultiplied => '预乘 Premultiplied';
+  String get alphaPremultiplied => '乗算済みアルファ';
 
   @override
-  String get genParams => '生成参数';
+  String get genParams => '生成設定';
 
   @override
   String vibeStrengthLabel(String v) {
-    return '强度: $v';
+    return '強度：$v';
   }
 
   @override
   String vibeExtractedLabel(String v) {
-    return '提取: $v';
+    return '抽出量：$v';
   }
 
   @override
-  String get rawData => '原始数据';
+  String get rawData => '元データ';
 
   @override
-  String get genInProgressWait => '生成进行中,请稍候';
+  String get genInProgressWait => '生成中です。しばらくお待ちください';
 
   @override
-  String get notAligned64Expand => '图片尺寸非 64 对齐,无法扩图';
+  String get notAligned64Expand => '画像の寸法が 64 の倍数でないため拡張できません';
 
   @override
-  String get expandTooLarge => '扩图后尺寸过大,请缩小扩展范围';
+  String get expandTooLarge => '拡張後の画像が大きすぎます。拡張範囲を狭めてください';
 
   @override
-  String get savedToInpaint => '已存入重绘';
+  String get savedToInpaint => '再描画に保存しました';
 
   @override
-  String get censorNothingFound => '没检测到需要打码的区域';
+  String get censorNothingFound => 'マスクが必要な領域は見つかりませんでした';
 
   @override
   String censorDetected(int n) {
-    return '检测到 $n 处,已预填';
+    return '$n か所を検出して入力しました';
   }
 
   @override
   String censorDetectFailed(String error) {
-    return '自动识别失败: $error';
+    return '自動検出に失敗しました：$error';
   }
 
   @override
-  String get censorColor => '打码颜色';
+  String get censorColor => 'マスクの色';
 
   @override
-  String get paintCensorFirst => '先涂抹要打码的区域';
+  String get paintCensorFirst => '先にマスクする領域を塗ってください';
 
   @override
-  String get censoredSaved => '已打码并存入图库';
+  String get censoredSaved => 'マスク処理を適用し、ギャラリーに保存しました';
 
   @override
   String censorFailed(String error) {
-    return '打码失败: $error';
+    return 'マスク処理に失敗しました：$error';
   }
 
   @override
   String inpaintNeedNai(String model) {
-    return '$model 模型不支持重绘,请先切回 NovelAI 模型';
+    return '$model は再描画に対応していません。NovelAI モデルに切り替えてください';
   }
 
   @override
-  String get dragEdgesFirst => '先拖动边缘扩展画布';
+  String get dragEdgesFirst => '端をドラッグしてキャンバスを拡張してください';
 
   @override
-  String get paintInpaintFirst => '先用画笔涂抹要重绘的区域';
+  String get paintInpaintFirst => 'ブラシで再描画する領域を塗ってください';
 
   @override
-  String get noPaintInBox => '黄框内没有涂抹区域';
+  String get noPaintInBox => '黄色の枠内に塗られた領域がありません';
 
   @override
-  String get paintOutsideBox => '黄框外还有涂抹,拉大黄框或分两次重绘';
+  String get paintOutsideBox => '黄色の枠外にも塗られた領域があります。枠を広げるか、2 回に分けて再描画してください';
 
   @override
-  String get sendTooLarge => '发送尺寸过大,请开启「局部」缩小范围';
+  String get sendTooLarge => '送信サイズが大きすぎます。「部分」をオンにして範囲を狭めてください';
 
   @override
-  String get notAligned64UseRegion => '图片尺寸非 64 对齐,请使用「局部」模式';
+  String get notAligned64UseRegion => '画像の寸法が 64 の倍数ではありません。「部分」モードを使用してください';
 
   @override
-  String get tabExpand => '扩图';
+  String get tabExpand => '画像拡張';
 
   @override
-  String get tabCensor => '打码';
+  String get tabCensor => '目隠し';
 
   @override
-  String get toolOffset => '偏位';
+  String get toolOffset => '位置調整';
 
   @override
-  String get toolRegion => '局部';
+  String get toolRegion => '部分';
 
   @override
-  String get censorBlock => '块';
+  String get censorBlock => 'ブロック';
 
   @override
-  String get censorColorShort => '颜色';
+  String get censorColorShort => '色';
 
   @override
-  String get saveMask => '保存遮罩';
+  String get saveMask => 'マスクを保存';
 
   @override
-  String get saveExpand => '保存扩图';
+  String get saveExpand => '拡張した画像を保存';
 
   @override
-  String get autoDetect => '自动识别';
+  String get autoDetect => '自動検出';
 
   @override
-  String get detecting => '识别中…';
+  String get detecting => '検出中…';
 
   @override
   String get savingEllipsis => '保存中…';
 
   @override
-  String get mosaicBlock => '马赛克块';
+  String get mosaicBlock => 'モザイクのブロック';
 
   @override
-  String get expandSize => '扩图尺寸';
+  String get expandSize => '拡張後のサイズ';
 
   @override
-  String get widthShort => '宽';
+  String get widthShort => '幅';
 
   @override
   String get heightShort => '高';
 
   @override
   String expandHint(int w, int h) {
-    return '原图 $w×$h,增量对称分配到两侧(64 对齐)';
+    return '元画像 $w×$h。追加分を両側に均等に割り当てます（64 ピクセル単位）';
   }
 
   @override
-  String get censorMosaic => '马赛克';
+  String get censorMosaic => 'モザイク';
 
   @override
-  String get censorSolid => '纯色';
+  String get censorSolid => '単色';
 
   @override
-  String get colorBlack => '黑';
+  String get colorBlack => '黒';
 
   @override
-  String get colorDarkGray => '深灰';
+  String get colorDarkGray => '濃いグレー';
 
   @override
-  String get colorLightGray => '浅灰';
+  String get colorLightGray => '薄いグレー';
 
   @override
   String get colorWhite => '白';
 
   @override
   String weightGroupInfo(String group, String total) {
-    return '处于权重组 ×$group · 合计 ×$total';
+    return 'グループの重み ×$group・合計 ×$total';
   }
 
   @override
   String weightGroupOnly(String group) {
-    return '处于权重组 ×$group';
+    return 'グループの重み ×$group';
   }
 
   @override
-  String get selectWholeGroup => '选中整组';
+  String get selectWholeGroup => 'グループ全体を選択';
 
   @override
-  String get sdWeightConvert => 'SD 权重语法 · 点击转换为 NAI 格式';
+  String get sdWeightConvert => 'SD の重み構文・クリックして NAI 形式に変換';
 
   @override
-  String get sdWeightConvertShort => 'SD 权重语法 · 转成 NAI';
+  String get sdWeightConvertShort => 'SD の重み構文・NAI 形式に変換';
 
   @override
-  String get weight => '权重';
+  String get weight => '重み';
 
   @override
-  String get clearWeight => '清除权重';
+  String get clearWeight => '重みをクリア';
 
   @override
-  String get clearWeightShort => '清除权重';
+  String get clearWeightShort => '重みをクリア';
 
   @override
-  String get related => '关联';
+  String get related => 'リンク';
 
   @override
-  String get disableTag => '禁用';
+  String get disableTag => '無効にする';
 
   @override
-  String get tagLabel => '标签';
+  String get tagLabel => 'タグ';
 
   @override
-  String get tagCopied => '已复制标签';
+  String get tagCopied => 'タグをコピーしました';
 
   @override
-  String get cantOpenBrowser => '无法打开浏览器';
+  String get cantOpenBrowser => 'ブラウザーを開けませんでした';
 
   @override
-  String get tapPlusToMove => '点击加号移动';
+  String get tapPlusToMove => '＋を押して移動';
 
   @override
   String selectedItems(int n) {
-    return '已选 $n 项';
+    return '$n 件選択中';
   }
 
   @override
-  String get tapTagsToSelect => '点词条可多选';
+  String get tapTagsToSelect => '項目をクリックして複数選択';
 
   @override
-  String get extractAsSection => '提取为新分区';
+  String get extractAsSection => '新しいセクションとして抽出';
 
   @override
   String foldSegment(int n) {
-    return '折叠段 · $n 个标签';
+    return '折りたたみ・タグ $n 個';
   }
 
   @override
-  String get expand => '展开';
+  String get expand => '展開';
 
   @override
-  String get collapse => '收起';
+  String get collapse => '折りたたむ';
 
   @override
-  String get overall => '整体';
+  String get overall => '全体';
 
   @override
-  String get move => '移动';
+  String get move => '移動';
 
   @override
-  String get editorSettings => '编辑器设置';
+  String get editorSettings => 'エディター設定';
 
   @override
-  String get settingDisplay => '显示';
+  String get settingDisplay => '表示';
 
   @override
-  String get showTranslations => '显示注释翻译';
+  String get showTranslations => '注釈として翻訳を表示';
 
   @override
-  String get showTranslationsDesc => '在词条下方以小字标注中文翻译';
+  String get showTranslationsDesc => '各タグの下に中国語訳を小さく表示します';
 
   @override
-  String get weightHighlight => '权重高亮';
+  String get weightHighlight => '重みの強調表示';
 
   @override
-  String get weightHighlightDesc => '加权 / 降权词条按强度显示红 / 蓝色';
+  String get weightHighlightDesc => '強調・弱調されたタグを重みに応じて赤・青で表示します';
 
   @override
-  String get textFontSize => '文本字号';
+  String get textFontSize => 'テキストの文字サイズ';
 
   @override
-  String get textFontSizeDesc => '文本模式下的文本显示大小';
+  String get textFontSizeDesc => 'テキストモードでの文字サイズ';
 
   @override
-  String get chipFontSize => '芯片字号';
+  String get chipFontSize => 'チップの文字サイズ';
 
   @override
-  String get chipFontSizeDesc => '芯片模式下的芯片显示大小';
+  String get chipFontSizeDesc => 'チップモードでの文字サイズ';
 
   @override
-  String get settingCompletion => '补全';
+  String get settingCompletion => '補完';
 
   @override
-  String get enableCompletion => '启用补全提示';
+  String get enableCompletion => '補完候補を表示';
 
   @override
-  String get enableCompletionDesc => '输入时在底部给出标签补全建议';
+  String get enableCompletionDesc => '入力中に下部にタグの補完候補を表示します';
 
   @override
-  String get entitySuggestions => '实体建议';
+  String get entitySuggestions => '固有名詞の候補';
 
   @override
-  String get entitySuggestionsDesc => '补全中包含画师 / 角色 / OC / 作品';
+  String get entitySuggestionsDesc => '補完にアーティスト・キャラクター・OC・作品を含めます';
 
   @override
-  String get autoComma => '选词自动补逗号';
+  String get autoComma => '候補選択後にコンマを追加';
 
   @override
-  String get autoCommaDesc => '选中补全后自动加「, 」,方便连打下一枚';
+  String get autoCommaDesc => '補完候補を選ぶと「, 」を追加し、次のタグを続けて入力できます';
 
   @override
-  String get settingTagBar => '词条栏';
+  String get settingTagBar => 'タグの操作バー';
 
   @override
-  String get enableTagPanel => '启用标签面板';
+  String get enableTagPanel => 'タグパネルを有効にする';
 
   @override
-  String get enableTagPanelDesc => '光标停在词条上时显示权重与操作栏';
+  String get enableTagPanelDesc => 'タグにカーソルを置くと重みと操作バーを表示します';
 
   @override
-  String get compactTagBar => '精简词条栏';
+  String get weightStep => '重みの刻み幅';
 
   @override
-  String get compactTagBarDesc => '压成一行,只留权重与删除,正文多露两行';
+  String get weightStepDesc => '＋/− を押したときの変化量';
 
   @override
-  String get weightStep => '权重步进';
-
-  @override
-  String get weightStepDesc => '数值 +/− 每步的调整量';
-
-  @override
-  String get kindArtist => '画师';
+  String get kindArtist => 'アーティスト';
 
   @override
   String get kindWork => '作品';
 
   @override
-  String get kindTag => '标签';
+  String get kindTag => 'タグ';
 
   @override
-  String get completionResults => '补全结果';
+  String get completionResults => '補完候補';
 
   @override
   String itemsCount(int n) {
-    return '$n 项';
+    return '$n 件';
   }
 
   @override
-  String get byHeat => '热度';
+  String get byHeat => '人気順';
 
   @override
-  String get wikiMissing => '没拿到 Wiki 摘要,可再点一次或前往 Danbooru 查看。';
+  String get wikiMissing => 'Wiki の概要を取得できませんでした。再試行するか、Danbooru で確認してください。';
 
   @override
-  String get loadingWiki => '加载 Wiki…';
+  String get loadingWiki => 'Wiki を読み込み中…';
 
   @override
   String aliases(String list) {
-    return '别名: $list';
+    return '別名：$list';
   }
 
   @override
   String wikiLinkCopied(String url) {
-    return '已复制 Wiki 链接:$url';
+    return 'Wiki のリンクをコピーしました：$url';
   }
 
   @override
   String unfavorited(String tag) {
-    return '已取消收藏「$tag」';
+    return '「$tag」をお気に入りから外しました';
   }
 
   @override
-  String get noFavorites => '暂无收藏';
+  String get noFavorites => 'お気に入りはまだありません';
 
   @override
-  String get modeText => '文本';
+  String get modeText => 'テキスト';
 
   @override
-  String get modeChips => '芯片';
+  String get modeChips => 'チップ';
 
   @override
-  String get positiveShort => '正面';
+  String get positiveShort => '正';
 
   @override
-  String get negativeShort => '负面';
+  String get negativeShort => '負';
 
   @override
-  String get translateFailed => '翻译失败,稍后再试';
+  String get translateFailed => '翻訳に失敗しました。しばらくしてから再試行してください';
 
   @override
   String copiedItems(int n) {
-    return '已复制 $n 项';
+    return '$n 件コピーしました';
   }
 
   @override
-  String get cantExtractFold => '所选和折叠连在一起,没法提取';
+  String get cantExtractFold => '選択範囲が折りたたみ部分と重なるため抽出できません';
 
   @override
   String extractedTo(String name) {
-    return '已提取到「$name」';
+    return '「$name」に抽出しました';
   }
 
   @override
-  String get editorInputHint => '点击输入标签,可输入中文自动触发翻译与联想';
+  String get editorInputHint => 'クリックしてタグを入力。中国語の入力で翻訳と候補を表示します。';
 
   @override
-  String get translating => '翻译中…';
+  String get translating => '翻訳中…';
 
   @override
   String querying(String q) {
-    return '查询「$q」…';
+    return '「$q」を検索中…';
   }
 
   @override
   String noMatchAddTag(String q) {
-    return '无匹配 · 点此把「$q」加为新标签';
+    return '一致なし・クリックして「$q」を新しいタグとして追加';
   }
 
   @override
-  String get workNote => '点骰子随机抽一个角色';
+  String get workNote => 'サイコロを押すとランダムにキャラクターを選びます';
 
   @override
-  String get translateToEnglish => '翻译为英文';
+  String get translateToEnglish => '英語に翻訳';
 
   @override
-  String get chipInputHint => '输入标签,可输入中文自动翻译';
+  String get chipInputHint => 'タグを入力。中国語を入力すると自動翻訳します';
 
   @override
-  String get addMore => '继续添加…';
+  String get addMore => '続けて追加…';
 
   @override
-  String get saveAndBack => '保存并返回';
+  String get saveAndBack => '保存して戻る';
 
   @override
-  String get localLibrary => '本地库';
+  String get localLibrary => 'ローカルライブラリ';
 
   @override
-  String get untitledVibe => '未命名 Vibe';
+  String get untitledVibe => '無題の Vibe';
 
   @override
-  String get favorites => '收藏';
+  String get favorites => 'お気に入り';
 
   @override
-  String get vibeNoEncodingForModel => '该 Vibe 无当前模型的编码,无法使用';
+  String get vibeNoEncodingForModel => 'この Vibe には現在のモデル用のエンコードがないため使用できません';
 
   @override
-  String get cantReadVibe => '无法读取该 Vibe 文件';
+  String get cantReadVibe => 'Vibe ファイルを読み込めませんでした';
 
   @override
   String ingestVibes(int n) {
-    return '$n 条 Vibe';
+    return 'Vibe $n 件';
   }
 
   @override
   String ingestImages(int n) {
-    return '$n 张图';
+    return '画像 $n 枚';
   }
 
   @override
   String ingestFailed(int n) {
-    return '$n 个失败';
+    return '失敗 $n 件';
   }
 
   @override
   String importDone(String details) {
-    return '导入完成:$details';
+    return 'インポート完了：$details';
   }
 
   @override
-  String get deleteVibe => '删除 Vibe';
+  String get deleteVibe => 'Vibe を削除';
 
   @override
   String deleteVibesBody(int n) {
-    return '将从库中删除选中的 $n 条 Vibe(文件与缩略图一并移除),不可恢复。';
+    return '選択した Vibe $n 件と、そのファイル・サムネイルを削除します。この操作は元に戻せません。';
   }
 
   @override
   String deleteVibeBody(String name) {
-    return '「$name」将从库中删除(文件与缩略图一并移除),不可恢复。';
+    return '「$name」と、そのファイル・サムネイルをライブラリから削除します。この操作は元に戻せません。';
   }
 
   @override
   String vibesExported(int n) {
-    return '已导出 $n 条 Vibe';
+    return 'Vibe を $n 件書き出しました';
   }
 
   @override
   String exportedName(String name) {
-    return '已导出 $name';
+    return '$name を書き出しました';
   }
 
   @override
   String exportFailed(String error) {
-    return '导出失败:$error';
+    return '書き出しに失敗しました：$error';
   }
 
   @override
-  String get batchAddTag => '批量添加标签';
+  String get batchAddTag => 'タグを一括追加';
 
   @override
-  String get tagNameHint => '标签名,如 风景';
+  String get tagNameHint => 'タグ名（例：風景）';
 
   @override
   String tagAddedToN(int n, String tag) {
-    return '已为 $n 条添加标签「$tag」';
+    return '$n 件にタグ「$tag」を追加しました';
   }
 
   @override
-  String get addedToGenerate => '已添加到生成';
+  String get addedToGenerate => '生成に追加しました';
 
   @override
-  String get alreadyInGenerate => '已在生成面板中';
+  String get alreadyInGenerate => '生成パネルに追加済み';
 
   @override
-  String get notAvailableYet => '暂未开放';
+  String get notAvailableYet => '現在は利用できません';
 
   @override
-  String get vibeManager => 'Vibe 管理器';
+  String get vibeManager => 'Vibe マネージャー';
 
   @override
-  String get importLabel => '导入';
+  String get importLabel => 'インポート';
 
   @override
-  String get importVibeFile => '导入 Vibe 文件';
+  String get importVibeFile => 'Vibe ファイルをインポート';
 
   @override
-  String get searchNameOrTag => '搜索名称或标签…';
+  String get searchNameOrTag => '名前・タグを検索…';
 
   @override
   String localCount(int n) {
-    return '本地 · $n';
+    return 'ローカル・$n';
   }
 
   @override
-  String get publicLibrary => '公共库';
+  String get publicLibrary => '公開ライブラリ';
 
   @override
-  String get all => '全部';
+  String get all => 'すべて';
 
   @override
-  String get manageTags => '管理标签';
+  String get manageTags => 'タグを管理';
 
   @override
-  String get noLocalVibes => '暂无本地 Vibe';
+  String get noLocalVibes => 'ローカルの Vibe はまだありません';
 
   @override
-  String get noMatchingVibes => '没有匹配的 Vibe';
+  String get noMatchingVibes => '一致する Vibe はありません';
 
   @override
-  String get tapPlusToImport => '点击右上角 + 导入';
+  String get tapPlusToImport => '右上の＋でインポート';
 
   @override
-  String get publicVibeUnavailable => '公共 Vibe 库暂未开放';
+  String get publicVibeUnavailable => '公開 Vibe ライブラリはまだ公開されていません';
 
   @override
-  String get bundle => '打包';
+  String get bundle => 'まとめて書き出す';
 
   @override
-  String get notEncoded => '未编码';
+  String get notEncoded => '未エンコード';
 
   @override
   String needsModels(String models) {
-    return '需 $models';
+    return '必要なモデル：$models';
   }
 
   @override
-  String get detailsAndParams => '详情与参数';
+  String get detailsAndParams => '詳細とパラメーター';
 
   @override
-  String get editTags => '编辑标签';
+  String get editTags => 'タグを編集';
 
   @override
-  String get publishToPublic => '发布到公共';
+  String get publishToPublic => '公開ライブラリに投稿';
 
   @override
-  String get export => '导出';
+  String get export => '書き出す';
 
   @override
-  String get noTagsYetBelow => '还没有标签,在下方输入新建。';
+  String get noTagsYetBelow => 'タグがありません。下の欄から作成してください。';
 
   @override
-  String get newTagHint => '新建标签,如 风景';
+  String get newTagHint => '新しいタグ（例：風景）';
 
   @override
   String tagExists(String name) {
-    return '标签「$name」已存在';
+    return 'タグ「$name」はすでに存在します';
   }
 
   @override
-  String get renameTag => '重命名标签';
+  String get renameTag => 'タグ名を変更';
 
   @override
-  String get deleteTag => '删除标签';
+  String get deleteTag => 'タグを削除';
 
   @override
   String deleteTagBody(String tag) {
-    return '标签「$tag」将从所有 Vibe 上移除(不删除 Vibe 本身)。';
+    return 'すべての Vibe からタグ「$tag」を外します。Vibe 自体は残ります。';
   }
 
   @override
-  String get newLabel => '新建';
+  String get newLabel => '新規作成';
 
   @override
-  String get noTagsYetHint => '还没有标签\n在上方输入框新建,或在某条 Vibe 的「编辑标签」里新建';
+  String get noTagsYetHint => 'タグがありません\n上の入力欄または Vibe の「タグを編集」から作成できます';
 
   @override
-  String get vibeNoImageOrEncoding => '该 Vibe 没有可用的图片或编码';
+  String get vibeNoImageOrEncoding => 'この Vibe には使用できる画像やエンコードがありません';
 
   @override
-  String get encodingOnlyNoImage => '仅编码(无原图)';
+  String get encodingOnlyNoImage => 'エンコードのみ（元画像なし）';
 
   @override
-  String get defaultStrength => 'Strength 默认强度';
+  String get defaultStrength => '既定の強度（Strength）';
 
   @override
-  String get defaultInfoExtracted => 'Info Extracted 默认信息提取';
+  String get defaultInfoExtracted => '既定の情報抽出量（Info Extracted）';
 
   @override
-  String get ieFixedNoImage => 'Info Extracted 随编码固定,无原图不可调整。';
+  String get ieFixedNoImage => '情報抽出量はエンコード時に固定されます。元画像がない場合は変更できません。';
 
   @override
-  String get addToGenerate => '添加到生成';
+  String get addToGenerate => '生成に追加';
 
   @override
-  String get encodings => '编码';
+  String get encodings => 'エンコード';
 
   @override
-  String get checking => '检查中…';
+  String get checking => '確認中…';
 
   @override
   String encodedN(int n) {
-    return '已编码 $n';
+    return 'エンコード済み $n';
   }
 
   @override
-  String get clearAllCharacters => '清空全部角色';
+  String get clearAllCharacters => '全キャラクターをクリア';
 
   @override
-  String get characterLibrary => '角色库';
+  String get characterLibrary => 'キャラクターライブラリ';
 
   @override
-  String get clearAllCharactersQ => '清空全部角色?';
+  String get clearAllCharactersQ => '全キャラクターをクリアしますか？';
 
   @override
-  String get clearAllCharactersBody => '将移除所有角色及其配置,此操作不可撤销。';
+  String get clearAllCharactersBody => 'すべてのキャラクターと設定を取り外します。この操作は元に戻せません。';
 
   @override
   String replaceCharQ(String name) {
-    return '替换「$name」?';
+    return '「$name」を置き換えますか？';
   }
 
   @override
   String replaceCharBody(String name) {
-    return '提示词将换成「$name」的。';
+    return '「$name」のプロンプトに置き換えます。';
   }
 
   @override
-  String get replace => '替换';
+  String get replace => '置き換え';
 
   @override
-  String get deleteCharacter => '删除角色';
+  String get deleteCharacter => 'キャラクターを削除';
 
   @override
   String setCharPosition(String pos) {
-    return '设置角色位置：$pos';
+    return 'キャラクターの位置を設定：$pos';
   }
 
   @override
-  String get tapToEditPrompt => '点击编辑提示词…';
+  String get tapToEditPrompt => 'クリックしてプロンプトを編集…';
 
   @override
-  String get pickFromCharLibrary => '从角色库选';
+  String get pickFromCharLibrary => 'ライブラリから選択';
 
   @override
-  String get swapCharacter => '换角色';
+  String get swapCharacter => 'キャラクターを変更';
 
   @override
-  String get canvasSingular => '画布';
+  String get canvasSingular => 'キャンバス';
 
   @override
   String canvasHistoryTitle(String name) {
-    return '$name · 历史';
+    return '$name・履歴';
   }
 
   @override
-  String get noHistoryYet => '这张画布还没有出过图';
+  String get noHistoryYet => 'このキャンバスにはまだ生成履歴がありません';
 
   @override
-  String get restoreThisVersion => '恢复到这版';
+  String get restoreThisVersion => 'この版を復元';
 
   @override
-  String get duplicateAsNewCanvas => '复制为新画布';
+  String get duplicateAsNewCanvas => '新しいキャンバスに複製';
 
   @override
-  String get duplicatedAsNewCanvas => '已复制为新画布';
+  String get duplicatedAsNewCanvas => '新しいキャンバスに複製しました';
 
   @override
   String restoredTo(String time) {
-    return '已恢复到 $time 的版本';
+    return '$time の版を復元しました';
   }
 
   @override
   String imagesN(int n) {
-    return '$n 张';
+    return '画像 $n 枚';
   }
 
   @override
-  String get noPrompt => '没有提示词';
+  String get noPrompt => 'プロンプトなし';
 
   @override
-  String get negChanged => '负面有改动';
+  String get negChanged => '負のプロンプトを変更';
 
   @override
   String charsChange(int a, int b) {
-    return '角色 $a→$b';
+    return 'キャラクター $a→$b';
   }
 
   @override
-  String get addedBaseImage => '加了底图';
+  String get addedBaseImage => 'ベース画像を追加';
 
   @override
-  String get removedBaseImage => '去掉底图';
+  String get removedBaseImage => 'ベース画像を削除';
 
   @override
-  String get addedInpaint => '加了重绘';
+  String get addedInpaint => '再描画を追加';
 
   @override
-  String get removedInpaint => '去掉重绘';
+  String get removedInpaint => '再描画を削除';
 
   @override
   String stepsChange(int a, int b) {
-    return '$a→$b 步';
+    return '$a→$b ステップ';
   }
 
   @override
-  String get paramsChanged => '参数有改动';
+  String get paramsChanged => 'パラメーターを変更';
 
   @override
   String dateYesterday(String time) {
-    return '昨天 $time';
+    return '昨日 $time';
   }
 
   @override
@@ -2309,451 +3624,533 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get tabCreate => '创作';
+  String get tabCreate => '作成';
 
   @override
-  String get gallery => '图库';
+  String get gallery => 'ギャラリー';
 
   @override
-  String get tabInspiration => '灵感';
+  String get tabInspiration => 'ひらめき';
 
   @override
-  String get tabProfile => '我的';
+  String get tabProfile => 'マイページ';
 
   @override
-  String get setTokenFirst => '请先在「我的」页设置 NovelAI API Token';
+  String get setTokenFirst => '先にマイページで NovelAI API トークンを設定してください';
 
   @override
-  String get goToSettings => '去设置';
+  String get goToSettings => '設定を開く';
 
   @override
   String savedToAlbum(String name) {
-    return '新图片已保存到「$name」';
+    return '新しい画像を「$name」に保存しました';
   }
 
   @override
-  String get viewAfterEditing => '结束编辑后可查看新图片';
+  String get viewAfterEditing => '編集を終了すると新しい画像を確認できます';
 
   @override
-  String get imageDeleted => '这张图片已被删除';
+  String get imageDeleted => 'この画像は削除されました';
 
   @override
-  String get keyWiped => '已存的 Key 被系统清掉了,重新添加后不会再丢';
+  String get keyWiped => '保存済みキーがシステムによって削除されました。再登録後は保持されます。';
 
   @override
-  String get goToAdd => '去添加';
+  String get goToAdd => '追加する';
 
   @override
-  String get allImages => '全部图片';
+  String get allImages => 'すべての画像';
 
   @override
-  String get albums => '相册';
+  String get albums => 'アルバム';
 
   @override
-  String get noAlbums => '没有相册';
+  String get noAlbums => 'アルバムなし';
 
   @override
-  String get selectImage => '选择图片';
+  String get selectImage => '画像を選択';
 
   @override
-  String get pickFromFiles => '从文件选';
+  String get pickFromFiles => 'ファイルから選択';
 
   @override
-  String get noImages => '没有图片';
+  String get noImages => '画像なし';
 
   @override
   String okCount(int n) {
-    return '确定 ($n)';
+    return '決定（$n）';
   }
 
   @override
-  String get limitedPhotoAccess => '仅可访问部分图片';
+  String get limitedPhotoAccess => '一部の画像へのアクセスのみ許可されています';
 
   @override
-  String get adjust => '调整';
+  String get adjust => '調整';
 
   @override
-  String get needPhotoPermission => '需要相册访问权限';
+  String get needPhotoPermission => '写真へのアクセス許可が必要です';
 
   @override
-  String get recheck => '重新检查';
+  String get recheck => '再確認';
 
   @override
-  String get enterNumber => '请输入数字';
+  String get enterNumber => '数値を入力してください';
 
   @override
   String outOfRange(String range) {
-    return '超出范围 $range';
+    return '範囲 $range を超えています';
   }
 
   @override
   String rangeHint(String range) {
-    return '范围 $range';
+    return '範囲 $range';
   }
 
   @override
   String rangeStepHint(String range, String step) {
-    return '范围 $range · 步长 $step';
+    return '範囲 $range・刻み $step';
   }
 
   @override
   String overwriteConflicts(int n) {
-    return '其中 $n 条覆盖本地同 id';
+    return 'うち $n 件は同じ ID のローカルデータを上書きします';
   }
 
   @override
   String mergeWithConflicts(int n) {
-    return '按 id 合并:同 id 覆盖($n 条),其余新增;本地独有的条目保留。';
+    return 'ID で統合します。同じ ID の $n 件は上書きし、それ以外を追加します。ローカル固有の項目は保持します。';
   }
 
   @override
-  String get mergeNoLoss => '按 id 合并:本地已有的条目一个都不会丢。';
+  String get mergeNoLoss => 'ID で統合し、既存のローカル項目を保持します。';
 
   @override
-  String get clearSelection => '取消选择';
+  String get clearSelection => '選択解除';
 
   @override
-  String get closeMenu => '关闭菜单';
+  String get closeMenu => 'メニューを閉じる';
 
   @override
   String floatCardsColor(String color) {
-    return '浮卡 $color';
+    return 'フローティングカード・$color';
   }
 
   @override
-  String get colorBlue => '蓝';
+  String get colorBlue => '青';
 
   @override
-  String get colorOrange => '橙';
+  String get colorOrange => 'オレンジ';
 
   @override
-  String get colorPink => '粉';
+  String get colorPink => 'ピンク';
 
   @override
   String get colorPurple => '紫';
 
   @override
-  String get colorGreen => '绿';
+  String get colorGreen => '緑';
 
   @override
   String get colorGold => '金';
 
   @override
-  String get colorLightBlue => '浅蓝';
+  String get colorLightBlue => '水色';
 
   @override
-  String get colorTeal => '青';
+  String get inspirationCategoryBar => 'インスピレーションのカテゴリーバー';
 
   @override
-  String get switchedToFloat => '已换成浮卡,可在「外观与触感」换回';
+  String get inspirationCategoryBarHint =>
+      'カテゴリーが収まらないときは、その他メニューか、ホイールと矢印による横スクロールで表示します。';
 
   @override
-  String get switchBack => '换回';
+  String get categoryMoreMenu => 'その他メニュー';
 
   @override
-  String get tryNewTheme => '试试新主题？';
+  String get categoryHorizontalScroll => '横スクロール';
 
   @override
-  String get newThemeBody => '全新外观上线啦!卡片更清爽,挑个喜欢的吧~';
+  String get categoryScrollBack => '前のカテゴリーへ';
 
   @override
-  String get later => '以后再说';
+  String get categoryScrollForward => '次のカテゴリーへ';
 
   @override
-  String get tryIt => '试试';
+  String get floatingPalette => 'フローティングカードテーマ';
 
   @override
-  String get backup => '备份';
+  String get materialPalette => 'Material シードカラー';
 
   @override
-  String get about => '关于';
+  String get colorSakura => '淡桜色';
 
   @override
-  String get accountAccess => '账号与接入';
+  String get colorBlush => 'ブラッシュピンク';
 
   @override
-  String get accountAccessSub => 'Token 与 Bot 授权';
+  String get colorPeachApricot => 'ピーチアプリコット';
 
   @override
-  String get stats => '统计';
+  String get colorPeachPink => 'ピーチピンク';
 
   @override
-  String get statsSub => '用量 · 钱包 · 全平台统计';
+  String get colorIceCyan => 'アイスシアン';
 
   @override
-  String get promptPresetsSub => '正负面提示词模板';
+  String get colorIceBlue => 'ミストブルー';
 
   @override
-  String get genSettingsSub => '自动重试 · 功能模块 · 默认保存';
+  String get colorCreamGold => 'クリームゴールド';
 
   @override
-  String get toolbox => '工具箱';
+  String get colorLilac => '淡いライラック';
 
   @override
-  String get toolboxSub => '权重转换 · 图片元数据';
+  String get colorMint => 'ミントグリーン';
 
   @override
-  String get appearanceHaptics => '外观与触感';
+  String get colorLatte => 'アプリコットラテ';
 
   @override
-  String get appearanceSub => '主题配色 · 振动反馈';
+  String get colorSeedRed => '赤';
 
   @override
-  String get storage => '存储管理';
+  String get colorSeedPlum => 'プラム';
 
   @override
-  String get storageSub => '空间占用与清理';
+  String get colorSeedIndigo => '藍色';
 
   @override
-  String get themeMode => '深浅模式';
+  String get colorSeedBrown => 'ブラウン';
 
   @override
-  String get themeLight => '浅色';
+  String get colorSeedGrey => 'グレー';
 
   @override
-  String get themeDark => '深色';
+  String get colorTeal => '青緑';
 
   @override
-  String get themeColor => '主题色';
+  String get switchedToFloat => 'フローティングカードに変更しました。「外観と触覚」で元に戻せます';
 
   @override
-  String get bottomNav => '底部导航';
+  String get switchBack => '元に戻す';
 
   @override
-  String get showAssistant => '显示 AI 助手';
+  String get tryNewTheme => '新しいテーマを試しますか？';
 
   @override
-  String get showAssistantSub => '关掉后底栏不再显示 AI 入口';
+  String get newThemeBody => 'カードの外観が新しくなりました。お好みのテーマを選んでください。';
 
   @override
-  String get createPage => '创作页';
+  String get later => 'あとで';
 
   @override
-  String get compactCharCards => '紧凑角色卡';
+  String get tryIt => '試す';
 
   @override
-  String get haptics => '触感';
+  String get backup => 'バックアップ';
 
   @override
-  String get hapticFeedback => '振动反馈';
+  String get about => 'このアプリについて';
 
   @override
-  String get galleryPicker => '图库选择器';
+  String get accountAccess => 'アカウントと接続';
 
   @override
-  String get inApp => '应用内';
+  String get accountAccessSub => 'トークンと Bot 認証';
 
   @override
-  String get system => '系统';
+  String get stats => '統計';
 
   @override
-  String get beta => '内测';
+  String get statsSub => '使用量・ウォレット・全プラットフォームの統計';
 
   @override
-  String get version => '版本';
+  String get promptPresetsSub => '正・負のプロンプトテンプレート';
 
   @override
-  String get dataResources => '数据与资源';
+  String get genSettingsSub => '自動再試行・機能モジュール・既定の保存設定';
 
   @override
-  String get codexSource => '法典图鉴';
+  String get toolbox => 'ツールボックス';
 
   @override
-  String get offlineDict => '离线补全词库';
+  String get toolboxSub => '重み変換・画像メタデータ';
 
   @override
-  String get zhSearch => '中文搜词与译名';
+  String get appearanceHaptics => '外観と触覚';
 
   @override
-  String get imageGen => '图像生成';
+  String get appearanceSub => 'テーマカラー・振動フィードバック';
 
   @override
-  String get censorModel => '自动打码模型';
+  String get storage => 'ストレージ管理';
 
   @override
-  String get community => '交流';
+  String get storageSub => '使用容量とクリーンアップ';
 
   @override
-  String get qqGroup => 'QQ 交流群';
+  String get themeMode => 'テーマ';
 
   @override
-  String get guide => '引导';
+  String get themeLight => 'ライト';
+
+  @override
+  String get themeDark => 'ダーク';
+
+  @override
+  String get themeColor => 'テーマカラー';
+
+  @override
+  String get bottomNav => '下部ナビゲーション';
+
+  @override
+  String get showAssistant => 'AI アシスタントを表示';
+
+  @override
+  String get showAssistantSub => 'オフにすると下部ナビゲーションの AI アシスタントを非表示にします。';
+
+  @override
+  String get createPage => '作成画面';
+
+  @override
+  String get compactCharCards => 'コンパクトなキャラクターカード';
+
+  @override
+  String get haptics => '触覚';
+
+  @override
+  String get hapticFeedback => '触覚フィードバック';
+
+  @override
+  String get galleryPicker => 'ギャラリー選択方式';
+
+  @override
+  String get inApp => 'アプリ内';
+
+  @override
+  String get system => 'システム';
+
+  @override
+  String get beta => 'ベータ';
+
+  @override
+  String get version => 'バージョン';
+
+  @override
+  String get dataResources => 'データとリソース';
+
+  @override
+  String get codexSource => '法典図鑑';
+
+  @override
+  String get offlineDict => 'オフライン補完辞書';
+
+  @override
+  String get zhSearch => '中国語検索・翻訳名';
+
+  @override
+  String get imageGen => '画像生成';
+
+  @override
+  String get censorModel => '自動マスクモデル';
+
+  @override
+  String get community => 'コミュニティ';
+
+  @override
+  String get qqGroup => 'QQ グループ';
+
+  @override
+  String get guide => 'ガイド';
 
   @override
   String get userManual => 'ユーザーマニュアル';
 
   @override
-  String get reviewGuide => '重新查看引导';
+  String get reviewGuide => 'ガイドをもう一度見る';
 
   @override
-  String get legal => '法律';
+  String get legal => '法的情報';
 
   @override
-  String get sourceCode => '源码';
+  String get sourceCode => 'ソースコード';
 
   @override
-  String get license => '开源协议';
+  String get license => 'オープンソースライセンス';
 
   @override
-  String get thirdPartyLicenses => '第三方许可';
+  String get thirdPartyLicenses => 'サードパーティーのライセンス';
 
   @override
   String disclaimer(String app) {
-    return '$app 是第三方客户端,与 NovelAI 官方无关联。图像由 NovelAI 生成,账号与生成内容产生的一切责任由使用者承担。';
+    return '$app は非公式クライアントで、NovelAI 公式とは関係ありません。画像は NovelAI が生成します。アカウントの利用と生成物に関する責任は利用者にあります。';
   }
 
   @override
   String qqCopied(String id) {
-    return '已复制群号 $id';
+    return 'グループ番号 $id をコピーしました';
   }
 
   @override
-  String get cantOpenBrowserShort => '打不开浏览器';
+  String get cantOpenBrowserShort => 'ブラウザーを開けませんでした';
 
   @override
-  String get appTagline => 'NovelAI 移动创作端';
+  String get appTagline => 'NovelAI モバイル制作クライアント';
+
+  @override
+  String get desktopAppTagline => 'NovelAI デスクトップ制作クライアント';
+
+  @override
+  String get quickPickerHint => 'クリックまたはドラッグで選んだ順に追加します。右クリックでプロンプトを確認できます。';
+
+  @override
+  String get quickPickerWheelHint => 'Shift＋ホイールで選択した項目を横にスクロール';
+
+  @override
+  String get quickPickerCodexHint => 'お気に入りの法典の項目から選択';
 
   @override
   String legaleseBody(String app) {
-    return '本程序是自由软件,依据 GNU GPL v3 或更新版本分发。分发本程序是希望它有用,但不作任何担保。\n\n$app 是第三方客户端,与 NovelAI 官方无关联。';
+    return 'このプログラムは GNU GPL バージョン3以降に基づく自由ソフトウェアです。有用であることを願って配布しますが、一切の保証はありません。\n\n$app は非公式クライアントで、NovelAI 公式とは関係ありません。';
   }
 
   @override
-  String get noUpdateInfo => '暂无更新信息';
+  String get noUpdateInfo => '更新情報はありません';
 
   @override
-  String get onLatestVersion => '已是最新版本';
+  String get onLatestVersion => '最新版です';
 
   @override
-  String get checkFailed => '检查失败';
+  String get checkFailed => '更新の確認に失敗しました';
 
   @override
   String newVersion(String v) {
-    return '新版本 $v';
+    return '新しいバージョン $v';
   }
 
   @override
-  String get upToDate => '已是最新';
+  String get upToDate => '最新です';
 
   @override
-  String get checkUpdates => '检查更新';
+  String get checkUpdates => '更新を確認';
 
   @override
   String currentVersion(String v) {
-    return '当前 $v';
+    return '現在 $v';
   }
 
   @override
-  String get downloadOnGithub => '去 GitHub 下载';
+  String get downloadOnGithub => 'GitHub でダウンロード';
 
   @override
-  String get ghRateLimited => 'GitHub 查询次数已达上限,请稍后再试';
+  String get ghRateLimited => 'GitHub のアクセス上限に達しました。しばらくしてから再試行してください';
 
   @override
   String updateHttpFailed(int code) {
-    return '检查更新失败(HTTP $code)';
+    return '更新の確認に失敗しました（HTTP $code）';
   }
 
   @override
-  String get updateBadFormat => '更新信息格式异常';
+  String get updateBadFormat => '更新情報の形式が正しくありません';
 
   @override
-  String get updateTimeout => '检查更新超时,请检查网络后重试';
+  String get updateTimeout => '更新の確認がタイムアウトしました。接続を確認して再試行してください';
 
   @override
-  String get cantReachGithub => '连不上 GitHub,请检查网络后重试';
+  String get cantReachGithub => 'GitHub に接続できません。接続を確認して再試行してください';
 
   @override
-  String get updateFailed => '检查更新失败,请稍后重试';
+  String get updateFailed => '更新の確認に失敗しました。しばらくしてから再試行してください';
 
   @override
-  String get weightConverter => '权重转换';
+  String get weightConverter => '重み変換';
 
   @override
-  String get imageMetadata => '图片元数据';
+  String get imageMetadata => '画像メタデータ';
 
   @override
-  String get enterOverwritePrompt => '先填要覆写的提示词';
+  String get enterOverwritePrompt => '先に書き込むプロンプトを入力してください';
 
   @override
-  String get noPhotoPermission => '未获相册权限';
+  String get noPhotoPermission => '写真へのアクセスが許可されていません';
 
   @override
   String savedToPhotos(int n) {
-    return '已保存 $n 张到相册';
+    return 'アルバムに $n 枚保存しました';
   }
 
   @override
   String savedToPhotosFailed(int saved, int failed) {
-    return '已保存 $saved 张 · $failed 张失败';
+    return '$saved 枚保存・$failed 枚失敗';
   }
 
   @override
-  String get selectAll => '全选';
+  String get selectAll => 'すべて選択';
 
   @override
-  String get deselectAll => '取消全选';
+  String get deselectAll => 'すべての選択を解除';
 
   @override
-  String get addImages => '添加图片';
+  String get addImages => '画像を追加';
 
   @override
-  String get metadataToolIntro => '查看生成参数 · 批量清除或覆写元数据';
+  String get metadataToolIntro => '生成設定を確認し、メタデータを一括削除または上書き';
 
   @override
-  String get overwritePromptHint => '要覆写进图片的提示词…';
+  String get overwritePromptHint => '画像に書き込むプロンプト…';
 
   @override
-  String get clearMeta => '清除';
+  String get clearMeta => '削除';
 
   @override
-  String get overwrite => '覆写';
+  String get overwrite => '上書き';
 
   @override
   String saveToPhotosN(int n) {
-    return '存相册 ($n)';
+    return 'アルバムに保存（$n）';
   }
 
   @override
-  String get imageInfo => '图片信息';
+  String get imageInfo => '画像情報';
 
   @override
   String noMetadataFor(String name) {
-    return '$name · 未识别到元数据';
+    return '$name・メタデータを認識できませんでした';
   }
 
   @override
-  String get promptImported => '已导入提示词';
+  String get promptImported => 'プロンプトをインポートしました';
 
   @override
-  String get stripLora => '去 Lora';
+  String get stripLora => 'LoRA を除去';
 
   @override
-  String get convert => '转换';
+  String get convert => '変換';
 
   @override
-  String get importPrompt => '导入提示词';
+  String get importPrompt => 'プロンプトをインポート';
 
   @override
-  String get copyResult => '复制结果';
+  String get copyResult => '結果をコピー';
 
   @override
   String get genNotify => '生成通知';
 
   @override
-  String get streamingGen => '流式生成';
+  String get streamingGen => 'ストリーミング生成';
 
   @override
-  String get straightAlpha => '透明图直通 Alpha';
+  String get straightAlpha => '透明画像にストレートアルファを使用';
 
   @override
-  String get keepImageFormat => '保持图片格式';
+  String get keepImageFormat => '画像形式を維持';
 
   @override
-  String get autoRetry => '限流后自动重试';
+  String get autoRetry => 'レート制限後に自動で再試行';
 
   @override
-  String get retryDelay => '重试间隔';
+  String get retryDelay => '再試行間隔';
 
   @override
   String secondsN(int n) {
@@ -2761,50 +4158,50 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get immediately => '立即';
+  String get immediately => '即時';
 
   @override
   String get unitSeconds => '秒';
 
   @override
-  String get retryCount => '重试次数';
+  String get retryCount => '再試行回数';
 
   @override
   String timesN(int n) {
-    return '$n 次';
+    return '$n 回';
   }
 
   @override
-  String get unitTimes => '次';
+  String get unitTimes => '回';
 
   @override
-  String get galleryDefaultSave => '图库默认保存';
+  String get galleryDefaultSave => 'ギャラリーの既定保存設定';
 
   @override
-  String get createPageModules => '创作页模块';
+  String get createPageModules => '作成画面のモジュール';
 
   @override
   String modulesOn(int on, int total) {
-    return '已开 $on/$total';
+    return '有効 $on/$total';
   }
 
   @override
-  String get pngLossless => 'PNG 无损';
+  String get pngLossless => 'PNG（可逆）';
 
   @override
-  String get jpgLossy => 'JPG 有损';
+  String get jpgLossy => 'JPG（非可逆）';
 
   @override
-  String get rawMetadata => '原始元数据';
+  String get rawMetadata => '元のメタデータ';
 
   @override
-  String get compressQuality => '压缩质量';
+  String get compressQuality => '圧縮品質';
 
   @override
-  String get compressQualityDialog => '压缩质量(10~100)';
+  String get compressQualityDialog => '圧縮品質（10～100）';
 
   @override
-  String get customPrompt => '自定义提示词';
+  String get customPrompt => 'カスタムプロンプト';
 
   @override
   String get customMetadata => 'カスタムメタデータ';
@@ -2813,458 +4210,462 @@ class AppLocalizationsJa extends AppLocalizations {
   String get toolboxMetadataSource => '「ツールボックス → 画像メタデータ → 個別処理」で入力した設定を使用';
 
   @override
-  String get customPromptHint => '写入图片的提示词(其余参数清除)…';
+  String get customPromptHint => '画像に書き込むプロンプト（その他の設定は削除）…';
 
   @override
-  String get notSet => '未设置';
+  String get notSet => '未設定';
 
   @override
-  String get catCache => '缓存文件';
+  String get catCache => 'キャッシュファイル';
 
   @override
-  String get catVibeEnc => 'Vibe 编码缓存';
+  String get catVibeEnc => 'Vibe エンコードキャッシュ';
 
   @override
-  String get catModels => '超分模型(遗留)';
+  String get catModels => '旧超解像モデル';
 
   @override
-  String get catTagPrev => '灵感预览图';
+  String get catTagPrev => 'ひらめきのプレビュー画像';
 
   @override
-  String get catGallery => '图库作品';
+  String get catGallery => 'ギャラリー作品';
 
   @override
-  String get catCharLib => '精确参考库';
+  String get catCharLib => '精密参照ライブラリ';
 
   @override
-  String get actClean => '清理';
+  String get actClean => 'クリーンアップ';
 
   @override
   String freedSize(String size) {
-    return '已释放 $size';
+    return '$size 解放しました';
   }
 
   @override
-  String get nothingToClean => '没有可清理的内容';
+  String get nothingToClean => 'クリーンアップ対象はありません';
 
   @override
   String cleanFailed(String error) {
-    return '清理失败: $error';
+    return 'クリーンアップに失敗しました：$error';
   }
 
   @override
-  String get clearTagPreviews => '清空灵感预览图';
+  String get clearTagPreviews => 'ひらめきのプレビュー画像をすべて削除';
 
   @override
   String get clearTagPreviewsBody =>
-      '将删除本机生成的条目预览图,并从条目上摘除引用;条目本身与提示词不受影响,预览需重新生成。';
+      'この端末で生成したプレビュー画像を削除し、項目から参照を外します。項目とプロンプトは保持します。プレビューは再生成が必要です。';
 
   @override
   String clearTagPreviewsBodyN(int n) {
-    return '将删除本机生成的 $n 张条目预览图,并从条目上摘除引用;条目本身与提示词不受影响,预览需重新生成。';
+    return 'この端末で生成したプレビュー画像 $n 枚を削除し、項目から参照を外します。項目とプロンプトは保持します。プレビューは再生成が必要です。';
   }
 
   @override
-  String get clearAllAlbums => '清空全部相册数据';
+  String get clearAllAlbums => 'すべてのアルバムデータを削除';
 
   @override
-  String get clearAllAlbumsBody => '将删除全部作品、参数快照和自建相册及封面，不可恢复。已保存到系统相册的图片不受影响。';
+  String get clearAllAlbumsBody =>
+      'すべての作品、設定スナップショット、自作アルバムとカバーを削除します。復元できません。システムのアルバムに保存済みの画像は保持されます。';
 
   @override
   String clearAllAlbumsBodyN(int n) {
-    return '将删除全部 $n 张作品、参数快照和自建相册及封面，不可恢复。已保存到系统相册的图片不受影响。';
+    return '作品 $n 枚、設定スナップショット、自作アルバムとカバーをすべて削除します。復元できません。システムのアルバムに保存済みの画像は保持されます。';
   }
 
   @override
-  String get clearEncodingCache => '清空编码缓存';
+  String get clearEncodingCache => 'エンコードキャッシュをクリア';
 
   @override
   String get clearEncodingCacheBody =>
-      '清空后,下次用这些图生成时需重新编码;直连线路每张图约扣 2 Anlas。不影响 Vibe 库文件本身。';
+      '次にこれらの画像を使用するときに再エンコードします。直接接続では1枚あたり約 2 Anlas が必要です。Vibe ライブラリのファイルは保持されます。';
 
   @override
-  String get clearVibeLib => '清空 Vibe 库';
+  String get clearVibeLib => 'Vibe ライブラリを空にする';
 
   @override
-  String get clearVibeLibBody => '将删除库内全部文件(原图 / 缩略图 / 已存编码),不可恢复。';
+  String get clearVibeLibBody => 'ライブラリ内のすべての元画像・サムネイル・エンコードを削除します。復元できません。';
 
   @override
   String clearVibeLibBodyN(int n) {
-    return '将删除库内全部 $n 个文件(原图 / 缩略图 / 已存编码),不可恢复。';
+    return 'ライブラリ内の $n 件の元画像・サムネイル・エンコードを削除します。復元できません。';
   }
 
   @override
-  String get clearCharRefLib => '清空精确参考库';
+  String get clearCharRefLib => '精密参照ライブラリを空にする';
 
   @override
-  String get clearCharRefLibBody => '将删除库内全部文件,不可恢复。图库作品里的参数快照不受影响。';
+  String get clearCharRefLibBody =>
+      'ライブラリ内の全ファイルを削除します。復元できません。作品の設定スナップショットは保持されます。';
 
   @override
   String clearCharRefLibBodyN(int n) {
-    return '将删除库内全部 $n 个文件,不可恢复。图库作品里的参数快照不受影响。';
+    return 'ライブラリ内の $n 個のファイルを削除します。復元できません。作品の設定スナップショットは保持されます。';
   }
 
   @override
-  String get deleteUpscaleModels => '删除超分模型';
+  String get deleteUpscaleModels => '超解像モデルを削除';
 
   @override
   String deleteUpscaleModelsBody(String size) {
-    return '本地超分功能已下线,这 $size 模型文件已经用不上了,删掉不会少任何功能。';
+    return 'ローカル超解像機能は廃止されました。不要になったモデルファイル（$size）を削除しても機能に影響はありません。';
   }
 
   @override
-  String get rescan => '重新扫描';
+  String get rescan => '再スキャン';
 
   @override
-  String get autoCleanLimits => '自动清理上限';
+  String get autoCleanLimits => '自動クリーンアップの上限';
 
   @override
-  String get cleanable => '可清理';
+  String get cleanable => '解放可能';
 
   @override
-  String get totalUsage => '总占用';
+  String get totalUsage => '合計使用量';
 
   @override
   String otherSize(String size) {
-    return '其他 $size';
+    return 'その他 $size';
   }
 
   @override
-  String get unitImages => '张';
+  String get unitImages => '枚';
 
   @override
-  String get unitItems => '条';
+  String get unitItems => '件';
 
   @override
   String capOf(String label) {
-    return '$label上限';
+    return '$labelの上限';
   }
 
   @override
-  String get noLimit => '无上限';
+  String get noLimit => '上限なし';
 
   @override
   String accountsCount(int n) {
-    return '$n 账号';
+    return '$n アカウント';
   }
 
   @override
-  String get tokenNeededHint => '直连生成需要你自己的 NovelAI 令牌,仅加密存储在本机';
+  String get tokenNeededHint =>
+      '直接接続にはご自身の NovelAI トークンが必要です。トークンはこの端末に暗号化して保存されます。';
 
   @override
   String tokensNoneJoined(int n) {
-    return '存了 $n 把,但一把都没参与生成';
+    return 'トークンを $n 個保存していますが、生成に使うトークンが有効になっていません';
   }
 
   @override
-  String get manageTokens => '管理令牌';
+  String get manageTokens => 'トークンを管理';
 
   @override
-  String get naiProxy => '代理访问 NovelAI';
+  String get naiProxy => 'NovelAI にプロキシ経由で接続';
 
   @override
-  String get naiProxyHint => '经 Cloudflare 转发,无法访问官网时开启';
+  String get naiProxyHint => 'Cloudflare 経由で接続します。公式サイトに接続できない場合に有効にしてください';
 
   @override
-  String get queryingAccount => '查询账户状态…';
+  String get queryingAccount => 'アカウントを確認中';
 
   @override
   String quotaPct(int pct) {
-    return '额度 $pct%';
+    return '残り $pct%';
   }
 
   @override
-  String get statusSaved => '已保存';
+  String get statusSaved => '保存済み';
 
   @override
-  String get genMethod => '生成方式';
+  String get genMethod => '生成方法';
 
   @override
   String get directToken => 'API Token';
 
   @override
-  String get useBotAccount => '使用 Bot 账户';
+  String get useBotAccount => 'Bot アカウントを使用';
 
   @override
-  String get tokenMissing => '尚未保存 Token,当前无法生成';
+  String get tokenMissing => '生成するにはトークンを保存してください。';
 
   @override
-  String get useOwnAccount => '使用你的 NovelAI 账户生成图片';
+  String get useOwnAccount => 'ご自身の NovelAI アカウントで画像を生成します。';
 
   @override
-  String get notSubscribed => '未订阅';
+  String get notSubscribed => '未契約';
 
   @override
-  String get tokenCopied => '已复制令牌';
+  String get tokenCopied => 'トークンをコピーしました';
 
   @override
-  String get deleteToken => '删除令牌';
+  String get deleteToken => 'トークンを削除';
 
   @override
   String deleteTokenBody(String name) {
-    return '将从本机删除「$name」,直连能同时出的张数也会少一路。';
+    return '「$name」をこの端末から削除します。直接接続で同時に生成できる数が1件減ります。';
   }
 
   @override
-  String get tokenManage => '令牌管理';
+  String get tokenManage => 'トークン管理';
 
   @override
   String maxTokens(int n) {
-    return '最多 $n 把';
+    return '最大 $n 個';
   }
 
   @override
-  String get addToken => '添加令牌';
+  String get addToken => 'トークンを追加';
 
   @override
-  String get noTokensYet => '还没有令牌';
+  String get noTokensYet => 'トークンはまだありません';
 
   @override
-  String get multiTokenHint => '存多把可以同时出多张 —— NAI 按账号限流,一把只能跑一条';
+  String get multiTokenHint =>
+      '複数のトークンを登録すると並列生成できます。NAI の制限により、1アカウントで同時に生成できるのは1件です';
 
   @override
-  String get primaryAccount => '主账号';
+  String get primaryAccount => 'メインアカウント';
 
   @override
-  String get copyToken => '复制令牌';
+  String get copyToken => 'トークンをコピー';
 
   @override
-  String get primaryAlwaysOn => '生成与点数都用它,不可关闭';
+  String get primaryAlwaysOn => '生成とポイント決済で使用するため無効にできません';
 
   @override
-  String get joinFree => '参与免费生成';
+  String get joinFree => '無料生成に使用';
 
   @override
-  String get joinPaid => '参与点数生成';
+  String get joinPaid => 'ポイントを使う生成に使用';
 
   @override
-  String get thirdPartyNoStatus => '第三方接口未提供账户状态';
+  String get thirdPartyNoStatus => 'サードパーティー API はアカウント状態を返していません';
 
   @override
-  String get tokenExpired => '令牌已失效';
+  String get tokenExpired => 'トークンの有効期限が切れました';
 
   @override
-  String get statusQueryFailedRetry => '状态查询失败,点按重试';
+  String get statusQueryFailedRetry => '状態を取得できませんでした。タップして再試行';
 
   @override
   String maxTokensSaved(int n) {
-    return '最多保存 $n 把令牌';
+    return '保存できるトークンは最大 $n 個です';
   }
 
   @override
   String loginFailed(String error) {
-    return '登录失败:$error';
+    return 'ログインに失敗しました：$error';
   }
 
   @override
-  String get urlNeedsHttp => '请填 http:// 或 https:// 开头的接口地址';
+  String get urlNeedsHttp => 'http:// または https:// で始まる接続先を入力してください';
 
   @override
-  String get pasteToken => '粘贴令牌';
+  String get pasteToken => 'トークンを貼り付け';
 
   @override
-  String get emailLogin => '邮箱登录';
+  String get emailLogin => 'メールでログイン';
 
   @override
-  String get thirdParty => '第三方';
+  String get thirdParty => 'サードパーティー';
 
   @override
-  String get thirdPartyApi => '第三方接口';
+  String get thirdPartyApi => 'サードパーティー API';
 
   @override
-  String get loginAndAdd => '登录并添加';
+  String get loginAndAdd => 'ログインして追加';
 
   @override
   String get tokenWhere =>
-      'NovelAI 网站 → User Settings → Account → Get Persistent API Token。';
+      'NovelAI のウェブサイトで User Settings → Account → Get Persistent API Token を開きます。';
 
   @override
-  String get needNaiAccess => '直连生成需要你的网络可以访问 NovelAI 官网。';
+  String get needNaiAccess => '直接接続で生成するには NovelAI 公式サイトへの接続が必要です。';
 
   @override
   String get sentenceJoin => '';
 
   @override
-  String get pasteTokenHint => '粘贴 pst-… 令牌或网页 eyJ… JWT';
+  String get pasteTokenHint => 'pst-… トークンまたはウェブ版の eyJ… JWT を貼り付け';
 
   @override
-  String get paste => '粘贴';
+  String get paste => '貼り付け';
 
   @override
-  String get show => '显示';
+  String get show => '表示';
 
   @override
-  String get hide => '隐藏';
+  String get hide => '非表示';
 
   @override
-  String get storedEncryptedLocal => '仅加密存储在本机';
+  String get storedEncryptedLocal => '暗号化してこの端末にのみ保存';
 
   @override
-  String get apiKey => '接口 key';
+  String get apiKey => 'API キー';
 
   @override
   String get passwordLocalHint =>
-      '密码只在本机参与密钥计算,不上传也不保存;登录得到 30 天有效的令牌,到期前 App 会自动换新。';
+      'パスワードは端末上の鍵の計算にのみ使用し、送信・保存しません。ログイン後のトークンは30日間有効で、アプリが期限前に自動更新します。';
 
   @override
-  String get email => '邮箱';
+  String get email => 'メールアドレス';
 
   @override
-  String get password => '密码';
+  String get password => 'パスワード';
 
   @override
-  String get formatNai => 'NovelAI 格式';
+  String get formatNai => 'NovelAI 形式';
 
   @override
-  String get formatNaiHint => 'NovelAI 接口格式：/ai/generate-image';
+  String get formatNaiHint => 'NovelAI API 形式：/ai/generate-image';
 
   @override
-  String get formatOpenai => 'OpenAI 格式';
+  String get formatOpenai => 'OpenAI 形式';
 
   @override
-  String get formatOpenaiHint => 'OpenAI 接口格式：/v1/chat/completions';
+  String get formatOpenaiHint => 'OpenAI API 形式：/v1/chat/completions';
 
   @override
-  String get naiAccountLogin => 'NovelAI 账号登录';
+  String get naiAccountLogin => 'NovelAI アカウントでログイン';
 
   @override
-  String get login => '登录';
+  String get login => 'ログイン';
 
   @override
-  String get tokenInvalid => '令牌无效';
+  String get tokenInvalid => '無効なトークン';
 
   @override
-  String get accountQueryFailedRetry => '账户状态查询失败,点按重试';
+  String get accountQueryFailedRetry => 'アカウント状態を取得できませんでした。タップして再試行';
 
   @override
   String networkError(String error) {
-    return '网络错误:$error';
+    return 'ネットワークエラー：$error';
   }
 
   @override
-  String get wrongCredentials => '邮箱或密码错误';
+  String get wrongCredentials => 'メールアドレスまたはパスワードが違います';
 
   @override
   String loginHttpFailed(int code) {
-    return '登录失败(HTTP $code)';
+    return 'ログインに失敗しました（HTTP $code）';
   }
 
   @override
-  String get loginNoToken => '登录响应缺少 accessToken';
+  String get loginNoToken => 'ログイン応答に accessToken がありません';
 
   @override
-  String get getStarted => '开始使用';
+  String get getStarted => '利用を開始';
 
   @override
-  String get enableNotifications => '开启通知';
+  String get enableNotifications => '通知を有効にする';
 
   @override
-  String get next => '下一步';
+  String get next => '次へ';
 
   @override
-  String get notNow => '暂不开启';
+  String get notNow => '今は有効にしない';
 
   @override
-  String get skipForNow => '暂时跳过';
+  String get skipForNow => '今はスキップ';
 
   @override
-  String get welcomeTitle => '欢迎使用 Plana';
+  String get welcomeTitle => 'Plana へようこそ';
 
   @override
-  String get featEditor => '全屏提示词编辑器';
+  String get featEditor => '全画面プロンプトエディター';
 
   @override
-  String get featGallery => '图库留参数,随时复现';
+  String get featGallery => '設定をギャラリーに保存していつでも再現';
 
   @override
-  String get featTools => 'Vibe · 参考 · 重绘 · 超分';
+  String get featTools => 'Vibe・参照・再描画・超解像';
 
   @override
-  String get appearanceColors => '外观配色';
+  String get appearanceColors => 'テーマと配色';
 
   @override
-  String get accessMethod => '生成接入方式';
+  String get accessMethod => '画像生成の接続方法';
 
   @override
-  String get subscriptionRequired => '必须拥有官方或中转订阅才能进行生成';
+  String get subscriptionRequired => '生成には公式または中継サービスのサブスクリプションが必要です';
 
   @override
-  String get directNaiToken => '官方订阅';
+  String get directNaiToken => '公式サブスクリプション';
 
   @override
-  String get official => '官方';
+  String get official => '公式';
 
   @override
-  String get noTokenUseLogin => '没有令牌?用邮箱密码登录';
+  String get noTokenUseLogin => 'トークンがない場合はメールとパスワードでログイン';
 
   @override
-  String get notifyTitle => '生成进度通知';
+  String get notifyTitle => '生成の進行状況を通知';
 
   @override
-  String get notifyDesc => '开启后可接收生成进度及完成通知,Android 16+ 支持灵动岛显示';
+  String get notifyDesc => '生成の進行状況と完了を通知します。Android 16 以降ではライブ通知に対応します';
 
   @override
-  String get allDone => '全部完成';
+  String get allDone => '設定完了';
 
   @override
-  String get channelProgress => '生成进度';
+  String get channelProgress => '生成の進行状況';
 
   @override
-  String get channelProgressDesc => '生成期间的常驻进度条(静默)';
+  String get channelProgressDesc => '生成中に進行状況を常時表示します（音なし）';
 
   @override
-  String get channelDone => '生成完成';
+  String get channelDone => '生成完了';
 
   @override
-  String get channelDoneDesc => '出图 / 队列 / 循环结束时提醒一次';
+  String get channelDoneDesc => '画像・キュー・ループの完了時に1回通知します';
 
   @override
-  String get cloudBackup => 'Plana 云端';
+  String get cloudBackup => 'Plana クラウド';
 
   @override
-  String get backupToCloud => '备份到 Plana 云端';
+  String get backupToCloud => 'Plana クラウドにバックアップ';
 
   @override
-  String get restoreFromCloud => '从 Plana 云端恢复';
+  String get restoreFromCloud => 'Plana クラウドから復元';
 
   @override
-  String get selectBackupFile => '选择备份文件';
+  String get selectBackupFile => 'バックアップファイルを選択';
 
   @override
-  String get notBackupFile => '不是可识别的备份文件';
+  String get notBackupFile => '認識できるバックアップファイルではありません';
 
   @override
-  String get importComplete => '导入完成';
+  String get importComplete => 'インポート完了';
 
   @override
   String importCompleteFailed(int n) {
-    return '导入完成,$n 项失败';
+    return 'インポート完了、$n 件失敗';
   }
 
   @override
-  String get notValidJson => '不是有效的 JSON 文件';
+  String get notValidJson => '有効な JSON ファイルではありません';
 
   @override
   String importFailed(String error) {
-    return '导入失败:$error';
+    return 'インポートに失敗しました：$error';
   }
 
   @override
-  String get webBackupEmpty => '这份 web 备份里没有可导入的内容';
+  String get webBackupEmpty => 'このウェブ版バックアップにはインポート可能な内容がありません';
 
   @override
-  String get customCatMissing => '文件里的自定义分类在本机不存在';
+  String get customCatMissing => 'ファイル内のカスタム分類はこの端末に存在しません';
 
   @override
-  String get fileNoEntries => '文件里没有条目';
+  String get fileNoEntries => 'ファイルに項目がありません';
 
   @override
   String inspirationOf(String cat) {
-    return '灵感库 · $cat';
+    return 'ひらめきライブラリ・$cat';
   }
 
   @override
-  String get chooseImportContent => '选择要导入的内容';
+  String get chooseImportContent => 'インポートする内容を選択';
 
   @override
   String itemsN(int n) {
@@ -3273,358 +4674,359 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String addedUpdated(int a, int u) {
-    return '新增 $a · 覆盖 $u';
+    return '追加 $a・上書き $u';
   }
 
   @override
   String exportedNOf(int n, String cat) {
-    return '已导出 $n 个$cat';
+    return '$cat を $n 件書き出しました';
   }
 
   @override
-  String get processing => '处理中…';
+  String get processing => '処理中…';
 
   @override
-  String get importResult => '导入结果';
+  String get importResult => 'インポート結果';
 
   @override
-  String get dupImagesSkipped => '重复图自动跳过';
+  String get dupImagesSkipped => '重複画像を自動でスキップ';
 
   @override
-  String get embeddedPreviewsSkipped => '内嵌预览图不导入';
+  String get embeddedPreviewsSkipped => '埋め込みプレビューはインポートしません';
 
   @override
   String vibeImportFailed(String error) {
-    return 'Vibe 导入失败: $error';
+    return 'Vibe のインポートに失敗しました：$error';
   }
 
   @override
   String charRefImportFailed(String name, String error) {
-    return '精确参考「$name」失败: $error';
+    return '精密参照「$name」に失敗しました：$error';
   }
 
   @override
   String inspirationImportFailed(String error) {
-    return '灵感库导入失败: $error';
+    return 'ひらめきライブラリのインポートに失敗しました：$error';
   }
 
   @override
   String presetImportFailed(String error) {
-    return '预设导入失败: $error';
+    return 'プリセットのインポートに失敗しました：$error';
   }
 
   @override
-  String get notValidBackup => '不是有效的备份文件';
+  String get notValidBackup => '有効なバックアップファイルではありません';
 
   @override
-  String get backupIdMismatch => '无效的备份文件:文件标识不匹配';
+  String get backupIdMismatch => 'ファイル識別子が一致しないため、バックアップファイルが無効です';
 
   @override
   String backupVersionUnsupported(String ver, String supported) {
-    return '不支持的备份版本:$ver(本 app 支持 v$supported)';
+    return '未対応のバックアップバージョンです：$ver（対応：v$supported）';
   }
 
   @override
-  String get backupIncomplete => '无效的备份文件:数据结构不完整';
+  String get backupIncomplete => 'データ構造が不完全なため、バックアップファイルが無効です';
 
   @override
-  String get fileReadFailed => '文件读取失败';
+  String get fileReadFailed => 'ファイルの読み込みに失敗しました';
 
   @override
-  String get fileEmpty => '文件是空的';
+  String get fileEmpty => 'ファイルが空です';
 
   @override
-  String get genCancelled => '已取消生成';
+  String get genCancelled => '生成をキャンセルしました';
 
   @override
   String streamBadFrame(String len) {
-    return '流数据格式异常(帧长 $len)';
+    return 'ストリームのデータ形式が正しくありません（フレーム長 $len）';
   }
 
   @override
   String genFailedCode(String code) {
-    return '生成失败(code $code)';
+    return '生成に失敗しました（コード $code）';
   }
 
   @override
   String noImageFrame(int bytes) {
-    return '未收到图片帧(收到 $bytes 字节)';
+    return '画像フレームを受信できませんでした（受信 $bytes バイト）';
   }
 
   @override
   String noImageFrameParse(int bytes, int fails, String err) {
-    return '未收到图片帧(收到 $bytes 字节,$fails 帧解析失败:$err)';
+    return '画像フレームを受信できませんでした（受信 $bytes バイト、$fails フレームの解析に失敗：$err）';
   }
 
   @override
-  String get genTimeout => '生成超时,请重试';
+  String get genTimeout => '生成がタイムアウトしました。再試行してください';
 
   @override
   String cantConnect(String host, String msg) {
-    return '无法连接 $host:$msg';
+    return '$host に接続できません：$msg';
   }
 
   @override
   String tlsFailed(String host) {
-    return 'TLS 握手失败,当前网络可能拦截了 $host';
+    return 'TLS ハンドシェイクに失敗しました。ネットワークが $host への通信を遮断している可能性があります';
   }
 
   @override
   String streamGenFailed(String error) {
-    return '流式生成失败:$error';
+    return 'ストリーミング生成に失敗しました：$error';
   }
 
   @override
   String unzipFailed(String error) {
-    return '解压结果失败:$error';
+    return '結果の展開に失敗しました：$error';
   }
 
   @override
-  String get noImageInResult => '结果中未找到图片';
+  String get noImageInResult => '結果に画像がありません';
 
   @override
-  String get apiNoUpscale => '这个接口没有超分';
+  String get apiNoUpscale => 'この API は超解像に対応していません';
 
   @override
-  String get apiNoAccountStatus => '这个接口不提供账户状态';
+  String get apiNoAccountStatus => 'この API はアカウント状態を提供しません';
 
   @override
-  String get apiNoVibe => '这个接口没有 Vibe 编码';
+  String get apiNoVibe => 'この API は Vibe のエンコードに対応していません';
 
   @override
   String vibeEncodeFailed(String error) {
-    return '编码参考图失败:$error';
+    return '参照画像のエンコードに失敗しました：$error';
   }
 
   @override
-  String get http401 => 'Token 无效或已过期';
+  String get http401 => 'トークンが無効か期限切れです';
 
   @override
-  String get http402 => '订阅 / 点数不足';
+  String get http402 => 'サブスクリプションまたはポイントが不足しています';
 
   @override
-  String get http429 => '并发过多或触发限流,请稍后重试';
+  String get http429 => '同時実行数またはレート制限に達しました。しばらくしてから再試行してください';
 
   @override
   String httpFailed(int code) {
-    return '请求失败(HTTP $code)';
+    return 'リクエストに失敗しました（HTTP $code）';
   }
 
   @override
-  String get notJsonResponse => '接口返回的不是 JSON';
+  String get notJsonResponse => 'API の応答が JSON ではありません';
 
   @override
-  String get noImageData => '未收到图片数据';
+  String get noImageData => '画像データを受信できませんでした';
 
   @override
-  String get helpCanvasTitle => '画布';
+  String get helpCanvasTitle => 'キャンバス';
 
   @override
   String get helpCanvasBody =>
-      '每张画布各存一套提示词和出图参数，随时切换。\n· 只有张数和循环档位是所有画布共用的\n💡 切换画布不影响进行中的出图\n💡「历史」保留最近 50 次出图，可恢复';
+      'キャンバスごとにプロンプトと生成設定を保存し、いつでも切り替えられます。\n枚数とループ設定は全キャンバスで共通です。\n切り替えても進行中の生成は続きます。「履歴」から直近50回の生成設定を復元できます。';
 
   @override
-  String get helpResolutionTitle => '分辨率';
+  String get helpResolutionTitle => '画像サイズ';
 
   @override
   String get helpResolutionBody =>
-      '按总像素(宽 × 高)分档:\n· 免费 → ≤ 1024×1024,即绿线以内;需 Opus 订阅、步数 ≤28\n· 消耗点数 → 超出绿线,尺寸越大越贵\n· 超出上限 → 超过 1024×3072(红线),无法生成';
+      '合計画素数（幅×高さ）によって区分します。\n無料：緑線までの 1024×1024 以下。Opus 契約、28 ステップ以下が条件です。\nポイント消費：緑線を超えるサイズ。大きいほど料金が増えます。\n上限超過：赤線の 1024×3072 を超える画像は生成できません。';
 
   @override
-  String get helpImg2imgStrengthTitle => '图生图强度 (Strength)';
+  String get helpImg2imgStrengthTitle => 'img2img の強度（Strength）';
 
   @override
   String get helpImg2imgStrengthBody =>
-      '控制原图对最终画面的影响程度。\n· 值越低 → 越接近原图，改动越少\n· 值越高 → 越自由发挥，重绘越多\n💡 0.01 时几乎不重绘；与 Noise 同时调到最低 → 完美复制原图\n💡 AI 过度忽略提示词时，可尝试提高 Prompt Guidance';
+      '元画像をどの程度描き直すかを調整します。低いほど元の絵を維持し、高いほど大きく変化します。\n0.01 ではほとんど変化しません。Noise も最小にすると元画像をほぼ再現します。プロンプトが反映されにくいときは Prompt Guidance を上げてみてください。';
 
   @override
-  String get helpImg2imgNoiseTitle => '噪声 (Noise)';
+  String get helpImg2imgNoiseTitle => 'ノイズ（Noise）';
 
   @override
   String get helpImg2imgNoiseBody =>
-      '在原图基础上额外注入随机扰动。\n· 0 → 完全基于原图，结果更稳定\n· 值越高 → 增加创作自由度，更多新元素\n💡 原图大面积空白时，调高可让 AI 主动补充细节\n💡 高 Noise 反复重生成可能产生视觉瑕疵';
+      '元画像にランダムな変化を加えます。0 は元画像に忠実で、高いほど新しい要素が加わります。\n広い空白に詳細を描き加えたいときに上げてみてください。高い値で繰り返し生成すると乱れが出ることがあります。';
 
   @override
-  String get helpVibeStrengthTitle => '风格强度 (Reference Strength)';
+  String get helpVibeStrengthTitle => 'スタイル強度（Reference Strength）';
 
   @override
   String get helpVibeStrengthBody =>
-      '控制 Vibe 风格对画面的影响力度。\n· 值越高 → 越接近参考图的风格、配色等视觉线索\n· 值越低 → 仅作轻微风格指引\n💡 多个 Vibe 同时使用时，强度总和建议 ≤ 1\n💡 过高时 AI 会开始忽略文字 prompt';
+      'Vibe の画風や配色が絵に与える影響を調整します。高いほど参照に近づき、低いほど軽い手がかりとして使います。\n複数の Vibe を使う場合は合計 1 以下が目安です。強すぎるとテキストプロンプトが反映されにくくなります。';
 
   @override
-  String get helpNormalizeVibeTitle => '均衡强度 (Normalize)';
+  String get helpNormalizeVibeTitle => '強度を正規化（Normalize）';
 
   @override
   String get helpNormalizeVibeBody =>
-      '开启 → 所有 Vibe 的强度按比例缩小，合计强度 ≤ 1\n关闭 → 每个 Vibe 的强度独立相加';
+      'オンにすると各 Vibe の強度を比率に応じて縮小し、合計を 1 以下にします。オフでは各強度をそのまま加算します。';
 
   @override
-  String get helpInfoExtractedTitle => '信息提取 (Information Extracted)';
+  String get helpInfoExtractedTitle => '情報抽出量（Information Extracted）';
 
   @override
   String get helpInfoExtractedBody =>
-      '从原图中提取的信息量。\n· 值越低 → 先丢失高频细节（纹理、风格），优先保留构图\n· 值越高 → 同时保留构图与纹理 / 风格细节\n💡 设置为新值时扣 2 点数，使用历史值时免费\n💡 无原图时无法重设该值';
+      '元画像から取り出す情報の量です。低いと質感や画風の細部が先に失われ、構図が残ります。高いと構図と細部の両方を保持します。\n新しい値でエンコードすると 2 ポイントを消費します。以前の値の再利用は無料です。元画像がない場合は変更できません。';
 
   @override
-  String get helpCharRefStrengthTitle => '参考强度 (Strength)';
+  String get helpCharRefStrengthTitle => '参照強度（Strength）';
 
   @override
   String get helpCharRefStrengthBody =>
-      '控制角色 / 风格参考对画面的整体影响力。\n· 值越高 → 越严格还原参考图特征\n· 值越低 → 参考图仅作弱引导\n💡 每张图额外消耗 5 Anlas，多个 PR 累加\n💡 过高时面部表情 / 角度 / 姿势会过度贴近参考图';
+      'キャラクター・画風の参照が画像に与える影響を調整します。高いほど参照に忠実で、低いほど緩やかに反映されます。\n参照画像1枚につき 5 Anlas を追加で消費します。強すぎると表情や角度、姿勢まで参照に似る場合があります。';
 
   @override
-  String get helpFidelityTitle => '还原度 (Fidelity)';
+  String get helpFidelityTitle => '再現度（Fidelity）';
 
   @override
   String get helpFidelityBody =>
-      '控制 prompt 能否压过参考图。\n· 值越高 → 参考图占主导，prompt 难以改变它\n· 值越低 → prompt 占主导，更易调整画面\n💡 实际效果可能因图而异，建议多尝试';
+      'プロンプトと参照画像のどちらを優先するかを調整します。高いほど参照画像が優先され、低いほどプロンプトによる変更がしやすくなります。効果は画像ごとに異なります。';
 
   @override
-  String get helpStepsTitle => '采样步数 (Steps)';
+  String get helpStepsTitle => 'サンプリングステップ数（Steps）';
 
   @override
   String get helpStepsBody =>
-      '采样步数，控制去噪迭代次数。\n步数越高画面越精细，但生成越慢。\n步数过多反而收益递减，甚至适得其反。\n💡 步数 ≤28 时不额外消耗 Anlas';
+      'ノイズ除去の反復回数です。増やすと細部を描き込みますが、生成に時間がかかります。増やしすぎると効果が薄れたり、結果が悪化する場合もあります。\n28 ステップ以下ではステップ数による追加の Anlas はかかりません。';
 
   @override
-  String get helpCfgTitle => '提示词引导强度 (CFG Scale)';
+  String get helpCfgTitle => 'プロンプトガイダンス（CFG Scale）';
 
   @override
   String get helpCfgBody =>
-      '控制 AI 对提示词的遵循程度。\n· 值越低 → AI 越自由发挥，画面更绘画感、柔和、梦幻\n· 值越高 → 越严格遵循描述，细节更精细锐利\n💡 V3 及以上模型官方推荐 5~6\n💡 过高反而会反作用，色彩过饱和、画面崩坏';
+      'プロンプトに従う強さです。低いほど柔らかく自由な絵になり、高いほど記述に忠実で輪郭が鮮明になります。\nV3 以降の推奨値は 5～6 です。高すぎると彩度が上がりすぎたり、絵が崩れる場合があります。';
 
   @override
-  String get helpVarietyPlusTitle => '多样性增强模式 (Variety+)';
+  String get helpVarietyPlusTitle => '多様性を高める（Variety+）';
 
   @override
   String get helpVarietyPlusBody =>
-      '轻微调整采样过程，提升构图与姿势的多样性。\n开启 → 增加构图和姿势的变化\n关闭 → 出图更稳定一致\n💡 在低 Prompt Guidance 下效果更明显';
+      'サンプリングを少し変え、構図やポーズに変化を付けます。オフでは絵が安定しやすくなります。Prompt Guidance が低いときに効果が分かりやすくなります。';
 
   @override
-  String get helpSamplerTitle => '采样算法 (Sampler)';
+  String get helpSamplerTitle => 'サンプラー（Sampler）';
 
   @override
   String get helpSamplerBody =>
-      '决定去噪路径，影响画面风格与稳定性。\n· Euler Ancestral — 经典万能，随机性高\n· Euler — 确定性版本，构图更稳定\n· DPM++ 2S Ancestral — 细节丰富\n· DPM++ 2M SDE — 高质量 + 随机性\n· DPM++ 2M — 高质量确定性采样\n· DPM++ SDE — 兼具细节与多样性\n💡 建议保持默认或推荐 DPM++ 2M / Euler Ancestral\n💡 不同 sampler 的差异在低 Steps 时更明显';
+      'ノイズ除去の手順を選びます。\nEuler Ancestral は汎用的で変化が大きく、Euler は決定的で構図が安定します。DPM++ 2S Ancestral は精細、2M SDE は高品質でランダム性があり、2M は高品質な決定的サンプリング、SDE は細部と多様性を両立します。\n既定値、DPM++ 2M、Euler Ancestral が目安です。少ないステップ数では方式の差が出やすくなります。';
 
   @override
-  String get helpNoiseScheduleTitle => '噪声衰减曲线 (Noise Schedule)';
+  String get helpNoiseScheduleTitle => 'ノイズスケジュール（Noise Schedule）';
 
   @override
   String get helpNoiseScheduleBody =>
-      '决定 Sampler 在每一步的噪声衰减节奏，影响画面质感。\n· karras — 最常用，出图稳定细节好\n· exponential — 指数衰减，对比度更强\n· polyexponential — 多项式衰减，过渡平滑\n💡建议保持默认 karras';
+      '各ステップでのノイズの減らし方を決めます。karras は安定して細部が出やすく、exponential は指数的に減衰してコントラストが強くなります。polyexponential は滑らかに変化します。通常は既定の karras を使用します。';
 
   @override
-  String get helpSeedTitle => '随机种子 (Seed)';
+  String get helpSeedTitle => 'ランダムシード（Seed）';
 
   @override
   String get helpSeedBody =>
-      '随机种子，决定初始噪声。\n相同种子 + 相同参数 → 基本一致的画面\n适合微调时锁定构图。\n留空 → 每次随机生成不同结果\n💡 sampler 本身有微小随机性，相同种子也可能存在细微差别\n💡 NAI / Anima / Krea 三者的 seed 互不通用，与外部 Stable Diffusion 也不通用';
+      '初期ノイズを決めます。同じ設定とシードでほぼ同じ構図を再現でき、空欄なら毎回ランダムです。\nサンプラーによっては微差が出ます。NAI、Anima、Krea および外部の Stable Diffusion のシードは相互に再現できません。';
 
   @override
-  String get helpCfgRescaleTitle => 'CFG 引导修正系数 (Rescale)';
+  String get helpCfgRescaleTitle => 'CFG 補正（Rescale）';
 
   @override
   String get helpCfgRescaleBody =>
-      '抑制高引导值带来的过饱和与色彩溢出。\n0 = 不修正，值越高 → 修正越强\n通常保持 0；Guidance >7 时可尝试 0.1~0.3\n💡 画面出现「边缘色彩过强 / 油炸感 (deepfried)」时调高';
+      '強いガイダンスによる彩度の上がりすぎや色のにじみを抑えます。0 は補正なしで、大きいほど強く補正します。\n通常は 0、Guidance が 7 を超える場合は 0.1～0.3 が目安です。輪郭の色が強すぎる場合などに調整してください。';
 
   @override
-  String get allAlbumsName => '全部相册';
+  String get allAlbumsName => 'すべてのアルバム';
 
   @override
-  String get trashName => '回收站';
+  String get trashName => 'ごみ箱';
 
   @override
-  String get albumNameInvalid => '请输入 1–40 个字符的相册名称';
+  String get albumNameInvalid => 'アルバム名は 1～40 文字で入力してください';
 
   @override
-  String get albumNameExists => '这个相册名称已存在';
+  String get albumNameExists => '同じ名前のアルバムがあります';
 
   @override
   String cantRenameFav(String name) {
-    return '「$name」不能改名';
+    return '「$name」の名前は変更できません';
   }
 
   @override
   String cantDeleteFav(String name) {
-    return '「$name」不能删除';
+    return '「$name」は削除できません';
   }
 
   @override
   String cantBrowseFav(String name) {
-    return '「$name」不能作为浏览相册';
+    return '「$name」を閲覧先アルバムに設定できません';
   }
 
   @override
   String cantSaveFav(String name) {
-    return '「$name」不能设为保存相册';
+    return '「$name」を保存先アルバムに設定できません';
   }
 
   @override
-  String get albumDeleted => '相册已被删除';
+  String get albumDeleted => 'アルバムは削除されました';
 
   @override
-  String get imageWasDeleted => '图片已被删除';
+  String get imageWasDeleted => '画像は削除されました';
 
   @override
-  String get galleryGone => '图库已不存在，请重新选择';
+  String get galleryGone => 'ギャラリーが存在しません。もう一度選択してください';
 
   @override
-  String get chooseDifferentAlbums => '请选择不同的来源和目标图库';
+  String get chooseDifferentAlbums => '移動元と移動先に異なるギャラリーを選択してください';
 
   @override
-  String get albumsRestored => '相册数据已从最近一次备份恢复';
+  String get albumsRestored => '最新のバックアップからアルバムデータを復元しました';
 
   @override
-  String get albumsUnreadable => '相册归属数据暂时无法读取，原文件已保留；全部相册仍可查看';
+  String get albumsUnreadable =>
+      'アルバムへの所属情報を読み込めません。元ファイルは保持しています。「すべてのアルバム」で閲覧できます';
 
   @override
-  String get albumsReadOnly => '相册数据需要恢复，暂时不能修改';
+  String get albumsReadOnly => 'アルバムデータの復元が必要なため、現在は変更できません';
 
   @override
-  String get favorited => '已收藏';
+  String get favorited => 'お気に入りに追加しました';
 
   @override
-  String get unfavoritedSnack => '已取消收藏';
+  String get unfavoritedSnack => 'お気に入りから外しました';
 
   @override
-  String get saveTo => '保存到';
+  String get saveTo => '保存先';
 
   @override
-  String get chooseAlbum => '选择相册';
+  String get chooseAlbum => 'アルバムを選択';
 
   @override
-  String get moveTo => '移动到';
+  String get moveTo => '移動先';
 
   @override
-  String get newAlbum => '新建相册';
+  String get newAlbum => '新しいアルバム';
 
   @override
-  String get renameAlbum => '重命名相册';
+  String get renameAlbum => 'アルバム名を変更';
 
   @override
-  String get albumName => '相册名称';
+  String get albumName => 'アルバム名';
 
   @override
-  String get setAsSaveAlbum => '设为保存相册';
+  String get setAsSaveAlbum => '保存先アルバムに設定';
 
   @override
-  String get dateLabel => '日期';
+  String get dateLabel => '日付';
 
   @override
-  String get today => '今天';
+  String get today => '今日';
 
   @override
-  String get yesterday => '昨天';
+  String get yesterday => '昨日';
 
   @override
-  String get earlier => '更早';
+  String get earlier => 'それ以前';
 
   @override
-  String get last7Days => '近 7 天';
+  String get last7Days => '過去7日間';
 
   @override
-  String get last30Days => '近 30 天';
+  String get last30Days => '過去30日間';
 
   @override
   String dayMonthDay(String month, int day) {
@@ -3637,195 +5039,197 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get groupByTime => '按时间';
+  String get groupByTime => '時刻順';
 
   @override
-  String get groupByCharacter => '按角色';
+  String get groupByCharacter => 'キャラクター別';
 
   @override
-  String get groupByStyle => '按画风';
+  String get groupByStyle => '画風別';
 
   @override
-  String get ungrouped => '未归类';
+  String get ungrouped => '未分類';
 
   @override
-  String get hintSaveLongPress => '长按「保存」可进入下载设置';
+  String get hintSaveLongPress => '「保存」を長押しするとダウンロード設定を開けます';
 
   @override
-  String get hintStripSwipe => '底部胶片条里的图,向上滑可以分享、收藏或删除';
+  String get hintStripSwipe => '下部のフィルムストリップで画像を上にスワイプすると、共有・お気に入り登録・削除ができます';
 
   @override
-  String get nothingToShare => '没有可分享的图片';
+  String get nothingToShare => '共有できる画像がありません';
 
   @override
-  String get backToHistory => '返回历史';
+  String get backToHistory => '履歴に戻る';
 
   @override
   String savedToNamed(String name) {
-    return '已保存到 $name';
+    return '$name に保存しました';
   }
 
   @override
-  String get browseAlbums => '浏览相册';
+  String get browseAlbums => 'アルバムを閲覧';
 
   @override
-  String get movedToTrash => '已移到回收站';
+  String get movedToTrash => 'ごみ箱に移動しました';
 
   @override
-  String get albumEmpty => '这个相册还没有照片';
+  String get albumEmpty => 'このアルバムにはまだ写真がありません';
 
   @override
-  String get noWorksYet => '还没有作品';
+  String get noWorksYet => '作品はまだありません';
 
   @override
-  String get viewTrash => '查看回收站';
+  String get viewTrash => 'ごみ箱を表示';
 
   @override
-  String get goCreateFirst => '去「创作」生成第一张';
+  String get goCreateFirst => '「作成」で最初の画像を生成';
 
   @override
-  String get savedAllAlbumFailed => '图片已保存在全部作品，目标图库不可用或归类失败';
+  String get savedAllAlbumFailed =>
+      '画像はすべての作品に保存しました。保存先のギャラリーが利用できないか、分類に失敗しました';
 
   @override
-  String get deletedAlbumCleanupFailed => '图片已删除，图库归属清理失败';
+  String get deletedAlbumCleanupFailed => '画像は削除しましたが、ギャラリーの所属情報を整理できませんでした';
 
   @override
-  String get upscaleV5 => 'V5 超分';
+  String get upscaleV5 => 'V5 超解像';
 
   @override
-  String get redrawUpscale => '重绘放大';
+  String get redrawUpscale => '再描画で拡大';
 
   @override
-  String get encodingImage => '编码图片…';
+  String get encodingImage => '画像をエンコード中…';
 
   @override
-  String get uploadingNai => '上传 NAI…';
+  String get uploadingNai => 'NAI にアップロード中…';
 
   @override
-  String get noPaidToken => '没有可用于付费操作的 NAI Token';
+  String get noPaidToken => '有料処理に使用できる NAI トークンがありません';
 
   @override
-  String get receivingResult => '接收结果…';
+  String get receivingResult => '結果を受信中…';
 
   @override
-  String get saveToPhoneAlbum => '保存到手机相册';
+  String get saveToPhoneAlbum => '端末のアルバムに保存';
 
   @override
   String saveToPhoneAlbumBody(int n, String album) {
-    return '$n 张将存入系统相册的「$album」;相册不存在会自动创建。';
+    return 'システムのアルバム「$album」に $n 枚保存します。アルバムがなければ作成します。';
   }
 
   @override
-  String get albumNameExample => '如 Plana 精选';
+  String get albumNameExample => '例：Plana お気に入り';
 
   @override
-  String get dropToDelete => '拖到这里删除';
+  String get dropToDelete => 'ここにドラッグして削除';
 
   @override
-  String get releaseToDelete => '松手删除';
+  String get releaseToDelete => '離すと削除';
 
   @override
-  String get dropToUnfav => '拖到这里取消收藏';
+  String get dropToUnfav => 'ここにドラッグしてお気に入りを解除';
 
   @override
-  String get dropToFav => '拖到这里收藏';
+  String get dropToFav => 'ここにドラッグしてお気に入りに追加';
 
   @override
-  String get releaseToUnfav => '松手取消收藏';
+  String get releaseToUnfav => '離すとお気に入りを解除';
 
   @override
-  String get releaseToFav => '松手收藏';
+  String get releaseToFav => '離すとお気に入りに追加';
 
   @override
-  String get dropToShare => '拖到这里分享';
+  String get dropToShare => 'ここにドラッグして共有';
 
   @override
-  String get releaseToShare => '松手分享';
+  String get releaseToShare => '離すと共有';
 
   @override
-  String get selectDate => '选择日期';
+  String get selectDate => '日付を選択';
 
   @override
-  String get applyLabel => '应用';
+  String get applyLabel => '適用';
 
   @override
   String get dateFieldHint => '年/月/日';
 
   @override
-  String get filterByDate => '按日期筛选';
+  String get filterByDate => '日付で絞り込み';
 
   @override
-  String get reset => '重置';
+  String get reset => 'リセット';
 
   @override
-  String get specificDate => '指定日期';
+  String get specificDate => '日付を指定';
 
   @override
-  String get pickADay => '选择某一天';
+  String get pickADay => '日を選択';
 
   @override
-  String get dateRange => '日期范围';
+  String get dateRange => '期間';
 
   @override
   String dateRangeValue(String start, String end) {
-    return '$start 至 $end';
+    return '$start～$end';
   }
 
   @override
-  String get pickStartEnd => '选择开始与结束日期';
+  String get pickStartEnd => '開始日と終了日を選択';
 
   @override
-  String get hintLongPressPreview => '点开「全部相册」后，长按图片可预览并导入 / 保存 / 删除';
+  String get hintLongPressPreview =>
+      '「すべてのアルバム」を開き、画像を長押しするとプレビュー、インポート、保存、削除ができます';
 
   @override
-  String get restoreAll => '全部恢复';
+  String get restoreAll => 'すべて復元';
 
   @override
-  String get emptyTrash => '清空回收站';
+  String get emptyTrash => 'ごみ箱を空にする';
 
   @override
-  String get deleteAlbum => '删除相册';
+  String get deleteAlbum => 'アルバムを削除';
 
   @override
-  String get reorderAlbums => '排序';
+  String get reorderAlbums => '並べ替え';
 
   @override
   String restoredN(int n) {
-    return '已恢复 $n 张';
+    return '$n 枚復元しました';
   }
 
   @override
-  String get emptyTrashQ => '清空回收站?';
+  String get emptyTrashQ => 'ごみ箱を空にしますか？';
 
   @override
   String deletedForeverN(int n) {
-    return '已彻底删除 $n 张';
+    return '$n 枚を完全に削除しました';
   }
 
   @override
   String deleteAlbumQ(String name) {
-    return '删除「$name」？';
+    return '「$name」を削除しますか？';
   }
 
   @override
-  String get deleteAlbumBody => '只删除相册，图片仍保留在全部相册。';
+  String get deleteAlbumBody => 'アルバムのみ削除します。画像は「すべてのアルバム」に残ります。';
 
   @override
   String newImagesSaveTo(String name) {
-    return '新图将保存到「$name」';
+    return '新しい画像の保存先を「$name」に設定します';
   }
 
   @override
-  String get backToTop => '回到顶部';
+  String get backToTop => '先頭に戻る';
 
   @override
-  String get filterByModel => '按模型筛选';
+  String get filterByModel => 'モデルで絞り込み';
 
   @override
-  String get unknown => '未知';
+  String get unknown => '不明';
 
   @override
-  String get groupMode => '分组方式';
+  String get groupMode => 'グループ化';
 
   @override
   String savingProgress(int done, int total) {
@@ -3833,23 +5237,23 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get zipping => '打包中';
+  String get zipping => 'ZIP 作成中';
 
   @override
-  String get packZip => '打包 ZIP';
+  String get packZip => 'ZIP にまとめる';
 
   @override
   String restoreN(int n) {
-    return '恢复 ($n)';
+    return '復元（$n）';
   }
 
   @override
   String deleteForeverN(int n) {
-    return '彻底删除 ($n)';
+    return '完全に削除（$n）';
   }
 
   @override
-  String get photosAlbum => '相册';
+  String get photosAlbum => 'アルバム';
 
   @override
   String quotedName(String name) {
@@ -3858,940 +5262,1005 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String savedNTo(int n, String where) {
-    return '已保存 $n 张到$where';
+    return '$where に $n 枚保存しました';
   }
 
   @override
   String savedNToFailed(int n, String where, int failed) {
-    return '保存 $n 张到$where,失败 $failed 张';
+    return '$where に $n 枚保存、$failed 枚失敗';
   }
 
   @override
-  String get albumsNoImages => '所选相册里还没有图片';
+  String get albumsNoImages => '選択したアルバムにはまだ画像がありません';
 
   @override
   String savedAlbumsN(int albums, int n) {
-    return '已保存 $albums 个相册,共 $n 张';
+    return '$albums 個のアルバムから計 $n 枚保存しました';
   }
 
   @override
   String savedNFailed(int n, int failed) {
-    return '保存 $n 张,失败 $failed 张';
+    return '$n 枚保存、$failed 枚失敗';
   }
 
   @override
   String deleteNAlbumsQ(int n) {
-    return '删除 $n 个相册？';
+    return '$n 個のアルバムを削除しますか？';
   }
 
   @override
   String deletedNAlbums(int n) {
-    return '已删除 $n 个相册';
+    return '$n 個のアルバムを削除しました';
   }
 
   @override
-  String get packFailed => '打包失败';
+  String get packFailed => 'ZIP の作成に失敗しました';
 
   @override
   String packedN(int n) {
-    return '已打包 $n 张';
+    return '$n 枚を ZIP にまとめました';
   }
 
   @override
   String packedNFailed(int n, int failed) {
-    return '已打包 $n 张,失败 $failed 张';
+    return '$n 枚を ZIP にまとめ、$failed 枚は失敗しました';
   }
 
   @override
   String saveFailedWith(String error) {
-    return '保存失败:$error';
+    return '保存に失敗しました：$error';
   }
 
   @override
-  String get restore => '恢复';
+  String get restore => '復元';
 
   @override
-  String get deleteForever => '彻底删除';
+  String get deleteForever => '完全に削除';
 
   @override
-  String get unfavorite => '取消收藏';
+  String get unfavorite => 'お気に入りから外す';
 
   @override
-  String get favoriteAction => '收藏';
+  String get favoriteAction => 'お気に入り';
 
   @override
-  String get removeCover => '取消封面';
+  String get removeCover => 'カバーを解除';
 
   @override
-  String get setAsCover => '设为封面';
+  String get setAsCover => 'カバーに設定';
 
   @override
-  String get restored => '已恢复';
+  String get restored => '復元しました';
 
   @override
-  String get deleteForeverQ => '彻底删除这张作品?';
+  String get deleteForeverQ => 'この作品を完全に削除しますか？';
 
   @override
-  String get deletedForever => '已彻底删除';
+  String get deletedForever => '完全に削除しました';
 
   @override
   String coverRemoved(String name) {
-    return '已取消「$name」的封面';
+    return '「$name」のカバーを解除しました';
   }
 
   @override
   String coverSet(String name) {
-    return '已设为「$name」的封面';
+    return '「$name」のカバーに設定しました';
   }
 
   @override
-  String get imageNotReady => '图片尚未就绪';
+  String get imageNotReady => '画像の準備ができていません';
 
   @override
   String unreadableSkipped(int n) {
-    return '$n 张读不出来,已跳过';
+    return '読み込めない $n 枚をスキップしました';
   }
 
   @override
   String movedNToTrash(int n) {
-    return '已将 $n 张移到回收站';
+    return '$n 枚をごみ箱に移動しました';
   }
 
   @override
   String deleteNForeverQ(int n) {
-    return '彻底删除 $n 张作品?';
+    return '作品 $n 枚を完全に削除しますか？';
   }
 
   @override
-  String get cantUndo => '删除后无法恢复。';
+  String get cantUndo => '削除後は復元できません。';
 
   @override
   String deleteNImagesQ(int n) {
-    return '删除 $n 张作品?';
+    return '作品 $n 枚を削除しますか？';
   }
 
   @override
   String alreadyInAlbum(String name) {
-    return '图片已在「$name」';
+    return '画像はすでに「$name」にあります';
   }
 
   @override
   String movedNTo(int n, String name) {
-    return '已移动 $n 张到「$name」';
+    return '$n 枚を「$name」に移動しました';
   }
 
   @override
   String deletesInDays(int n) {
-    return '$n 天后删除';
+    return '$n 日後に削除';
   }
 
   @override
   String selectedNAlbums(int n) {
-    return '已选 $n 个相册';
+    return '$n 個のアルバムを選択中';
   }
 
   @override
   String selectedNImages(int n) {
-    return '已选 $n 张';
+    return '$n 枚選択中';
   }
 
   @override
-  String get selectNone => '全不选';
+  String get selectNone => 'すべての選択を解除';
 
   @override
-  String get done => '完成';
+  String get done => '完了';
 
   @override
-  String get backToAll => '回到全部';
+  String get backToAll => 'すべての画像に戻る';
 
   @override
-  String get backToAlbums => '回到相册';
+  String get backToAlbums => 'アルバムに戻る';
 
   @override
   String nAlbums(int n) {
-    return '$n 个相册';
+    return 'アルバム $n 個';
   }
 
   @override
   String filteredOfTotal(int n, int total) {
-    return '$n/$total 张';
+    return '$n/$total 枚';
   }
 
   @override
-  String get multiSelect => '多选';
+  String get multiSelect => '複数選択';
 
   @override
-  String get searchPromptTags => '搜索提示词标签';
+  String get searchPromptTags => 'プロンプトのタグを検索';
 
   @override
-  String get searchPromptTagsHint => '搜索提示词标签…';
+  String get searchPromptTagsHint => 'プロンプトのタグを検索…';
 
   @override
   String indexingProgress(int done, int total) {
-    return '索引 $done/$total';
+    return 'インデックス作成中 $done/$total';
   }
 
   @override
-  String get grouping => '分组中';
+  String get grouping => 'グループ化中';
 
   @override
-  String get noMatchingWorks => '没有符合条件的作品';
+  String get noMatchingWorks => '条件に一致する画像はありません';
 
   @override
-  String get trashEmpty => '回收站是空的';
+  String get trashEmpty => 'ごみ箱は空です';
 
   @override
-  String get galleryEmpty => '图库是空的';
+  String get galleryEmpty => 'ギャラリーは空です';
 
   @override
-  String get albumNoImages => '这个相册还没有图片';
+  String get albumNoImages => 'このアルバムにはまだ画像がありません';
 
   @override
   String saveN(int n) {
-    return '保存 ($n)';
+    return '保存（$n）';
   }
 
   @override
   String deleteN(int n) {
-    return '删除 ($n)';
+    return '削除（$n）';
   }
 
   @override
   String preparingProgress(int done, int total) {
-    return '准备 $done/$total';
+    return '準備中 $done/$total';
   }
 
   @override
-  String get share => '分享';
+  String get share => '共有';
 
   @override
-  String get customAlbum => '自定义相册';
+  String get customAlbum => 'カスタムアルバム';
 
   @override
-  String get finishing => '收尾中';
+  String get finishing => '仕上げ中';
 
   @override
-  String get preparing => '准备中';
+  String get preparing => '準備中';
 
   @override
-  String get upscale => '放大';
+  String get upscale => '拡大';
 
   @override
-  String get savedLabel => '已保存';
+  String get savedLabel => '保存済み';
 
   @override
-  String get compare => '对比';
+  String get compare => '比較';
 
   @override
-  String get regenerate => '重新生成';
+  String get regenerate => '再生成';
 
   @override
-  String get inpaintInProgress => '重绘进行中,请稍候';
+  String get inpaintInProgress => '再描画中です。しばらくお待ちください';
 
   @override
-  String get noPixelData => '此图无像素数据';
+  String get noPixelData => 'この画像には画素データがありません';
 
   @override
-  String get redrawNoSnapshot => '这张图没有参数快照,重绘放大用不了(只有本机生成的图带快照)';
+  String get redrawNoSnapshot =>
+      'この画像には設定スナップショットがないため、再描画による拡大を使用できません。スナップショットはこの端末で生成した画像に含まれます';
 
   @override
   String redrawModelUnsupported(String model) {
-    return '$model 不支持图生图,重绘放大要先切回 NAI 模型';
+    return '$model は img2img に対応していません。再描画による拡大には NAI モデルに切り替えてください';
   }
 
   @override
   String redrawTooLarge(int w, int h) {
-    return '源图 $w×$h 已超过 NAI 的总像素上限,重绘放不出任何倍率';
+    return '元画像 $w×$h は NAI の画素数上限を超えているため、再描画で拡大できません';
   }
 
   @override
-  String get preparingEllipsis => '准备…';
+  String get preparingEllipsis => '準備中…';
 
   @override
   String upscaleDone(String method, int w, int h) {
-    return '$method完成 $w×$h,已存入图库';
+    return '$method 完了・$w×$h、ギャラリーに保存しました';
   }
 
   @override
   String upscaleFailed(String error) {
-    return '超分失败: $error';
+    return '超解像に失敗しました：$error';
   }
 
   @override
-  String get redrawNoSnapshotShort => '缺少参数快照,无法重绘放大';
+  String get redrawNoSnapshotShort => '設定スナップショットがないため再描画で拡大できません';
 
   @override
   String redrawStartMax(int w, int h, String model) {
-    return '开始 Max 重绘 ≈$w×$h · $model';
+    return '最大サイズでの再描画を開始 約 $w×$h・$model';
   }
 
   @override
   String redrawStart(String scale, int w, int h, String model) {
-    return '开始 $scale 重绘 $w×$h · $model';
+    return '$scale での再描画を開始 $w×$h・$model';
   }
 
   @override
-  String get savedToPhotos1 => '已保存到相册';
+  String get savedToPhotos1 => 'アルバムに保存しました';
 
   @override
-  String get saveFailed => '保存失败';
+  String get saveFailed => '保存に失敗しました';
 
   @override
   String saveFailedSpace(String error) {
-    return '保存失败: $error';
+    return '保存に失敗しました：$error';
   }
 
   @override
-  String get regenNoSnapshot => '缺少参数快照,无法重新生成';
+  String get regenNoSnapshot => '設定スナップショットがないため再生成できません';
 
   @override
   String saveToNamed(String name) {
-    return '保存到 $name';
+    return '$name に保存';
   }
 
   @override
-  String get cantReadImage => '无法读取这张图片';
+  String get cantReadImage => 'この画像を読み込めません';
 
   @override
   String upscaleNote(int price) {
-    return 'V5 扩散超分 · 固定 2× · $price 点';
+    return 'V5 拡散超解像・2倍固定・$price ポイント';
   }
 
   @override
   String upscaleTooLarge(int w, int h) {
-    return '源图 $w×$h 超过 3,145,728 像素,超分不受理';
+    return '元画像 $w×$h は 3,145,728 画素を超えているため超解像を使用できません';
   }
 
   @override
-  String get scaleNoteX1 => '同尺寸重新生成,只精修细节、不放大';
+  String get scaleNoteX1 => '同じサイズで再生成し、拡大せずに細部を整えます';
 
   @override
-  String get scaleNoteMax => '发原图尺寸,由 NovelAI 放到最大后重绘';
+  String get scaleNoteMax => '元のサイズを送信し、NovelAI で最大サイズに拡大して再描画します';
 
   @override
   String scaleNoteScale(String scale) {
-    return '以 $scale 分辨率重新生成,画面会变';
+    return '解像度 $scale で再生成するため、画像の内容も変化します';
   }
 
   @override
   String maxOnlyV5(String model) {
-    return 'Max 档只有 V5 有;当前模型是 $model,重绘也按它跑';
+    return 'Max は V5 専用です。現在のモデルは $model で、再描画にも同じモデルを使用します';
   }
 
   @override
   String maxTooLarge(int w, int h) {
-    return 'Max 档要求源图小于 2,516,582 像素,这张 $w×$h 太大了';
+    return 'Max では元画像を 2,516,582 画素未満にしてください。この画像（$w×$h）は大きすぎます';
   }
 
   @override
-  String get upscaleResolution => '超分辨率';
+  String get upscaleResolution => '超解像';
 
   @override
-  String get img2imgUpscale => '图生图放大';
+  String get img2imgUpscale => 'img2img で拡大';
 
   @override
   String get scaleLabel => '倍率';
 
   @override
-  String get magnitudeLabel => '档位';
+  String get magnitudeLabel => 'レベル';
 
   @override
   String magnitudeN(String n) {
-    return '档 $n';
+    return 'レベル $n';
   }
 
   @override
-  String get strengthStrength => '强度 Strength';
+  String get strengthStrength => '強度';
 
   @override
-  String get noiseNoise => '噪声 Noise';
+  String get noiseNoise => 'ノイズ';
 
   @override
-  String get startUpscale => '开始放大';
+  String get startUpscale => '拡大を開始';
 
   @override
   String savedToPhotosSize(String size) {
-    return '已保存到相册 · $size';
+    return 'アルバムに保存しました・$size';
   }
 
   @override
-  String get setAsDefaultSave => '已设为默认保存方式';
+  String get setAsDefaultSave => '既定の保存方法に設定しました';
 
   @override
   String estimatedSize(String size) {
-    return '预估大小 $size';
+    return '推定サイズ $size';
   }
 
   @override
-  String get calculating => '计算中…';
+  String get calculating => '計算中…';
 
   @override
-  String get jpgNoParams => 'JPG 不保留生成参数';
+  String get jpgNoParams => 'JPG には生成設定が保存されません';
 
   @override
-  String get keepOriginalMeta => '保留原始元数据';
+  String get keepOriginalMeta => '元のメタデータを保持';
 
   @override
-  String get clearGenInfo => '清除生成信息';
+  String get clearGenInfo => '生成情報を削除';
 
   @override
-  String get saveOnce => '单次保存';
+  String get saveOnce => '今回のみ保存';
 
   @override
-  String get setAsDefault => '设为默认';
+  String get setAsDefault => '既定に設定';
 
   @override
-  String get newImagesSaveHere => '新图保存到这里';
+  String get newImagesSaveHere => '新しい画像をここに保存';
 
   @override
-  String get zipName => '压缩包名称';
+  String get zipName => 'アーカイブ名';
 
   @override
-  String get zipPassword => '压缩密码(可选)';
+  String get zipPassword => 'パスワード（任意）';
 
   @override
-  String get stopping => '正在停下';
+  String get stopping => '停止中';
 
   @override
-  String get pack => '打包';
+  String get pack => 'ZIP にまとめる';
 
   @override
-  String get selectDateRange => '选择日期范围';
+  String get selectDateRange => '期間を選択';
 
   @override
-  String get backToCalendar => '返回日历';
+  String get backToCalendar => 'カレンダーに戻る';
 
   @override
-  String get startDate => '开始日期';
+  String get startDate => '開始日';
 
   @override
-  String get endDate => '结束日期';
+  String get endDate => '終了日';
 
   @override
-  String get dragToAdjustDate => '可直接拖动调整日期';
+  String get dragToAdjustDate => 'ドラッグして日付を調整';
 
   @override
-  String get zipTooLarge => '包太大,超出 zip 的表示范围';
+  String get zipTooLarge => 'ファイルが ZIP のサイズ上限を超えています';
 
   @override
-  String get zipInterrupted => '打包中断';
+  String get zipInterrupted => 'ZIP の作成が中断されました';
 
   @override
-  String get enterNameFirst => '先填写名称';
+  String get enterNameFirst => '先に名前を入力してください';
 
   @override
-  String get enterPromptFirst => '先填写提示词';
+  String get enterPromptFirst => '先にプロンプトを入力してください';
 
   @override
   String deleteNamedQ(String name) {
-    return '删除「$name」?';
+    return '「$name」を削除しますか？';
   }
 
   @override
-  String get localOnlyDeleteBody => '仅删除本地条目,不可恢复。';
+  String get localOnlyDeleteBody => 'ローカルの項目のみ削除します。復元できません。';
 
   @override
-  String get deletedLabel => '已删除';
+  String get deletedLabel => '削除しました';
 
   @override
-  String get numbersExhausted => '编号已用尽';
+  String get numbersExhausted => '使用できる番号がありません';
 
   @override
-  String get importCharPrompt => '导入角色提示词';
+  String get importCharPrompt => 'キャラクタープロンプトをインポート';
 
   @override
-  String get importMainPrompt => '导入主提示词';
+  String get importMainPrompt => 'メインプロンプトをインポート';
 
   @override
-  String get galleryNoImages => '图库还没有图片';
+  String get galleryNoImages => 'ギャラリーに画像がありません';
 
   @override
   String get pickFromGallery => 'ギャラリーから選択';
 
   @override
   String totalImagesN(int n) {
-    return '共 $n 张';
+    return '全 $n 枚';
   }
 
   @override
-  String get readImageFailed => '读取图片失败';
+  String get readImageFailed => '画像の読み込みに失敗しました';
 
   @override
-  String get enterPositiveFirst => '先填写正向提示词';
+  String get enterPositiveFirst => '先に正のプロンプトを入力してください';
 
   @override
   String editInCat(String cat) {
-    return '编辑$cat';
+    return '$catを編集';
   }
 
   @override
   String newInCat(String cat) {
-    return '新建$cat';
+    return '$catを新規作成';
   }
 
   @override
-  String get aliasLabel => '别名';
+  String get aliasLabel => '別名';
 
   @override
-  String get enterAlias => '输入别名…';
+  String get enterAlias => '別名を入力…';
 
   @override
-  String get numberLabel => '编号';
+  String get numberLabel => '番号';
 
   @override
-  String get upload => '上传';
+  String get upload => 'アップロード';
 
   @override
   String get generating => '生成中';
 
   @override
-  String get exampleArtists => '例如: wlop, rurudo';
+  String get exampleArtists => '例：wlop, rurudo';
 
   @override
-  String get negativePromptAlt => '负面提示词';
+  String get negativePromptAlt => '負のプロンプト';
 
   @override
-  String get exampleNegative => '例如: bad anatomy, worst quality';
+  String get exampleNegative => '例：bad anatomy, worst quality';
 
   @override
-  String get applicableModels => '适用模型';
+  String get applicableModels => '対象モデル';
 
   @override
-  String get recommendedParams => '推荐参数';
+  String get recommendedParams => '推奨設定';
 
   @override
-  String get importToCreatePage => '导入创作页';
+  String get importToCreatePage => '作成画面にインポート';
 
   @override
-  String get tapToUpload => '点击上传';
+  String get tapToUpload => 'クリックしてアップロード';
 
   @override
-  String get modelsNoneMeansAll => '一个都不选 = 通用,在所有模型下都会出现';
+  String get modelsNoneMeansAll => '選択しない場合はすべてのモデルで表示します。';
 
   @override
   String selectedNCount(int n) {
-    return '已选 $n 个';
+    return '$n 件選択中';
   }
 
   @override
-  String get unknownModelOtherVersion => '未知模型(来自其它版本)';
+  String get unknownModelOtherVersion => '不明なモデル（別のバージョンのデータ）';
 
   @override
-  String get useCurrent => '换成当前';
+  String get useCurrent => '現在のモデルに変更';
 
   @override
-  String get saveLocal => '保存到本地';
+  String get saveLocal => 'ローカルに保存';
 
   @override
-  String get saveAndPublish => '保存并发布';
+  String get saveAndPublish => '保存して公開';
 
   @override
-  String get saveChanges => '保存修改';
+  String get saveChanges => '変更を保存';
 
   @override
-  String get saveTagChanges => '保存标签修改';
+  String get saveTagChanges => 'タグの変更を保存';
 
   @override
-  String get storeIn => '存到';
+  String get storeIn => '保存先';
 
   @override
   String maxSelectN(int n) {
-    return '最多选 $n 个';
+    return '最大 $n 件まで選択できます';
   }
 
   @override
   String charsFullN(int n) {
-    return '角色已满 $n 个';
+    return 'キャラクター数が上限の $n に達しました';
   }
 
   @override
   String addedCharsTruncated(int added, int cap) {
-    return '已加入 $added 个角色(超出 $cap 个截断)';
+    return 'キャラクターを $added 件追加しました（上限 $cap 件まで）';
   }
 
   @override
   String addedChars(int n) {
-    return '已加入 $n 个角色';
+    return 'キャラクターを $n 件追加しました';
   }
 
   @override
-  String get addedToPrompt => '已加入提示词';
+  String get addedToPrompt => 'プロンプトに追加しました';
 
   @override
   String taggedN(int n, String tag) {
-    return '已给 $n 项加上「$tag」';
+    return '$n 件に「$tag」を付けました';
   }
 
   @override
   String deleteNItemsQ(int n) {
-    return '删除 $n 项?';
+    return '$n 件を削除しますか？';
   }
 
   @override
   String localOnlyNLine(int n) {
-    return '· 本地的 $n 项:仅删除本地';
+    return 'この端末から $n 件を削除します。';
   }
 
   @override
-  String get cantUndoShort => '不可恢复。';
+  String get cantUndoShort => 'この操作は元に戻せません。';
 
   @override
   String deletedNFailed(int done, int failed) {
-    return '已删除 $done 项,$failed 项失败';
+    return '$done 件削除、$failed 件失敗';
   }
 
   @override
   String deletedNItems(int n) {
-    return '已删除 $n 项';
+    return '$n 件削除しました';
   }
 
   @override
   String addN(int n) {
-    return '添加 ($n)';
+    return '追加（$n）';
   }
 
   @override
-  String get filter => '筛选';
+  String get filter => '絞り込み';
 
   @override
   String noMatchingInCat(String cat) {
-    return '没有匹配的$cat';
+    return '「$cat」に一致する項目はありません';
   }
 
   @override
   String noneYetInCat(String cat) {
-    return '还没有$cat';
+    return '$cat はまだありません';
   }
 
   @override
   String myInCat(String cat) {
-    return '我的$cat';
+    return 'マイ$cat';
   }
 
   @override
   String savedInCat(String cat) {
-    return '收藏的$cat';
+    return 'お気に入りの$cat';
   }
 
   @override
-  String get publicLibUnavailable => '公共库暂未开放';
+  String get publicLibUnavailable => '公開ライブラリはまだ利用できません';
 
   @override
-  String get viewPrompt => '查看提示词';
+  String get viewPrompt => 'プロンプトを表示';
 
   @override
-  String get copyPrompt => '复制提示词';
+  String get copyPrompt => 'プロンプトをコピー';
 
   @override
-  String get promptCopied => '已复制提示词';
+  String get promptCopied => 'プロンプトをコピーしました';
 
   @override
-  String get catCharacter => '角色';
+  String get catCharacter => 'キャラクター';
 
   @override
-  String get catStyle => '画风';
+  String get catStyle => '画風';
 
   @override
-  String get catScene => '场景';
+  String get catScene => 'シーン';
 
   @override
-  String get catOther => '其它';
+  String get catOther => 'その他';
 
   @override
-  String get searchCharHint => '搜索角色 / 别名…';
+  String get searchCharHint => 'キャラクター名・別名を検索…';
 
   @override
-  String get searchStyleHint => '搜索名称 / 提示词 / 标签…';
+  String get searchStyleHint => '名前・プロンプト・タグを検索…';
 
   @override
-  String get searchSceneHint => '搜索场景…';
+  String get searchSceneHint => 'シーンを検索…';
 
   @override
-  String get searchNamePromptHint => '搜索名称 / 提示词…';
+  String get searchNamePromptHint => '名前・プロンプトを検索…';
 
   @override
-  String get layoutPortrait => '竖图';
+  String get layoutPortrait => '縦型';
 
   @override
-  String get layoutLandscape => '横图';
+  String get layoutLandscape => '横型';
 
   @override
-  String get layoutSquare => '方图';
+  String get layoutSquare => '正方形';
 
   @override
-  String get layoutNoImage => '无图';
+  String get layoutNoImage => '画像なし';
 
   @override
-  String get sortNumber => '编号';
+  String get sortNumber => '番号';
 
   @override
-  String get sortLatest => '最新';
+  String get sortLatest => '新着順';
 
   @override
   String get sortAuthor => '作者';
 
   @override
-  String get notTagBackup => '不是 Tag 管理器的备份文件';
+  String get notTagBackup => 'タグマネージャーのバックアップではありません';
 
   @override
-  String get backupCatUnknown => '备份文件的分类无法识别';
+  String get backupCatUnknown => 'バックアップの分類を認識できません';
 
   @override
-  String get noPreviewForCat => '该分类不支持生成预览';
+  String get noPreviewForCat => 'この分類ではプレビューを生成できません';
 
   @override
-  String get copySuffix => '(副本)';
+  String get copySuffix => '（コピー）';
 
   @override
-  String get codexTypeDict => '词典';
+  String get codexTypeDict => '辞書';
 
   @override
-  String get codexTypeComposition => '构图';
+  String get codexTypeComposition => '構図';
 
   @override
-  String get codexTypePack => '合集';
+  String get codexTypePack => 'コレクション';
 
   @override
   String codexNotFound(String id) {
-    return '未找到法典:$id';
+    return '法典が見つかりません：$id';
   }
 
   @override
-  String get codexBadImageHost => '图床配置格式异常';
+  String get codexBadImageHost => '画像ホスティング設定の形式が正しくありません';
 
   @override
-  String get codexBadIndex => '法典索引格式异常';
+  String get codexBadIndex => '法典インデックスの形式が正しくありません';
 
   @override
-  String get codexBadData => '法典数据格式异常';
+  String get codexBadData => '法典データの形式が正しくありません';
 
   @override
-  String get codexOriginalImage => '法典原图';
+  String get codexOriginalImage => '法典の元画像';
 
   @override
-  String get originalNotDownloaded => '原图没下下来,检查下网络';
+  String get originalNotDownloaded => '元画像をダウンロードできませんでした。接続を確認してください';
 
   @override
-  String get shuffleAnother => '换一个';
+  String get shuffleAnother => '別の項目を表示';
 
   @override
   String addedToPromptCharsDropped(int added, int dropped) {
-    return '已加入提示词 · $added 个角色(另 $dropped 个超出上限)';
+    return 'プロンプトに追加・キャラクター $added 件（上限超過 $dropped 件）';
   }
 
   @override
   String addedToPromptChars(int added) {
-    return '已加入提示词 · $added 个角色';
+    return 'プロンプトに追加・キャラクター $added 件';
   }
 
   @override
-  String get goCreate => '去创作';
+  String get goCreate => '作成画面へ';
 
   @override
-  String get addToPrompt => '加入提示词';
+  String get addToPrompt => 'プロンプトに追加';
 
   @override
   String favoritesFull(int n) {
-    return '收藏已满($n 条),先去收藏夹清一些';
+    return 'お気に入りが上限（$n 件）に達しました。先に一部を解除してください';
   }
 
   @override
-  String get random => '随机';
+  String get random => 'ランダム';
 
   @override
-  String get tapToFlip => '点击翻转查看提示词';
+  String get tapToFlip => 'クリックして裏面のプロンプトを表示';
 
   @override
   String charNNegative(int n) {
-    return '角色 $n · 负向';
+    return 'キャラクター $n・負のプロンプト';
   }
 
   @override
-  String get selectCodex => '选择法典';
+  String get selectCodex => '法典を選択';
 
   @override
-  String get clearFavorites => '清空收藏';
+  String get clearFavorites => 'お気に入りをすべて解除';
 
   @override
   String clearFavoritesBody(int n) {
-    return '将移除全部 $n 条收藏,不可恢复。法典词条本身不受影响。';
+    return 'お気に入り $n 件をすべて解除します。復元できません。法典の項目自体は保持されます。';
   }
 
   @override
-  String get noFavoritesYet => '还没有收藏';
+  String get noFavoritesYet => 'お気に入りはまだありません';
 
   @override
-  String get favoriteHowTo => '点开任意词条,左下角那颗星即可收藏';
+  String get favoriteHowTo => '項目を開いて左下の星を押すと、お気に入りに追加できます';
 
   @override
   String allIn(String name) {
-    return '全部「$name」';
+    return '「$name」をすべて表示';
   }
 
   @override
-  String get unblock => '解除屏蔽';
+  String get unblock => 'ブロック解除';
 
   @override
-  String get block => '屏蔽';
+  String get block => 'ブロック';
 
   @override
-  String get unblockAll => '全部解除';
+  String get unblockAll => 'すべて解除';
 
   @override
-  String get upLevel => '上一级';
+  String get upLevel => '上の階層へ';
 
   @override
-  String get categories => '分类';
+  String get categories => '分類';
 
   @override
   String get author => '作者';
 
   @override
-  String get contributors => '贡献者';
+  String get contributors => '協力者';
 
   @override
-  String get codexCopyright => '内容与例图版权归各法典作者所有,本页仅作可视化索引。';
+  String get codexCopyright => '内容・サンプル画像の著作権は各法典の作者に帰属します。このページは閲覧用インデックスです。';
 
   @override
-  String get codexSiteLink => '法典图鉴 · 原站';
+  String get codexSiteLink => '法典図鑑・元サイト';
 
   @override
-  String get codexIndexFailed => '法典索引加载失败';
+  String get codexIndexFailed => '法典インデックスを読み込めませんでした';
 
   @override
-  String get noCodex => '暂无法典';
+  String get noCodex => '法典はまだありません';
 
   @override
   String get codexAbout =>
-      '词条与例图数据来自\nhttps://novelai.quicktagcloud.com/\n\n本应用仅作展示与检索,内容版权归各法典作者所有。\n\n感谢所有法典作者与贡献者的整理分享。';
+      '項目とサンプル画像の提供元\nhttps://novelai.quicktagcloud.com/\n\nこのアプリでは表示と検索を提供しています。著作権は各法典の作者に帰属します。\n\n整理・公開にご協力いただいたすべての作者と協力者に感謝します。';
 
   @override
-  String get sourcesThanks => '来源与致谢';
+  String get sourcesThanks => '出典と謝辞';
 
   @override
-  String get gotIt => '我知道了';
+  String get gotIt => '閉じる';
 
   @override
   String loadingEntries(int n) {
-    return '正在载入 $n 条词条…';
+    return '$n 件の項目を読み込み中…';
   }
 
   @override
-  String get codexLoadFailed => '法典加载失败';
+  String get codexLoadFailed => '法典を読み込めませんでした';
 
   @override
-  String get noMatchingEntries => '没有匹配的词条';
+  String get noMatchingEntries => '一致する項目はありません';
 
   @override
-  String get noEntries => '暂无词条';
+  String get noEntries => '項目がありません';
 
   @override
-  String get searchTitlePromptHint => '搜索标题 / 提示词…';
+  String get searchTitlePromptHint => 'タイトル・プロンプトを検索…';
 
   @override
-  String get allCategories => '全部分类';
+  String get allCategories => 'すべての分類';
 
   @override
-  String get nothingToDraw => '当前没有可抽的词条';
+  String get nothingToDraw => '現在抽選できる項目がありません';
 
   @override
-  String get retry => '重试';
+  String get retry => '再試行';
 
   @override
-  String get categoryLabel => '类别';
+  String get categoryLabel => 'カテゴリ';
 
   @override
-  String get newCategory => '新建类别';
+  String get newCategory => 'カテゴリを作成';
 
   @override
-  String get renameShort => '改名';
+  String get renameShort => '名前を変更';
 
   @override
-  String get categoryExists => '已有同名类别';
+  String get categoryExists => '同名のカテゴリがあります';
 
   @override
-  String get categoryEmpty => '这个类别还没有条目。';
+  String get categoryEmpty => 'このカテゴリにはまだ項目がありません。';
 
   @override
   String categoryDeleteN(int n) {
-    return '类别里的 $n 个条目会一起删除,不可恢复。';
+    return 'カテゴリ内の $n 件の項目も削除します。復元できません。';
   }
 
   @override
   String categoryReAdd(String name) {
-    return '之后新建一个叫「$name」的类别,可以把它加回来。';
+    return '後から「$name」というカテゴリを作成すると再追加できます。';
   }
 
   @override
-  String get editCategory => '编辑类别';
+  String get editCategory => 'カテゴリを編集';
 
   @override
-  String get categoryName => '类别名称';
+  String get categoryName => 'カテゴリ名';
 
   @override
-  String get icon => '图标';
+  String get manageInspirationCategories => 'インスピレーションのカテゴリ管理';
 
   @override
-  String get previewImage => '预览图';
+  String get categoryManageHint => 'ドラッグまたは矢印でタブを並べ替え、カテゴリをクリックして編集できます。';
 
   @override
-  String get create => '创建';
+  String categoryManagerCount(int total, int removable) {
+    return '全 $total カテゴリ · $removable 件削除可能';
+  }
 
   @override
-  String get manageCategories => '类别管理';
+  String get categoryMoveUp => '上へ移動';
+
+  @override
+  String get categoryMoveDown => '下へ移動';
+
+  @override
+  String get categoryEditHint => 'カテゴリ名、アイコン、カードの比率を設定します。';
+
+  @override
+  String get categoryNameHint => 'カテゴリ名を入力（例：衣装、動き、光）';
+
+  @override
+  String categoryIconCount(int count) {
+    return '内蔵アイコン $count 個';
+  }
+
+  @override
+  String get categoryCoverRatio => 'カードの画像比率';
+
+  @override
+  String get categoryRatioHint => 'このカテゴリのカードに使う画像の形';
+
+  @override
+  String get categoryTextOnly => 'テキストのみ';
+
+  @override
+  String get categoryBackToManager => '管理に戻る';
+
+  @override
+  String get categoryCreateAction => 'カテゴリを作成';
+
+  @override
+  String temporaryBatchCanvas(int count) {
+    return '一時ギャラリーの一括操作 · このキャンバスの画像 $count 枚';
+  }
+
+  @override
+  String temporaryBatchMoveTo(String name) {
+    return '「$name」に一括登録';
+  }
+
+  @override
+  String temporaryUnfiledCount(int count) {
+    return '未登録 $count 枚';
+  }
+
+  @override
+  String get temporaryBatchMoveHint => '標準ギャラリーに保存し、終了時の削除対象から外します。';
+
+  @override
+  String get temporaryBatchPickHint => '画像を選んでアルバムに登録するか、ZIP に保存できます。';
+
+  @override
+  String get icon => 'アイコン';
+
+  @override
+  String get previewImage => 'プレビュー画像';
+
+  @override
+  String get create => '作成';
+
+  @override
+  String get manageCategories => 'カテゴリ管理';
 
   @override
   String addLibN(int n) {
-    return '加入 ($n)';
+    return '制作に追加（$n）';
   }
 
   @override
   String addCharsN(int n) {
-    return '加入角色 ($n)';
+    return 'キャラクターを追加（$n）';
   }
 
   @override
-  String get scopeMine => '我的';
+  String get scopeMine => 'マイライブラリ';
 
   @override
   String scopeMineN(int n) {
-    return '我的 · $n';
+    return 'マイライブラリ・$n';
   }
 
   @override
   String scopePublicShortN(int n) {
-    return '公共 $n';
+    return '公開 $n';
   }
 
   @override
-  String get scopePublicShort => '公共';
+  String get scopePublicShort => '公開';
 
   @override
   String scopePublicN(int n) {
-    return '公共库 · $n';
+    return '公開ライブラリ・$n';
   }
 
   @override
-  String get manageTagPool => '标签池管理';
+  String get manageTagPool => 'タグプール管理';
 
   @override
-  String get sort => '排序';
+  String get sort => '並べ替え';
 
   @override
-  String get nicknameOrQq => '昵称或 QQ 号';
+  String get nicknameOrQq => 'ニックネームまたは QQ 番号';
 
   @override
-  String get noSignedEntries => '库里还没有署名的条目';
+  String get noSignedEntries => '作者名の付いた項目がありません';
 
   @override
-  String get noMatchingAuthors => '没有匹配的作者';
+  String get noMatchingAuthors => '一致する作者はいません';
 
   @override
-  String get genericModel => '通用';
+  String get genericModel => '汎用';
 
   @override
   String genericUnlabeled(String label) {
-    return '$label(没标注的)';
+    return '$label（未指定）';
   }
 
   @override
@@ -4800,430 +6269,431 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get positiveLabel => '正向';
+  String get positiveLabel => '正のプロンプト';
 
   @override
-  String get negativeLabel => '负面';
+  String get negativeLabel => '負のプロンプト';
 
   @override
-  String get tagExistsShort => '标签已存在';
+  String get tagExistsShort => 'タグはすでに存在します';
 
   @override
   String catTagPool(String cat) {
-    return '$cat标签池';
+    return '$catのタグプール';
   }
 
   @override
-  String get newTagEllipsis => '新建标签…';
+  String get newTagEllipsis => '新規タグ…';
 
   @override
-  String get noTags => '暂无标签';
+  String get noTags => 'タグなし';
 
   @override
   String deleteTagQ(String tag) {
-    return '删除标签「$tag」?';
+    return 'タグ「$tag」を削除しますか？';
   }
 
   @override
   String deleteTagEntriesBody(int n) {
-    return '$n 个条目会摘掉该标签,条目本身保留。';
+    return '$n 件の項目からタグを外します。項目自体は保持します。';
   }
 
   @override
-  String get addTag => '添加标签';
+  String get addTag => 'タグを追加';
 
   @override
   String get use => '使用';
 
   @override
   String charRangeLabel(String n) {
-    return '角色 $n';
+    return 'キャラクター $n';
   }
 
   @override
   String imagesScopeSuffix(String scope) {
-    return '张 · $scope生图';
+    return '枚・$scopeの生成';
   }
 
   @override
   String costPts(String n) {
-    return '消耗 $n 点';
+    return '$n ポイント消費';
   }
 
   @override
   String selectedLabel(String name) {
-    return '已选 $name';
+    return '$name を選択中';
   }
 
   @override
-  String get peakSlot => '最高时段';
+  String get peakSlot => '最多の時間帯';
 
   @override
-  String get peakDay => '最高单日';
+  String get peakDay => '最多の日';
 
   @override
-  String get unitTxns => '笔';
+  String get unitTxns => '件';
 
   @override
-  String get genDetails => '生成详情';
+  String get genDetails => '生成の詳細';
 
   @override
-  String get pointsDetails => '点数详情';
+  String get pointsDetails => 'ポイントの詳細';
 
   @override
-  String get activeSlots => '活跃时段';
+  String get activeSlots => 'アクティブな時間帯';
 
   @override
-  String get activeDays => '活跃天数';
+  String get activeDays => '利用日数';
 
   @override
-  String get avgPerSlot => '段均生图';
+  String get avgPerSlot => '期間あたりの平均生成数';
 
   @override
-  String get avgPerDay => '日均生图';
+  String get avgPerDay => '1日あたりの平均生成数';
 
   @override
-  String get v5Gens => 'V5 生图';
+  String get v5Gens => 'V5 生成';
 
   @override
-  String get v5Anlas => 'V5 点数';
+  String get v5Anlas => 'V5 ポイント';
 
   @override
-  String get estimatedSpend => '估算消耗';
+  String get estimatedSpend => '推定消費量';
 
   @override
-  String get vsPrevSlot => '较上一时段';
+  String get vsPrevSlot => '前の時間帯と比較';
 
   @override
-  String get vsPrevDay => '较上一日';
+  String get vsPrevDay => '前日比';
 
   @override
-  String get unchanged => '持平';
+  String get unchanged => '変化なし';
 
   @override
   String todayRange(String from, String to) {
-    return '今天 $from–$to';
+    return '今日 $from～$to';
   }
 
   @override
   String todayHour(String h) {
-    return '今天 $h:00';
+    return '今日 $h:00';
   }
 
   @override
-  String get dataSource => '数据源';
+  String get dataSource => 'データソース';
 
   @override
-  String get directKey => '直连 Key';
+  String get directKey => '直接接続キー';
 
   @override
-  String get botAuth => 'Bot 授权';
+  String get botAuth => 'Bot 認証';
 
   @override
   String get rangeToday => '今日';
 
   @override
-  String get rangeWeek => '本周';
+  String get rangeWeek => '今週';
 
   @override
-  String get rangeMonth => '本月';
+  String get rangeMonth => '今月';
 
   @override
   String minusPts(String n) {
-    return '-$n 点';
+    return '−$n ポイント';
   }
 
   @override
   String genSize(int w, int h) {
-    return '生图 $w×$h';
+    return '画像生成 $w×$h';
   }
 
   @override
-  String get upscale4x => '超分 4x';
+  String get upscale4x => '4倍超解像';
 
   @override
-  String get vibeEncoding => 'Vibe 编码';
+  String get vibeEncoding => 'Vibe エンコード';
 
   @override
-  String get dayGens => '当日生图';
+  String get dayGens => '当日の画像生成';
 
   @override
   String freeN(int n) {
-    return '免费 $n';
+    return '無料 $n';
   }
 
   @override
-  String get perItemSpend => '逐笔消耗';
+  String get perItemSpend => '消費履歴';
 
   @override
-  String get perItemGens => '逐笔生成';
+  String get perItemGens => '生成履歴';
 
   @override
-  String get detailsRolledOff => '该日明细已超出保留窗口,仅剩汇总';
+  String get detailsRolledOff => 'この日の明細は保存期間を過ぎました。集計のみ表示します';
 
   @override
-  String get noRecordsDay => '该日无记录';
+  String get noRecordsDay => 'この日の記録はありません';
 
   @override
-  String get noData => '暂无数据';
+  String get noData => 'データはまだありません';
 
   @override
-  String get modeNone => '无';
+  String get modeNone => 'なし';
 
   @override
-  String get modeComic => '漫画模式';
+  String get modeComic => '漫画モード';
 
   @override
-  String get modeNatural => '仅自然语言';
+  String get modeNatural => '自然言語のみ';
 
   @override
-  String get toolCharLib => '角色库';
+  String get toolCharLib => 'キャラクターライブラリ';
 
   @override
-  String get toolStyleLib => '画风库';
+  String get toolStyleLib => '画風ライブラリ';
 
   @override
-  String get toolTagWiki => 'Tag 百科';
+  String get toolTagWiki => 'タグ事典';
 
   @override
-  String get toolSafeMode => '安全模式';
+  String get toolSafeMode => 'セーフモード';
 
   @override
-  String get toolOcLib => 'OC 库';
+  String get toolOcLib => 'OC ライブラリ';
 
   @override
-  String get assistantTools => '工具';
+  String get assistantTools => 'ツール';
 
   @override
-  String get assistantToolsDesc => 'AI 查资料时能用的工具';
+  String get assistantToolsDesc => 'AI が調査に使えるツール';
 
   @override
   String toolsEnabledN(int n) {
-    return '$n 个已开';
+    return '$n 件有効';
   }
 
   @override
-  String get imageModelField => '出图模型';
+  String get imageModelField => '画像生成モデル';
 
   @override
-  String get drawingImage => '出图中';
+  String get drawingImage => '画像を生成中';
 
   @override
-  String get imagePromptEmpty => '说一句要画什么或者怎么改';
+  String get imagePromptEmpty => '描きたいものや変更点を入力';
 
   @override
-  String get aspectLabel => '比例';
+  String get aspectLabel => 'アスペクト比';
 
   @override
   String resolutionChip(String v) {
-    return '分辨率 $v';
+    return 'サイズ $v';
   }
 
   @override
   String aspectChip(String v) {
-    return '比例 $v';
+    return '比率 $v';
   }
 
   @override
-  String get imageAuto => '自动';
+  String get imageAuto => '自動';
 
   @override
   String get quoteImage => '引用';
 
   @override
   String imagesMax(int n) {
-    return '最多带 $n 张图';
+    return '画像は $n 枚まで添付できます';
   }
 
   @override
-  String get imageGenNoModel => '这个图像模型现在用不了';
+  String get imageGenNoModel => 'この画像モデルは現在使用できません';
 
   @override
-  String get imageGenNoImage => '没有出图';
+  String get imageGenNoImage => '画像が生成されませんでした';
 
   @override
-  String get toolSearchArtist => '使用画风库';
+  String get toolSearchArtist => '画風ライブラリを使用';
 
   @override
-  String get toolSearchOc => '使用角色库';
+  String get toolSearchOc => 'キャラクターライブラリを使用';
 
   @override
-  String get toolSearchCharacter => '搜索角色';
+  String get toolSearchCharacter => 'キャラクターを検索';
 
   @override
-  String get toolLookupTag => '搜索 tag';
+  String get toolLookupTag => 'タグを検索';
 
   @override
   String randomN(int n) {
-    return '随机 $n 个';
+    return 'ランダムに $n 件';
   }
 
   @override
   String lookedUpN(int n) {
-    return '查了 $n 处资料';
+    return '$n 件の資料を参照';
   }
 
   @override
-  String get untitledChat => '未命名对话';
+  String get untitledChat => '無題の会話';
 
   @override
-  String get thinkOff => '关闭';
+  String get thinkOff => '閉じる';
 
   @override
-  String get thinkAuto => '自动';
+  String get thinkAuto => '自動';
 
   @override
   String get thinkLow => '低';
 
   @override
-  String get thinkMedium => '中等';
+  String get thinkMedium => '中';
 
   @override
   String get thinkHigh => '高';
 
   @override
-  String get thinkUltra => '超高';
+  String get thinkUltra => '最高';
 
   @override
-  String get importReplaceMain => '替换主体';
+  String get importReplaceMain => 'メインプロンプトを置き換え';
 
   @override
-  String get importClearSections => '清空分区';
+  String get importClearSections => 'セクションをクリア';
 
   @override
-  String get assistantNoModal => 'AI 助手暂不支持 Anima / Krea,去创作页换成 NAI 再来';
+  String get assistantNoModal =>
+      'AI アシスタントは Anima と Krea に未対応です。作成画面で NAI に切り替えてください';
 
   @override
-  String get builtinModelUnavailable => '内置模型暂未开放,先在顶部选一个自定义接口';
+  String get builtinModelUnavailable => '内蔵モデルはまだ使えません。上部でカスタム API を選択してください';
 
   @override
   String get thinking => '思考中';
 
   @override
-  String get lookingUp => '查资料中';
+  String get lookingUp => '資料を検索中';
 
   @override
-  String get turnInterrupted => 'AI 这轮没跑完就断了,再试一次';
+  String get turnInterrupted => '応答の途中で接続が切れました。もう一度お試しください';
 
   @override
-  String get replyDoneFallback => '改好了喵~';
+  String get replyDoneFallback => '直したにゃ～';
 
   @override
-  String get replyEmptyFallback => '这轮没什么可说的喵…';
+  String get replyEmptyFallback => '今回は特に伝えることはないにゃ…';
 
   @override
-  String get epNoModels => '拿到了,但一个模型都没有';
+  String get epNoModels => '取得しましたが、モデルがありません';
 
   @override
-  String get modelEmptyReply => '模型回了一段空的';
+  String get modelEmptyReply => 'モデルの応答が空でした';
 
   @override
-  String get backendUnset => '未配置后端地址';
+  String get backendUnset => 'バックエンドのアドレスが未設定です';
 
   @override
   String noDataIn(String secs) {
-    return '$secs 秒内没有收到数据';
+    return '$secs 秒間データを受信できませんでした';
   }
 
   @override
-  String get channelEndedEarly => '连接在收到结果前结束了';
+  String get channelEndedEarly => '結果を受け取る前に接続が終了しました';
 
   @override
   String modelBadDraw(String count) {
-    return '出图块重写 $count 次仍不对,模型最后一次的原文:';
+    return '画像生成ブロックを $count 回書き直しましたが、形式が正しくありません。モデルの最終出力';
   }
 
   @override
   String assistantRefused(String count, String keyword) {
-    return '模型拒绝了这次请求(重试 $count 次仍命中「$keyword」)';
+    return 'モデルにリクエストを拒否されました（$count 回再試行しても「$keyword」に一致）';
   }
 
   @override
   String modelNoReplyIn(String secs) {
-    return '模型 $secs 秒内没有回复';
+    return '$secs 秒以内にモデルから応答がありませんでした';
   }
 
   @override
-  String get thinkNoOffFormat => '该格式没有「关闭」档,按最低档发送';
+  String get thinkNoOffFormat => 'この形式は「オフ」に未対応です。最低レベルで送信します';
 
   @override
-  String get thinkNoUltraFormat => '该格式没有「超高」档,按「高」发送';
+  String get thinkNoUltraFormat => 'この形式は「最高」に未対応です。「高」で送信します';
 
   @override
-  String get thinkNoOffModel => '该模型不能关闭思考,按「低」发送';
+  String get thinkNoOffModel => 'このモデルは思考をオフにできません。「低」で送信します';
 
   @override
-  String get thinkNoUltraModel => '该模型没有「超高」档,按「高」发送';
+  String get thinkNoUltraModel => 'このモデルは「最高」に未対応です。「高」で送信します';
 
   @override
-  String get replyUnreadable => '接口有响应,但没读出回复内容,检查格式是否选对';
+  String get replyUnreadable => 'API は応答しましたが本文を読み取れませんでした。形式を確認してください';
 
   @override
-  String get suggest1 => '画一个白发红瞳的猫娘,站在樱花树下';
+  String get suggest1 => '桜の木の下に立つ、白髪で赤い瞳の猫娘を描いて';
 
   @override
-  String get suggest2 => '帮我抽一个好看的画风';
+  String get suggest2 => '似合う画風をひとつ選んで';
 
   @override
-  String get suggest3 => '随机画一个蔚蓝档案的角色';
+  String get suggest3 => 'ブルーアーカイブのキャラクターをランダムに描いて';
 
   @override
-  String get suggest4 => '看看我现在这串 tag 有什么问题';
+  String get suggest4 => '今のタグに問題がないか見て';
 
   @override
-  String get aiAssistant => 'AI 助手';
+  String get aiAssistant => 'AI アシスタント';
 
   @override
-  String get selectModel => '选择模型';
+  String get selectModel => 'モデルを選択';
 
   @override
-  String get assistantSettings => '助手设置';
+  String get assistantSettings => 'アシスタント設定';
 
   @override
-  String get chatHistory => '历史会话';
+  String get chatHistory => '会話履歴';
 
   @override
-  String get newChat => '新对话';
+  String get newChat => '新しい会話';
 
   @override
-  String get askAnything => '想画什么,直接说';
+  String get askAnything => '描きたいものを入力してください';
 
   @override
-  String get copyContent => '复制内容';
+  String get copyContent => '内容をコピー';
 
   @override
-  String get editMessage => '编辑该消息';
+  String get editMessage => 'メッセージを編集';
 
   @override
-  String get regenerateFromHere => '从这里重新生成';
+  String get regenerateFromHere => 'ここから再生成';
 
   @override
-  String get cancelSend => '取消发送';
+  String get cancelSend => '送信をキャンセル';
 
   @override
-  String get discardAfterQ => '丢掉之后的对话?';
+  String get discardAfterQ => 'これ以降の会話を削除しますか？';
 
   @override
-  String get discardAfterBody => '这条之后的对话都会丢掉,已经写进创作页的改动不受影响。';
+  String get discardAfterBody => 'このメッセージ以降の会話を削除します。作成画面に書き込んだ内容は保持されます。';
 
   @override
-  String get discard => '丢掉';
+  String get discard => '破棄';
 
   @override
-  String get createPageShort => '创作页';
+  String get createPageShort => '作成画面';
 
   @override
-  String get quoteCreatePage => '引用创作页';
+  String get quoteCreatePage => '作成画面を参照';
 
   @override
-  String get createPageEmpty => '创作页还没写提示词,没东西可引用';
+  String get createPageEmpty => '作成画面に入力がありません';
 
   @override
-  String get modeLabel => '模式';
+  String get modeLabel => 'モード';
 
   @override
   String rulesNoMode(String mode) {
-    return '当前规则预设不支持「$mode」';
+    return '現在のルールプリセットは「$mode」に対応していません';
   }
 
   @override
@@ -5232,44 +6702,44 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get attachImage => '带图';
+  String get attachImage => '画像付き';
 
   @override
-  String get systemAlbum => '系统相册';
+  String get systemAlbum => 'システムの写真ライブラリ';
 
   @override
-  String get inputHint => '想画什么、想改哪里…';
+  String get inputHint => '何を描く、または変更しますか…';
 
   @override
   String get stop => '停止';
 
   @override
-  String get send => '发送';
+  String get send => '送信';
 
   @override
-  String get assistantModelUnsupported => 'AI 助手暂不支持这个模型';
+  String get assistantModelUnsupported => 'このモデルは AI アシスタントに対応していません';
 
   @override
   String get assistantModelUnsupportedBody =>
-      'Anima 与 Krea 的提示词体系和 NAI 是两套。\n去创作页换成 NAI 4.5 或 5 再来。';
+      'Anima と Krea は NAI とは異なるプロンプト形式を使用します。作成画面で NAI 4.5 または 5 に切り替えてください。';
 
   @override
-  String get goChangeModel => '去换模型';
+  String get goChangeModel => 'モデルを変更';
 
   @override
-  String get pickEndpointFirst => '还没有可用的模型';
+  String get pickEndpointFirst => '利用できるモデルがありません';
 
   @override
-  String get builtinUnavailableBody => '先添加一个自己的模型接口';
+  String get builtinUnavailableBody => '先にモデルの API を追加してください';
 
   @override
-  String get selectEndpoint => '选择模型接口';
+  String get selectEndpoint => '接続先を選択';
 
   @override
-  String get queued => '排队中';
+  String get queued => '待機中';
 
   @override
-  String get quotedCreatePage => '引用了创作页';
+  String get quotedCreatePage => '作成画面を参照中';
 
   @override
   String durSecs(int s) {
@@ -5282,1123 +6752,1139 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get discardChangesQ => '放弃修改?';
+  String get discardChangesQ => '変更を破棄しますか？';
 
   @override
-  String get unsavedLost => '没保存的改动会丢掉。';
+  String get unsavedLost => '保存していない変更は失われます。';
 
   @override
-  String get unsavedLost2 => '还没保存的改动会丢掉。';
+  String get unsavedLost2 => '未保存の変更は失われます。';
 
   @override
-  String get discardAction => '放弃';
+  String get discardAction => '破棄';
 
   @override
   String savedNamed(String name) {
-    return '已保存「$name」';
+    return '「$name」を保存しました';
   }
 
   @override
-  String get deleteEndpointQ => '删除这个接口?';
+  String get deleteEndpointQ => 'この API を削除しますか？';
 
   @override
-  String get deleteEndpointBody => '地址和 API Key 都会从本机删除。已经发生过的对话不受影响。';
+  String get deleteEndpointBody =>
+      'アドレスと API キーをこの端末から削除します。これまでの会話は引き続き閲覧できます。';
 
   @override
-  String get myEndpoints => '我的接口';
+  String get myEndpoints => 'マイ API';
 
   @override
-  String get addEndpoint => '添加接口';
+  String get addEndpoint => 'API を追加';
 
   @override
-  String get notComplete => '还没填全';
+  String get notComplete => '未入力の項目があります';
 
   @override
   String formatOf(String format) {
-    return '$format 格式';
+    return '$format 形式';
   }
 
   @override
   String get inUse => '使用中';
 
   @override
-  String get pickServiceOrUrl => '先选服务或填接口地址';
+  String get pickServiceOrUrl => 'サービスを選択するか API アドレスを入力してください';
 
   @override
-  String get urlMustHttp => '接口地址要以 http:// 或 https:// 开头';
+  String get urlMustHttp => 'API アドレスは http:// または https:// で始めてください';
 
   @override
-  String get noApiKeyYet => '还没填 API Key';
+  String get noApiKeyYet => 'API キーを入力してください';
 
   @override
-  String get noModelYet => '还没添加模型';
+  String get noModelYet => 'モデルを追加してください';
 
   @override
   String headerLineBad(int n) {
-    return '请求头第 $n 行要写成「名称: 值」,只能用英文字符';
+    return 'リクエストヘッダーの $n 行目は半角英数字で「名前: 値」と入力してください';
   }
 
   @override
   String linkCopied(String url) {
-    return '已复制链接:$url';
+    return 'リンクをコピーしました：$url';
   }
 
   @override
   String modelConnOk(String model, String secs) {
-    return '$model 连接正常 · $secs 秒';
+    return '$model に接続できました · $secs 秒';
   }
 
   @override
   String connOk(String secs) {
-    return '连接正常 · $secs 秒';
+    return '接続できました · $secs 秒';
   }
 
   @override
-  String get formatField => '格式';
+  String get formatField => '形式';
 
   @override
-  String get urlField => '地址';
+  String get urlField => 'アドレス';
 
   @override
-  String get getKey => '获取 Key';
+  String get getKey => 'キーを取得';
 
   @override
-  String get modelField => '模型';
+  String get modelField => 'AIモデル';
 
   @override
-  String get modelIdHint => '模型 ID';
+  String get modelIdHint => 'モデル ID';
 
   @override
-  String get addAnotherModel => '再加一个模型';
+  String get addAnotherModel => 'モデルをもうひとつ追加';
 
   @override
-  String get modelList => '模型列表';
+  String get modelList => 'モデル一覧';
 
   @override
-  String get pathField => '路径';
+  String get pathField => 'パス';
 
   @override
-  String get headersField => '请求头';
+  String get headersField => 'リクエストヘッダー';
 
   @override
-  String get headersHint => '一行一条,如 X-Title: Plana';
+  String get headersHint => '1 行に 1 件。例：X-Title: Plana';
 
   @override
   String headersN(int n) {
-    return '请求头 $n';
+    return 'リクエストヘッダー $n';
   }
 
   @override
-  String get test => '测试';
+  String get test => 'テスト';
 
   @override
   String searchNModels(int n) {
-    return '搜索 $n 个模型';
+    return '$n 個のモデルを検索';
   }
 
   @override
   String doneSelectedN(int n) {
-    return '完成 · 已选 $n 个';
+    return '完了 · $n 個選択中';
   }
 
   @override
-  String get rulePresets => '规则预设';
+  String get rulePresets => 'ルールプリセット';
 
   @override
   String sectionsN(int n) {
-    return '$n 段';
+    return '$n セクション';
   }
 
   @override
-  String get notUtf8 => '读不了这个文件,请确认是 UTF-8 文本';
+  String get notUtf8 => 'ファイルを読み込めません。UTF-8 のテキストか確認してください';
 
   @override
   String importedNamed(String name) {
-    return '已导入「$name」';
+    return '「$name」をインポートしました';
   }
 
   @override
   String savedAsNamed(String name) {
-    return '已另存为「$name」';
+    return '「$name」の名前で保存しました';
   }
 
   @override
   String exportedNamed(String name) {
-    return '已导出「$name」';
+    return '「$name」をエクスポートしました';
   }
 
   @override
-  String get deletePresetQ => '删除预设?';
+  String get deletePresetQ => 'プリセットを削除しますか？';
 
   @override
   String deleteRulePresetBody(String name) {
-    return '「$name」将被删除,正在使用它的模型改用默认规则。';
+    return '「$name」を削除します。使用中のモデルはデフォルトのルールに切り替わります。';
   }
 
   @override
   String get listSep => '、';
 
   @override
-  String get importRulePreset => '导入规则预设';
+  String get importRulePreset => 'ルールプリセットをインポート';
 
   @override
   String totalSectionsN(int n) {
-    return '共 $n 段';
+    return '全 $n セクション';
   }
 
   @override
-  String get hasConditional => '含条件段';
+  String get hasConditional => '条件付きセクションを含む';
 
   @override
-  String get ruleSecRole => '角色定义';
+  String get ruleSecRole => '役割の定義';
 
   @override
-  String get ruleSecModelTraits => '模型特性';
+  String get ruleSecModelTraits => 'モデルの特性';
 
   @override
-  String get ruleSecPromptConstruction => '提示词构建';
+  String get ruleSecPromptConstruction => 'プロンプトの構築';
 
   @override
-  String get ruleSecNaturalConstruction => '纯自然语言构建';
+  String get ruleSecNaturalConstruction => '自然言語のみで構築';
 
   @override
-  String get ruleSecWeightControl => '权重控制';
+  String get ruleSecWeightControl => '重みの制御';
 
   @override
-  String get ruleSecCharacters => '角色处理';
+  String get ruleSecCharacters => 'キャラクターの扱い';
 
   @override
-  String get ruleSecMultiCharacter => '多角色绘图';
+  String get ruleSecMultiCharacter => '複数キャラクターの描画';
 
   @override
-  String get ruleSecComic => '漫画 / 分镜';
+  String get ruleSecComic => '漫画・絵コンテ';
 
   @override
-  String get ruleSecCustomTags => '自定义标签';
+  String get ruleSecCustomTags => 'カスタムタグ';
 
   @override
-  String get ruleSecTextRendering => '画面文字';
+  String get ruleSecTextRendering => '画像内の文字';
 
   @override
-  String get ruleSecAlpha => '透明通道';
+  String get ruleSecAlpha => 'アルファチャンネル';
 
   @override
-  String get ruleSecOutput => '绘图输出';
+  String get ruleSecOutput => '描画出力';
 
   @override
-  String get ruleSecModeComic => '当前模式：漫画';
+  String get ruleSecModeComic => '現在のモード：漫画';
 
   @override
-  String get ruleSecModeNatural => '当前模式：仅自然语言';
+  String get ruleSecModeNatural => '現在のモード：自然言語のみ';
 
   @override
-  String get enabledModels => '启用的模型';
+  String get enabledModels => '有効なモデル';
 
   @override
-  String get notEnabled => '未启用';
+  String get notEnabled => '無効';
 
   @override
-  String get duplicatePreset => '创建副本';
+  String get duplicatePreset => '複製';
 
   @override
-  String get ruleSectionsLabel => '段落';
+  String get ruleSectionsLabel => 'セクション';
 
   @override
   String whenOffTag(String mode) {
-    return '$mode时不发';
+    return '$modeでは送信しない';
   }
 
   @override
   String charsN(int n) {
-    return '$n 字';
+    return '$n 文字';
   }
 
   @override
-  String get fullTextEdit => '全文编辑';
+  String get fullTextEdit => '全文を編集';
 
   @override
-  String get addRuleSection => '添加一段';
+  String get addRuleSection => 'セクションを追加';
 
   @override
-  String get ruleSectionName => '标题名称';
+  String get ruleSectionName => 'タイトル';
 
   @override
-  String get deleteRuleSectionQ => '删除这一段?';
+  String get deleteRuleSectionQ => 'このセクションを削除しますか？';
 
   @override
   String deleteRuleSectionBody(String name) {
-    return '「$name」的内容会一起删掉。';
+    return '「$name」の内容も削除されます。';
   }
 
   @override
-  String get ruleSectionEmpty => '内容不能为空';
+  String get ruleSectionEmpty => '内容を入力してください';
 
   @override
-  String get ruleSectionNameReserved => '这个段名留给工具层,换一个';
+  String get ruleSectionNameReserved => 'このセクション名はツール用に予約されています。別の名前を入力してください';
 
   @override
-  String get supportedModels => '支持的模型';
+  String get supportedModels => '対応モデル';
 
   @override
-  String get missingPresetName => '缺少预设名称(name)';
+  String get missingPresetName => 'プリセット名（name）がありません';
 
   @override
-  String get missingModels => '缺少支持的模型(models 写 nai45、nai5)';
+  String get missingModels => '対応モデルがありません（models に nai45、nai5 を指定）';
 
   @override
   String rulesTooManySections(int n) {
-    return '规则段数太多(上限 $n 段)';
+    return 'ルールのセクション数が多すぎます（上限 $n 件）';
   }
 
   @override
   String rulesTooLong(int n) {
-    return '规则太长(上限 $n 字)';
+    return 'ルールが長すぎます（上限 $n 文字）';
   }
 
   @override
-  String get rulesHeader1 => '# Plana AI 助手规则预设';
+  String get rulesHeader1 => '# Plana AI アシスタント用ルールプリセット';
 
   @override
   String get rulesHeader2 =>
-      '# 每段一个 name 和 content。带 when 的是条件段,例如 when: comic 只在画漫画时发送。';
+      '# 各セクションには name と content を指定します。when は送信条件です。例：when: comic は漫画を描くときだけ送信します。';
 
   @override
   String get rulesHeader3 =>
-      '# when 以 mode: 开头的是模式段,例如 when: \"mode:comic\" 只在选了漫画模式时发送。';
+      '# when が mode: で始まるものはモード条件です。例：when: \"mode:comic\" は漫画モード選択時だけ送信します。';
 
   @override
   String get rulesHeader4 =>
-      '# when 前面加 ! 表示没选时才发送,例如 when: \"!mode:natural\" 选了仅自然语言就不发。';
+      '# when の先頭に ! を付けると未選択時だけ送信します。例：when: \"!mode:natural\" は自然言語のみのモードでは送信しません。';
 
   @override
   String badFileFormat(String detail) {
-    return '文件格式不对:$detail';
+    return 'ファイル形式が正しくありません：$detail';
   }
 
   @override
   String badFileFormatLine(int line, String detail) {
-    return '文件格式不对(第 $line 行):$detail';
+    return 'ファイル形式が正しくありません（$line 行目）：$detail';
   }
 
   @override
-  String get noSections => '文件格式不对:找不到 sections';
+  String get noSections => 'ファイル形式が正しくありません：sections が見つかりません';
 
   @override
-  String get noUsableRules => '文件里没有可用的规则段';
+  String get noUsableRules => 'ファイルに有効なルールセクションがありません';
 
   @override
-  String get clearHistoryQ => '清空历史会话?';
+  String get clearHistoryQ => '会話履歴をすべて削除しますか？';
 
   @override
   String clearHistoryBody(int n) {
-    return '$n 段对话都会删掉,已经写进创作页的改动不受影响。';
+    return '$n 件の会話を削除します。作成画面に適用済みの変更は残ります。';
   }
 
   @override
-  String get noArchivedChats => '还没有归档的对话。\n点右上角「新对话」就会把当前这段存进来。';
+  String get noArchivedChats =>
+      'アーカイブした会話はありません。\n右上の「新しい会話」を押すと、現在の会話がここに保存されます。';
 
   @override
   String turnsN(int n) {
-    return '$n 轮';
+    return '$n 往復';
   }
 
   @override
-  String get justNow => '刚刚';
+  String get justNow => 'たった今';
 
   @override
-  String get libraryScope => '资料库范围';
+  String get libraryScope => 'ライブラリの範囲';
 
   @override
-  String get usageHabits => '使用习惯';
+  String get usageHabits => '使い方の設定';
 
   @override
-  String get autoDraw => '生成提示词后自动出图';
+  String get autoDraw => '自動生成';
 
   @override
-  String get autoDrawDesc => '提示词生成完成后立即开始出图';
+  String get autoDrawDesc => 'プロンプトの生成後すぐに画像を生成';
 
   @override
-  String get inlineImages => '在对话内显示图片';
+  String get inlineImages => '会話内に画像を表示';
 
   @override
-  String get inlineImagesDesc => '生成的图片显示在对话内,同时保存至图库';
+  String get inlineImagesDesc => '生成画像を会話に表示し、ギャラリーにも保存';
 
   @override
-  String get autoWrite => '自动写入创作页';
+  String get autoWrite => '自動書き込み';
 
   @override
-  String get autoWriteDesc => '生成的提示词自动写回创作页,无需手动导入';
+  String get autoWriteDesc => '生成したプロンプトを作成画面に自動で反映';
 
   @override
-  String get startUsingAssistant => '开始使用 AI 助手';
+  String get startUsingAssistant => 'AI アシスタントを使い始める';
 
   @override
-  String get previous => '上一步';
+  String get previous => '戻る';
 
   @override
-  String get chatMode => '对话模式';
+  String get chatMode => '会話モード';
 
   @override
-  String get planaBackend => 'Plana 后端';
+  String get planaBackend => 'Plana バックエンド';
 
   @override
-  String get freeModels => '免费模型';
+  String get freeModels => '無料モデル';
 
   @override
-  String get incompleteTapToFix => '还没填全,点一下去补';
+  String get incompleteTapToFix => '未入力の項目があります。タップして入力';
 
   @override
-  String get writtenToCreate => '已写入创作页';
+  String get writtenToCreate => '作成画面に書き込みました';
 
   @override
-  String get undoImportQ => '撤销这次导入?';
+  String get undoImportQ => '今回のインポートを取り消しますか？';
 
   @override
-  String get undoImportBody => '你在导入之后又动过提示词。撤销会一并丢掉你那些改动,回到导入之前的样子。';
+  String get undoImportBody => 'インポート後に編集したプロンプトも取り消され、インポート前の状態に戻ります。';
 
   @override
-  String get undoAnyway => '仍要撤销';
+  String get undoAnyway => '取り消す';
 
   @override
-  String get undone => '已撤销';
+  String get undone => '取り消しました';
 
   @override
-  String get imported => '已导入';
+  String get imported => 'インポート済み';
 
   @override
-  String get added => '新增';
+  String get added => '追加';
 
   @override
-  String get fullPrompt => '完整提示词';
+  String get fullPrompt => 'プロンプト全文';
 
   @override
-  String get sameAsLastTurn => '和上一轮的提示词一样';
+  String get sameAsLastTurn => '前回と同じプロンプトです';
 
   @override
   String generatedNTags(int n) {
-    return '生成了 $n tag';
+    return '$n 個のタグを生成';
   }
 
   @override
   String writtenNChars(int n) {
-    return '已写入 · $n 个角色';
+    return '適用済み · キャラクター $n 人';
   }
 
   @override
   String aiGaveNChars(int n) {
-    return 'AI 给了 $n 个角色';
+    return 'AI がキャラクターを $n 人生成しました';
   }
 
   @override
-  String get aiWroteFull => 'AI 写了一整份提示词';
+  String get aiWroteFull => 'AI がプロンプト全体を作成しました';
 
   @override
-  String get sameAsYours => '和你现在的提示词一样';
+  String get sameAsYours => '現在のプロンプトと同じです';
 
   @override
-  String get aiChanges => 'AI 的改动';
+  String get aiChanges => 'AI による変更';
 
   @override
-  String get settingMessageSize => '消息字号';
+  String get settingMessageSize => 'メッセージの文字サイズ';
 
   @override
-  String get settingMessageSizeDesc => '对话消息的文字显示大小';
+  String get settingMessageSizeDesc => '会話メッセージの文字サイズ';
 
   @override
-  String get streamOutput => '流式输出';
+  String get streamOutput => 'ストリーミング出力';
 
   @override
-  String get streamOutputDesc => '逐字显示回复';
+  String get streamOutputDesc => '返信を順次表示します';
 
   @override
-  String get settingDraw => '出图';
+  String get settingDraw => '生成';
 
   @override
-  String get plainTextFormat => '纯文本格式';
+  String get plainTextFormat => 'テキストのみ';
 
   @override
-  String get plainTextFormatDesc => '提示词只显示为文本,不导入也不出图';
+  String get plainTextFormatDesc => 'プロンプトをテキストで表示します。インポートや画像生成は行いません';
 
   @override
-  String get importModeDesc => '提示词写入创作页主提示词的位置';
+  String get importModeDesc => 'プロンプトを作成画面のメインプロンプトに反映します';
 
   @override
-  String get settingAuto => '自动';
+  String get settingAuto => '自動';
 
   @override
-  String get settingChat => '对话';
+  String get settingChat => '会話';
 
   @override
-  String get contextTurns => '上下文轮数';
+  String get contextTurns => '会話のターン数';
 
   @override
-  String get contextTurnsDesc => '每次发送带上最近几轮对话';
+  String get contextTurnsDesc => '送信時に直近のやり取りを含めます。';
 
   @override
-  String get failRetries => '失败重试';
+  String get failRetries => '失敗時の再試行';
 
   @override
-  String get failRetriesDesc => '出错时自动重发，重发时不带附图';
+  String get failRetriesDesc => 'リクエストに失敗したときの再試行回数';
 
   @override
-  String get refusalRetries => '拒绝重试';
+  String get refusalRetries => '拒否時の再試行';
 
   @override
-  String get refusalRetriesDesc => '回复像拒绝时自动重新生成';
+  String get refusalRetriesDesc => '拒否と判定した場合の再試行回数';
 
   @override
-  String get refusalKeywords => '拒绝关键词';
+  String get refusalKeywords => '拒否を検出するキーワード';
 
   @override
-  String get refusalKeywordsDesc => '不出图的回复命中其中一个就算拒绝';
+  String get refusalKeywordsDesc => 'これらの語句で拒否を検出します';
 
   @override
-  String get addRefusalKeyword => '添加关键词，逗号隔开可加多个';
+  String get addRefusalKeyword => 'キーワードを追加。複数の場合はカンマで区切ります';
 
   @override
-  String get restoreDefaultKeywordsQ => '恢复默认关键词？';
+  String get restoreDefaultKeywordsQ => 'デフォルトのキーワードに戻しますか？';
 
   @override
-  String get restoreDefaultKeywordsBody => '添加和删除过的关键词都会还原';
+  String get restoreDefaultKeywordsBody => '追加または削除したキーワードを初期状態に戻します';
 
   @override
   String keywordsN(int n) {
-    return '$n 个';
+    return '$n 件';
   }
 
   @override
-  String get settingLibrary => '资料';
+  String get settingLibrary => 'ライブラリ';
 
   @override
-  String get ocPlaceholder => 'OC 使用占位符';
+  String get ocPlaceholder => 'OC プレースホルダー';
 
   @override
-  String get ocPlaceholderDesc => 'OC 只给 AI 占位符，出图时还原；调整原设时请关闭';
+  String get ocPlaceholderDesc =>
+      'AI には OC の代わりにプレースホルダーを渡し、生成時に元に戻します。キャラクターの外見を編集する場合はオフにしてください。';
 
   @override
-  String get modelUnsupported => '当前模型不支持';
+  String get modelUnsupported => '未対応のモデル';
 
   @override
-  String get settingRules => '规则';
+  String get settingRules => 'ルール';
 
   @override
-  String get rulePresetsDesc => '生成提示词时遵循的规则';
+  String get rulePresetsDesc => 'プロンプトの作成に使用するルール';
 
   @override
-  String get settingDebug => '调试';
+  String get settingDebug => 'デバッグ';
 
   @override
-  String get exportChatLog => '导出对话记录';
+  String get exportChatLog => '会話ログを書き出す';
 
   @override
-  String get exportChatLogDesc => '当前对话每一轮发给 AI 的内容和返回';
+  String get exportChatLogDesc => 'この会話で AI に送信した内容と各応答';
 
   @override
-  String get chatEmpty => '当前对话是空的';
+  String get chatEmpty => '会話が空です';
 
   @override
-  String get chatLogExported => '已导出对话记录';
+  String get chatLogExported => '会話ログを書き出しました';
 
   @override
-  String get adjustThinkDepth => '调整模型思考深度';
+  String get adjustThinkDepth => 'モデルの思考レベルを調整';
 
   @override
-  String get thinkDepthNote => '并非所有模型都支持深度调整,请参考模型和提供商的文档。';
+  String get thinkDepthNote => '思考レベルの調整に対応しているかは、モデルとプロバイダーのドキュメントを確認してください。';
 
   @override
   String naiStatusLine(String state) {
-    return 'NovelAI 官方:图像生成$state';
+    return 'NovelAI 公式：画像生成は$state';
   }
 
   @override
-  String get naiStateDown => '服务中断';
+  String get naiStateDown => 'サービス停止';
 
   @override
-  String get naiStatePartial => '部分中断';
+  String get naiStatePartial => '一部停止';
 
   @override
-  String get naiStateDegraded => '性能下降';
+  String get naiStateDegraded => 'パフォーマンス低下';
 
   @override
-  String get naiStateMaintenance => '维护中';
+  String get naiStateMaintenance => 'メンテナンス中';
 
   @override
-  String get naiStateSecurity => '安全事件';
+  String get naiStateSecurity => 'セキュリティインシデント';
 
   @override
-  String get naiStateIssue => '异常';
+  String get naiStateIssue => '異常';
 
   @override
-  String get naiStatusDetails => '详情';
+  String get naiStatusDetails => '詳細';
 
   @override
-  String get desktopDriveImportConfig => '导入桌面 OAuth 客户端配置';
+  String get desktopDriveImportConfig => 'デスクトップ用 OAuth クライアント設定をインポート';
 
   @override
-  String get desktopDriveConfigSaved => '已保存桌面客户端配置';
+  String get desktopDriveConfigSaved => 'デスクトップ用クライアント設定を保存しました';
 
   @override
   String get desktopDriveConfigInvalid =>
-      '请选择 Google Cloud 导出的桌面应用 OAuth 客户端 JSON。';
+      'Google Cloud からエクスポートしたデスクトップアプリ用 OAuth クライアントの JSON を選択してください。';
 
   @override
-  String get desktopDriveDisconnectFirst => '断开账号后可更换';
+  String get desktopDriveDisconnectFirst => 'アカウント連携を解除すると変更できます';
 
   @override
-  String get desktopPreviousImage => '上一张';
+  String get desktopPreviousImage => '前の画像';
 
   @override
-  String get desktopPreviousImageLabel => '上一张 (←)';
+  String get desktopPreviousImageLabel => '前の画像 (←)';
 
   @override
-  String get desktopPreviousImageLabelLabel => '上一张（←）';
+  String get desktopPreviousImageLabelLabel => '前の画像（←）';
 
   @override
-  String get desktopNextImage => '下一张';
+  String get desktopNextImage => '次の画像';
 
   @override
-  String get desktopNextImageLabel => '下一张 (→)';
+  String get desktopNextImageLabel => '次の画像 (→)';
 
   @override
-  String get desktopNextImageLabelLabel => '下一张（→）';
+  String get desktopNextImageLabelLabel => '次の画像（→）';
 
   @override
-  String get desktopClearTagFilter => '不按标签筛选';
+  String get desktopClearTagFilter => 'タグで絞り込まない';
 
   @override
-  String get desktopClearMetadataOnly => '仅清除元数据';
+  String get desktopClearMetadataOnly => 'メタデータのみ削除';
 
   @override
   String get desktopImagesWereKeptBecauseGenerationIsStillRunning =>
-      '仍有生成任务，已保留全部作品';
+      '生成中のタスクがあるため、作品をすべて残しました';
 
   @override
-  String get desktopChooseFromHistory => '从历史选择';
+  String get desktopChooseFromHistory => '履歴から選択';
 
   @override
-  String get desktopImageDetails => '作品信息';
+  String get desktopImageDetails => '作品情報';
 
   @override
-  String get desktopGettingStarted => '使用引导';
+  String get desktopGettingStarted => '使い方ガイド';
 
   @override
-  String get desktopCloseEsc => '关闭 (Esc)';
+  String get desktopCloseEsc => '閉じる (Esc)';
 
   @override
-  String get desktopWriteMetadataAndExport => '写入元数据并导出';
+  String get desktopWriteMetadataAndExport => 'メタデータを書き込んで書き出す';
 
   @override
-  String get desktopSwitchGallery => '切换图库';
+  String get desktopSwitchGallery => 'ギャラリーを切り替え';
 
   @override
-  String get desktopCreateAResultsSubfolderRecommended => '创建结果子文件夹（推荐）';
+  String get desktopCreateAResultsSubfolderRecommended => '結果用のサブフォルダーを作成（推奨）';
 
   @override
-  String get desktopDeleteCurrentCanvas => '删除当前画布';
+  String get desktopDeleteCurrentCanvas => '現在のキャンバスを削除';
 
   @override
-  String get desktopRefreshImages => '刷新图片列表';
+  String get desktopRefreshImages => '画像一覧を更新';
 
   @override
-  String get desktopCouldNotLoadModelsClickToRetry => '加载模型列表失败，点击重试';
+  String get desktopCouldNotLoadModelsClickToRetry => 'モデル一覧を読み込めません。クリックして再試行';
 
   @override
-  String get desktopSingleImage => '单张处理';
+  String get desktopSingleImage => '単一画像';
 
   @override
-  String get desktopCancelProcessing => '取消处理';
+  String get desktopCancelProcessing => '処理をキャンセル';
 
   @override
-  String get desktopRightSidebar => '右侧栏';
+  String get desktopRightSidebar => '右サイドバー';
 
   @override
-  String get desktopScrollTagsRight => '向右查看更多标签';
+  String get desktopScrollTagsRight => '右へスクロールしてタグを表示';
 
   @override
-  String get desktopScrollTagsLeft => '向左查看更多标签';
+  String get desktopScrollTagsLeft => '左へスクロールしてタグを表示';
 
   @override
-  String get desktopCouldNotDecodeImage => '图片无法解码';
+  String get desktopCouldNotDecodeImage => '画像をデコードできませんでした';
 
   @override
-  String get desktopCopyTo => '复制到';
+  String get desktopCopyTo => 'コピー先';
 
   @override
-  String get desktopDuplicateCurrentCanvas => '复制当前画布';
+  String get desktopDuplicateCurrentCanvas => '現在のキャンバスを複製';
 
   @override
-  String get desktopCopySeed => '复制种子';
+  String get desktopCopySeed => 'シードをコピー';
 
   @override
-  String get desktopOpenFullScreenPromptEditor => '大屏编辑提示词';
+  String get desktopOpenFullScreenPromptEditor => 'プロンプトを大画面で編集';
 
   @override
-  String get desktopViewDetailsAndImport => '完整信息与导入';
+  String get desktopViewDetailsAndImport => '詳細を表示してインポート';
 
   @override
-  String get desktopExportAPNGCopyAndKeepTheOriginal => '导出 PNG 副本，原图片保留。';
+  String get desktopExportAPNGCopyAndKeepTheOriginal =>
+      'PNG のコピーを書き出します。元の画像は保持されます。';
 
   @override
   String get desktopExportPNGCopiesDuplicateFilenamesAreNumberedAutomatically =>
-      '导出 PNG 副本，重名文件自动编号。';
+      'PNG のコピーを書き出します。同名ファイルには自動で連番を付けます。';
 
   @override
-  String get desktopLeftSidebar => '左侧栏';
+  String get desktopLeftSidebar => '左サイドバー';
 
   @override
-  String get desktopCanvasDeleted => '已删除画布';
+  String get desktopCanvasDeleted => 'キャンバスを削除しました';
 
   @override
-  String get desktopExportedFiles => '已导出的文件';
+  String get desktopExportedFiles => '書き出したファイル';
 
   @override
-  String get desktopAuthorized => '已授权';
+  String get desktopAuthorized => '認証済み';
 
   @override
-  String get desktopImageSettingsReloaded => '已重新读取图片中的参数';
+  String get desktopImageSettingsReloaded => '画像の生成設定を再読み込みしました';
 
   @override
-  String get desktopNewImagesAreSavedToTheGalleryYou => '当前图库同时用于浏览和保存新图。';
+  String get desktopNewImagesAreSavedToTheGalleryYou =>
+      'このギャラリーで作品を閲覧し、新しい画像もここに保存します。';
 
   @override
-  String get desktopOpenOutputFolder => '打开输出文件夹';
+  String get desktopOpenOutputFolder => '出力フォルダーを開く';
 
   @override
-  String get desktopExtensions => '扩展功能';
+  String get desktopExtensions => '拡張機能';
 
   @override
-  String get desktopBatchProcessing => '批量处理';
+  String get desktopBatchProcessing => '一括処理';
 
   @override
-  String get desktopFilterByTag => '按标签筛选';
+  String get desktopFilterByTag => 'タグで絞り込み';
 
   @override
-  String get desktopSearchGalleries => '搜索图库名称…';
+  String get desktopSearchGalleries => 'ギャラリー名を検索…';
 
   @override
-  String get desktopSearchTags => '搜索标签…';
+  String get desktopSearchTags => 'タグを検索…';
 
   @override
-  String get desktopNewGallery => '新建图库';
+  String get desktopNewGallery => 'ギャラリーを作成';
 
   @override
-  String get desktopNewCanvasCtrlShiftN => '新建画布 (Ctrl+Shift+N)';
+  String get desktopNewCanvasCtrlShiftN => '新規キャンバス (Ctrl+Shift+N)';
 
   @override
-  String get desktopCouldNotLoadTheImageItsFileMay => '无法读取这张历史图片，文件可能已被移动或删除';
+  String get desktopCouldNotLoadTheImageItsFileMay =>
+      '画像を読み込めませんでした。ファイルの場所を確認してください。';
 
   @override
-  String get desktopMoreSettings => '更多参数';
+  String get desktopMoreSettings => '詳細設定';
 
   @override
-  String get desktopViewAndEditMetadata => '查看与编辑写入参数';
+  String get desktopViewAndEditMetadata => 'メタデータを表示・編集';
 
   @override
-  String get desktopLoadingEndpoints => '正在读取接口…';
+  String get desktopLoadingEndpoints => 'API 設定を読み込み中…';
 
   @override
-  String get desktopPositivePrompt => '正面提示词';
+  String get desktopPositivePrompt => 'ポジティブプロンプト';
 
   @override
-  String get desktopNoMatchingTags => '没有匹配的标签';
+  String get desktopNoMatchingTags => '一致するタグがありません';
 
   @override
-  String get desktopNoMatchingGalleries => '没有符合条件的图库';
+  String get desktopNoMatchingGalleries => '条件に合うギャラリーがありません';
 
   @override
-  String get desktopClearAllImages => '清空全部作品？';
+  String get desktopClearAllImages => '作品をすべて消去しますか？';
 
   @override
-  String get desktopClearSearch => '清空搜索';
+  String get desktopClearSearch => '検索をリセット';
 
   @override
-  String get desktopRemoveMetadataAndExport => '清除元数据并导出';
+  String get desktopRemoveMetadataAndExport => 'メタデータを削除して書き出す';
 
   @override
-  String get desktopClearSearchLabel => '清除搜索';
+  String get desktopClearSearchLabel => '検索をクリア';
 
   @override
-  String get desktopClickToCopyOrDragToAnotherApp => '点击复制图片；按住拖到其他应用';
+  String get desktopClickToCopyOrDragToAnotherApp => 'クリックで画像をコピー、ドラッグで他のアプリへ';
 
   @override
-  String get desktopGenerateWithABotAccount => '用 Bot 账户生成';
+  String get desktopGenerateWithABotAccount => 'Bot アカウントで生成';
 
   @override
-  String get desktopCanvasesAndReferences => '画布与参考图';
+  String get desktopCanvasesAndReferences => 'キャンバスと参照画像';
 
   @override
-  String get desktopCanvasHistory => '画布历史';
+  String get desktopCanvasHistory => 'キャンバス履歴';
 
   @override
-  String get desktopConnectWithANovelAIToken => '直连 NovelAI Token';
+  String get desktopConnectWithANovelAIToken => 'NovelAI トークンで直接接続';
 
   @override
-  String get desktopGotIt => '知道了';
+  String get desktopGotIt => 'OK';
 
   @override
   String get desktopPreviewCardSizesAndAspectRatiosImportImages =>
-      '示例预览 · 用来查看卡片大小和不同画幅，导入素材后显示你的图片。';
+      'サンプルでカードの大きさと縦横比を確認できます。素材をインポートすると自分の画像が表示されます。';
 
   @override
   String get desktopRemoveThisCanvasAndItsSettingsGeneratedImages =>
-      '移除这张画布的提示词和参数，已生成的图片会保留。';
+      'このキャンバスのプロンプトとパラメーターを削除します。生成済みの画像は残ります。';
 
   @override
-  String get desktopYouCanAddATokenOrACustom => '稍后可在「我的 → 账号与接入」添加官方令牌或第三方接口。';
+  String get desktopYouCanAddATokenOrACustom =>
+      '後から「マイページ → アカウントと接続」で公式トークンやサードパーティー API を追加できます。';
 
   @override
-  String get desktopFinishInpaintingToSwitchGalleries => '结束重绘后可切换图库';
+  String get desktopFinishInpaintingToSwitchGalleries =>
+      '再描画を終了するとギャラリーを切り替えられます';
 
   @override
-  String get desktopEditEndpoints => '编辑接口';
+  String get desktopEditEndpoints => 'API 設定を編集';
 
   @override
-  String get desktopCustomCover => '自定义封面';
+  String get desktopCustomCover => 'カスタムカバー';
 
   @override
-  String get desktopSettingsCategories => '设置分类';
+  String get desktopSettingsCategories => '設定カテゴリー';
 
   @override
-  String get desktopSetupComplete => '设置完成';
+  String get desktopSetupComplete => '設定完了';
 
   @override
   String get desktopWaitForGenerationToFinishBeforeDeletingThis =>
-      '该图库仍有生成任务，请任务结束后再删除';
+      'このギャラリーで生成中のタスクがあります。完了後に削除してください';
 
   @override
-  String get desktopCheckTheHighlightedGenerationSettings => '请检查标出的生成参数';
+  String get desktopCheckTheHighlightedGenerationSettings =>
+      '強調表示された生成設定を確認してください';
 
   @override
   String get desktopReadAndEditGenerationSettingsThenExportThe =>
-      '读取与编辑生成参数，导出处理后的图片';
+      '生成パラメーターを読み込み・編集して、処理後の画像をエクスポート';
 
   @override
-  String get desktopCouldNotReadEndpointsClickToReload => '读取接口失败，重新加载接口';
+  String get desktopCouldNotReadEndpointsClickToReload =>
+      'API 設定を読み込めません。再読み込みしてください';
 
   @override
-  String get desktopAccountsCreationPreferencesAndAppSettings => '账户、创作偏好与应用设置';
+  String get desktopAccountsCreationPreferencesAndAppSettings =>
+      'アカウント、作成時の設定、アプリ設定';
 
   @override
-  String get desktopBack => '返回';
+  String get desktopBack => '戻る';
 
   @override
-  String get desktopFitToWindow => '适应窗口';
+  String get desktopFitToWindow => 'ウィンドウに合わせる';
 
   @override
-  String get desktopChooseGallery => '选择图库';
+  String get desktopChooseGallery => 'ギャラリーを選択';
 
   @override
-  String get desktopReloadMetadata => '重新读取元数据';
+  String get desktopReloadMetadata => 'メタデータを再読み込み';
 
   @override
   String get desktopBotAccountsRequireAnInvitationYouCanAlso =>
-      '需先完成 Bot 授权,当前仅为邀请制;没有邀请请先用直连 Token';
+      '先に Bot の認証が必要です。現在は招待制です。招待がない場合は直接接続用トークンをお使いください';
 
   @override
-  String get desktopAccountsAndServices => '账户与服务';
+  String get desktopAccountsAndServices => 'アカウントとサービス';
 
   @override
-  String get desktopCreationPreferences => '创作偏好';
+  String get desktopCreationPreferences => '作成時の設定';
 
   @override
-  String get desktopApplication => '应用';
+  String get desktopApplication => 'アプリ';
 
   @override
-  String get desktopNetworkAndProxy => '网络与代理';
+  String get desktopNetworkAndProxy => 'ネットワークとプロキシ';
 
   @override
-  String get desktopBackupAndImport => '备份与导入';
+  String get desktopBackupAndImport => 'バックアップとインポート';
 
   @override
-  String get desktopAppearanceAndExperience => '外观与体验';
+  String get desktopAppearanceAndExperience => '外観と操作';
 
   @override
-  String get desktopAboutPlana => '关于 Plana';
+  String get desktopAboutPlana => 'Plana について';
 
   @override
-  String get desktopReloadEndpoints => '重新加载接口';
+  String get desktopReloadEndpoints => 'API 設定を再読み込み';
 
   @override
-  String get desktopRemoveReference => '移除参考图';
+  String get desktopRemoveReference => '参照画像を外す';
 
   @override
   String get desktopEachCanvasKeepsItsOwnPromptsCharactersPresets =>
-      '每张画布分别保存提示词、角色、预设和采样参数。\n\nVibe、精确参考、图生图、重绘和 LoRA 在画布之间共享。';
+      'キャンバスごとにプロンプト、キャラクター、プリセット、サンプリング設定を保存します。\n\nVibe、精密参照、i2i、再描画、LoRA はキャンバス間で共通です。';
 
   @override
-  String get skipStep => '跳过';
+  String get skipStep => 'スキップ';
 
   @override
-  String get desktopCreationControls => '创作参数';
+  String get desktopCreationControls => '生成パラメーター';
 
   @override
-  String get desktopRightPanelTabs => '助手 · 灵感 · 法典';
+  String get desktopRightPanelTabs => 'アシスタント・インスピレーション・コーデックス';
 
   @override
-  String get desktopImagesAndHistory => '图片与历史';
+  String get desktopImagesAndHistory => '画像と履歴';
 
   @override
-  String get desktopExpandLeft => '展开左侧栏';
+  String get desktopExpandLeft => '左サイドバーを開く';
 
   @override
-  String get desktopCollapseLeft => '收起左侧栏';
+  String get desktopCollapseLeft => '左サイドバーを閉じる';
 
   @override
-  String get desktopExpandRight => '展开右侧栏';
+  String get desktopExpandRight => '右サイドバーを開く';
 
   @override
-  String get desktopCollapseRight => '收起右侧栏';
+  String get desktopCollapseRight => '右サイドバーを閉じる';
 
   @override
-  String get desktopAllImages => '全部作品';
+  String get desktopAllImages => 'すべての作品';
 
   @override
   String desktopGalleryCount(int count) {
-    return '$count 个图库';
+    return 'ギャラリー $count 件';
   }
 
   @override
   String desktopImageCount(int count) {
-    return '$count 张作品';
+    return '作品 $count 枚';
   }
 
   @override
-  String get desktopCouldNotDragThisImageTryAgainOr => '无法拖出这张图片，请重试或使用复制图片';
+  String get desktopCouldNotDragThisImageTryAgainOr =>
+      'この画像をドラッグできません。再試行するか、画像をコピーしてください';
 
   @override
-  String get desktopTips => '💡 使用提示';
+  String get desktopTips => '💡 使い方のヒント';
 
   @override
   String get desktopCouldNotQueueThisMessageYourDraftAnd =>
-      '未能加入发送队列，输入和图片已保留，请重试';
+      'メッセージをキューに追加できませんでした。下書きと添付画像は保持されています。';
 
   @override
-  String get desktopCouldNotReadTheImageSelectItAgain => '读取图片失败，请重新选择';
+  String get desktopCouldNotReadTheImageSelectItAgain =>
+      '画像を読み込めませんでした。もう一度選択してください。';
 
   @override
   String get desktopCouldNotLoadTheOriginalImageFromHistory =>
-      '无法读取选中的历史原图，文件可能已被移动或删除，本次未添加图片';
+      '履歴から元画像を読み込めませんでした。';
 
   @override
   String get desktopCouldNotAddTheOriginalImageFromHistory =>
-      '读取历史原图失败，本次未添加图片，请重新选择';
+      '履歴から元画像を追加できませんでした。';
 
   @override
-  String get desktopTheClipboardHasNoImage => '剪贴板里没有图片';
+  String get desktopTheClipboardHasNoImage => 'クリップボードに画像がありません';
 
   @override
-  String get desktopAddImagesToChat => '将图片添加到对话框';
+  String get desktopAddImagesToChat => '会話に画像を追加';
 
   @override
   String get desktopTemporaryChatsDisappearWhenYouLeaveImageJobs =>
-      '不保存在历史会话中。离开后聊天消失，已开始的出图会继续完成并保存到图库。';
+      '一時チャットは閉じると消えます。画像生成タスクは継続します。';
 
   @override
   String get desktopFinishAddingOrRemovingTheAttachmentsInYour =>
-      '请先处理输入框中的附件，排队消息已保留';
+      '下書きの添付画像の変更を完了してください。';
 
   @override
-  String get desktopThisChatIsExcludedFromConversationHistory => '此聊天不保存在历史会话中';
+  String get desktopThisChatIsExcludedFromConversationHistory =>
+      'この会話は履歴に追加されません。';
 
   @override
-  String get desktopTemporaryChat => '临时聊天';
+  String get desktopTemporaryChat => '一時チャット';
 
   @override
-  String get desktopAddOneOrMoreImages => '添加图片（可多选）';
+  String get desktopAddOneOrMoreImages => '画像を1枚以上追加';
 
   @override
   String get desktopOlderServersCombineMultipleImagesIntoANumbered =>
-      '新版接口逐张发送图片；旧版服务会合并为编号参考图。';
+      '旧サーバーでは複数の画像を番号付きの1枚の画像にまとめます。';
 
   @override
-  String get desktopChooseAModelEndpointFirst => '先选一个模型接口';
+  String get desktopChooseAModelEndpointFirst => '先にモデルの接続先を選択してください。';
 
   @override
   String get desktopWithoutBotAuthorizationChooseAnAvailableFreeModel =>
-      '没有 Bot 授权时，可选择可用的免费模型或自己的接口。\n资料只使用本地库。';
+      'Bot を認証しない場合は、利用可能な無料モデルを選択してください。';
 
   @override
-  String get desktopAuthorizeBot => '去 Bot 授权';
+  String get desktopAuthorizeBot => 'Bot を認証';
 
   @override
-  String get desktopEditMessage => '编辑该信息';
+  String get desktopEditMessage => 'メッセージを編集';
 
   @override
-  String get desktopMessageActions => '消息操作';
+  String get desktopMessageActions => 'メッセージの操作';
 
   @override
-  String get desktopScrollToBottom => '回到底部';
+  String get desktopScrollToBottom => '末尾に戻る';
 
   @override
-  String get desktopChatNavigation => '对话导航';
+  String get desktopChatNavigation => '会話ナビゲーション';
 
   @override
-  String get desktopEnterAnAPIKeyToLoadModels => '先填 API Key 才能拉列表';
+  String get desktopEnterAnAPIKeyToLoadModels => 'モデル一覧を取得するには API キーを入力してください';
 
   @override
-  String get desktopNoModelConfigured => '还没填模型';
+  String get desktopNoModelConfigured => 'モデルを入力してください';
 
   @override
-  String get desktopClearConversationHistory => '清空历史会话';
+  String get desktopClearConversationHistory => '会話履歴を消去';
 
   @override
-  String get desktopSearchConversations => '搜索会话';
+  String get desktopSearchConversations => '会話を検索';
 
   @override
-  String get desktopConversationActions => '会话操作';
+  String get desktopConversationActions => '会話の操作';
 
   @override
-  String get desktopRenameConversation => '重命名会话';
+  String get desktopRenameConversation => '会話名を変更';
 
   @override
-  String get desktopConversationName => '会话名称';
+  String get desktopConversationName => '会話名';
 
   @override
-  String get desktopOpenFullImage => '打开大图';
+  String get desktopOpenFullImage => '拡大表示';
 
   @override
-  String get desktopCopyImage => '复制图片';
+  String get desktopCopyImage => '画像をコピー';
 
   @override
-  String get desktopTheOriginalImageIsTemporarilyUnavailable => '原图暂时无法读取';
+  String get desktopTheOriginalImageIsTemporarilyUnavailable => '元画像を読み込めません';
 
   @override
-  String get desktopAIAssistantImage => 'AI 助手图片';
+  String get desktopAIAssistantImage => 'AI アシスタントの画像';
 
   @override
-  String get desktopImageTemporarilyUnavailable => '图片暂时无法读取';
+  String get desktopImageTemporarilyUnavailable => '画像を読み込めません';
 
   @override
-  String get desktopViewOriginal => '查看原图';
+  String get desktopViewOriginal => '元画像を表示';
 
   @override
-  String get desktopChatAndCreationPreferences => '调整对话与创作习惯';
+  String get desktopChatAndCreationPreferences => '会話と作成の設定';
 
   @override
-  String get desktopCloseAssistantSettings => '关闭助手设置';
+  String get desktopCloseAssistantSettings => 'アシスタント設定を閉じる';
 
   @override
-  String get desktopPasteFromClipboard => '从剪贴板粘贴';
+  String get desktopPasteFromClipboard => 'クリップボードから貼り付け';
 
   @override
   String get desktopPlainTextIsOnAutomaticImportAndGeneration =>
-      '纯文本格式已开启，自动写入与自动出图暂不生效。';
+      'テキスト表示中のため、自動インポートと自動生成は停止しています。';
 
   @override
-  String get desktopSourcesUsedToLookUpArtistPromptsAnd => '查询画师串与角色时使用的资料来源';
+  String get desktopSourcesUsedToLookUpArtistPromptsAnd =>
+      '画風プロンプトやキャラクターの検索に使う資料です。';
 
   @override
-  String get desktopChangesAreSavedAutomatically => '修改后自动保存';
+  String get desktopChangesAreSavedAutomatically => '変更は自動で保存されます。';
 
   @override
-  String get desktopImportCharacterReferenceImages => '导入精确参考图库';
+  String get desktopImportCharacterReferenceImages => '精密参照ライブラリにインポート';
 
   @override
-  String get desktopSelectImagesToAddAsCharacterReferences => '点选图片加入精确参考';
+  String get desktopSelectImagesToAddAsCharacterReferences => '画像を選んで精密参照に追加';
 
   @override
   String get desktopCouldNotSaveCheckFolderPermissionsAndAvailable =>
-      '保存失败，请检查文件夹权限和剩余空间';
+      '保存できません。フォルダーの権限と空き容量を確認してください';
 
   @override
-  String get desktopBackToCreate => '返回创作';
+  String get desktopBackToCreate => '作成に戻る';
 
   @override
-  String get desktopDirectorTools => '导演工具';
+  String get desktopDirectorTools => 'ディレクターツール';
 
   @override
-  String get desktopInputImages => '待处理图片';
+  String get desktopInputImages => '処理待ちの画像';
 
   @override
-  String get desktopResultAndHistoryPreview => '结果／历史预览';
+  String get desktopResultAndHistoryPreview => '結果・履歴プレビュー';
 
   @override
-  String get desktopRetrySave => '重试保存';
+  String get desktopRetrySave => '保存を再試行';
 
   @override
-  String get desktopAddToInputImages => '加入待处理图片';
+  String get desktopAddToInputImages => '処理待ちに追加';
 
   @override
-  String get desktopPasteImage => '粘贴图片';
+  String get desktopPasteImage => '画像を貼り付け';
 
   @override
-  String get desktopRemoveInputImage => '移除待处理图片';
+  String get desktopRemoveInputImage => '処理待ちから外す';
 
   @override
-  String get desktopAddAsInput => '加入待处理';
+  String get desktopAddAsInput => '処理待ちに追加';
 
   @override
   String get desktopUsesYourGallerySaveSettingsJPGFillsTransparent =>
-      '遵循图库默认保存设置；JPG 会将透明区域合成为白色';
+      'ギャラリーの保存設定を使用します。JPG の透明部分は白になります';
 
   @override
-  String get desktopPaletteSize2256 => '颜色数 2–256';
+  String get desktopPaletteSize2256 => '色数 2～256';
 
   @override
-  String get desktopAvoidOverRefining => '避免过度细化';
+  String get desktopAvoidOverRefining => '過度な細密化を避ける';
 
   @override
-  String get desktopUpscaleOutput => '放大输出';
+  String get desktopUpscaleOutput => '出力を拡大';
 
   @override
-  String get desktopPromptOptional => '提示词（可选）';
+  String get desktopPromptOptional => 'プロンプト（任意）';
 
   @override
   String get desktopTheResultIsStillInMemoryFreeSome =>
-      '保存失败，结果仍在内存中。请释放磁盘空间后重试保存。';
+      '保存できませんでした。結果はメモリにあります。空き容量を確保し、保存を再試行してください。';
 
   @override
   String get desktopConversionFinishedRetrySavingTheResultWithoutRunning =>
-      '转换已完成，但保存失败。请重试保存；不会再次请求转换。';
+      '変換は完了しましたが、保存できませんでした。保存を再試行できます。再変換は不要です。';
 
   @override
-  String get desktopClickTextToEditItTheControlsBelow => '点击文字即可编辑；下方操作作用于整块。';
+  String get desktopClickTextToEditItTheControlsBelow =>
+      'テキストをクリックして編集できます。下の操作はブロック全体に適用されます。';
 
   @override
-  String get desktopFavoriteTag => '收藏标签';
+  String get desktopFavoriteTag => 'お気に入りタグ';
 
   @override
-  String get desktopRemoveFromFavorites => '移出收藏';
+  String get desktopRemoveFromFavorites => 'お気に入りから外す';
 
   @override
-  String get desktopRemovedFromFavorites => '已移出收藏';
+  String get desktopRemovedFromFavorites => 'お気に入りから外しました';
 
   @override
   String get desktopMediumUsesAFixedNegativePresetYourOriginal =>
-      'Medium 使用固定负面预设，原负面词已保留';
+      'Medium では固定の負プロンプトを使用します。元の負プロンプトは保存されています。';
 
   @override
-  String get desktopSwitchPreset => '切换预设';
+  String get desktopSwitchPreset => 'プリセットを切り替え';
 
   @override
-  String get desktopUseThisImageAsTheCover => '用此图片制作封面';
+  String get desktopUseThisImageAsTheCover => 'この画像をカバーに使う';
 
   @override
-  String get desktopChooseFromThisGallery => '从这个图库里选择';
+  String get desktopChooseFromThisGallery => 'このギャラリーから選択';
 
   @override
-  String get desktopThisGalleryHasNoImagesYet => '这个图库还没有作品';
+  String get desktopThisGalleryHasNoImagesYet => 'このギャラリーにはまだ作品がありません';
 
   @override
-  String get desktopChooseFromHistoryLabel => '从历史里选择';
+  String get desktopChooseFromHistoryLabel => '履歴から選択';
 
   @override
-  String get desktopNoImagesInHistoryYet => '历史里还没有作品';
+  String get desktopNoImagesInHistoryYet => '履歴に作品がありません';
 
   @override
-  String get desktopUploadAnImageFromDisk => '从本地上传图片';
+  String get desktopUploadAnImageFromDisk => '端末から画像をアップロード';
 
   @override
-  String get desktopRestoreAutomaticCover => '恢复自动封面';
+  String get desktopRestoreAutomaticCover => '自動カバーに戻す';
 
   @override
-  String get desktopAutomaticCoverRestored => '已恢复自动封面';
+  String get desktopAutomaticCoverRestored => '自動カバーに戻しました';
 
   @override
-  String get desktopCoverUpdated => '封面已更新';
+  String get desktopCoverUpdated => 'カバーを更新しました';
 
   @override
-  String get desktopAdjustCover => '调整封面';
+  String get desktopAdjustCover => 'カバーを調整';
 
   @override
   String get desktopHorizontalPosition => '水平位置';
@@ -6407,559 +7893,577 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopVerticalPosition => '垂直位置';
 
   @override
-  String get desktopOrganizeIntoGalleries => '整理到图库';
+  String get desktopOrganizeIntoGalleries => 'ギャラリーに整理';
 
   @override
-  String get desktopRemoveFromWhichGalleries => '从哪些图库移出';
+  String get desktopRemoveFromWhichGalleries => '移動元のギャラリー';
 
   @override
   String get desktopOnlyMoveImagesFromTheSelectedSourceGalleries =>
-      '只移动属于所选来源的图片，其他归属保留';
+      '選択したギャラリーに属する画像だけを移動します。他の所属先はそのままです';
 
   @override
-  String get desktopTheseImagesHaveNoGalleryYetUseAdd => '这些图片还没有所属图库，请使用“添加”';
+  String get desktopTheseImagesHaveNoGalleryYetUseAdd =>
+      'これらの画像はどのギャラリーにも属していません。「追加」を使用してください';
 
   @override
-  String get desktopKeepMembershipsInOtherGalleries => '其他图库中的归属保留';
+  String get desktopKeepMembershipsInOtherGalleries => '他のギャラリーにも引き続き表示されます';
 
   @override
-  String get desktopCreateAGalleryFirst => '先创建一个图库';
+  String get desktopCreateAGalleryFirst => '先にギャラリーを作成してください';
 
   @override
-  String get desktopBrowse => '浏览';
+  String get desktopBrowse => '閲覧';
 
   @override
-  String get desktopNewImages => '新图';
+  String get desktopNewImages => '新しい画像';
 
   @override
-  String get desktopGalleryName => '图库名称';
+  String get desktopGalleryName => 'ギャラリー名';
 
   @override
   String get desktopImagesRemainInAllImagesAndAnyOther =>
-      '只删除这个图库，图片仍保存在全部作品和其他所属图库中。';
+      'このギャラリーを削除します。画像は「すべての作品」と他の所属ギャラリーに残ります。';
 
   @override
-  String get desktopDeleteGallery => '删除图库';
+  String get desktopDeleteGallery => 'ギャラリーを削除';
 
   @override
-  String get desktopChooseFromThisGalleryLabel => '从本图库选择';
+  String get desktopChooseFromThisGalleryLabel => 'このギャラリーから選択';
 
   @override
-  String get desktopChooseFromAllImages => '从全部作品选择';
+  String get desktopChooseFromAllImages => 'すべての作品から選択';
 
   @override
-  String get desktopChooseFromDevicePhotos => '从手机相册选择';
+  String get desktopChooseFromDevicePhotos => '端末の写真から選択';
 
   @override
-  String get desktopSetAsGalleryCover => '设为图库封面';
+  String get desktopSetAsGalleryCover => 'ギャラリーのカバーに設定';
 
   @override
-  String get desktopAddFromAllImages => '从全部作品添加';
+  String get desktopAddFromAllImages => 'すべての作品から追加';
 
   @override
-  String get desktopChangeCover => '更换封面';
+  String get desktopChangeCover => 'カバーを変更';
 
   @override
-  String get desktopAlsoSaveNewImagesHere => '新图也保存到这里';
+  String get desktopAlsoSaveNewImagesHere => '新しい画像もここに保存';
 
   @override
-  String get desktopFinishEditingToSwitchGalleries => '结束编辑后可切换图库';
+  String get desktopFinishEditingToSwitchGalleries => '編集を終了するとギャラリーを切り替えられます';
 
   @override
-  String get desktopSearchPrompts => '搜索提示词';
+  String get desktopSearchPrompts => 'プロンプトを検索';
 
   @override
-  String get desktopNoPhotosMatchTheseFilters => '没有符合条件的照片';
+  String get desktopNoPhotosMatchTheseFilters => '条件に合う写真がありません';
 
   @override
-  String get desktopImagePreview => '图片预览';
+  String get desktopImagePreview => '画像プレビュー';
 
   @override
-  String get desktopThisImageIsTemporarilyUnavailable => '这张图片暂时无法读取';
+  String get desktopThisImageIsTemporarilyUnavailable => 'この画像を読み込めません';
 
   @override
-  String get desktopCreateAnotherGalleryFirst => '还没有其他图库，可以先新建一个';
+  String get desktopCreateAnotherGalleryFirst =>
+      '他のギャラリーがありません。新しいギャラリーを作成できます';
 
   @override
-  String get desktopSwitchToTheImageSGallery => '切换到图片所属图库';
+  String get desktopSwitchToTheImageSGallery => '画像の所属ギャラリーに切り替え';
 
   @override
-  String get desktopChooseAGalleryOrKeepUsingTheCurrent => '选择一个图库；未选定时沿用当前图库';
+  String get desktopChooseAGalleryOrKeepUsingTheCurrent =>
+      'ギャラリーを選択。未選択の場合は現在のギャラリーを使用します';
 
   @override
-  String get desktopAlsoSaveNewImagesToThisGallery => '新图也保存到该图库';
+  String get desktopAlsoSaveNewImagesToThisGallery => '新しい画像もこのギャラリーに保存';
 
   @override
-  String get desktopBrowseGallery => '浏览图库';
+  String get desktopBrowseGallery => 'ギャラリーを閲覧';
 
   @override
-  String get desktopReadyToCreate => '等待灵感落笔';
+  String get desktopReadyToCreate => 'インスピレーションを待っています';
 
   @override
-  String get desktopEnterAPromptToCreateYourFirstImage => '写下提示词，开始第一张创作';
+  String get desktopEnterAPromptToCreateYourFirstImage =>
+      'プロンプトを書いて最初の作品を作りましょう';
 
   @override
-  String get desktopChooseOrCreateAGallery => '选择 / 创建图库';
+  String get desktopChooseOrCreateAGallery => 'ギャラリーを選択・作成';
 
   @override
-  String get desktopSaveNewImagesHere => '将新图保存到这里';
+  String get desktopSaveNewImagesHere => '新しい画像をここに保存';
 
   @override
-  String get desktopCouldNotPrepareTheImageForCopyingTry => '无法准备要复制的图片，请重试';
+  String get desktopCouldNotPrepareTheImageForCopyingTry =>
+      'コピーする画像を準備できません。もう一度お試しください';
 
   @override
-  String get desktopConfirmExport => '确认导出';
+  String get desktopConfirmExport => 'エクスポートを確認';
 
   @override
-  String get desktopConfirmAndExport => '确认导出并执行';
+  String get desktopConfirmAndExport => 'エクスポートして実行';
 
   @override
-  String get desktopExportImages => '导出图片';
+  String get desktopExportImages => '画像を書き出す';
 
   @override
-  String get desktopExportFolder => '导出文件夹';
+  String get desktopExportFolder => 'エクスポート先のフォルダー';
 
   @override
-  String get desktopChooseASaveLocation => '浏览选择保存位置';
+  String get desktopChooseASaveLocation => '保存先を選択';
 
   @override
-  String get desktopCreateSubfolder => '创建子文件夹';
+  String get desktopCreateSubfolder => 'サブフォルダーを作成';
 
   @override
-  String get desktopAfterExport => '导出后';
+  String get desktopAfterExport => 'エクスポート後';
 
   @override
   String get desktopAllImagesIsTheDefaultGalleryThisAction =>
-      '“全部作品”是基础图库，始终保留；这里只清理图片。';
+      '「すべての作品」は常に残る基本ギャラリーです。ここでは画像のみを消去します。';
 
   @override
   String get desktopItemsMovedToTrashCanBeRestoredFor =>
-      '移入回收站后保留 30 天，可恢复或撤销。';
+      'ごみ箱では 30 日間保存され、その間は復元や取り消しができます。';
 
   @override
-  String get desktopQuickBrowseAndBatchExport => '快速浏览与批量导出';
+  String get desktopQuickBrowseAndBatchExport => 'クイックビューと一括エクスポート';
 
   @override
-  String get desktopCloseQuickBrowse => '关闭快速浏览';
+  String get desktopCloseQuickBrowse => 'クイックビューを閉じる';
 
   @override
-  String get desktopSearchPromptsSeedsOrImageIDs => '搜索提示词、种子或图片编号…';
+  String get desktopSearchPromptsSeedsOrImageIDs => 'プロンプト、シード、画像番号を検索…';
 
   @override
-  String get desktopClearFilters => '清除筛选';
+  String get desktopClearFilters => '絞り込みを解除';
 
   @override
   String get desktopSomeOlderImagesAreStillInTheirOriginal =>
-      '部分旧作品未能迁移，仍保留在原目录；图库历史可正常使用';
+      '一部の古い作品を移行できなかったため、元のフォルダーに残しています。ギャラリー履歴は引き続き利用できます';
 
   @override
-  String get desktopOpeningTheImagesFolderTimedOutTryAgain => '打开作品文件夹超时，请稍后重试';
+  String get desktopOpeningTheImagesFolderTimedOutTryAgain =>
+      '作品フォルダーを開く処理がタイムアウトしました。後でもう一度お試しください';
 
   @override
-  String get desktopEnterDate => '输入日期';
+  String get desktopEnterDate => '日付を入力';
 
   @override
-  String get desktopChooseADateRangeIncludingTheEndDate => '选择起止日期（包含结束当天）';
+  String get desktopChooseADateRangeIncludingTheEndDate => '終了日を含む期間を選択してください';
 
   @override
-  String get desktopCloseCalendar => '关闭日历';
+  String get desktopCloseCalendar => 'カレンダーを閉じる';
 
   @override
   String get desktopPermanentlyDeleteTheOriginalsGenerationSettingsAndApp =>
-      '将删除原图、生成参数和应用管理的作品文件，此操作不可恢复。';
+      '元画像、生成パラメーター、アプリが管理する作品ファイルを完全に削除します。この操作は取り消せません。';
 
   @override
-  String get desktopCleanupIsIncompleteCheckYourDiskAndTry => '清理尚未完成，请检查磁盘后重试';
+  String get desktopCleanupIsIncompleteCheckYourDiskAndTry =>
+      'クリーンアップが完了していません。ディスクを確認して再試行してください';
 
   @override
   String get desktopCouldNotSaveFavoritesCheckYourDiskAnd =>
-      '收藏更改尚未保存，请检查磁盘后重试';
+      'お気に入りの変更を保存できませんでした。ディスクを確認して再試行してください';
 
   @override
-  String get desktopTrashPreview => '回收站预览';
+  String get desktopTrashPreview => 'ごみ箱のプレビュー';
 
   @override
-  String get desktopBackToGallery => '返回图库';
+  String get desktopBackToGallery => 'ギャラリーに戻る';
 
   @override
-  String get desktopTrashIsEmpty => '回收站为空';
+  String get desktopTrashIsEmpty => 'ごみ箱は空です';
 
   @override
-  String get desktopCouldNotReadImage => '无法读取图片';
+  String get desktopCouldNotReadImage => '画像を読み込めません';
 
   @override
-  String get desktopImportIntoCreate => '导入到创作';
+  String get desktopImportIntoCreate => '作成画面にインポート';
 
   @override
-  String get desktopOriginal => '旧的';
+  String get desktopOriginal => '以前の画像';
 
   @override
   String get desktopSaveToTheSelectedFolderRightClickOr =>
-      '保存到选定文件夹；右键或长按打开保存设置';
+      '指定フォルダーに保存。右クリックまたは長押しで保存設定を開く';
 
   @override
-  String get desktopFolder => '文件夹';
+  String get desktopFolder => 'フォルダー';
 
   @override
-  String get desktopCurrentImageSetAsTheBaseImage => '已将当前图片用作基础图像';
+  String get desktopCurrentImageSetAsTheBaseImage => '現在の画像をベース画像に設定しました';
 
   @override
   String get desktopHoldToSeeTheMaskedAreaBeforeInpainting =>
-      '按住查看重绘前的蒙版区域，松开恢复结果';
+      '押している間は再描画前のマスク範囲を表示し、離すと結果に戻ります';
 
   @override
-  String get desktopHoldToSeeTheOriginalInpaintArea => '按住查看旧的重绘区域';
+  String get desktopHoldToSeeTheOriginalInpaintArea => '押している間は以前の再描画範囲を表示';
 
   @override
-  String get desktopNoOriginalInpaintDataIsAvailableForThis => '这张作品没有可用的重绘前数据';
+  String get desktopNoOriginalInpaintDataIsAvailableForThis =>
+      'この作品には再描画前のデータがありません';
 
   @override
-  String get desktopCouldNotReadThisImageSOriginalInpaint => '无法读取这张作品的重绘前数据';
+  String get desktopCouldNotReadThisImageSOriginalInpaint => '再描画前のデータを読み込めません';
 
   @override
-  String get desktopInvalidImageDimensions => '图片尺寸无效';
+  String get desktopInvalidImageDimensions => '画像サイズが無効です';
 
   @override
-  String get desktopImageSaved => '作品已保存';
+  String get desktopImageSaved => '作品を保存しました';
 
   @override
-  String get desktopImageResolution => '图片分辨率';
+  String get desktopImageResolution => '画像の解像度';
 
   @override
-  String get desktopApplyAndCopySeed => '应用并复制种子';
+  String get desktopApplyAndCopySeed => 'シードを適用してコピー';
 
   @override
-  String get desktopImportPresetsJSON => '导入预设（JSON）';
+  String get desktopImportPresetsJSON => 'プリセットをインポート（JSON）';
 
   @override
-  String get desktopClosePresets => '关闭预设窗口';
+  String get desktopClosePresets => 'プリセットのウィンドウを閉じる';
 
   @override
-  String get desktopNaturalLanguage => '自然语言';
+  String get desktopNaturalLanguage => '自然言語';
 
   @override
-  String get desktopAdded => '已写入';
+  String get desktopAdded => '適用済み';
 
   @override
   String get desktopOptionalInstructionsEGEmphasizeTheRainSoaked =>
-      '补充要求(可选)· 例:强调雨天湿透的质感';
+      '追加の要望（任意） 例：雨に濡れた質感を強調';
 
   @override
-  String get desktopWritingWithAI => 'AI 正在写句子…';
+  String get desktopWritingWithAI => 'AI が文章を作成中…';
 
   @override
-  String get desktopClickToAddOrRemoveFromThePositive => '点击写入/移出正向提示词';
+  String get desktopClickToAddOrRemoveFromThePositive =>
+      'クリックでポジティブプロンプトに追加・削除';
 
   @override
-  String get desktopRewriteFromAnotherAngle => '换个角度重写';
+  String get desktopRewriteFromAnotherAngle => '別の視点から書き直す';
 
   @override
   String get desktopClearResultsAndKeepSentencesAlreadyInThe =>
-      '清空结果(不动已写进正向词的句子)';
+      '結果をクリア（適用済みの文章は残ります）';
 
   @override
-  String get desktopMyNAI5Quota => '我的 NAI 5 额度';
+  String get desktopMyNAI5Quota => '自分の NAI 5 利用枠';
 
   @override
-  String get desktopIneligible => '无资格';
+  String get desktopIneligible => '対象外';
 
   @override
-  String get desktopCouldNotSaveThisSettingTryAgainLater => '没有设置成功,请稍后再试';
+  String get desktopCouldNotSaveThisSettingTryAgainLater =>
+      '設定できませんでした。後でもう一度お試しください';
 
   @override
-  String get desktopRelayGeneration => '中转出图';
+  String get desktopRelayGeneration => 'リレー経由で生成';
 
   @override
-  String get desktopTemporarilyUnavailable => '暂不可用';
+  String get desktopTemporarilyUnavailable => '現在利用できません';
 
   @override
   String get desktopTheRelayChargesPerImageCheckWalletTransactions =>
-      '中转按每张计费，实际扣款以钱包流水为准；可在顶部余额中设置。';
+      'リレーは画像ごとの課金です。実際の料金はウォレットの明細で確認できます。上部の残高から設定できます。';
 
   @override
   String get desktopCouldNotLoadCanvasHistoryTheOriginalHistory =>
-      '无法读取画布历史，原记录已保留';
+      'キャンバス履歴を読み込めませんでした。元の記録は残っています';
 
   @override
   String get desktopCouldNotLoadTheHistoryOrReferencesThe =>
-      '历史内容或参考图片无法读取，当前画布未替换';
+      '履歴または参照画像を読み込めず、現在のキャンバスを置き換えられませんでした';
 
   @override
-  String get desktopAddCharacterReference => '加入精确参考';
+  String get desktopAddCharacterReference => '精密参照に追加';
 
   @override
-  String get desktopDisabled => '已禁用';
+  String get desktopDisabled => '無効';
 
   @override
-  String get desktopDoubleClickToEnlarge => '双击放大查看';
+  String get desktopDoubleClickToEnlarge => 'ダブルクリックで拡大';
 
   @override
-  String get desktopUpscaleFactor => '放大倍率 Scale';
+  String get desktopUpscaleFactor => '拡大率（Scale）';
 
   @override
-  String get desktopUpscalingMethod => '放大方式';
+  String get desktopUpscalingMethod => '拡大方法';
 
   @override
-  String get desktopUpscaleThenInpaint => '先超分后重绘';
+  String get desktopUpscaleThenInpaint => '超解像の後に再描画';
 
   @override
-  String get desktopInpaintDirectly => '直接重绘';
+  String get desktopInpaintDirectly => '直接再描画';
 
   @override
-  String get desktopUpscaleModel => '超分模型';
+  String get desktopUpscaleModel => '超解像モデル';
 
   @override
-  String get desktopDenoisingStrength => '重绘强度 Denoise';
+  String get desktopDenoisingStrength => '再描画の強さ（Denoise）';
 
   @override
-  String get desktopHiresSteps => '二段步数 Hires Steps';
+  String get desktopHiresSteps => '2 段階目のステップ数（Hires Steps）';
 
   @override
-  String get desktopUseAsImageToImageInput => '用作图生图底图';
+  String get desktopUseAsImageToImageInput => 'i2i のベース画像に使う';
 
   @override
-  String get desktopReplaced => '已替换';
+  String get desktopReplaced => '置換済み';
 
   @override
   String get desktopOptionalInstructionsEGUseWarmEveningLight =>
-      '补充要求(可选)· 例:改成黄昏的暖光';
+      '追加の要望（任意） 例：夕暮れの暖かい光に変更';
 
   @override
-  String get desktopAIIsRevising => 'AI 正在整理…';
+  String get desktopAIIsRevising => 'AI が整理中…';
 
   @override
-  String get desktopReviseAgain => '重新整理一次';
+  String get desktopReviseAgain => 'もう一度整理';
 
   @override
-  String get desktopClearTheResultAndKeepTheTextIn => '清空结果(不动提示词框里的内容)';
+  String get desktopClearTheResultAndKeepTheTextIn => '結果をクリア（プロンプト欄の内容は残ります）';
 
   @override
-  String get desktopRestorePreviousPrompt => '还原成替换前';
+  String get desktopRestorePreviousPrompt => '置換前に戻す';
 
   @override
-  String get desktopReplacePositivePrompt => '替换正向提示词';
+  String get desktopReplacePositivePrompt => 'ポジティブプロンプトを置換';
 
   @override
-  String get desktopStyleReference => '风格参考';
+  String get desktopStyleReference => 'スタイル参照';
 
   @override
-  String get desktopSwitchToTurbo => '切到 Turbo';
+  String get desktopSwitchToTurbo => 'Turbo に切り替え';
 
   @override
-  String get desktopAddStyleReference => '加入风格参考';
+  String get desktopAddStyleReference => 'スタイル参照に追加';
 
   @override
-  String get desktopCustomImageCount => '自定义张数';
+  String get desktopCustomImageCount => '枚数を指定';
 
   @override
-  String get desktopSaveAsLoRAStack => '保存为 LoRA 堆';
+  String get desktopSaveAsLoRAStack => 'LoRA スタックとして保存';
 
   @override
-  String get desktopLoRAManager => 'LoRA 管理器';
+  String get desktopLoRAManager => 'LoRA マネージャー';
 
   @override
-  String get desktopWeight => 'Weight 权重';
+  String get desktopWeight => '重み（Weight）';
 
   @override
   String get desktopThisLoRAHasNoTrainedTextEncoderCLIP =>
-      '该 LoRA 未训练文本编码器,CLIP 强度对它无效';
+      'この LoRA はテキストエンコーダーで学習されていないため、CLIP 強度は適用されません';
 
   @override
-  String get desktopLinkCLIPToWeight => 'CLIP 跟随权重';
+  String get desktopLinkCLIPToWeight => 'CLIP を重みに連動';
 
   @override
-  String get desktopCLIPStrength => 'CLIP 强度';
+  String get desktopCLIPStrength => 'CLIP の強度';
 
   @override
-  String get desktopTriggerWordsClickToAddOrRemoveFrom => '触发词 · 点击写入/移出正向提示词';
+  String get desktopTriggerWordsClickToAddOrRemoveFrom =>
+      'トリガーワード · クリックでポジティブプロンプトに追加・削除';
 
   @override
-  String get desktopDisabledLabel => '已停用';
+  String get desktopDisabledLabel => '無効';
 
   @override
-  String get desktopClosePreview => '关闭预览';
+  String get desktopClosePreview => 'プレビューを閉じる';
 
   @override
-  String get desktopLoadingImage => '正在加载图片…';
+  String get desktopLoadingImage => '画像を読み込み中…';
 
   @override
   String get desktopScrollToZoomDragToPanDoubleClick =>
-      '滚轮缩放 · 拖动查看 · 双击还原或放大 · Esc 关闭';
+      'ホイールでズーム、ドラッグで移動、ダブルクリックでリセットまたは拡大、Esc で閉じる';
 
   @override
-  String get desktopComputeAndCosts => '算力与费用';
+  String get desktopComputeAndCosts => '計算リソースと料金';
 
   @override
-  String get desktopAnimaAndKrea2ShareAnInstance => 'Anima 与 Krea 2 共用同一实例';
+  String get desktopAnimaAndKrea2ShareAnInstance =>
+      'Anima と Krea 2 は同じインスタンスを共有します';
 
   @override
-  String get desktopSharedQueue => '共享队列';
+  String get desktopSharedQueue => '共有キュー';
 
   @override
-  String get desktopNoCharge => '不计费';
+  String get desktopNoCharge => '無料';
 
   @override
-  String get desktopTheFreePublicComputePoolCanBeSlow => '免费公共算力池,不稳定,生成较慢。';
+  String get desktopTheFreePublicComputePoolCanBeSlow =>
+      '無料の共有計算リソースです。稼働状況は変動し、生成に時間がかかります。';
 
   @override
-  String get desktopShutDownWhenIdle => '空闲自动关机';
+  String get desktopShutDownWhenIdle => 'アイドル時に自動シャットダウン';
 
   @override
   String get desktopInstances => '台数';
 
   @override
-  String get desktopStopThisInstance => '关掉这台';
+  String get desktopStopThisInstance => 'このインスタンスを停止';
 
   @override
-  String get desktopShutDown => '关机';
+  String get desktopShutDown => 'シャットダウン';
 
   @override
-  String get desktopStopThisInstanceOnly => '只关这一台';
+  String get desktopStopThisInstanceOnly => 'この 1 台のみ停止';
 
   @override
   String get desktopTheInstanceWasAutomaticallyRemovedThereWasNo =>
-      '实例已自动销毁,没有产生费用。';
+      'インスタンスは自動的に破棄されました。料金は発生していません。';
 
   @override
   String get desktopDedicatedInstancesRequireBotAuthorizationConnectInProfile =>
-      '独享实例需要 Bot 授权,可在「我的」→「账号与接入」中授权。';
+      '専用インスタンスには Bot 認証が必要です。「マイページ → アカウントと接続」で認証できます。';
 
   @override
-  String get desktopCouldNotSaveTheSizePresetCheckYour => '尺寸预设未能保存，请检查磁盘后重试';
+  String get desktopCouldNotSaveTheSizePresetCheckYour =>
+      'サイズプリセットを保存できません。ディスクを確認して再試行してください';
 
   @override
-  String get desktopCouldNotSaveTheDeletionCheckYourDisk => '删除未能保存，请检查磁盘后重试';
+  String get desktopCouldNotSaveTheDeletionCheckYourDisk =>
+      '削除を保存できません。ディスクを確認して再試行してください';
 
   @override
-  String get desktopSaveSizePreset => '保存尺寸预设';
+  String get desktopSaveSizePreset => 'サイズプリセットを保存';
 
   @override
   String get desktopFreeTier105MPOpusCoversA =>
-      '免费档（≤1.05 MP）：Opus ≤28 步单张免费；更大按张扣 Anlas。';
+      '無料枠（1.05 MP 以下）：Opus は 28 ステップ以下で 1 枚ずつ無料。より大きな画像は枚数に応じて Anlas を消費します。';
 
   @override
   String get desktopEnterWidthAndHeightDecimalsAreTruncatedAnd =>
-      '可手动输入宽高；小数取整数部分，尺寸自动对齐 64 像素。';
+      '幅と高さを手入力できます。小数点以下は切り捨て、サイズは自動で 64 ピクセル単位になります。';
 
   @override
-  String get desktopDeleteSizePreset => '删除尺寸预设';
+  String get desktopDeleteSizePreset => 'サイズプリセットを削除';
 
   @override
-  String get desktopGenerationTier => '生成档位';
+  String get desktopGenerationTier => '生成品質';
 
   @override
   String get desktopMedium14FixedStepsEulerAncestral =>
-      'Medium · 固定 14 步 · Euler Ancestral';
+      'Medium · 14 ステップ固定 · Euler Ancestral';
 
   @override
   String get desktopAuthorizeYourBotAccountInProfileUnderAccounts =>
-      '尚未授权 Bot,去「我的 → 账号与接入」授权后可切';
+      '「マイページ → アカウントと接続」で Bot を認証すると切り替えられます';
 
   @override
-  String get desktopAddVibeReference => '加入 Vibe 参考';
+  String get desktopAddVibeReference => 'Vibe 参照に追加';
 
   @override
-  String get desktopExtractPrompt => '反推提示词';
+  String get desktopExtractPrompt => '画像からプロンプトを推定';
 
   @override
-  String get desktopExtractedPrompt => '反推结果';
+  String get desktopExtractedPrompt => '推定結果';
 
   @override
-  String get desktopClaiming => '正在认领…';
+  String get desktopClaiming => '取得中…';
 
   @override
-  String get desktopPromptImportMode => '提示词导入方式';
+  String get desktopPromptImportMode => 'プロンプトのインポート方法';
 
   @override
-  String get desktopAIImageCaptioning => 'AI 反推';
+  String get desktopAIImageCaptioning => 'AI でプロンプトを推定';
 
   @override
-  String get desktopChooseACaptioningModel => '选择反推模型';
+  String get desktopChooseACaptioningModel => '推定モデルを選択';
 
   @override
-  String get desktopExtractingPrompt => '反推中,请稍候…';
+  String get desktopExtractingPrompt => '推定中です。しばらくお待ちください…';
 
   @override
-  String get desktopExtractPromptLabel => '开始反推';
+  String get desktopExtractPromptLabel => '推定を開始';
 
   @override
-  String get desktopAddPixelsAroundTheCurrentCanvas => '向当前画布四周添加像素';
+  String get desktopAddPixelsAroundTheCurrentCanvas => '現在のキャンバスの周囲にピクセルを追加';
 
   @override
-  String get desktopExtendCanvas => '扩展画布';
+  String get desktopExtendCanvas => 'キャンバスを拡張';
 
   @override
-  String get desktopThisImageIsTooSmallForAFocused => '图片过小，无法框选重绘';
+  String get desktopThisImageIsTooSmallForAFocused => '画像が小さすぎて再描画範囲を選択できません';
 
   @override
-  String get desktopFullImageMask => '整图蒙版';
+  String get desktopFullImageMask => '画像全体をマスク';
 
   @override
-  String get desktopContextMargin => '上下文边距';
+  String get desktopContextMargin => 'コンテキストの余白';
 
   @override
-  String get desktopExtendEdges => '扩展边缘';
+  String get desktopExtendEdges => '端を拡張';
 
   @override
-  String get desktopLoadingPreview => '预览加载中…';
+  String get desktopLoadingPreview => 'プレビューを読み込み中…';
 
   @override
   String get desktopCouldNotDownloadTheOriginalCheckYourConnection =>
-      '原图没下下来，检查下网络';
+      '元画像をダウンロードできません。ネットワークを確認してください';
 
   @override
-  String get desktopCouldNotSaveTheRandomDrawTryAgain => '抽取结果保存失败，请重试';
+  String get desktopCouldNotSaveTheRandomDrawTryAgain =>
+      '抽選結果を保存できません。もう一度お試しください';
 
   @override
-  String get desktopDeleteDrawHistory => '删除抽取历史？';
+  String get desktopDeleteDrawHistory => '抽選履歴を削除しますか？';
 
   @override
-  String get desktopCouldNotDeleteHistoryTryAgain => '历史删除失败，请重试';
+  String get desktopCouldNotDeleteHistoryTryAgain => '履歴を削除できません。もう一度お試しください';
 
   @override
-  String get desktopBackToCodex => '返回法典浏览';
+  String get desktopBackToCodex => 'コーデックスの閲覧に戻る';
 
   @override
-  String get desktopDrawAtRandom => '随机抽取';
+  String get desktopDrawAtRandom => 'ランダム抽選';
 
   @override
-  String get desktopDeleteHistory => '删除历史';
+  String get desktopDeleteHistory => '履歴を削除';
 
   @override
-  String get desktopCouldNotLoadDrawHistoryClickToRetry => '抽取历史加载失败，点击重试';
+  String get desktopCouldNotLoadDrawHistoryClickToRetry =>
+      '抽選履歴を読み込めません。クリックして再試行';
 
   @override
-  String get desktopNoDrawsYetDrawsWillAppearHereIn => '还没有抽取记录\n抽取结果会按时间保存在这里';
+  String get desktopNoDrawsYetDrawsWillAppearHereIn =>
+      '抽選履歴はまだありません\n抽選結果は時系列でここに保存されます';
 
   @override
-  String get desktopFavoritesAreFull => '收藏夹已满';
+  String get desktopFavoritesAreFull => 'お気に入りがいっぱいです';
 
   @override
-  String get desktopPreviousEntry => '上一条';
+  String get desktopPreviousEntry => '前の項目';
 
   @override
-  String get desktopNextEntry => '下一条';
+  String get desktopNextEntry => '次の項目';
 
   @override
-  String get desktopPreviousExample => '上一张例图';
+  String get desktopPreviousExample => '前のサンプル画像';
 
   @override
-  String get desktopNextExample => '下一张例图';
+  String get desktopNextExample => '次のサンプル画像';
 
   @override
-  String get desktopImportIntoANewSection => '创建分区并导入';
+  String get desktopImportIntoANewSection => 'セクションを作成してインポート';
 
   @override
-  String get desktopAppendedToTheMainPrompt => '已追加到主提示词';
+  String get desktopAppendedToTheMainPrompt => 'メインプロンプトに追加しました';
 
   @override
-  String get desktopSearchCodicesByNameOrAuthor => '搜索法典名称 / 作者…';
+  String get desktopSearchCodicesByNameOrAuthor => 'コーデックス名・作者を検索…';
 
   @override
-  String get desktopClearCodexSearch => '清空法典搜索';
+  String get desktopClearCodexSearch => 'コーデックスの検索をクリア';
 
   @override
-  String get desktopNoMatchingCodices => '没有匹配的法典';
+  String get desktopNoMatchingCodices => '一致するコーデックスがありません';
 
   @override
   String get desktopRandomInspiration => 'ランダムインスピレーション';
@@ -6968,64 +8472,66 @@ class AppLocalizationsJa extends AppLocalizations {
   String get codexAllEntries => 'すべての項目';
 
   @override
-  String get desktopBrowseCategories => '分类浏览';
+  String get desktopBrowseCategories => 'カテゴリーを閲覧';
 
   @override
-  String get desktopCouldNotSaveThePreviewSampleTryAgain => '预览示例保存失败，请重试';
+  String get desktopCouldNotSaveThePreviewSampleTryAgain =>
+      'プレビュー用サンプルを保存できません。もう一度お試しください';
 
   @override
-  String get desktopSearchNamesTagsOrPrompts => '搜索名称 / 标签 / 提示词…';
+  String get desktopSearchNamesTagsOrPrompts => '名前・タグ・プロンプトを検索…';
 
   @override
-  String get desktopAddPreviewSample => '添加预览示例';
+  String get desktopAddPreviewSample => 'プレビュー用サンプルを追加';
 
   @override
-  String get desktopDataBackup => '数据备份';
+  String get desktopDataBackup => 'データのバックアップ';
 
   @override
-  String get desktopRefreshPublicLibrary => '刷新公共库';
+  String get desktopRefreshPublicLibrary => '公開ライブラリを更新';
 
   @override
-  String get desktopManageCategories => '管理类别';
+  String get desktopManageCategories => 'カテゴリーを管理';
 
   @override
-  String get desktopOnline => '在线';
+  String get desktopOnline => 'オンライン';
 
   @override
-  String get desktopSwitchCategory => '切换分类';
+  String get desktopSwitchCategory => 'カテゴリーを切り替え';
 
   @override
-  String get desktopMainPrompt => '主提示词';
+  String get desktopMainPrompt => 'メインプロンプト';
 
   @override
-  String get desktopAddCharacter => '加入角色';
+  String get desktopAddCharacter => 'キャラクターに追加';
 
   @override
-  String get desktopBatchActionsOrRightClickACard => '批量操作（也可右键卡片）';
+  String get desktopBatchActionsOrRightClickACard => '一括操作（カードの右クリックも可）';
 
   @override
-  String get desktopMoreActions => '更多操作';
+  String get desktopMoreActions => 'その他の操作';
 
   @override
-  String get desktopClickToShowOriginal => '点击显示原图';
+  String get desktopClickToShowOriginal => 'クリックして元画像を表示';
 
   @override
-  String get desktopViewDetails => '查看详情';
+  String get desktopViewDetails => '詳細を表示';
 
   @override
-  String get desktopPublishingRequiresBotAuthorization => '发布需要 Bot 授权';
+  String get desktopPublishingRequiresBotAuthorization => '公開するには Bot 認証が必要です';
 
   @override
-  String get desktopAddAPreviewImageBeforePublishing => '发布需要一张预览图';
+  String get desktopAddAPreviewImageBeforePublishing =>
+      '公開するにはプレビュー画像が 1 枚必要です';
 
   @override
-  String get desktopPublishedToThePublicLibrary => '已发布到公共库';
+  String get desktopPublishedToThePublicLibrary => '公開ライブラリに公開しました';
 
   @override
-  String get desktopSyncRequiresBotAuthorization => '同步需要 Bot 授权';
+  String get desktopSyncRequiresBotAuthorization => '同期するには Bot 認証が必要です';
 
   @override
-  String get desktopSavedAndSynced => '已保存并同步';
+  String get desktopSavedAndSynced => '保存して同期しました';
 
   @override
   String tagSavedLocallySyncFailed(String reason) {
@@ -7033,309 +8539,316 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get desktopSavedAsALocalCopy => '已存为本地副本';
+  String get desktopSavedAsALocalCopy => 'ローカルコピーを保存しました';
 
   @override
-  String get desktopUnpublishFromThePublicLibrary => '撤回公共发布';
+  String get desktopUnpublishFromThePublicLibrary => '公開ライブラリから取り下げる';
 
   @override
-  String get desktopBotAuthorizationRequired => '需要 Bot 授权';
+  String get desktopBotAuthorizationRequired => 'Bot 認証が必要です';
 
   @override
-  String get desktopUnpublishedTheLocalCopyIsSaved => '已撤回发布,本地保留';
+  String get desktopUnpublishedTheLocalCopyIsSaved => '公開を取り下げました。ローカル版は残ります';
 
   @override
-  String get desktopTransferOwnership => '转让所有者';
+  String get desktopTransferOwnership => '所有権を譲渡';
 
   @override
-  String get desktopNewOwnerIDQQNumber => '新主人 ID(QQ 号)';
+  String get desktopNewOwnerIDQQNumber => '新しい所有者の ID（QQ 番号）';
 
   @override
-  String get desktopConfirmTransfer => '确认转让';
+  String get desktopConfirmTransfer => '譲渡を確定';
 
   @override
-  String get desktopOwnershipTransferred => '已转让';
+  String get desktopOwnershipTransferred => '譲渡しました';
 
   @override
-  String get desktopPublished => '已发布';
+  String get desktopPublished => '公開済み';
 
   @override
-  String get desktopCloseEditor => '关闭编辑器';
+  String get desktopCloseEditor => 'エディターを閉じる';
 
   @override
-  String get desktopCompleteTheRequiredFieldsMarkedInRed => '还有必填项未完成,已用红色标出';
+  String get desktopCompleteTheRequiredFieldsMarkedInRed =>
+      '赤で表示されている必須項目を入力してください';
 
   @override
-  String get desktopRequired => '必填';
+  String get desktopRequired => '必須';
 
   @override
-  String get desktopImportPreviewImage => '导入预览图';
+  String get desktopImportPreviewImage => 'プレビュー画像をインポート';
 
   @override
-  String get desktopCover => '封面';
+  String get desktopCover => 'カバー';
 
   @override
-  String get desktopReplaceThisPreview => '替换这张预览图';
+  String get desktopReplaceThisPreview => 'このプレビュー画像を差し替え';
 
   @override
   String get desktopOfferToApplyTheseSettingsWhenTheStyle =>
-      '用这条画风时,模型对得上会问要不要套用';
+      'この画風を使う際、モデルが一致すると設定を適用するか確認します';
 
   @override
-  String get desktopUnpublish => '取消发布';
+  String get desktopUnpublish => '公開を取り消す';
 
   @override
-  String get desktopTransfer => '转让';
+  String get desktopTransfer => '譲渡';
 
   @override
-  String get desktopSaveAsALocalCopy => '另存为本地副本';
+  String get desktopSaveAsALocalCopy => 'ローカルコピーとして別名保存';
 
   @override
-  String get desktopSaveLocalCopy => '存为本地副本';
+  String get desktopSaveLocalCopy => 'ローカルコピーとして保存';
 
   @override
-  String get desktopSaveAndSync => '保存并同步';
+  String get desktopSaveAndSync => '保存して同期';
 
   @override
-  String get desktopCloseFilters => '关闭筛选';
+  String get desktopCloseFilters => 'フィルターを閉じる';
 
   @override
-  String get desktopDragToReorderTags => '拖动调整标签顺序';
+  String get desktopDragToReorderTags => 'ドラッグでタグの順序を変更';
 
   @override
-  String get desktopDataBackupRequiresBotAuthorization => '数据备份需要 Bot 授权';
+  String get desktopDataBackupRequiresBotAuthorization =>
+      'データのバックアップには Bot 認証が必要です';
 
   @override
-  String get desktopUploadBackup => '上传备份?';
+  String get desktopUploadBackup => 'バックアップをアップロードしますか？';
 
   @override
-  String get desktopNoCloudBackupsYet => '云端暂无备份';
+  String get desktopNoCloudBackupsYet => 'クラウドにバックアップはありません';
 
   @override
-  String get desktopLocalFiles => '本地文件';
+  String get desktopLocalFiles => 'ローカルファイル';
 
   @override
   String get desktopImportOrExportJSONByCategoryFilesAre =>
-      '按分类导出 / 导入 JSON,与网页端互通';
+      'カテゴリー別に JSON を入出力。ウェブ版と共通です';
 
   @override
-  String get desktopSignInWithABotAccount => '需要 Bot 授权登录';
+  String get desktopSignInWithABotAccount => 'Bot アカウントでの認証が必要です';
 
   @override
-  String get desktopRemovedFromMyLibrary => '已移出我的库';
+  String get desktopRemovedFromMyLibrary => 'マイライブラリから外しました';
 
   @override
-  String get desktopAddedToMyLibrary => '已加入我的库';
+  String get desktopAddedToMyLibrary => 'マイライブラリに追加しました';
 
   @override
-  String get desktopDownloading => '正在下载…';
+  String get desktopDownloading => 'ダウンロード中…';
 
   @override
-  String get desktopBrowseOnlineDownloads => '去在线下载 →';
+  String get desktopBrowseOnlineDownloads => 'オンラインでダウンロード →';
 
   @override
-  String get desktopRetrySendingToTheGenerationServer => '重试推送到机房';
+  String get desktopRetrySendingToTheGenerationServer => 'データセンターへの送信を再試行';
 
   @override
-  String get desktopRemoveFromMyLibrary => '删除(移出我的库)';
+  String get desktopRemoveFromMyLibrary => '削除（マイライブラリから外す）';
 
   @override
-  String get desktopUploadMyLoRASafetensors => '上传我的 LoRA(.safetensors)';
+  String get desktopUploadMyLoRASafetensors => '自分の LoRA をアップロード（.safetensors）';
 
   @override
-  String get desktopCouldNotSaveTheUndoCheckYourDisk => '撤销未能保存，请检查磁盘后重试';
+  String get desktopCouldNotSaveTheUndoCheckYourDisk =>
+      '取り消しを保存できません。ディスクを確認して再試行してください';
 
   @override
-  String get desktopAnime => '二次元';
+  String get desktopAnime => 'アニメ';
 
   @override
-  String get desktopLoadMore => '加载更多';
+  String get desktopLoadMore => 'さらに読み込む';
 
   @override
-  String get desktopInMyLibrary => '已在我的库';
+  String get desktopInMyLibrary => 'マイライブラリに登録済み';
 
   @override
-  String get desktopAlreadyInLibrary => '库内已有';
+  String get desktopAlreadyInLibrary => 'ライブラリに登録済み';
 
   @override
-  String get desktopTriggerWords => '触发词';
+  String get desktopTriggerWords => 'トリガーワード';
 
   @override
-  String get desktopViewOnCivitai => '在 Civitai 查看';
+  String get desktopViewOnCivitai => 'Civitai で表示';
 
   @override
-  String get desktopPrivate => '私有';
+  String get desktopPrivate => '非公開';
 
   @override
-  String get desktopViewSource => '查看来源';
+  String get desktopViewSource => '出典を表示';
 
   @override
-  String get desktopDescription => '简介';
+  String get desktopDescription => '概要';
 
   @override
-  String get desktopLoading => '读取中…';
+  String get desktopLoading => '読み込み中…';
 
   @override
-  String get desktopNoDescription => '(无简介)';
+  String get desktopNoDescription => '（概要なし）';
 
   @override
-  String get desktopCouldNotSaveTheLoRAStackCheckYour => 'LoRA 组合未能保存，请检查存档后重试';
+  String get desktopCouldNotSaveTheLoRAStackCheckYour =>
+      'LoRA の組み合わせを保存できません。保存データを確認して再試行してください';
 
   @override
   String get desktopSavingWillReplaceTheLoRAStackWithThe =>
-      '已有同名的 LoRA 堆,保存会覆盖它';
+      '同じ名前の LoRA スタックがあります。保存すると上書きします';
 
   @override
-  String get desktopChooseASafetensorsFile => '只支持 .safetensors 文件';
+  String get desktopChooseASafetensorsFile => '.safetensors ファイルのみ対応しています';
 
   @override
-  String get desktopCouldNotReadTheFileTryAnotherLocation => '读不到这个文件,换个位置再试';
+  String get desktopCouldNotReadTheFileTryAnotherLocation =>
+      'ファイルを読み込めません。別の場所に移して再試行してください';
 
   @override
-  String get desktopInvalidSafetensorsFile => '不是有效的 safetensors 文件';
+  String get desktopInvalidSafetensorsFile => '有効な safetensors ファイルではありません';
 
   @override
-  String get desktopUploadLoRA => '上传 LoRA';
+  String get desktopUploadLoRA => 'LoRA をアップロード';
 
   @override
-  String get desktopAddThisSet => '添加这一组';
+  String get desktopAddThisSet => 'この組み合わせを追加';
 
   @override
-  String get desktopVisibility => '可见性';
+  String get desktopVisibility => '公開範囲';
 
   @override
-  String get desktopPublic => '公开';
+  String get desktopPublic => '公開';
 
   @override
-  String get desktopStartUpload => '开始上传';
+  String get desktopStartUpload => 'アップロードを開始';
 
   @override
-  String get desktopChooseAgain => '重选';
+  String get desktopChooseAgain => '選び直す';
 
   @override
   String get desktopStillSendingToTheGenerationServerCheckThe =>
-      '还在推送机房,稍后到管理器里看';
+      'データセンターに送信中です。後でマネージャーで確認してください';
 
   @override
-  String get desktopImportWebBackup => '导入 web 备份';
+  String get desktopImportWebBackup => 'ウェブ版のバックアップをインポート';
 
   @override
-  String get desktopThisBackupContainsNoDataTheAppCan => '这份备份里没有 app 能接收的数据。';
+  String get desktopThisBackupContainsNoDataTheAppCan =>
+      'このバックアップにはアプリに取り込めるデータがありません。';
 
   @override
-  String get desktopEnterTheBackendURLFirst => '请先填写后端地址';
+  String get desktopEnterTheBackendURLFirst => '先にバックエンドのアドレスを入力してください';
 
   @override
-  String get desktopBotAuthorizationComplete => 'Bot 授权成功';
+  String get desktopBotAuthorizationComplete => 'Bot の認証が完了しました';
 
   @override
   String get desktopGetACodeThenCopyTheCommandAnd =>
-      '获取授权码后,复制指令发送给 Bot 即可完成授权';
+      '認証コードを取得し、コマンドをコピーして Bot に送ると認証が完了します';
 
   @override
-  String get desktopBackendURL => '后端地址';
+  String get desktopBackendURL => 'バックエンドのアドレス';
 
   @override
-  String get desktopGetAuthorizationCode => '获取授权码';
+  String get desktopGetAuthorizationCode => '認証コードを取得';
 
   @override
-  String get desktopCopiedPasteTheCommandIntoYourBotChat => '已复制,粘贴发给 Bot';
+  String get desktopCopiedPasteTheCommandIntoYourBotChat =>
+      'コピーしました。Bot に貼り付けて送信してください';
 
   @override
-  String get desktopCopyTheCommandAndSendItToThe => '复制指令发送给 Bot';
+  String get desktopCopyTheCommandAndSendItToThe => 'コマンドをコピーして Bot に送信';
 
   @override
-  String get desktopCopyCommand => '复制指令';
+  String get desktopCopyCommand => 'コマンドをコピー';
 
   @override
-  String get desktopDisconnectBotAuthorization => '解除 Bot 授权';
+  String get desktopDisconnectBotAuthorization => 'Bot の認証を解除しますか？';
 
   @override
   String get desktopTheSessionWillBeRemovedFromThisDevice =>
-      '将从本机删除会话,需重新授权才能用后端生成。';
+      'この端末のセッションを削除します。このバックエンドで生成するには再認証してください。';
 
   @override
-  String get desktopAuthorizationRemoved => '已解除授权';
+  String get desktopAuthorizationRemoved => '認証を解除しました';
 
   @override
-  String get desktopAPIKeys => 'API 密钥';
+  String get desktopAPIKeys => 'API キー';
 
   @override
   String get desktopGenerateWithYourNovelAIClientAndPayFrom =>
-      '用自己的 NovelAI 客户端出图,费用从钱包扣';
+      'NovelAI クライアントで生成し、ウォレットから支払います。';
 
   @override
-  String get desktopDirectToken => '直连 Token';
+  String get desktopDirectToken => 'トークンで直接接続';
 
   @override
-  String get desktopTagCompletion => '标签补全';
+  String get desktopTagCompletion => 'タグ補完';
 
   @override
-  String get desktopEnhancedCompletion => '增强补全';
+  String get desktopEnhancedCompletion => '拡張補完';
 
   @override
-  String get desktopOfflineTagLibrary => '离线词库';
+  String get desktopOfflineTagLibrary => 'オフラインタグ辞書';
 
   @override
-  String get desktopReauthorize => '重新授权';
+  String get desktopReauthorize => '再認証';
 
   @override
-  String get desktopDisconnect => '解除授权';
+  String get desktopDisconnect => '接続解除';
 
   @override
-  String get desktopAuthorize => '去授权';
+  String get desktopAuthorize => '認証する';
 
   @override
-  String get desktopCreateKey => '新建密钥';
+  String get desktopCreateKey => 'キーを作成';
 
   @override
-  String get desktopNameOptional => '名字(可不填)';
+  String get desktopNameOptional => '名前（任意）';
 
   @override
-  String get desktopForExampleTheClientThatWillUseThis => '比如用在哪个客户端';
+  String get desktopForExampleTheClientThatWillUseThis => '使用先のクライアント名など';
 
   @override
-  String get desktopKeyCreated => '密钥已新建';
+  String get desktopKeyCreated => 'キーを作成しました';
 
   @override
   String get desktopCopyTheKeyIntoYourClientNowThe =>
-      '完整密钥只显示这一次,关掉就看不到了。先复制下来填进客户端;丢了只能撤销再建一把。';
+      '完全なキーを確認できるのは一度だけです。閉じる前にコピーしてクライアントに設定してください。紛失した場合は失効させて再発行してください。';
 
   @override
-  String get desktopISavedTheKey => '我已保存';
+  String get desktopISavedTheKey => '保存しました';
 
   @override
-  String get desktopRevokeKey => '撤销密钥';
+  String get desktopRevokeKey => 'キーを失効';
 
   @override
-  String get desktopGenerateWithYourNovelAIClient => '用自己的 NovelAI 客户端出图';
+  String get desktopGenerateWithYourNovelAIClient => '自分の NovelAI クライアントで画像を生成';
 
   @override
-  String get desktopCopyAddress => '复制地址';
+  String get desktopCopyAddress => 'アドレスをコピー';
 
   @override
-  String get desktopNoKeysYet => '还没有密钥';
+  String get desktopNoKeysYet => 'キーがありません';
 
   @override
   String get desktopAdjustTextSizeThroughoutTheAppTheDefault =>
-      '即时调整整个应用的文字大小，100% 为默认';
+      'アプリ全体の文字サイズを調整します。既定値は 100% です。';
 
   @override
   String get desktopSetTheHorizontalAlignmentOfTheProfileContent =>
-      '调整「我的」页面右侧内容区域的水平位置';
+      'マイページの内容を横方向に配置します。';
 
   @override
-  String get desktopCenter => '居中';
+  String get desktopCenter => '中央揃え';
 
   @override
-  String get desktopLeft => '居左';
+  String get desktopLeft => '左揃え';
 
   @override
-  String get desktopShowToolbox => '显示工具箱';
+  String get desktopShowToolbox => 'ツールボックスを表示';
 
   @override
   String get desktopShowToolboxInTheTopNavigationOrAccess =>
-      '开启时在顶部导航显示，关闭后移回「我的」';
+      'オンにすると上部ナビゲーションに表示します。オフのときはマイページから開けます。';
 
   @override
   String get desktopCodexHoverPreview => '法典の画像をホバーで拡大';
@@ -7345,285 +8858,289 @@ class AppLocalizationsJa extends AppLocalizations {
       '項目の画像に約0.4秒カーソルを合わせると拡大します。クリック、スクロール、またはカーソルを外すと閉じます。';
 
   @override
-  String get desktopNoLocalContentToBackUp => '本地没有可备份的内容';
+  String get desktopNoLocalContentToBackUp => 'バックアップできるローカルデータがありません';
 
   @override
-  String get desktopChooseContentToBackUp => '选择要备份的内容';
+  String get desktopChooseContentToBackUp => 'バックアップする内容を選択';
 
   @override
-  String get desktopChooseContentToRestore => '选择要恢复的内容';
+  String get desktopChooseContentToRestore => '復元する内容を選択';
 
   @override
-  String get desktopCanceled => '已取消';
+  String get desktopCanceled => 'キャンセル済み';
 
   @override
-  String get desktopDisconnectGoogleAccount => '断开 Google 账号';
+  String get desktopDisconnectGoogleAccount => 'Google アカウントの連携を解除';
 
   @override
   String get desktopYourDriveBackupsAreRetainedReconnectTheSame =>
-      '云端硬盘里的备份会保留,重新连接同一账号即可恢复。';
+      'Google ドライブのバックアップは残ります。同じアカウントを再接続すると復元できます。';
 
   @override
-  String get desktopNoBackupsInGoogleDriveYet => '云端硬盘里还没有备份';
+  String get desktopNoBackupsInGoogleDriveYet => 'Google ドライブにバックアップはありません';
 
   @override
-  String get desktopNoLocalContentToExport => '本地没有可导出的内容';
+  String get desktopNoLocalContentToExport => 'エクスポートできるローカルデータがありません';
 
   @override
-  String get desktopChooseContentToExport => '选择要导出的内容';
+  String get desktopChooseContentToExport => 'エクスポートする内容を選択';
 
   @override
-  String get desktopExported => '已导出';
+  String get desktopExported => 'エクスポートしました';
 
   @override
-  String get desktopAccount => '账号';
+  String get desktopAccount => 'アカウント';
 
   @override
-  String get desktopBackUpToGoogleDrive => '备份到 Google 云端硬盘';
+  String get desktopBackUpToGoogleDrive => 'Google ドライブにバックアップ';
 
   @override
-  String get desktopRestoreFromGoogleDrive => '从 Google 云端硬盘恢复';
+  String get desktopRestoreFromGoogleDrive => 'Google ドライブから復元';
 
   @override
-  String get desktopExportToFile => '导出到文件';
+  String get desktopExportToFile => 'ファイルにエクスポート';
 
   @override
-  String get desktopRestorePreviews => '恢复预览';
+  String get desktopRestorePreviews => '復元内容のプレビュー';
 
   @override
-  String get desktopRestoreVibes => '恢复 Vibe';
+  String get desktopRestoreVibes => 'Vibe を復元';
 
   @override
   String get desktopSavingCopyingAndDraggingImagesToOtherApps =>
-      '保存、复制图片和拖到其他应用共用此设置。';
+      '画像の保存・コピー・他のアプリへのドラッグに共通の設定です。';
 
   @override
-  String get desktopImportPreviews => '导入预览';
+  String get desktopImportPreviews => 'インポート内容のプレビュー';
 
   @override
-  String get desktopImportVibes => '导入 Vibe';
+  String get desktopImportVibes => 'Vibe をインポート';
 
   @override
-  String get desktopChooseADetectedProxyAddress => '选择识别到的代理地址';
+  String get desktopChooseADetectedProxyAddress => '検出されたプロキシアドレスを選択';
 
   @override
-  String get desktopReadProxySettingsFromAScreenshot => '识别代理设置截图';
+  String get desktopReadProxySettingsFromAScreenshot =>
+      'スクリーンショットからプロキシ設定を読み取る';
 
   @override
-  String get desktopLocalProxy => '本机代理';
+  String get desktopLocalProxy => 'ローカルプロキシ';
 
   @override
   String get desktopConnectThroughClashOrAnotherProxyAppStart =>
-      '让 Plana 经由 Clash 等本机代理软件联网（请先启动代理软件；已开启系统 TUN 全局接管时通常无需额外配置）。';
+      'Clash などのプロキシアプリを起動し、HTTP または Mixed ポートを指定します。';
 
   @override
-  String get desktopUseLocalHTTPProxy => '使用本机 HTTP 代理';
+  String get desktopUseLocalHTTPProxy => 'ローカル HTTP プロキシを使用';
 
   @override
   String get desktopTakesEffectImmediatelyUsingTheSavedAddress =>
-      '立即启用或关闭，按下方已保存的代理地址生效';
+      '保存したアドレスですぐに有効になります。';
 
   @override
-  String get desktopRetrySavingProxyToggle => '重试保存开关';
+  String get desktopRetrySavingProxyToggle => 'プロキシ設定の保存を再試行';
 
   @override
-  String get desktopHTTPOrMixedProxyAddress => 'HTTP / Mixed 代理地址';
+  String get desktopHTTPOrMixedProxyAddress => 'HTTP / Mixed プロキシアドレス';
 
   @override
   String get desktop7890IsAnExampleUseYourProxyApp =>
-      '请填写代理软件中的 HTTP / Mixed 端口（7890 仅为常见示例，勿填订阅链接、控制端口或 SOCKS 端口）；也可点击上方「本机代理」展开，直接粘贴或拖入设置截图自动识别。';
+      '7890 は例です。お使いのプロキシアプリの HTTP または Mixed ポートを入力してください。';
 
   @override
-  String get desktopUnsavedChangesExpandToSave => '有未应用的修改，展开后保存';
+  String get desktopUnsavedChangesExpandToSave => '未保存の変更があります。展開して保存してください。';
 
   @override
-  String get desktopSelectScreenshot => '选择截图';
+  String get desktopSelectScreenshot => 'スクリーンショットを選択';
 
   @override
   String get desktopCopyAScreenshotOrAddressThenChoosePaste =>
-      '复制代理设置截图或端口文字后点「粘贴识别」，也可在本页直接 Ctrl+V 或拖入截图；识别全程在本机完成，不会上传。';
+      'スクリーンショットまたはアドレスをコピーして「貼り付けて検出」を選択します。';
 
   @override
-  String get desktopAppNameForTheConnectionPath => '软件名称（用于路线显示）';
+  String get desktopAppNameForTheConnectionPath => '接続経路に表示するアプリ名';
 
   @override
-  String get desktopProxyApplication => '代理软件';
+  String get desktopProxyApplication => 'プロキシ';
 
   @override
-  String get desktopConnectDirectlyToLocalNetworkAddresses => '本机与局域网直连';
+  String get desktopConnectDirectlyToLocalNetworkAddresses =>
+      'ローカルネットワークには直接接続';
 
   @override
   String get desktopBypassLocalhostLocalNamesAndPrivateIPAddresses =>
-      '访问本机（localhost）、.local 与局域网设备时不走代理，避免本地服务无法连接';
+      'localhost、ローカル名、プライベート IP アドレスは直接接続します。';
 
   @override
-  String get desktopUnappliedChanges => '有未应用的修改';
+  String get desktopUnappliedChanges => '未適用の変更';
 
   @override
   String get desktopSaveAndApplyUpdatesTheAddressAppName =>
-      '「保存并应用」会更新代理地址、软件名称与直连规则，不会改动上方代理开关。';
+      '「保存して適用」でアドレス、アプリ名、LAN の直接接続設定を更新します。オン・オフは個別に設定できます。';
 
   @override
   String get desktopTestTheEnteredProxyWithNovelAITestingDoes =>
-      '「测试代理」仅检测当前所填地址能否连通 NovelAI，不发送账号令牌、不消耗点数，也不会自动保存或启用代理。';
+      '入力したプロキシで NovelAI への接続をテストします。テストで設定は変更されません。';
 
   @override
-  String get desktopActiveConnectionPath => '当前已应用的路线';
+  String get desktopActiveConnectionPath => '現在の接続経路';
 
   @override
-  String get desktopDetectAgain => '重新识别';
+  String get desktopDetectAgain => '再検出';
 
   @override
   String get desktopTheLocalProxyAppliesToPlanaNetworkRequests =>
-      '• 生效范围：本机代理对 Plana 全部联网请求生效（NovelAI、Bot 后端、AI 助手与资源下载）；云端转发仅影响 NovelAI 官方接口，不影响第三方接口与 Bot 后端。';
+      'ローカルプロキシは NovelAI、Bot、AI アシスタント、ダウンロードに適用します。クラウド中継の対象は NovelAI の公式接続のみです。';
 
   @override
   String get desktopThePathAboveIsForOfficialNovelAIRequests =>
-      '• 路线说明：上方路线仅反映 Plana 应用内设置（系统 TUN 等外部接管不在识别范围）；同时开启两项时，请求会先经过本机代理，再经过云端转发。';
+      '上の経路は Plana の公式 NovelAI 接続設定です。外部の TUN 設定は検出しません。両方有効な場合はローカルプロキシ、中継の順に接続します。';
 
   @override
-  String get desktopClearAllGalleryData => '清空全部图库数据';
+  String get desktopClearAllGalleryData => 'すべてのギャラリーデータを消去';
 
   @override
-  String get desktopCleanUpOriginalInpaintImagesAndMasks => '清理历史重绘原图与蒙版';
+  String get desktopCleanUpOriginalInpaintImagesAndMasks => '履歴の再描画元画像とマスクを消去';
 
   @override
-  String get desktopAppStorageUsage => '应用数据占用';
+  String get desktopAppStorageUsage => 'アプリのデータ使用量';
 
   @override
   String get desktopIncludesPlanaDataCacheAndAutomaticallySavedImages =>
-      '仅统计 Plana 数据、缓存与自动保存作品，不含程序本体';
+      'Plana のデータ、キャッシュ、自動保存した作品の合計です。プログラム本体は含みません';
 
   @override
-  String get desktopWalletInformationIsTemporarilyUnavailable => '暂时无法取得钱包信息';
+  String get desktopWalletInformationIsTemporarilyUnavailable =>
+      '現在ウォレットの情報を取得できません';
 
   @override
   String get desktopTransactionsForThisDayAreTemporarilyUnavailable =>
-      '当天的流水暂时查不到,稍后再试';
+      'この日の取引明細を取得できません。後でもう一度お試しください';
 
   @override
-  String get desktopIndividualTransactions => '逐笔流水';
+  String get desktopIndividualTransactions => '取引ごとの明細';
 
   @override
-  String get desktopNoWalletTransactionsOnThisDay => '当天没有钱包流水';
+  String get desktopNoWalletTransactionsOnThisDay => 'この日の取引はありません';
 
   @override
-  String get desktopPointsSpent => '点数消耗';
+  String get desktopPointsSpent => 'ポイント消費';
 
   @override
-  String get desktopFreeImages => '免费张数';
+  String get desktopFreeImages => '無料生成枚数';
 
   @override
-  String get desktopAverageSteps => '平均步数';
+  String get desktopAverageSteps => '平均ステップ数';
 
   @override
   String get desktopDailyDetailsAreUnavailableTheSessionMayHave =>
-      '该日明细取不到,可能是会话过期或后端未开放';
+      'この日の明細を取得できません。セッションの期限切れまたはバックエンドが未対応の可能性があります';
 
   @override
-  String get desktopNoGenerationsOnThisDay => '该日无生成记录';
+  String get desktopNoGenerationsOnThisDay => 'この日の生成履歴はありません';
 
   @override
-  String get desktopNoChargesOnThisDay => '该日无计费记录';
+  String get desktopNoChargesOnThisDay => 'この日の請求履歴はありません';
 
   @override
-  String get desktopComputeBill => '算力账单';
+  String get desktopComputeBill => '計算リソースの請求';
 
   @override
-  String get desktopCouldNotLoadTheBillPullToRetry => '账单加载失败,下拉重试';
+  String get desktopCouldNotLoadTheBillPullToRetry => '請求情報を読み込めません。下に引いて再試行';
 
   @override
   String get desktopSharedImageGenerationIsFreeDedicatedInstancesAnd =>
-      '免费共享出图不计费,只有独享实例和生成视频才产生费用。';
+      '共有リソースでの画像生成は無料です。専用インスタンスと動画生成のみ課金されます。';
 
   @override
-  String get desktopGPURentalForImageGeneration => '出图租卡';
+  String get desktopGPURentalForImageGeneration => '画像生成用 GPU のレンタル';
 
   @override
-  String get desktopVideoGeneration => '生成视频';
+  String get desktopVideoGeneration => '動画生成';
 
   @override
-  String get desktopSharedImageGenerationIsFree => '免费共享出图不计费';
+  String get desktopSharedImageGenerationIsFree => '共有リソースでの画像生成は無料です';
 
   @override
-  String get desktopPreviousBill => '上期账单';
+  String get desktopPreviousBill => '前回の請求';
 
   @override
-  String get desktopBillingInProgress => '正在计费中';
+  String get desktopBillingInProgress => '課金中';
 
   @override
-  String get desktopChargeDetails => '消费明细';
+  String get desktopChargeDetails => '利用明細';
 
   @override
-  String get desktopBilling => '账单';
+  String get desktopBilling => '請求';
 
   @override
-  String get desktopDailyTransactions => '流水 · 每日';
+  String get desktopDailyTransactions => '取引明細・日別';
 
   @override
-  String get desktopCouldNotLoadTheBillReopenThePage => '账单加载失败,退出重进或稍后再试';
+  String get desktopCouldNotLoadTheBillReopenThePage =>
+      '請求情報を読み込めません。開き直すか、後で再試行してください';
 
   @override
-  String get desktopNoPaymentDueThisPeriod => '本期无需支付';
+  String get desktopNoPaymentDueThisPeriod => '今期の支払いはありません';
 
   @override
-  String get desktopTotal => '累计';
+  String get desktopTotal => '累計';
 
   @override
-  String get desktopNoGenerationsThisMonth => '本月暂无生图记录';
+  String get desktopNoGenerationsThisMonth => '今月の画像生成履歴はありません';
 
   @override
-  String get desktopLocalBilling => '本机账单';
+  String get desktopLocalBilling => 'この端末の請求';
 
   @override
-  String get desktopTransactions => '流水';
+  String get desktopTransactions => '取引履歴';
 
   @override
   String get desktopLocalEstimatesMayDifferFromActualNovelAICharges =>
-      '本机记录 · 估算值,与 NAI 实扣可能略有出入';
+      '端末の記録に基づく推定値です。実際の NAI の請求額と差が出る場合があります';
 
   @override
   String get desktopNoRecordsYetNewDirectModeGenerationsWill =>
-      '暂无记录。直连模式的生成会从现在开始记入。';
+      'まだ記録がありません。今後の直接接続による生成はここに記録されます。';
 
   @override
-  String get desktopPlatformStatistics => '全平台统计';
+  String get desktopPlatformStatistics => 'プラットフォーム全体の統計';
 
   @override
   String get desktopAuthorizeABotAccountInProfileUnderAccounts =>
-      '全平台统计需 Bot 授权后可见。在「我的 → 账号与接入」完成授权即可。';
+      '全体の統計を表示するには「マイページ → アカウントと接続」で Bot を認証してください。';
 
   @override
-  String get desktopDailyLoadPeriods => '每日负载时段';
+  String get desktopDailyLoadPeriods => '時間帯別の負荷';
 
   @override
-  String get desktopUserActivityPeriods => '用户活跃时段';
+  String get desktopUserActivityPeriods => 'ユーザーの利用時間帯';
 
   @override
-  String get desktopAverageGenerationTime => '平均生成耗时';
+  String get desktopAverageGenerationTime => '平均生成時間';
 
   @override
-  String get desktopImageGenerations => '生图次数';
+  String get desktopImageGenerations => '画像生成回数';
 
   @override
-  String get desktopAIChats => 'AI 对话';
+  String get desktopAIChats => 'AI チャット';
 
   @override
-  String get desktopActiveUsers => '活跃用户';
+  String get desktopActiveUsers => 'アクティブユーザー';
 
   @override
-  String get desktopAllTimePlatformTotals => '历史全局';
+  String get desktopAllTimePlatformTotals => '全期間の統計';
 
   @override
   String get desktopAuthorizeABotAccountInProfileUnderAccountsLabel =>
-      '尚未 Bot 授权。在「我的 → 账号与接入」完成授权后,可查看服务端统计与钱包。';
+      'Bot は未認証です。「マイページ → アカウントと接続」で認証すると、サーバーの統計とウォレットを確認できます。';
 
   @override
-  String get desktopWallet => '钱包';
+  String get desktopWallet => 'ウォレット';
 
   @override
   String get desktopCurrentPeriodLoadPeriodsAverageGenerationTime =>
-      '当期指标 · 负载时段 · 平均耗时';
+      '今期の指標・負荷の時間帯・平均所要時間';
 
   @override
   String get desktopLow => '低 ';
@@ -7633,302 +9150,303 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopAuthorizeABotAccountToViewYourWallet =>
-      '请先完成 Bot 授权，再查看钱包。';
+      'ウォレットを表示するには、先に Bot を認証してください。';
 
   @override
   String get desktopThisBackendUsesSeparateNovelAIAndComputeBills =>
-      '当前后端使用原账单，可分别查看 NAI 与算力费用。';
+      'このバックエンドは従来の請求方式を使用しています。NAI と計算リソースの料金は個別に確認できます。';
 
   @override
-  String get desktopNovelAIBill => 'NAI 账单';
+  String get desktopNovelAIBill => 'NAI の請求';
 
   @override
-  String get desktopRefreshWallet => '刷新钱包';
+  String get desktopRefreshWallet => 'ウォレットを更新';
 
   @override
-  String get desktopTransactionsAreTemporarilyUnavailable => '流水暂时查不到';
+  String get desktopTransactionsAreTemporarilyUnavailable => '取引明細を取得できません';
 
   @override
   String get desktopMoreTransactionsCouldNotBeLoadedRefreshTo =>
-      '后续流水暂未取得，仅显示已加载记录；可刷新重试。';
+      '続きの明細を取得できないため、読み込み済みの記録だけを表示しています。更新して再試行できます。';
 
   @override
-  String get desktopBalance => '余额';
+  String get desktopBalance => '残高';
 
   @override
   String get desktopBalanceTemporarilyUnavailableRefreshToRetry =>
-      '余额暂时查不到，请刷新重试';
+      '残高を取得できません。更新して再試行してください';
 
   @override
-  String get desktopYourBalanceIsNegativeTopItUpTo => '余额为负,请充值';
+  String get desktopYourBalanceIsNegativeTopItUpTo => '残高がマイナスです。チャージしてください';
 
   @override
-  String get desktopTotalCharges => '累计扣款';
+  String get desktopTotalCharges => '引き落とし総額';
 
   @override
-  String get desktopTotalTopUps => '累计充值';
+  String get desktopTotalTopUps => 'チャージ総額';
 
   @override
-  String get desktopPaymentQRCodeSaved => '已保存收款码';
+  String get desktopPaymentQRCodeSaved => '支払い用 QR コードを保存しました';
 
   @override
   String get desktopTheAccountOrBackendHasChangedReopenThe =>
-      '账号或后端已切换，请重新打开充值。';
+      'アカウントまたはバックエンドが変わりました。チャージ画面を開き直してください。';
 
   @override
-  String get desktopTopUp => '充值';
+  String get desktopTopUp => 'チャージ';
 
   @override
-  String get desktopWeChatPay => '微信';
+  String get desktopWeChatPay => 'WeChat Pay';
 
   @override
-  String get desktopAlipay => '支付宝';
+  String get desktopAlipay => 'Alipay';
 
   @override
-  String get desktopPaymentQRCodeNotConfigured => '收款码待配置';
+  String get desktopPaymentQRCodeNotConfigured => '支払い用 QR コードは未設定です';
 
   @override
   String get desktopScanToTransferThenContactTheAdministratorTo =>
-      '扫码转账后联系管理员入账';
+      'コードをスキャンして送金後、管理者に残高への反映を依頼してください';
 
   @override
-  String get desktopClearInput => '清空输入';
+  String get desktopClearInput => '入力をクリア';
 
   @override
-  String get desktopTheConvertedResultWillAppearHere => '转换结果会显示在这里';
+  String get desktopTheConvertedResultWillAppearHere => '変換結果がここに表示されます';
 
   @override
-  String get desktopRemoveLoRA => '去除 LoRA';
+  String get desktopRemoveLoRA => 'LoRA を除去';
 
   @override
-  String get desktopScanStopped => '已停止扫描';
+  String get desktopScanStopped => 'スキャンを停止しました';
 
   @override
-  String get desktopCouldNotReadTheFolderCheckItsPath => '文件夹暂时无法读取，请检查路径后重试';
+  String get desktopCouldNotReadTheFolderCheckItsPath =>
+      'フォルダーを読み込めません。パスを確認して再試行してください';
 
   @override
-  String get desktopUnlinkAndKeepTheOriginalFiles => '取消关联（保留原文件）';
+  String get desktopUnlinkAndKeepTheOriginalFiles => 'リンクを解除（元ファイルは保持）';
 
   @override
-  String get desktopAllModels => '全部模型';
+  String get desktopAllModels => 'すべてのモデル';
 
   @override
-  String get desktopClearSelection => '清空选择';
+  String get desktopClearSelection => '選択を解除';
 
   @override
   String get desktopSupportsNaiv4vibeNaiv4vibebundleAndJson =>
-      '支持 .naiv4vibe、.naiv4vibebundle 和 .json';
+      '.naiv4vibe、.naiv4vibebundle、.json に対応';
 
   @override
   String get desktopReadTheSelectedFolderOnlySubfoldersAreExcluded =>
-      '读取所选文件夹，不含子文件夹。';
+      '選択したフォルダー直下のファイルを読み込みます。';
 
   @override
-  String get desktopAssetActions => '素材操作';
+  String get desktopAssetActions => '素材の操作';
 
   @override
-  String get desktopPinForThisSession => '本次置顶';
+  String get desktopPinForThisSession => '今回のみ先頭に固定';
 
   @override
-  String get desktopHideForThisSessionAndKeepTheOriginal => '本次隐藏（保留原文件）';
+  String get desktopHideForThisSessionAndKeepTheOriginal => '今回のみ非表示（元ファイルは保持）';
 
   @override
   String get desktopAddTheSelectionToCreateKeepTheOriginal =>
-      '选择后加入创作，保留原文件与已有编码。';
+      '選択後に作成画面に追加します。元ファイルと既存のエンコードは保持されます。';
 
   @override
   String get desktopVibeCloudBackupRequiresBotAuthorization =>
-      'Vibe 云备份需要 Bot 授权';
+      'Vibe のクラウドバックアップには Bot 認証が必要です';
 
   @override
-  String get desktopNoLocalVibesToBackUp => '本地没有 Vibe 可备份';
+  String get desktopNoLocalVibesToBackUp => 'バックアップできるローカルの Vibe がありません';
 
   @override
-  String get desktopBackUpToTheCloud => '备份到云端?';
+  String get desktopBackUpToTheCloud => 'クラウドにバックアップしますか？';
 
   @override
-  String get desktopTheLocalLibraryIsInSync => '本地已与云端一致';
+  String get desktopTheLocalLibraryIsInSync => 'ローカルとクラウドの内容は一致しています';
 
   @override
-  String get desktopRestoreFromTheCloud => '从云端恢复?';
+  String get desktopRestoreFromTheCloud => 'クラウドから復元しますか？';
 
   @override
-  String get desktopVibeCloudBackup => 'Vibe 云备份';
+  String get desktopVibeCloudBackup => 'Vibe のクラウドバックアップ';
 
   @override
-  String get desktopRestoreFromCloud => '从云端恢复';
+  String get desktopRestoreFromCloud => 'クラウドから復元';
 
   @override
-  String get desktopBackUpToCloud => '备份到云端';
+  String get desktopBackUpToCloud => 'クラウドにバックアップ';
 
   @override
   String get desktopPublishingToThePublicLibraryRequiresBotAuthorization =>
-      '发布到公共库需要 Bot 授权';
+      '公開ライブラリに公開するには Bot 認証が必要です';
 
   @override
   String get desktopCouldNotReadTheOriginalPublishingWasCanceled =>
-      '无法读取原图,发布已取消';
+      '元画像を読み込めなかったため、公開を取り消しました';
 
   @override
-  String get desktopAlreadyInTheLocalLibrary => '已在本地库';
+  String get desktopAlreadyInTheLocalLibrary => 'ローカルライブラリに登録済み';
 
   @override
-  String get desktopAddedToLocalFavorites => '已收藏到本地';
+  String get desktopAddedToLocalFavorites => 'ローカルのお気に入りに追加しました';
 
   @override
-  String get desktopNoContentAvailableToPack => '打包失败:无可用内容';
+  String get desktopNoContentAvailableToPack => '利用できる内容がないため、パッケージ化できません';
 
   @override
-  String get desktopImportVibeLibrary => '导入 Vibe 素材库';
+  String get desktopImportVibeLibrary => 'Vibe 素材ライブラリにインポート';
 
   @override
-  String get desktopCloudBackup => '云备份';
+  String get desktopCloudBackup => 'クラウドバックアップ';
 
   @override
-  String get desktopVibeLibrary => 'Vibe 素材库';
+  String get desktopVibeLibrary => 'Vibe 素材ライブラリ';
 
   @override
-  String get desktopImportFiles => '导入文件';
+  String get desktopImportFiles => 'ファイルをインポート';
 
   @override
-  String get desktopClickToRetry => '点击重试';
+  String get desktopClickToRetry => 'クリックして再試行';
 
   @override
-  String get desktopPublishToPublicLibrary => '发布到公共库';
+  String get desktopPublishToPublicLibrary => '公開ライブラリに公開';
 
   @override
   String get desktopAllBotUsersWillBeAbleToView =>
-      '发布后所有 Bot 用户可在公共库看到并使用此 Vibe(含原图与编码)。';
+      '公開すると、すべての Bot ユーザーが公開ライブラリでこの Vibe（元画像とエンコードを含む）を閲覧・使用できます。';
 
   @override
-  String get desktopPrimaryName => '主名称';
+  String get desktopPrimaryName => 'メインの名前';
 
   @override
-  String get desktopNameThisVibe => '为这个 Vibe 起个名字';
+  String get desktopNameThisVibe => 'この Vibe の名前を入力';
 
   @override
-  String get desktopEncodingModel => '编码模型';
+  String get desktopEncodingModel => 'エンコードモデル';
 
   @override
   String get desktopRequiredAbout2AnlasPerUncachedEncoding =>
-      '必选 · 未缓存约 2 Anlas/个';
+      '選択必須 · キャッシュのないモデルは 1 件あたり約 2 Anlas';
 
   @override
   String get desktopThisVibeHasNoOriginalImageItsExisting =>
-      '该 Vibe 无原图,将使用其自带编码直接发布。';
+      'この Vibe には元画像がないため、付属のエンコードを使用して公開します。';
 
   @override
-  String get backupDriveName => 'Google 云端硬盘';
+  String get backupDriveName => 'Google ドライブ';
 
   @override
-  String get backupConnecting => '连接中…';
+  String get backupConnecting => '接続中…';
 
   @override
-  String get backupNotConnected => '未连接';
+  String get backupNotConnected => '未接続';
 
   @override
-  String get backupUnchanged => '无改动';
+  String get backupUnchanged => '変更なし';
 
   @override
-  String get backupUpToDate => '已一致';
+  String get backupUpToDate => '同期済み';
 
   @override
-  String get backupReadFailed => '读取失败';
+  String get backupReadFailed => '読み込み失敗';
 
   @override
-  String get backupNoneYet => '暂无备份';
+  String get backupNoneYet => 'バックアップなし';
 
   @override
-  String get backupComparing => '比对中…';
+  String get backupComparing => '比較中…';
 
   @override
-  String get backupCloudReadFailed => '读取云端失败';
+  String get backupCloudReadFailed => 'クラウドを読み込めません';
 
   @override
-  String get backupNothingToRestore => '没有需要恢复的内容';
+  String get backupNothingToRestore => '復元する内容がありません';
 
   @override
-  String get backupCodexFavorites => '法典收藏';
+  String get backupCodexFavorites => 'コーデックスのお気に入り';
 
   @override
   String backupPreviewSize(String size) {
-    return '预览 $size';
+    return 'プレビュー $size';
   }
 
   @override
   String backupReplaceCloudItems(int count) {
-    return '覆盖云端现有 $count 条';
+    return 'クラウドの既存 $count 件を上書き';
   }
 
   @override
   String backupPreviewLimit(String limit) {
-    return '超过 $limit 上限';
+    return '上限 $limit を超えています';
   }
 
   @override
   String backupUploadSize(String size) {
-    return '要上传 $size';
+    return 'アップロード対象 $size';
   }
 
   @override
   String backupUploadPreviews(String size) {
-    return '要上传预览 $size';
+    return 'アップロードするプレビュー $size';
   }
 
   @override
   String backupGoogleSignInFailed(String error) {
-    return 'Google 登录失败：$error';
+    return 'Google ログインに失敗しました：$error';
   }
 
   @override
   String backupComparingPercent(int percent) {
-    return '比对中 $percent%';
+    return '比較中 $percent%';
   }
 
   @override
   String backupDriveReadFailed(String error) {
-    return '读取云端硬盘失败：$error';
+    return 'Google ドライブの読み込みに失敗しました：$error';
   }
 
   @override
   String backupDriveInsufficient(String free) {
-    return '云端硬盘剩余 $free，空间不足';
+    return 'Google ドライブの空き容量は $free です。容量が足りません';
   }
 
   @override
   String backupDriveRemaining(String free, String need) {
-    return '云端硬盘剩余 $free，这次要传 $need';
+    return 'Google ドライブの空き容量は $free、アップロードするサイズは $need です';
   }
 
   @override
   String backupFavoritesAdded(int n) {
-    return '新增 $n';
+    return '新規 $n 件';
   }
 
   @override
   String backupMinutesAgo(int n) {
-    return '$n 分钟前';
+    return '$n 分前';
   }
 
   @override
   String backupHoursAgo(int n) {
-    return '$n 小时前';
+    return '$n 時間前';
   }
 
   @override
   String backupDaysAgo(int n) {
-    return '$n 天前';
+    return '$n 日前';
   }
 
   @override
-  String get signInGoogleDrive => '使用 Google 账号登录';
+  String get signInGoogleDrive => 'Google アカウントでログイン';
 
   @override
   String get driveClientNotConfigured =>
-      '本版本尚未配置 Google 登录。你可以在高级设置中导入自己的桌面客户端配置。';
+      'このバージョンでは Google ログインが未設定です。詳細設定で自分のデスクトップ用クライアント設定をインポートできます。';
 
   @override
-  String get useBundledDriveClient => '使用应用内置的 Google 客户端';
+  String get useBundledDriveClient => 'アプリ内蔵の Google クライアントを使用';
 
   @override
   String get sidebarEntryMenu => 'メニュー';
@@ -7949,9 +9467,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sidebarNextEntry => '次の項目';
 
   @override
-  String get inspirationRowSnap => 'インスピレーションの行をスナップ';
-
-  @override
   String get temporaryInspirationBlocks => '一時インスピレーションブロック';
 
   @override
@@ -7965,6 +9480,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get editInspirationBlock => 'インスピレーションを編集';
+
+  @override
+  String get blockEditorPlacement => 'ブロック編集の表示位置';
+
+  @override
+  String get blockEditorPlacementHint =>
+      '名前付きブロックをクリックすると、ブロックの近くかプロンプトのサイドバー脇に編集パネルを開きます。';
 
   @override
   String get completionPlacement => 'プロンプト補完の表示位置';
@@ -8016,6 +9538,52 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pairedPromptBlock => '正負ペア';
 
   @override
+  String get vibeOriginalPreview => '参照元画像';
+
+  @override
+  String get vibePreviewFull => '画像全体を表示';
+
+  @override
+  String get vibePreviewFill => 'プレビューを埋める';
+
+  @override
+  String get vibeDetailStrength => '既定の強度';
+
+  @override
+  String get vibeDetailExtracted => '既定の情報抽出量';
+
+  @override
+  String get vibeEncodeOnGenerate => '未エンコード（生成時に自動エンコード）';
+
+  @override
+  String get vibeRemoveFromPanel => '生成パネルから外す';
+
+  @override
+  String get materialLibrarySamples => 'サンプル';
+
+  @override
+  String get materialLibraryMyAssets => '自分の素材';
+
+  @override
+  String get materialLibraryLocalFolder => 'ローカルフォルダー';
+
+  @override
+  String get publicVibeSearchHint => '公開 Vibe を名前で検索…';
+
+  @override
+  String get publicVibeSelectHint => '公開 Vibe を選び、確定するとダウンロードしてキャンバスに追加します。';
+
+  @override
+  String get libraryCollectLocally => 'ローカルライブラリに保存';
+
+  @override
+  String get foldLibraryImports => 'インポート時にブロックにまとめる';
+
+  @override
+  String get foldLibraryImportsHint =>
+      'ひらめき・外部ライブラリ・法典と AI アシスタントの基本プリセットで取り込むライブラリのタグをまとめます。オフにすると個別に編集できます。意味ブロック対応プリセットでは引き続きブロックを作成します。';
+
+  @override
   String get foldAfterInspirationSave => '保存後にブロックにまとめる';
 
   @override
@@ -8025,10 +9593,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get savedWithoutFolding =>
       'ライブラリに保存しました。選択範囲が変わったか、別のブロックと重みを共有するため、元のプロンプトを保持しました。';
-
-  @override
-  String get inspirationRowSnapHint =>
-      'インスピレーション画面のカテゴリーバーをホイールでスクロールすると、一行ずつ移動して揃います。';
 
   @override
   String sidebarLocalEntries(int n) {
@@ -8203,6 +9767,80 @@ class AppLocalizationsJa extends AppLocalizations {
   String get proxyCollapseDetails => 'プロキシの詳細設定を閉じる';
 
   @override
+  String get modelPresetMemory => 'モデル別に選択を記憶';
+
+  @override
+  String get modelPresetOfficial => '公式プリセット';
+
+  @override
+  String get modelPresetCustom => 'カスタム';
+
+  @override
+  String get modelPresetNew => 'カスタムを作成';
+
+  @override
+  String get modelPresetNone => 'プリセットなし';
+
+  @override
+  String get modelPresetOff => 'なし';
+
+  @override
+  String get modelPresetEnabled => '有効';
+
+  @override
+  String get modelPresetUsingCustom => 'カスタムを使用中';
+
+  @override
+  String get modelPresetIdle => '無効（追加なし）';
+
+  @override
+  String get modelPresetOriginal => 'キャンバスの元のプロンプトをそのまま使用します。';
+
+  @override
+  String get modelPresetQuality => '正の品質タグ';
+
+  @override
+  String get modelPresetNegative => '負のプリセット';
+
+  @override
+  String get modelPresetView => '全文を表示';
+
+  @override
+  String get modelPresetCopy => 'カスタムとして保存';
+
+  @override
+  String get modelPresetShared => 'カスタムプリセット（全モデル共通）';
+
+  @override
+  String get modelPresetImportSort => 'JSON をドロップして読み込み、カードをドラッグして並べ替えます';
+
+  @override
+  String get modelPresetEmpty => 'カスタムプリセットはまだありません';
+
+  @override
+  String get modelPresetBound => '設定済み';
+
+  @override
+  String get modelPresetTemporary => 'このキャンバスのみ';
+
+  @override
+  String modelPresetReset(String model) {
+    return '$model を「なし」に';
+  }
+
+  @override
+  String get modelPresetMedium => 'Medium での生成には固定の Heavy ネガティブプリセットを使用します。';
+
+  @override
+  String get modelPresetHuman => 'Human Focus 人物';
+
+  @override
+  String get modelPresetFurry => 'Furry Focus 獣人';
+
+  @override
+  String get modelPresetQualityTier => 'Quality 品質タグ';
+
+  @override
   String get promptPresetDesktopImportHint =>
       '複数の JSON ファイルをドロップまたは選択して読み込めます。ドラッグするとプリセットを並べ替えられます。';
 
@@ -8354,41 +9992,41 @@ class AppLocalizationsJa extends AppLocalizations {
   String get diagnosticExpired => '期限切れ';
 
   @override
-  String get compareImages => '图片比对';
+  String get compareImages => '画像比較';
 
   @override
-  String get swapAB => '交换 A / B';
+  String get swapAB => 'A と B を入れ替え';
 
   @override
-  String get onlyInA => '仅 A';
+  String get onlyInA => 'A のみ';
 
   @override
-  String get onlyInB => '仅 B';
+  String get onlyInB => 'B のみ';
 
   @override
-  String get weightChanged => '权重不同';
+  String get weightChanged => '重みの違い';
 
   @override
-  String get orderChanged => '位置不同';
+  String get orderChanged => '位置の違い';
 
   @override
-  String get identical => '相同';
+  String get identical => '同じ';
 
   @override
   String identicalN(int n) {
-    return '$n 项相同';
+    return '$n 件一致';
   }
 
   @override
   String differentN(int n) {
-    return '$n 项不同';
+    return '$n 件異なる';
   }
 
   @override
-  String get retryStripImage => '最后一次重试不带图';
+  String get retryStripImage => '再試行時に画像を外す';
 
   @override
-  String get retryStripImageDesc => '最后一次失败重试时去掉附图';
+  String get retryStripImageDesc => '再試行時は添付画像を除いて送信します';
 
   @override
   String get compareSideBySide => '並べて比較';
@@ -9062,7 +10700,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get guideTempTipBody =>
-      '一時ギャラリーの ZIP 横の矢印から、選択した画像を標準ギャラリーに登録するか ZIP に保存できます。';
+      '一時ギャラリーの「一括処理」から、選択した画像を標準ギャラリーに登録するか ZIP に保存できます。';
 
   @override
   String get guideToolsTip => '画像を比較して生成情報を確認';
@@ -9084,4 +10722,30 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get guideNewTempShort => '新規キャンバスも一時ギャラリー';
+
+  @override
+  String get captureCrashDumps => 'ネイティブクラッシュダンプを保存';
+
+  @override
+  String get captureCrashDumpsHint =>
+      'Windows の異常終了時に小さなメモリダンプを端末に保存します。レポートへの添付は書き出し時に選べます。';
+
+  @override
+  String get interruptedSessionNotice =>
+      '前回のセッションは正常に終了しませんでした。その診断レポートを書き出しますか？';
+
+  @override
+  String get cleanDiagnosticLogs => '診断履歴を消去';
+
+  @override
+  String get cleanDiagnosticLogsBody =>
+      '終了したセッションの診断履歴、詳細ログ、クラッシュダンプを削除します。必要なレポートは先に書き出してください。実行中のウィンドウは記録を続けます。';
+
+  @override
+  String diagnosticStorageHint(String size) {
+    return '合計 $size。右側は終了したセッションから解放できる容量です。';
+  }
+
+  @override
+  String get diagnosticCleanupPartial => '一部の診断ファイルを削除できませんでした。後でもう一度お試しください。';
 }

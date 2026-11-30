@@ -130,7 +130,7 @@ class _DesktopMetadataProcessorState
     setState(() => _loading = true);
     try {
       final picked = await FilePicker.platform.pickFiles(
-        dialogTitle: '选择要处理的图片',
+        dialogTitle: context.l10n.metaChooseImage,
         type: FileType.custom,
         allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
         withData: true,
@@ -141,7 +141,12 @@ class _DesktopMetadataProcessorState
       final bytes = file.bytes ?? await File(file.path!).readAsBytes();
       await _readImage(bytes, file.name, file.path);
     } catch (error) {
-      if (mounted) hintSnack(context, '读取图片失败：$error');
+      if (mounted) {
+        hintSnack(
+          context,
+          context.l10n.selectionMetaReadFail(error.toString()),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -160,7 +165,10 @@ class _DesktopMetadataProcessorState
             item.bytes ?? await ref.read(galleryImageProvider(item.id).future);
         if (!mounted) return;
         if (bytes == null) {
-          hintSnack(context, l10nNow.desktopCouldNotLoadTheImageItsFileMay);
+          hintSnack(
+            context,
+            context.l10n.desktopCouldNotLoadTheImageItsFileMay,
+          );
           return;
         }
         final file = gallery.imageFileForPreview(item.id);
@@ -182,7 +190,9 @@ class _DesktopMetadataProcessorState
         _focusPreviews();
       }
     } catch (error) {
-      if (mounted) hintSnack(context, '读取历史图片失败：$error');
+      if (mounted) {
+        hintSnack(context, context.l10n.historyImageReadFail(error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _choosing = false);
     }
@@ -260,7 +270,17 @@ class _DesktopMetadataProcessorState
     _pickedNewImage = true;
     final meta = await extractImageMetadata(bytes);
     if (!mounted) return;
-    _drafts.readImage(meta, restorePath ?? path);
+    _applySingleImage(bytes, name, path, meta, restorePath ?? path);
+  }
+
+  void _applySingleImage(
+    Uint8List? bytes,
+    String name,
+    String? path,
+    ImageMetadata? meta,
+    String? restorePath,
+  ) {
+    _drafts.readImage(meta, restorePath);
     final fields = ref.read(metadataDraftProvider).fields;
     setState(() {
       _bytes = bytes;
@@ -274,6 +294,11 @@ class _DesktopMetadataProcessorState
     });
   }
 
+  void _removeImage() {
+    _pickedNewImage = true;
+    _applySingleImage(null, '', null, null, null);
+  }
+
   Future<void> _reread() async {
     setState(() => _loading = true);
     try {
@@ -282,9 +307,13 @@ class _DesktopMetadataProcessorState
           ? _bytes!
           : await File(_imagePath!).readAsBytes();
       await _readImage(bytes, _imageName, _imagePath, restorePath: restorePath);
-      if (mounted) hintSnack(context, l10nNow.desktopImageSettingsReloaded);
+      if (mounted) {
+        hintSnack(context, context.l10n.desktopImageSettingsReloaded);
+      }
     } catch (error) {
-      if (mounted) hintSnack(context, '读取失败：$error');
+      if (mounted) {
+        hintSnack(context, context.l10n.readMetaFail(error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -295,13 +324,17 @@ class _DesktopMetadataProcessorState
     String? chosen;
     try {
       chosen = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: input ? '选择输入文件夹' : '选择输出文件夹',
+        dialogTitle: input
+            ? context.l10n.metaInFolder
+            : context.l10n.metaOutFolder,
       );
       if (!mounted || chosen == null) return;
       setState(() => (input ? _input : _output).text = chosen!);
       if (!input) _drafts.setOutputDirectory(chosen);
     } catch (error) {
-      if (mounted) hintSnack(context, '无法选择文件夹：$error');
+      if (mounted) {
+        hintSnack(context, context.l10n.metaFolderError(error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _choosing = false);
     }
@@ -324,7 +357,9 @@ class _DesktopMetadataProcessorState
       });
       _focusPreviews();
     } catch (error) {
-      if (mounted) hintSnack(context, '无法读取输入文件夹：$error');
+      if (mounted) {
+        hintSnack(context, context.l10n.metaReadFolderError(error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -341,7 +376,10 @@ class _DesktopMetadataProcessorState
         _drafts.setAdvanced(true);
       }
       setState(() => _tab = 0);
-      hintSnack(context, l10nNow.desktopCheckTheHighlightedGenerationSettings);
+      hintSnack(
+        context,
+        context.l10n.desktopCheckTheHighlightedGenerationSettings,
+      );
       return null;
     }
   }
@@ -357,7 +395,7 @@ class _DesktopMetadataProcessorState
     setState(() {
       _processing = true;
       _result = null;
-      _status = strip ? '正在清除元数据…' : '正在写入元数据…';
+      _status = strip ? context.l10n.metaStripping : context.l10n.metaWriting;
     });
     try {
       final directory = await Directory(destination).create(recursive: true);
@@ -372,10 +410,14 @@ class _DesktopMetadataProcessorState
       setState(() {
         _lastDirectory = destination;
         _result = MetadataBatchResult([file.path], const [], false);
-        _status = '已导出 1 张';
+        _status = context.l10n.metaOneExported;
       });
     } catch (error) {
-      if (mounted) setState(() => _status = '导出失败：$error');
+      if (mounted) {
+        setState(
+          () => _status = context.l10n.metaExportFailed(error.toString()),
+        );
+      }
     } finally {
       if (mounted) setState(() => _processing = false);
     }
@@ -401,7 +443,7 @@ class _DesktopMetadataProcessorState
       _processing = true;
       _result = null;
       _progress = (0, job.files.length);
-      _status = '准备处理…';
+      _status = context.l10n.metaPreparing;
     });
     try {
       final result = await job.run(
@@ -417,12 +459,17 @@ class _DesktopMetadataProcessorState
       setState(() {
         _result = result;
         _lastDirectory = destination;
-        _status =
-            '${result.cancelled ? '已取消 · ' : ''}已导出 ${result.outputs.length} 张'
-            '${result.errors.isEmpty ? '' : '，${result.errors.length} 张失败'}';
+        _status = [
+          if (result.cancelled) context.l10n.desktopCanceled,
+          context.l10n.metaExportCount(result.outputs.length),
+          if (result.errors.isNotEmpty)
+            context.l10n.metaFailures(result.errors.length),
+        ].join(' · ');
       });
     } catch (error) {
-      if (mounted) setState(() => _status = '处理失败：$error');
+      if (mounted) {
+        setState(() => _status = context.l10n.metaFailed(error.toString()));
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -435,14 +482,17 @@ class _DesktopMetadataProcessorState
   }
 
   Future<void> _openOutput() async {
+    final failure = context.l10n.metaCopyPath;
     try {
       if (!await launchUrl(
         Uri.directory(_lastDirectory!, windows: Platform.isWindows),
       )) {
-        throw const FileSystemException('请复制输出路径，在资源管理器中打开');
+        throw FileSystemException(failure);
       }
     } catch (error) {
-      if (mounted) hintSnack(context, '无法打开文件夹：$error');
+      if (mounted) {
+        hintSnack(context, context.l10n.metaOpenFolderError(error.toString()));
+      }
     }
   }
 
@@ -452,7 +502,7 @@ class _DesktopMetadataProcessorState
       if (_tab != 0) setState(() => _tab = 0);
     });
     return ImageDropRegion(
-      label: _tab == 0 ? '读取图片元数据' : '加入批量处理',
+      label: _tab == 0 ? context.l10n.metaReadImage : context.l10n.metaAddBatch,
       enabled: !_busy,
       multiple: _tab == 1,
       onDrop: _dropImages,
@@ -525,14 +575,14 @@ class _DesktopMetadataProcessorState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _card(
-          '当前图片',
+          context.l10n.metaCurrentImage,
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SelectableText(
                 _imagePath ??
                     (_imageName.isEmpty
-                        ? '尚未选择图片 · PNG / JPEG / WebP'
+                        ? context.l10n.metaNoImage
                         : _imageName),
               ),
               const SizedBox(height: 10),
@@ -547,7 +597,7 @@ class _DesktopMetadataProcessorState
                       Icons.add_photo_alternate_outlined,
                       size: 18,
                     ),
-                    label: Text(l10nNow.selectImage),
+                    label: Text(context.l10n.selectImage),
                   ),
                   OutlinedButton.icon(
                     key: const ValueKey('metadata-history-single'),
@@ -555,12 +605,27 @@ class _DesktopMetadataProcessorState
                         ? null
                         : () => _pickHistory(multiple: false),
                     icon: const Icon(Icons.history, size: 18),
-                    label: Text(l10nNow.desktopChooseFromHistory),
+                    label: Text(context.l10n.desktopChooseFromHistory),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy || _bytes == null ? null : _reread,
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: Text(l10nNow.desktopReloadMetadata),
+                    label: Text(context.l10n.desktopReloadMetadata),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('metadata-remove-image'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.scheme.error,
+                    ),
+                    onPressed:
+                        _busy ||
+                            (_bytes == null &&
+                                ref.watch(metadataDraftProvider).imagePath ==
+                                    null)
+                        ? null
+                        : _removeImage,
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text(context.l10n.removeCurrentImage),
                   ),
                   if (_meta != null)
                     TextButton(
@@ -576,7 +641,7 @@ class _DesktopMetadataProcessorState
                                 ),
                               ),
                             ),
-                      child: Text(l10nNow.desktopViewDetailsAndImport),
+                      child: Text(context.l10n.desktopViewDetailsAndImport),
                     ),
                 ],
               ),
@@ -586,7 +651,7 @@ class _DesktopMetadataProcessorState
         LayoutBuilder(
           builder: (context, constraints) {
             final preview = _card(
-              '图片预览',
+              context.l10n.desktopImagePreview,
               Column(
                 children: [
                   SizedBox(
@@ -606,7 +671,7 @@ class _DesktopMetadataProcessorState
                                 cacheWidth: 700,
                                 errorBuilder: (_, _, _) => Center(
                                   child: Text(
-                                    l10nNow.desktopCouldNotDecodeImage,
+                                    context.l10n.desktopCouldNotDecodeImage,
                                   ),
                                 ),
                               ),
@@ -616,16 +681,16 @@ class _DesktopMetadataProcessorState
                   const SizedBox(height: 10),
                   Text(
                     _bytes == null
-                        ? '选择图片后显示预览'
+                        ? context.l10n.metaPreviewHint
                         : _meta == null
-                        ? '未检测到生成参数，可以直接填写新参数'
-                        : '已读取 ${_meta!.source} 的生成参数',
+                        ? context.l10n.metaNoParams
+                        : context.l10n.metaReadSource(_meta!.source),
                     style: context.texts.bodySmall,
                   ),
                 ],
               ),
             );
-            final editor = _card('生成参数', parameters);
+            final editor = _card(context.l10n.genParams, parameters);
             if (constraints.maxWidth < 700) {
               return Column(children: [preview, editor]);
             }
@@ -640,13 +705,13 @@ class _DesktopMetadataProcessorState
           },
         ),
         _card(
-          '导出图片',
+          context.l10n.desktopExportImages,
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _directoryField(input: false),
               const SizedBox(height: 10),
-              Text(l10nNow.desktopExportAPNGCopyAndKeepTheOriginal),
+              Text(context.l10n.desktopExportAPNGCopyAndKeepTheOriginal),
               const SizedBox(height: 12),
               Wrap(
                 alignment: WrapAlignment.end,
@@ -662,7 +727,7 @@ class _DesktopMetadataProcessorState
                       Icons.cleaning_services_outlined,
                       size: 18,
                     ),
-                    label: Text(l10nNow.desktopRemoveMetadataAndExport),
+                    label: Text(context.l10n.desktopRemoveMetadataAndExport),
                   ),
                   FilledButton.icon(
                     key: const ValueKey('metadata-write-single'),
@@ -670,7 +735,7 @@ class _DesktopMetadataProcessorState
                         ? null
                         : () => _saveSingle(strip: false),
                     icon: const Icon(Icons.save_alt, size: 18),
-                    label: Text(l10nNow.desktopWriteMetadataAndExport),
+                    label: Text(context.l10n.desktopWriteMetadataAndExport),
                   ),
                 ],
               ),
@@ -739,9 +804,9 @@ class _DesktopMetadataProcessorState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _field('prompt', '正向提示词', lines: 4),
+        _field('prompt', context.l10n.positivePrompt, lines: 4),
         const SizedBox(height: 16),
-        _field('uc', '负向提示词', lines: 3),
+        _field('uc', context.l10n.negativePrompt, lines: 3),
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -751,9 +816,9 @@ class _DesktopMetadataProcessorState
               runSpacing: 16,
               children: [
                 for (final entry in {
-                  'steps': '步数',
-                  'scale': '引导强度',
-                  'seed': '种子',
+                  'steps': context.l10n.steps,
+                  'scale': context.l10n.metaGuidance,
+                  'seed': context.l10n.desktopSeed,
                   'sampler': context.l10n.desktopSampler,
                 }.entries)
                   SizedBox(width: width, child: _field(entry.key, entry.value)),
@@ -818,11 +883,11 @@ class _DesktopMetadataProcessorState
     );
   }
 
-  static const _advancedLabels = {
-    'noise_schedule': '噪声调度',
+  Map<String, String> get _advancedLabels => {
+    'noise_schedule': context.l10n.desktopNoiseSchedule,
     'cfg_rescale': 'CFG Rescale',
-    'strength': '重绘强度',
-    'noise': '噪声强度',
+    'strength': context.l10n.inpaintStrength,
+    'noise': context.l10n.metaNoise,
   };
 
   Widget _advancedFields() => LayoutBuilder(
@@ -871,12 +936,14 @@ class _DesktopMetadataProcessorState
           controller: input ? _input : _output,
           enabled: !_busy,
           decoration: InputDecoration(
-            labelText: input ? '输入文件夹' : '输出文件夹',
+            labelText: input
+                ? context.l10n.metaInputFolder
+                : context.l10n.metaOutputFolder,
             hintText: input
-                ? '选择或粘贴文件夹路径'
+                ? context.l10n.metaFolderHint
                 : (_tab == 1 && _input.text.trim().isNotEmpty
-                      ? '留空则使用输入文件夹'
-                      : '选择保存位置'),
+                      ? context.l10n.metaDefaultFolder
+                      : context.l10n.metaSaveLocation),
             isDense: true,
             border: const OutlineInputBorder(),
           ),
@@ -895,13 +962,13 @@ class _DesktopMetadataProcessorState
         key: ValueKey(
           input ? 'metadata-browse-input' : 'metadata-browse-output',
         ),
-        tooltip: input ? '选择输入文件夹' : '选择输出文件夹',
+        tooltip: input ? context.l10n.metaInFolder : context.l10n.metaOutFolder,
         onPressed: _busy ? null : () => _browse(input: input),
         icon: const Icon(Icons.folder_open_outlined),
       ),
       if (input)
         IconButton(
-          tooltip: l10nNow.desktopRefreshImages,
+          tooltip: context.l10n.desktopRefreshImages,
           onPressed: _busy ? null : _scan,
           icon: const Icon(Icons.refresh),
         ),
@@ -912,7 +979,7 @@ class _DesktopMetadataProcessorState
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _card(
-        '输入图片',
+        context.l10n.metaInputImages,
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -924,7 +991,7 @@ class _DesktopMetadataProcessorState
                 key: const ValueKey('metadata-history-batch'),
                 onPressed: _busy ? null : () => _pickHistory(multiple: true),
                 icon: const Icon(Icons.history, size: 18),
-                label: Text(l10nNow.desktopChooseFromHistory),
+                label: Text(context.l10n.desktopChooseFromHistory),
               ),
             ),
             const SizedBox(height: 12),
@@ -933,7 +1000,7 @@ class _DesktopMetadataProcessorState
         ),
       ),
       _card(
-        '输出目录',
+        context.l10n.metaOutputDir,
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -943,10 +1010,14 @@ class _DesktopMetadataProcessorState
               controlAffinity: ListTileControlAffinity.leading,
               value: _subfolder,
               onChanged: _busy ? null : (v) => setState(() => _subfolder = v!),
-              title: Text(l10nNow.desktopCreateAResultsSubfolderRecommended),
+              title: Text(
+                context.l10n.desktopCreateAResultsSubfolderRecommended,
+              ),
             ),
             SelectableText(
-              '实际输出：${_destination ?? '请先选择文件夹'}',
+              context.l10n.metaDestination(
+                _destination ?? context.l10n.metaChooseFolderFirst,
+              ),
               key: const ValueKey('metadata-actual-output'),
               style: context.texts.bodySmall,
             ),
@@ -954,14 +1025,18 @@ class _DesktopMetadataProcessorState
         ),
       ),
       _card(
-        '处理内容',
+        context.l10n.metaProcessMode,
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(l10nNow.desktopClearMetadataOnly),
-              subtitle: Text(_strip ? '清除生成参数和隐藏元数据' : '将「单张处理」中当前编辑的参数写入所选图片'),
+              title: Text(context.l10n.desktopClearMetadataOnly),
+              subtitle: Text(
+                _strip
+                    ? context.l10n.metaStripHint
+                    : context.l10n.metaWriteHint,
+              ),
               value: _strip,
               onChanged: _busy ? null : (v) => setState(() => _strip = v),
             ),
@@ -971,12 +1046,13 @@ class _DesktopMetadataProcessorState
                 child: TextButton.icon(
                   onPressed: _busy ? null : () => setState(() => _tab = 0),
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text(l10nNow.desktopViewAndEditMetadata),
+                  label: Text(context.l10n.desktopViewAndEditMetadata),
                 ),
               ),
             const SizedBox(height: 8),
             Text(
-              l10nNow
+              context
+                  .l10n
                   .desktopExportPNGCopiesDuplicateFilenamesAreNumberedAutomatically,
             ),
           ],
@@ -987,7 +1063,9 @@ class _DesktopMetadataProcessorState
         onPressed: _busy || _selected.isEmpty ? null : _startBatch,
         icon: const Icon(Icons.play_arrow),
         label: Text(
-          '开始批量处理${_selected.isEmpty ? '' : '（${_selected.length} 张）'}',
+          _selected.isEmpty
+              ? context.l10n.metaStartBatch
+              : '${context.l10n.metaStartBatch} (${context.l10n.imagesN(_selected.length)})',
         ),
       ),
     ],
@@ -1020,7 +1098,7 @@ class _DesktopMetadataProcessorState
         children: [
           Expanded(
             child: Text(
-              '图片预览 · ${_files.length} 张 · 已选 ${_selected.length}',
+              context.l10n.metaBatchSelected(_files.length, _selected.length),
               style: context.texts.bodySmall,
             ),
           ),
@@ -1035,11 +1113,15 @@ class _DesktopMetadataProcessorState
                         _selected.addAll(_files.map((f) => f.path));
                       }
                     }),
-              child: Text(_selected.length == _files.length ? '取消全选' : '全选'),
+              child: Text(
+                _selected.length == _files.length
+                    ? context.l10n.deselectAll
+                    : context.l10n.selectAll,
+              ),
             ),
           if (_files.isNotEmpty) ...[
             IconButton(
-              tooltip: l10nNow.desktopPreviousImageLabelLabel,
+              tooltip: context.l10n.desktopPreviousImageLabelLabel,
               onPressed: () {
                 _previewFocus.requestFocus();
                 _movePreview(-1);
@@ -1047,7 +1129,7 @@ class _DesktopMetadataProcessorState
               icon: const Icon(Icons.chevron_left),
             ),
             IconButton(
-              tooltip: l10nNow.desktopNextImageLabelLabel,
+              tooltip: context.l10n.desktopNextImageLabelLabel,
               onPressed: () {
                 _previewFocus.requestFocus();
                 _movePreview(1);
@@ -1068,8 +1150,8 @@ class _DesktopMetadataProcessorState
           ),
           child: Text(
             _input.text.trim().isEmpty
-                ? '选择输入文件夹或从历史选图，在这里预览图片'
-                : '没有图片，请确认路径后刷新（不含子文件夹）',
+                ? context.l10n.metaPreviewEmpty
+                : context.l10n.metaPreviewNoFiles,
           ),
         )
       else
@@ -1289,7 +1371,7 @@ class _DesktopMetadataProcessorState
   }
 
   Widget _results() => _card(
-    '处理结果',
+    context.l10n.metaResults,
     Column(
       key: const ValueKey('metadata-results'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1305,16 +1387,16 @@ class _DesktopMetadataProcessorState
             child: TextButton(
               onPressed: () {
                 _job?.cancel();
-                setState(() => _status = '正在完成当前图片，随后取消…');
+                setState(() => _status = context.l10n.metaCancelling);
               },
-              child: Text(l10nNow.desktopCancelProcessing),
+              child: Text(context.l10n.desktopCancelProcessing),
             ),
           ),
         if (_result case final result?) ...[
           if (result.outputs.isNotEmpty) ...[
             const SizedBox(height: 10),
             SelectableText(
-              '保存位置：$_lastDirectory',
+              context.l10n.metaSavedAt(_lastDirectory!),
               style: context.texts.bodySmall,
             ),
             Align(
@@ -1322,13 +1404,13 @@ class _DesktopMetadataProcessorState
               child: TextButton.icon(
                 onPressed: _openOutput,
                 icon: const Icon(Icons.folder_open, size: 18),
-                label: Text(l10nNow.desktopOpenOutputFolder),
+                label: Text(context.l10n.desktopOpenOutputFolder),
               ),
             ),
             ExpansionTile(
               key: const PageStorageKey('metadata-exported-files'),
               tilePadding: EdgeInsets.zero,
-              title: Text(l10nNow.desktopExportedFiles),
+              title: Text(context.l10n.desktopExportedFiles),
               children: [
                 SelectableText(
                   result.outputs.join('\n'),
@@ -1342,7 +1424,9 @@ class _DesktopMetadataProcessorState
               key: const PageStorageKey('metadata-export-errors'),
               initiallyExpanded: true,
               tilePadding: EdgeInsets.zero,
-              title: Text('失败详情（${result.errors.length}）'),
+              title: Text(
+                context.l10n.metaFailureDetails(result.errors.length),
+              ),
               children: [
                 SelectableText(
                   result.errors.join('\n'),

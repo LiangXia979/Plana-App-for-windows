@@ -32,6 +32,22 @@ enum GenModule {
   kreaPrompt,
 }
 
+Map<String, Object> generationReferenceCounts(GenerateState value) {
+  final model = value.params.model;
+  final images = value.charRefs.where(
+    (item) => item.image != null || item.imageHash != null,
+  );
+  return {
+    'model': modelsOf(providerOfModel(model), nai5: true).contains(model)
+        ? model
+        : 'other',
+    'references': images.length,
+    'enabledReferences': images.where((item) => item.enabled).length,
+    'img2imgEnabled': value.img2img != null,
+    'img2imgImage': value.img2img?.image != null,
+  };
+}
+
 /// 注册表条目:图标与名称同主页卡片,管理页与卡片一眼对上。
 class GenModuleDef {
   const GenModuleDef(

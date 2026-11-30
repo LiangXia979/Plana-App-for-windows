@@ -1,15 +1,24 @@
 import '../../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/google_drive.dart';
+import '../../core/net/backend_client.dart';
 import '../inspiration/codex/codex_favorites.dart';
 import '../inspiration/tag_cloud_backup.dart';
 import '../inspiration/tag_library.dart';
 import '../inspiration/tag_models.dart';
 import '../vibe_library/vibe_library.dart';
+import '../vibe_library/naiv4vibe_codec.dart' show canonicalVibeExport;
+import 'drive_backup_merge.dart';
+import 'drive_crypto.dart';
+import 'drive_vault.dart';
 import 'local_backup.dart';
 
 /// 进度:阶段名、件数、字节数(没有字节数的阶段传 0)。
@@ -33,9 +42,15 @@ class DriveBackupPlan {
     required this.vibesToSend,
     required this.free,
     required this.tagCount,
+    required this.scope,
+    required this.previous,
+    required this.versions,
+    required this.localTags,
+    required this.tagState,
+    required this.vibeState,
   });
 
-  final DriveClient drive;
+  final DriveFiles drive;
 
   /// 比对时云端硬盘里已有的文件。
   final List<DriveFile> files;
@@ -55,6 +70,22 @@ class DriveBackupPlan {
   final int? free;
 
   final int tagCount;
+  final String scope;
+  final Map<String, dynamic>? previous;
+  final Map<String, String> versions;
+  final Map<String, dynamic> localTags;
+  final TagLibraryState tagState;
+  final List<VibeEntry> vibeState;
+
+  bool get hasTags =>
+      tagCount > 0 ||
+      previous?['inspiration'] != null ||
+      (localTags['codex_favorites'] as List).isNotEmpty ||
+      (localTags['custom']['defs'] as List).isNotEmpty ||
+      (localTags['pools'] as Map).isNotEmpty;
+  bool get hasVibes => vibeState.isNotEmpty || previous?['vibes'] != null;
+  int get cloudTagCount => DriveBackup._entryCount(previous?['inspiration']);
+  int get cloudVibeCount => _vibeList(previous).length;
 
   int get previewBytes => previewsToSend.values.fold(0, (a, p) => a + p.size);
 
@@ -69,14 +100,26 @@ typedef DriveSection = ({int count, DateTime at});
 
 /// 云端硬盘里最新的那份备份。
 class DriveSnapshot {
-  DriveSnapshot._(this.drive, this.at, this.body, this.ids);
+  DriveSnapshot._(
+    this.drive,
+    this.at,
+    this.body,
+    this.ids,
+    this.scope,
+    this.versions,
+    this.fromCompatible,
+  );
+  final bool fromCompatible;
+  final Map<String, String> versions;
 
-  final DriveClient drive;
+  final String scope;
+
+  final DriveFiles drive;
   final DateTime at;
   final Map<String, dynamic> body;
 
   /// 文件名 → id。
-  final Map<String, String> ids;
+  final DriveAssetIndex ids;
 
   Map<String, dynamic>? get inspiration =>
       body['inspiration'] is Map<String, dynamic>
@@ -92,34 +135,185 @@ List<Map<String, dynamic>> _vibeList(Map<String, dynamic>? body) => [
     if (v is Map<String, dynamic> && v['key'] is String) v,
 ];
 
-final driveBackupProvider = Provider<DriveBackup>(DriveBackup.new);
+Map<String, dynamic> _identifiedVibe(Map<String, dynamic> raw, String id) {
+  final embedded = raw['id'];
+  if (embedded != null && embedded != '' && embedded != id) {
+    throw const FormatException('Drive Vibe ID mismatch');
+  }
+  return {...canonicalVibeExport(raw), 'id': id};
+}
+
+String _contentKey(Map<String, dynamic> raw) => driveDigest(raw);
+
+Future<String> _sourceVibeKey(VibeRawSource source, String id) => Isolate.run(
+  () => _contentKey(_identifiedVibe(readRawMergedSync(source), id)),
+);
+
+Future<Uint8List> _serializeVibe(VibeRawSource source, String id, String key) =>
+    Isolate.run(() {
+      final raw = _identifiedVibe(readRawMergedSync(source), id);
+      if (_contentKey(raw) != key) {
+        throw const FormatException('Vibe changed during backup');
+      }
+      return utf8.encode(jsonEncode(raw));
+    });
+
+Future<String> _downloadedVibeKey(Uint8List bytes, String id) => Isolate.run(
+  () => _contentKey(
+    _identifiedVibe(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>, id),
+  ),
+);
+
+Future<({Uint8List bytes, String key})> _checkDownloadedVibe(
+  Uint8List bytes,
+  String id,
+  String? expected,
+) => Isolate.run(() {
+  final raw = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+  final identified = _identifiedVibe(raw, id);
+  final fingerprint = _contentKey(identified);
+  if (expected != null && expected != fingerprint) {
+    throw const FormatException('Invalid Drive Vibe content');
+  }
+  return (
+    bytes: raw['id'] == id ? bytes : utf8.encode(jsonEncode(identified)),
+    key: fingerprint,
+  );
+});
+
+// Stage incoming assets before publishing their manifest. A missing or corrupt
+// phone download leaves the previous backup and the local ledger usable.
+class _DriveDownloads {
+  _DriveDownloads(this.root);
+  final Directory root;
+  final previews = <String, File>{};
+  final vibes = <String, File>{};
+
+  Future<void> preparePreviews(
+    Set<String> names,
+    DriveFiles drive,
+    DriveAssetIndex ids,
+  ) async {
+    if (names.isEmpty) return;
+    final hashes = await PreviewHashes.open();
+    for (final name in names) {
+      final sha = name.substring(2);
+      if (previews.containsKey(sha)) continue;
+      final known = hashes.pathOf(sha);
+      if (known != null && await hashes.shaOf(known) == sha) {
+        previews[sha] = File(known);
+        continue;
+      }
+      final id = ids[name];
+      if (id == null) throw FormatException(l10nNow.driveSyncInvalid);
+      final data = await drive.download(id);
+      if (sha256.convert(data).toString() != sha) {
+        throw FormatException(l10nNow.driveSyncInvalid);
+      }
+      previews[sha] = await File('${root.path}/$name').writeAsBytes(data);
+    }
+  }
+
+  Future<void> prepareVibes(
+    Iterable<dynamic> rows,
+    DriveFiles drive,
+    DriveAssetIndex ids,
+    Map<String, String> versions,
+  ) async {
+    for (final row in rows) {
+      final key = row['key'] as String, id = row['id'] as String;
+      if (vibes.containsKey(key)) continue;
+      final fileId = ids['v_$key'];
+      if (fileId == null) throw FormatException(l10nNow.driveSyncInvalid);
+      final data = await _checkDownloadedVibe(
+        await drive.download(fileId),
+        id,
+        drive is EncryptedDriveFiles ? key : versions[key],
+      );
+      versions[key] = data.key;
+      vibes[key] = await File(
+        '${root.path}/v_${driveDigest(key)}',
+      ).writeAsBytes(data.bytes);
+    }
+  }
+}
+
+String _vibeStamp(Object? value, Map<String, String> versions) {
+  final row = value as Map;
+  return driveDigest([versions[row['key']] ?? row['key'], row['name']]);
+}
+
+final driveBackupProvider = Provider<DriveBackup>(
+  (ref) => DriveBackup(ref, vaults: ref.watch(driveVaultSettingsProvider)),
+);
 
 /// Google 云端硬盘备份,存在本 App 的隐藏数据区(平铺):
 /// ```
 /// p_<sha256>           预览原图,传过就不再传
-/// v_<版本键>            一条 Vibe(.naiv4vibe 内容,见 VibeLibrary.backupKey)
+/// v_<版本键>            一条 Vibe(.naiv4vibe 内容,兼容旧版本键)
 /// backup_<毫秒>.json    清单:{identifier, version, createdAt, inspiration?, vibes?}
 /// ```
 /// 清单里的灵感库与本地备份包的 `inspiration.json` 同形,预览写成 sha 引用。
 /// 先传缺的文件、最后写清单:中途断了,旧清单引用的文件都还在。清单留最近 [_keep] 份,
-/// 哪份都不引用的文件在写完新清单后删掉。
+/// 过期清单独有的文件在新清单写入后清理。
 class DriveBackup {
   /// [client] 仅供测试替换云端硬盘接口。
-  DriveBackup(this.ref, {this._client});
+  DriveBackup(this.ref, {this._client, String? syncScope, this.vaults})
+    : _testScope = syncScope;
 
   final Ref ref;
+  final DriveVaultSettings? vaults;
   final DriveClient Function(bool interactive)? _client;
+  final String? _testScope;
+  String get accountScope =>
+      _testScope ??
+      ref.read(googleDriveAuthProvider.notifier).backupScope ??
+      (throw const DriveException('请连接 Google 账号'));
+  String? get vaultId => vaults?.selected(accountScope);
+  String get _scope {
+    final account = accountScope, id = vaults?.selected(account);
+    return id == null ? account : jsonEncode([account, 'vault-v1', id]);
+  }
+
+  void _checkScope(String expected, {bool fromCompatible = false}) {
+    if (expected != (fromCompatible ? accountScope : _scope)) {
+      throw DriveException(l10nNow.driveSyncChanged);
+    }
+  }
+
+  static final _busyScopes = <String>{};
 
   static const _keep = 3;
   static const _manifestPrefix = 'backup_';
 
   /// [interactive] = 第一次取令牌时允许弹授权(用户刚点过按钮)。
-  DriveClient _open({bool interactive = false}) =>
+  DriveClient _raw({bool interactive = false}) =>
       _client?.call(interactive) ??
       DriveClient(
         ref.read(googleDriveAuthProvider.notifier),
         interactive: interactive,
       );
+  DriveVaultRepository vaultRepository() =>
+      DriveVaultRepository(_raw(interactive: true));
+
+  Future<DriveFiles> _open({bool interactive = false}) async {
+    final scope = accountScope, id = await vaults?.active(scope);
+    if (scope != accountScope || vaultId != id) throw VaultProblem.changed;
+    final raw = _raw(interactive: interactive);
+    if (id == null) return raw;
+    try {
+      final key = await vaults!.keyFor(scope, id);
+      final repo = DriveVaultRepository(raw);
+      final file =
+          repo.choose(await repo.headers(), id) ?? (throw VaultProblem.missing);
+      await (await repo.read(file)).verify(key);
+      if (scope != accountScope || vaultId != id) throw VaultProblem.changed;
+      return EncryptedDriveFiles(raw, key);
+    } catch (e) {
+      raw.close();
+      throw DriveException(vaultErrorText(e));
+    }
+  }
 
   static int? _manifestAt(String name) =>
       name.startsWith(_manifestPrefix) && name.endsWith('.json')
@@ -129,26 +323,38 @@ class DriveBackup {
       : null;
 
   /// 清单,新的在前。
-  static List<(DriveFile, int)> _manifests(List<DriveFile> files) => [
-    for (final f in files)
-      if (_manifestAt(f.name) case final int at) (f, at),
-  ]..sort((a, b) => b.$2.compareTo(a.$2));
+  static List<(DriveFile, int)> _manifests(List<DriveFile> files) =>
+      [
+        for (final f in files)
+          if (_manifestAt(f.name) case final int at) (f, at),
+      ]..sort(
+        (a, b) =>
+            a.$2 == b.$2 ? b.$1.id.compareTo(a.$1.id) : b.$2.compareTo(a.$2),
+      );
 
   static Future<Map<String, dynamic>> _readManifest(
-    DriveClient drive,
+    DriveFiles drive,
     String id,
   ) async {
     final j = jsonDecode(utf8.decode(await drive.download(id)));
     if (j is! Map<String, dynamic> ||
-        j['identifier'] != kLocalBackupIdentifier) {
-      throw const FormatException('云端硬盘里的备份损坏');
+        j['identifier'] != kLocalBackupIdentifier ||
+        j['version'] != kLocalBackupVersion ||
+        (j['inspiration'] != null &&
+            j['inspiration'] is! Map<String, dynamic>) ||
+        (j['vibes'] != null &&
+            (j['vibes'] is! List ||
+                (j['vibes'] as List).any(
+                  (v) => v is! Map || v['id'] is! String || v['key'] is! String,
+                )))) {
+      throw FormatException(l10nNow.driveSyncInvalid);
     }
     return j;
   }
 
   /// 最新那份备份里灵感库、Vibe 各自的条数和备份时间;没备份过的块为 null。
   Future<({DriveSection? tags, DriveSection? vibes})> status() async {
-    final drive = _open();
+    final drive = await _open();
     try {
       final ms = _manifests(await drive.list(nameContains: _manifestPrefix));
       if (ms.isEmpty) return (tags: null, vibes: null);
@@ -183,19 +389,85 @@ class DriveBackup {
     },
   };
 
+  Map<String, dynamic> _localTags(Map<String, String> hashes) {
+    final lib = ref.read(tagLibraryProvider.notifier);
+    final refs = {for (final e in hashes.entries) e.key: previewRef(e.value)};
+    return {
+      'categories': lib.encodeBackup(refs: refs),
+      'custom': lib.encodeCustom(refs: refs),
+      'pools': lib.encodePools(),
+      'codex_favorites': ref
+          .read(codexFavoritesProvider.notifier)
+          .encodeBackup(),
+    };
+  }
+
+  static Map<String, dynamic> _vibesById(Map<String, dynamic>? body) {
+    final result = <String, dynamic>{};
+    final keys = <String>{};
+    for (final row in _vibeList(body)) {
+      final id = row['id'];
+      if (id is! String ||
+          id.isEmpty ||
+          result.containsKey(id) ||
+          !keys.add(row['key'] as String)) {
+        throw FormatException(l10nNow.driveSyncInvalid);
+      }
+      result[id] = row;
+    }
+    return result;
+  }
+
+  static Map<String, String> _contentVersions(List<DriveFile> files) => {
+    for (final file in files)
+      if (file.props['contentSha256'] case final key?
+          when file.name == 'v_$key')
+        key: key,
+  };
+
+  static Future<void> _identifyLegacyVibes(
+    DriveFiles drive,
+    DriveAssetIndex ids,
+    Map<String, dynamic>? previous,
+    Set<String> localIds,
+    Map<String, String> versions,
+  ) async {
+    for (final row in _vibeList(previous)) {
+      final key = row['key'] as String, id = row['id'] as String;
+      if (drive is EncryptedDriveFiles) {
+        drive.key.assetName('v_$key');
+        versions[key] = key;
+        continue;
+      }
+      if (versions.containsKey(key) || !localIds.contains(id)) continue;
+      final fileId = ids['v_$key'];
+      if (fileId == null) throw FormatException(l10nNow.driveSyncInvalid);
+      final bytes = await drive.download(fileId);
+      versions[key] = await _downloadedVibeKey(bytes, id);
+    }
+  }
+
   Future<DriveBackupPlan> plan({
     void Function(String label, int done, int total)? onProgress,
   }) async {
-    final state = await ref.read(tagLibraryProvider.future);
+    await ref.read(tagLibraryProvider.future);
     await ref.read(codexFavoritesProvider.future);
-    final vibeList = await ref.read(vibeLibraryProvider.future);
-    final drive = _open(interactive: true);
+    await ref.read(vibeLibraryProvider.future);
+    final drive = await _open(interactive: true);
+    final scope = _scope;
     try {
       onProgress?.call('读取云端硬盘', 0, 0);
       final files = await drive.list();
       final free = await drive.free();
-      final names = {for (final f in files) f.name};
-
+      _checkScope(scope);
+      final ledger = await DriveLedger.open(scope);
+      final ids = DriveAssetIndex(drive, files);
+      final head = _manifests(files).firstOrNull;
+      final previous = head == null
+          ? null
+          : await _readManifest(drive, head.$1.id);
+      final state = ref.read(tagLibraryProvider).requireValue;
+      final vibeList = ref.read(vibeLibraryProvider).requireValue;
       final paths = ref
           .read(tagLibraryProvider.notifier)
           .localPreviewFiles()
@@ -207,34 +479,51 @@ class DriveBackup {
       );
       final shaOf = <String, String>{};
       final toSend = <String, ({String path, int size})>{};
-      for (var i = 0; i < paths.length; i++) {
-        onProgress?.call('比对', i + 1, paths.length + vibeList.length);
-        try {
-          final sha = await hashes.shaOf(paths[i]);
-          if (sha == null) continue;
-          shaOf[paths[i]] = sha;
-          if (!names.contains('p_$sha') && !toSend.containsKey(sha)) {
-            toSend[sha] = (path: paths[i], size: await File(paths[i]).length());
-          }
-        } catch (_) {} // 读不出的那张当没有
+      for (final path in paths) {
+        final sha = await hashes.shaOf(path);
+        if (sha == null) continue;
+        shaOf[path] = sha;
+        if (!ids.containsKey('p_$sha') && !toSend.containsKey(sha)) {
+          toSend[sha] = (path: path, size: await File(path).length());
+        }
       }
       await hashes.save();
-
+      final tags = _localTags(shaOf);
       final lib = ref.read(vibeLibraryProvider.notifier);
       final vibes = <({VibeEntry entry, String key})>[];
-      for (var i = 0; i < vibeList.length; i++) {
+      for (final (i, entry) in vibeList.indexed) {
         onProgress?.call(
           '比对',
           paths.length + i + 1,
           paths.length + vibeList.length,
         );
         try {
+          final source = await lib.rawSourceOf(entry);
           vibes.add((
-            entry: vibeList[i],
-            key: await lib.backupKey(vibeList[i]),
+            entry: entry,
+            key: await _sourceVibeKey(source, entry.id),
           ));
-        } catch (_) {} // 文件不在了:不备份
+        } on FileSystemException {
+          // Allow the inspiration section to proceed. A selected Vibe section
+          // with an unreadable entry is rejected before publishing.
+        } on FormatException {
+          continue;
+        }
       }
+      final versions = {...ledger.versions, ..._contentVersions(files)};
+      try {
+        await _identifyLegacyVibes(drive, ids, previous, {
+          for (final e in vibes) e.entry.id,
+        }, versions);
+      } on FormatException {
+        // A selected Vibe backup verifies the cloud files again.
+      } on DriveException {
+        // The size estimate can conservatively include unverified legacy blobs.
+      }
+      final available = {
+        for (final k in versions.keys)
+          if (ids.containsKey('v_$k')) versions[k],
+      };
       return DriveBackupPlan._(
         drive: drive,
         files: files,
@@ -243,10 +532,17 @@ class DriveBackup {
         vibes: vibes,
         vibesToSend: {
           for (final v in vibes)
-            if (!names.contains('v_${v.key}')) v.key,
+            if (!ids.containsKey('v_${v.key}') && !available.contains(v.key))
+              v.key,
         },
         free: free,
         tagCount: state.entries.length,
+        scope: scope,
+        previous: previous,
+        versions: versions,
+        localTags: tags,
+        tagState: state,
+        vibeState: vibeList,
       );
     } catch (_) {
       drive.close();
@@ -254,8 +550,128 @@ class DriveBackup {
     }
   }
 
-  /// 按 [plan] 备份。没选的那块沿用上一份清单里的。
-  /// → (灵感库条数, 新传预览, 没传上的预览, 新传 Vibe, 没传上的 Vibe)
+  void _checkTagState(DriveBackupPlan plan) {
+    if (!identical(ref.read(tagLibraryProvider).requireValue, plan.tagState) ||
+        driveDigest(ref.read(codexFavoritesProvider.notifier).encodeBackup()) !=
+            driveDigest(plan.localTags['codex_favorites'])) {
+      throw DriveException(l10nNow.driveSyncChanged);
+    }
+  }
+
+  void _checkVibeState(DriveBackupPlan plan) {
+    if (plan.vibes.length != plan.vibeState.length) {
+      throw FormatException(l10nNow.driveSyncInvalid);
+    }
+    if (!identical(
+      ref.read(vibeLibraryProvider).requireValue,
+      plan.vibeState,
+    )) {
+      throw DriveException(l10nNow.driveSyncChanged);
+    }
+  }
+
+  Future<int> _sendPreviews(
+    DriveBackupPlan plan,
+    DriveAssetIndex ids,
+    Set<String> needed,
+    DriveProgress? progress,
+  ) async {
+    final paths = {for (final e in plan.shaOf.entries) 'p_${e.value}': e.key};
+    final todo = needed.where((name) => !ids.containsKey(name)).toList();
+    final total = todo.length;
+    var done = 0, bytes = 0;
+    final inFlight = <String, int>{};
+    void report() => progress?.call(
+      '上传预览',
+      done,
+      total,
+      bytes + inFlight.values.fold(0, (a, b) => a + b),
+      plan.previewBytes,
+    );
+    Future<void> worker() async {
+      while (todo.isNotEmpty) {
+        final name = todo.removeLast();
+        final path = paths[name];
+        if (path == null) {
+          // An older backup may reference a Plana-hosted preview without
+          // including a Drive blob. Fetch and verify it before publishing.
+          final sha = name.substring(2);
+          final data = await ref
+              .read(backendClientProvider)
+              .fetchTagPreview(sha);
+          if (sha256.convert(data).toString() != sha) {
+            throw FormatException(l10nNow.driveSyncInvalid);
+          }
+          _checkScope(plan.scope);
+          ids[name] = await plan.drive.createBytes(name, data);
+          bytes += data.length;
+          done++;
+          report();
+          continue;
+        }
+        final file = File(path);
+        if (plan.drive is! EncryptedDriveFiles &&
+            'p_${await sha256.bind(file.openRead()).first}' != name) {
+          throw DriveException(l10nNow.driveSyncChanged);
+        }
+        _checkScope(plan.scope);
+        ids[name] = await plan.drive.createFile(
+          name,
+          file,
+          onSent: (n) {
+            inFlight[name] = n;
+            report();
+          },
+        );
+        bytes += inFlight.remove(name) ?? 0;
+        done++;
+        report();
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 3; i++) worker()]);
+    return done;
+  }
+
+  Future<int> _sendVibes(
+    DriveBackupPlan plan,
+    DriveAssetIndex ids,
+    DriveRows result,
+    DriveProgress? progress,
+  ) async {
+    final local = {for (final v in plan.vibes) v.key: v.entry};
+    final todo = {
+      for (final row in result.values)
+        if (!ids.containsKey('v_${row['key']}')) row['key'] as String,
+    };
+    var done = 0, bytes = 0;
+    for (final key in todo) {
+      final entry = local[key];
+      if (entry == null) throw FormatException(l10nNow.driveSyncInvalid);
+      final source = await ref
+          .read(vibeLibraryProvider.notifier)
+          .rawSourceOf(entry);
+      final data = await _serializeVibe(source, entry.id, key);
+      _checkScope(plan.scope);
+      ids['v_$key'] = await plan.drive.createBytes(
+        'v_$key',
+        data,
+        mime: 'application/json',
+        props: {'contentSha256': key},
+        onSent: (n) => progress?.call(
+          '上传 Vibe',
+          done,
+          todo.length,
+          bytes + n,
+          plan.vibeBytes,
+        ),
+      );
+      bytes += data.length;
+      progress?.call('上传 Vibe', ++done, todo.length, bytes, plan.vibeBytes);
+    }
+    return done;
+  }
+
   Future<
     ({
       int entries,
@@ -263,217 +679,402 @@ class DriveBackup {
       int previewsFailed,
       int vibes,
       int vibesFailed,
+      int receivedEntries,
+      int receivedVibes,
     })
   >
   backup(
     DriveBackupPlan plan, {
     required bool inspiration,
     required bool vibes,
+    bool overwrite = false,
     DriveProgress? onProgress,
   }) async {
     final drive = plan.drive;
     try {
-      final manifests = _manifests(plan.files);
-      Map<String, dynamic>? prev;
-      if (manifests.isNotEmpty) {
-        try {
-          prev = await _readManifest(drive, manifests.first.$1.id);
-        } on FormatException {
-          prev = null; // 坏了:当没有,这次也不删旧文件(见 _prune)
-        }
-      }
-
-      // 预览:三张一起传;断网就整次停下,空间满了剩下的不再传
-      final failedShas = <String>{};
-      var sentPreviews = 0;
-      if (inspiration) {
-        final todo = plan.previewsToSend.entries.toList();
-        final total = todo.length;
-        final bytesTotal = plan.previewBytes;
-        var done = 0, bytesDone = 0;
-        final inFlight = <String, int>{};
-        Object? stop;
-        void report() => onProgress?.call(
-          '上传预览',
-          done,
-          total,
-          bytesDone + inFlight.values.fold(0, (a, b) => a + b),
-          bytesTotal,
-        );
-        Future<void> worker() async {
-          while (todo.isNotEmpty) {
-            final MapEntry(key: sha, value: pic) = todo.removeLast();
-            if (stop != null) {
-              failedShas.add(sha);
-              continue;
-            }
-            try {
-              await drive.createFile(
-                'p_$sha',
-                File(pic.path),
-                onSent: (n) {
-                  inFlight[sha] = n;
-                  report();
-                },
-              );
-              sentPreviews++;
-            } on DriveException catch (e) {
-              failedShas.add(sha);
-              if (e.status == null || e.status == 403) stop = e;
-            } catch (_) {
-              failedShas.add(sha);
-            }
-            inFlight.remove(sha);
-            bytesDone += pic.size;
-            done++;
-            report();
-          }
-        }
-
-        report();
-        await Future.wait([for (var i = 0; i < 3; i++) worker()]);
-        if (stop case final DriveException e when e.status == null) throw e;
-      }
-
-      // Vibe:传缺的;没传上的沿用上一份清单里同 id 的那版
-      final vibeRows = <Map<String, dynamic>>[];
-      var sentVibes = 0, failedVibes = 0;
-      if (vibes) {
-        final prevById = {for (final v in _vibeList(prev)) '${v['id']}': v};
-        final lib = ref.read(vibeLibraryProvider.notifier);
-        final todo = [
+      return await _withLedger(plan.scope, (ledger, downloads) async {
+        final versions = {...ledger.versions, ...plan.versions};
+        final localTags = DriveInspiration.rows(plan.localTags);
+        final localVibes = {
           for (final v in plan.vibes)
-            if (plan.vibesToSend.contains(v.key)) v.entry.sizeBytes,
-        ];
-        final total = todo.length;
-        final bytesTotal = todo.fold(0, (a, b) => a + b);
-        var done = 0, bytesDone = 0;
-        for (final (:entry, :key) in plan.vibes) {
-          var row = <String, dynamic>{
-            'key': key,
-            'id': entry.id,
-            'name': entry.name,
-            'bytes': entry.sizeBytes,
-          };
-          if (plan.vibesToSend.contains(key)) {
-            onProgress?.call('上传 Vibe', done, total, bytesDone, bytesTotal);
-            try {
-              final bytes = utf8.encode(
-                jsonEncode(await lib.rawForUpload(entry)),
-              );
-              await drive.createBytes(
-                'v_$key',
-                bytes,
-                mime: 'application/json',
-                onSent: (n) => onProgress?.call(
-                  '上传 Vibe',
-                  done,
-                  total,
-                  bytesDone + (n * entry.sizeBytes ~/ bytes.length),
-                  bytesTotal,
-                ),
-              );
-              sentVibes++;
-            } on DriveException catch (e) {
-              if (e.status == null) rethrow;
-              failedVibes++;
-              row = prevById[entry.id] ?? const {};
-            } catch (_) {
-              failedVibes++;
-              row = prevById[entry.id] ?? const {};
-            }
-            done++;
-            bytesDone += entry.sizeBytes;
-            onProgress?.call('上传 Vibe', done, total, bytesDone, bytesTotal);
+            v.entry.id: <String, dynamic>{
+              'key': v.key,
+              'id': v.entry.id,
+              'name': v.entry.name,
+              'bytes': v.entry.sizeBytes,
+            },
+        };
+        String vibeStamp(Object? value) => _vibeStamp(value, versions);
+
+        var sentPreviews = 0, sentVibes = 0;
+        String? competing;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          if (inspiration) _checkTagState(plan);
+          if (vibes) _checkVibeState(plan);
+          final files = await drive.list();
+          versions.addAll(_contentVersions(files));
+          final ids = DriveAssetIndex(drive, files);
+          final manifests = _manifests(files), head = manifests.firstOrNull;
+          if (overwrite &&
+              head?.$1.id != _manifests(plan.files).firstOrNull?.$1.id) {
+            throw DriveException(l10nNow.driveSyncChanged);
           }
-          if (row.isNotEmpty) vibeRows.add(row);
-        }
-      }
-
-      onProgress?.call('写入清单', 0, 0, 0, 0);
-      final lib = ref.read(tagLibraryProvider.notifier);
-      final refs = {
-        for (final e in plan.shaOf.entries)
-          if (!failedShas.contains(e.value)) e.key: previewRef(e.value),
-      };
-      final now = DateTime.now();
-      final ms = now.millisecondsSinceEpoch;
-      final prevAt = manifests.isEmpty ? ms : manifests.first.$2;
-      final body = <String, dynamic>{
-        'identifier': kLocalBackupIdentifier,
-        'version': kLocalBackupVersion,
-        'createdAt': now.toIso8601String(),
-        'inspirationAt': inspiration ? ms : prev?['inspirationAt'] ?? prevAt,
-        'vibesAt': vibes ? ms : prev?['vibesAt'] ?? prevAt,
-        'inspiration': inspiration
-            ? {
-                'categories': lib.encodeBackup(refs: refs),
-                'custom': lib.encodeCustom(refs: refs),
-                'pools': lib.encodePools(),
-                'codex_favorites': ref
-                    .read(codexFavoritesProvider.notifier)
-                    .encodeBackup(),
+          final baseId = competing ?? head?.$1.id;
+          final previous = baseId == null
+              ? null
+              : await _readManifest(drive, baseId);
+          if (vibes) {
+            await _identifyLegacyVibes(
+              drive,
+              ids,
+              previous,
+              localVibes.keys.toSet(),
+              versions,
+            );
+          }
+          final remoteTags = previous?['inspiration'] as Map<String, dynamic>?;
+          final tags = DriveMerge(
+            localTags,
+            overwrite || !inspiration ? {} : DriveInspiration.rows(remoteTags),
+            overwrite || remoteTags == null
+                ? DriveBaseline()
+                : ledger.baseline('tags'),
+          );
+          final remoteVibes = vibes
+              ? _vibesById(previous)
+              : <String, dynamic>{};
+          final mergedVibes = DriveMerge(
+            localVibes,
+            overwrite ? {} : remoteVibes,
+            overwrite || previous?['vibes'] == null
+                ? DriveBaseline()
+                : ledger.baseline('vibes'),
+            fingerprint: vibeStamp,
+          );
+          final section = inspiration
+              ? DriveInspiration.section(
+                  tags.rows,
+                  local: plan.localTags,
+                  remote: remoteTags,
+                )
+              : remoteTags;
+          if (inspiration) {
+            if (plan.shaOf.length !=
+                ref
+                    .read(tagLibraryProvider.notifier)
+                    .localPreviewFiles()
+                    .length) {
+              throw FormatException(l10nNow.driveSyncInvalid);
+            }
+            final needed = _entryPreviewNames(tags.rows);
+            sentPreviews += await _sendPreviews(plan, ids, needed, onProgress);
+          }
+          if (vibes) {
+            final aliases = {
+              for (final e in versions.entries)
+                if (ids.containsKey('v_${e.key}')) e.value: e.key,
+            };
+            for (final id in mergedVibes.rows.keys.toList()) {
+              final row = mergedVibes.rows[id] as Map<String, dynamic>;
+              if (aliases[row['key']] case final oldKey?
+                  when !ids.containsKey('v_${row['key']}')) {
+                mergedVibes.rows[id] = {...row, 'key': oldKey};
               }
-            : prev?['inspiration'],
-        'vibes': vibes ? vibeRows : prev?['vibes'],
-      };
-      await drive.createBytes(
-        '$_manifestPrefix$ms.json',
-        utf8.encode(jsonEncode(body)),
-        mime: 'application/json',
-        props: _sections(body, ms),
-      );
+            }
+            sentVibes += await _sendVibes(
+              plan,
+              ids,
+              mergedVibes.rows,
+              onProgress,
+            );
+          }
+          if (inspiration && tags.incoming.isNotEmpty) {
+            final needed = _entryPreviewNames(tags.incoming);
+            await downloads.preparePreviews(needed, drive, ids);
+          }
+          if (vibes) {
+            await downloads.prepareVibes(
+              mergedVibes.incoming.values,
+              drive,
+              ids,
+              versions,
+            );
+          }
+          final before = _manifests(
+            await drive.list(nameContains: _manifestPrefix),
+          );
+          _checkScope(plan.scope);
+          if (before.firstOrNull?.$1.id != head?.$1.id) {
+            competing = null;
+            continue;
+          }
+          if (inspiration) _checkTagState(plan);
+          if (vibes) _checkVibeState(plan);
+          final now = DateTime.now().millisecondsSinceEpoch;
+          final ms = head == null || now > head.$2 ? now : head.$2 + 1;
+          final body = <String, dynamic>{
+            ...?previous,
+            'identifier': kLocalBackupIdentifier,
+            'version': kLocalBackupVersion,
+            'createdAt': DateTime.fromMillisecondsSinceEpoch(
+              ms,
+            ).toIso8601String(),
+            'inspirationAt': inspiration
+                ? ms
+                : previous?['inspirationAt'] ?? head?.$2,
+            'vibesAt': vibes ? ms : previous?['vibesAt'] ?? head?.$2,
+            'inspiration': section,
+            'vibes': vibes
+                ? mergedVibes.rows.values.toList()
+                : previous?['vibes'],
+          };
+          onProgress?.call('写入清单', 0, 0, 0, 0);
+          final written = await drive.createBytes(
+            '$_manifestPrefix$ms.json',
+            utf8.encode(jsonEncode(body)),
+            mime: 'application/json',
+            props: _sections(body, ms),
+          );
+          final after = _manifests(
+            await drive.list(nameContains: _manifestPrefix),
+          );
+          _checkScope(plan.scope);
+          final knownIds = {written, for (final m in before) m.$1.id};
+          final other = after
+              .where((m) => !knownIds.contains(m.$1.id))
+              .firstOrNull;
+          if (other != null || after.firstOrNull?.$1.id != written) {
+            competing = other?.$1.id ?? after.firstOrNull?.$1.id;
+            continue;
+          }
 
-      await _prune(drive, plan.files, manifests, [body, ?prev]);
-      return (
-        entries: _entryCount(body['inspiration']),
-        previews: sentPreviews,
-        previewsFailed: failedShas.length,
-        vibes: sentVibes,
-        vibesFailed: failedVibes,
-      );
+          if (inspiration) {
+            _checkTagState(plan);
+            final localStamps = driveStamps(localTags);
+            if (tags.incoming.isNotEmpty) {
+              final incoming = DriveInspiration.section(tags.incoming);
+              final layout = incoming['custom'] as Map<String, dynamic>;
+              for (final kind in ['order', 'hidden']) {
+                if (tags.incoming.keys.any(
+                  (k) => (jsonDecode(k) as List).first == kind,
+                )) {
+                  layout[kind] = section!['custom'][kind];
+                } else {
+                  layout.remove(kind);
+                }
+              }
+              final source = ref.read(localBackupProvider);
+              await source.mergeInspiration(
+                incoming,
+                strictSource: true,
+                beforeCommit: () {
+                  _checkScope(plan.scope);
+                  _checkTagState(plan);
+                },
+                source: (sha) => downloads.previews[sha]!.readAsBytes(),
+                label: l10nNow.desktopRestorePreviews,
+                onProgress: (label, d, t) =>
+                    onProgress?.call(label, d, t, 0, 0),
+              );
+              final actual = await _currentTags(plan.shaOf);
+              for (final key in tags.incoming.keys) {
+                if (actual.containsKey(key)) {
+                  localStamps[key] = driveDigest(actual[key]);
+                }
+              }
+            }
+            ledger.data['tags'] = DriveBaseline(
+              localStamps,
+              driveStamps(tags.rows),
+              tags.deleted,
+            ).toJson();
+          }
+          if (vibes) {
+            _checkVibeState(plan);
+            final localStamps = driveStamps(localVibes, vibeStamp);
+            final incoming = mergedVibes.incoming.values.toList();
+            if (incoming.isNotEmpty) {
+              final actual = await _importVibes(
+                incoming,
+                downloads,
+                versions,
+                expected: plan.vibeState,
+                onProgress: (label, d, t) =>
+                    onProgress?.call(label, d, t, 0, 0),
+              );
+              final present = {
+                for (final e in ref.read(vibeLibraryProvider).requireValue)
+                  e.id,
+              };
+              localStamps.removeWhere((id, _) => !present.contains(id));
+              localStamps.addAll(actual);
+            }
+            ledger.data['vibes'] = DriveBaseline(
+              localStamps,
+              driveStamps(mergedVibes.rows, vibeStamp),
+              mergedVibes.deleted,
+            ).toJson();
+          }
+          ledger.data['versions'] = versions;
+          await ledger.save();
+          await _prune(drive, files, after);
+          return (
+            entries: _entryCount(section),
+            previews: sentPreviews,
+            previewsFailed: 0,
+            vibes: sentVibes,
+            vibesFailed: 0,
+            receivedEntries: inspiration
+                ? _entryCount(DriveInspiration.section(tags.incoming))
+                : 0,
+            receivedVibes: vibes ? mergedVibes.incoming.length : 0,
+          );
+        }
+        throw DriveException(l10nNow.driveSyncChanged);
+      });
     } finally {
       drive.close();
     }
   }
 
-  /// 清单只留最近 [_keep] 份,哪份都不引用的文件删掉。读不到旧清单就这次不删文件。
+  Future<DriveStamps> _importVibes(
+    List<dynamic> rows,
+    _DriveDownloads downloads,
+    Map<String, String> versions, {
+    List<VibeEntry>? expected,
+    void Function(String, int, int)? onProgress,
+  }) async {
+    final before = {for (final e in expected ?? const <VibeEntry>[]) e.id: e};
+    final n = await ref
+        .read(localBackupProvider)
+        .importVibeBlobs(
+          rows.length,
+          (i) => downloads.vibes[rows[i]['key']]!.readAsBytes(),
+          beforeWrite: expected == null
+              ? null
+              : (start, end) {
+                  final current = {
+                    for (final e in ref.read(vibeLibraryProvider).requireValue)
+                      e.id: e,
+                  };
+                  for (var i = start; i < end; i++) {
+                    final id = rows[i]['id'];
+                    if (!identical(before[id], current[id])) {
+                      throw DriveException(l10nNow.driveSyncChanged);
+                    }
+                  }
+                },
+          label: l10nNow.desktopRestoreVibes,
+          onProgress: onProgress,
+        );
+    if (n != rows.length) throw FormatException(l10nNow.driveSyncInvalid);
+    final present = {
+      for (final e in ref.read(vibeLibraryProvider).requireValue) e.id,
+    };
+    // Record only the bytes that we imported. A later edit or extra locally
+    // cached encoding is a new local revision at the next backup.
+    return {
+      for (final row in rows)
+        if (present.contains(row['id']))
+          row['id'] as String: _vibeStamp(row, versions),
+    };
+  }
+
+  Future<T> _withLedger<T>(
+    String scope,
+    Future<T> Function(DriveLedger, _DriveDownloads) action, {
+    bool fromCompatible = false,
+  }) async {
+    _checkScope(scope, fromCompatible: fromCompatible);
+    if (!_busyScopes.add(scope)) {
+      throw DriveException(l10nNow.driveSyncChanged);
+    }
+    RandomAccessFile? lock;
+    Directory? temp;
+    try {
+      final file = await DriveLedger.fileFor(scope);
+      await file.parent.create(recursive: true);
+      lock = await File('${file.path}.lock').open(mode: FileMode.append);
+      await lock.lock();
+      final ledger = await DriveLedger.open(scope);
+      temp = await Directory.systemTemp.createTemp('plana_drive_import_');
+      return await action(ledger, _DriveDownloads(temp));
+    } finally {
+      try {
+        await lock?.close();
+      } finally {
+        _busyScopes.remove(scope);
+        if (temp != null) {
+          try {
+            await temp.delete(recursive: true);
+          } on FileSystemException {
+            /* The OS can clear its temp directory. */
+          }
+        }
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _currentTags([
+    Map<String, String> known = const {},
+  ]) async {
+    final hashes = await PreviewHashes.open();
+    final refs = Map.of(known);
+    for (final path
+        in ref.read(tagLibraryProvider.notifier).localPreviewFiles()) {
+      if (refs.containsKey(path)) continue;
+      if (await hashes.shaOf(path) case final String sha) refs[path] = sha;
+    }
+    await hashes.save();
+    return DriveInspiration.rows(_localTags(refs));
+  }
+
+  // Only reclaim blobs referenced by expired snapshots. Unreferenced uploads
+  // may belong to a phone still preparing its next manifest.
   Future<void> _prune(
-    DriveClient drive,
+    DriveFiles drive,
     List<DriveFile> files,
     List<(DriveFile, int)> manifests,
-    List<Map<String, dynamic>> known,
   ) async {
-    final kept = [...known];
+    if (manifests.length <= _keep) return;
     try {
-      for (final (f, _)
-          in manifests.skip(known.length - 1).take(_keep - known.length)) {
-        kept.add(await _readManifest(drive, f.id));
+      final kept = <String>{}, expired = <String>{};
+      final old = manifests.skip(_keep).toList();
+      for (final (index, m) in manifests.indexed) {
+        final body = await _readManifest(drive, m.$1.id);
+        final names = index < _keep ? kept : expired;
+        _collectRefs(body['inspiration'], names);
+        names.addAll(_vibeList(body).map((v) => 'v_${v['key']}'));
+      }
+      if (_manifests(
+            await drive.list(nameContains: _manifestPrefix),
+          ).firstOrNull?.$1.id !=
+          manifests.first.$1.id) {
+        return;
+      }
+      for (final m in old) {
+        await drive.delete(m.$1.id);
+      }
+      final index = DriveAssetIndex(drive, files);
+      final unused = expired.difference(kept).map(index.wireName).toSet();
+      for (final f in files.where((f) => unused.contains(f.name))) {
+        await drive.delete(f.id);
       }
     } catch (_) {
-      return;
+      // Cleanup can be retried after the next successful backup.
     }
-    for (final (f, _) in manifests.skip(_keep - 1)) {
-      try {
-        await drive.delete(f.id);
-      } catch (_) {}
-    }
-    final used = <String>{};
-    for (final body in kept) {
-      _collectRefs(body['inspiration'], used);
-      for (final v in _vibeList(body)) {
-        used.add('v_${v['key']}');
+  }
+
+  static Set<String> _entryPreviewNames(DriveRows rows) {
+    final names = <String>{};
+    for (final node in rows.values) {
+      if (node is! Map) continue;
+      if (node['row'] case final Map entry) {
+        _collectRefs(entry['preview'], names);
+        _collectRefs(entry['previews'], names);
       }
     }
-    final seen = <String>{};
-    for (final f in files) {
-      if (!f.name.startsWith('p_') && !f.name.startsWith('v_')) continue;
-      // 同名的多传了一份也删掉
-      if (used.contains(f.name) && seen.add(f.name)) continue;
-      try {
-        await drive.delete(f.id);
-      } catch (_) {}
-    }
+    return names;
   }
 
   static void _collectRefs(Object? node, Set<String> out) {
@@ -507,8 +1108,11 @@ class DriveBackup {
   static int entryCount(DriveSnapshot s) => _entryCount(s.inspiration);
 
   /// 最新那份备份;一份都没有返回 null。
-  Future<DriveSnapshot?> snapshot() async {
-    final drive = _open(interactive: true);
+  Future<DriveSnapshot?> snapshot({bool fromCompatible = false}) async {
+    final drive = fromCompatible
+        ? _raw(interactive: true)
+        : await _open(interactive: true);
+    final scope = fromCompatible ? accountScope : _scope;
     try {
       final files = await drive.list();
       final ms = _manifests(files);
@@ -517,11 +1121,15 @@ class DriveBackup {
         return null;
       }
       final body = await _readManifest(drive, ms.first.$1.id);
+      _checkScope(scope, fromCompatible: fromCompatible);
       return DriveSnapshot._(
         drive,
         DateTime.fromMillisecondsSinceEpoch(ms.first.$2),
         body,
-        {for (final f in files) f.name: f.id},
+        DriveAssetIndex(drive, files),
+        scope,
+        _contentVersions(files),
+        fromCompatible,
       );
     } catch (_) {
       drive.close();
@@ -540,33 +1148,63 @@ class DriveBackup {
   }) async {
     final drive = snap.drive;
     final local = ref.read(localBackupProvider);
+    void checkScope() =>
+        _checkScope(snap.scope, fromCompatible: snap.fromCompatible);
     try {
-      Map<TagCategory, ({int added, int updated})>? stat;
-      if (inspiration && snap.inspiration != null) {
-        stat = (await local.mergeInspiration(
-          snap.inspiration!,
-          source: (sha) async => switch (snap.ids['p_$sha']) {
-            final String id => await drive.download(id),
-            _ => null,
-          },
-          label: l10nNow.desktopRestorePreviews,
-          onProgress: onProgress,
-        )).stat;
-      }
-      var n = 0;
-      if (vibes) {
-        final rows = snap.vibes;
-        n = await local.importVibeBlobs(
-          rows.length,
-          (i) async => switch (snap.ids['v_${rows[i]['key']}']) {
-            final String id => await drive.download(id),
-            _ => null,
-          },
-          label: l10nNow.desktopRestoreVibes,
-          onProgress: onProgress,
-        );
-      }
-      return (stat: stat, vibes: n);
+      return await _withLedger(snap.scope, (ledger, downloads) async {
+        final tags = snap.inspiration;
+        final versions = {...ledger.versions, ...snap.versions};
+        final rows = vibes ? _vibesById(snap.body) : <String, dynamic>{};
+        if (vibes) {
+          await downloads.prepareVibes(rows.values, drive, snap.ids, versions);
+        }
+        Map<TagCategory, ({int added, int updated})>? stat;
+        if (inspiration && tags != null) {
+          final remote = DriveInspiration.rows(tags);
+          final encrypted = drive is EncryptedDriveFiles;
+          if (encrypted) {
+            await downloads.preparePreviews(
+              _entryPreviewNames(remote),
+              drive,
+              snap.ids,
+            );
+          }
+          stat = (await local.mergeInspiration(
+            tags,
+            strictSource: encrypted,
+            beforeCommit: checkScope,
+            source: (sha) async => encrypted
+                ? downloads.previews[sha]?.readAsBytes()
+                : snap.ids['p_$sha'] == null
+                ? null
+                : drive.download(snap.ids['p_$sha']!),
+            label: l10nNow.desktopRestorePreviews,
+            onProgress: onProgress,
+          )).stat;
+          final actual = await _currentTags();
+          ledger.afterRestore('tags', driveStamps(remote), {
+            for (final key in remote.keys)
+              if (actual.containsKey(key)) key: driveDigest(actual[key]),
+          });
+        }
+        if (vibes && snap.body['vibes'] != null) {
+          checkScope();
+          final actual = await _importVibes(
+            rows.values.toList(),
+            downloads,
+            versions,
+            onProgress: onProgress,
+          );
+          ledger.afterRestore(
+            'vibes',
+            driveStamps(rows, (v) => _vibeStamp(v, versions)),
+            actual,
+          );
+        }
+        ledger.data['versions'] = versions;
+        await ledger.save();
+        return (stat: stat, vibes: rows.length);
+      }, fromCompatible: snap.fromCompatible);
     } finally {
       drive.close();
     }

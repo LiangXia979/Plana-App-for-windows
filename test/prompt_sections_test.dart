@@ -126,6 +126,50 @@ void main() {
     expect(stripHiddenModules(plain, const GenModuleSettings()).prompt, 'x');
   });
 
+  test(
+    'loose and folded library entries send identical weights and preserve muted draft words',
+    () async {
+      const entry = TagEntry(
+        id: 'ext:fixture:summer',
+        category: TagCategory.character,
+        name: '凉 · 夏装',
+        positive: '<#来源: 1.3::cat ears, blue eyes::#>, ~gloves~, blue eyes',
+        negative: '0.7::text, logo::, ~watermark~',
+      );
+      PromptSection imported(bool blocks) => withEntrySections(
+        const [],
+        '',
+        [entry],
+        newId: _nextId,
+        asBlocks: blocks,
+      ).last;
+      final folded = imported(true), plain = imported(false);
+      expect(
+        (plain.positive, plain.negative),
+        (folded.positive, folded.negative),
+      );
+      expect(
+        plain.positiveRaw,
+        '1.3::cat ears, blue eyes::, ~gloves~, blue eyes',
+      );
+      expect(plain.negativeRaw, entry.negative);
+      expect(plain.foldLinks, isEmpty);
+      final encoded = await encodeGenerateState(
+        st().copyWith(sections: [const PromptSection.main(), plain]),
+        stores.blobs,
+      );
+      final restored = (await decodeGenerateState(
+        encoded.json,
+        stores.blobs,
+      )).sections.last;
+      expect(restored.name, entry.name);
+      expect(restored.sources, [entry.id]);
+      expect(restored.positiveRaw, plain.positiveRaw);
+      expect(restored.negativeRaw, plain.negativeRaw);
+      expect(restored.foldLinks, isEmpty);
+    },
+  );
+
   test('灵感库条目按名称各自建新分区:重复导入不丢词、不重开旧分区', () {
     const rain = TagEntry(
       id: 's1',

@@ -33,21 +33,21 @@ class _GalleryOutputFolderButtonState
       if (mounted && _visible && store.lastMigration?.hasErrors == true) {
         hintSnack(
           context,
-          l10nNow.desktopSomeOlderImagesAreStillInTheirOriginal,
+          context.l10n.desktopSomeOlderImagesAreStillInTheirOriginal,
         );
       }
     } on TimeoutException {
       if (mounted && _visible) {
         hintSnack(
           context,
-          l10nNow.desktopOpeningTheImagesFolderTimedOutTryAgain,
+          context.l10n.desktopOpeningTheImagesFolderTimedOutTryAgain,
         );
       }
     } catch (_) {
       if (mounted && _visible) {
         hintSnack(
           context,
-          '无法打开作品文件夹，请检查目录是否可用：${store.browseFolder(albumId).path}',
+          context.l10n.cannotOpenArtFolder(store.browseFolder(albumId).path),
         );
       }
     }
@@ -57,13 +57,20 @@ class _GalleryOutputFolderButtonState
   Widget build(BuildContext context) {
     final opening = ref.watch(galleryOutputFolderProvider);
     return Tooltip(
-      message:
-          '自动保存：${ref.watch(appStoresProvider).desktopOutput.browseFolder(widget.albumId).path}',
+      message: context.l10n.autoSavePath(
+        ref
+            .watch(appStoresProvider)
+            .desktopOutput
+            .browseFolder(widget.albumId)
+            .path,
+      ),
       child: GalleryToolbarButton(
         key: const ValueKey('desktop-gallery-folder'),
         onPressed: opening ? null : _open,
         icon: Icons.folder_open_outlined,
-        label: opening ? '正在打开…' : '作品文件夹',
+        label: opening
+            ? context.l10n.openingFolder
+            : context.l10n.artworkFolder,
       ),
     );
   }

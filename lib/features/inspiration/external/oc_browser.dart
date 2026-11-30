@@ -20,6 +20,7 @@ import '../widgets/inspiration_selection_bar.dart';
 import '../widgets/tag_filter_chips.dart';
 import '../widgets/tag_sheets.dart';
 import 'oc_catalog.dart';
+import 'oc_blocks.dart';
 import 'oc_sources.dart';
 
 typedef OcBrowseItem = ({OcSource source, OcCharacter character});
@@ -44,6 +45,7 @@ List<OcBrowseItem> matchingOcCharacters(
   required bool matchAny,
   required Set<String> favorites,
   Map<String, List<String>> tagOverrides = const {},
+  Map<String, OcBlockRule> blocks = const {},
 }) {
   final query = NameQuery(search);
   final byCharacter = _tagsByCharacter(tagOverrides);
@@ -54,7 +56,9 @@ List<OcBrowseItem> matchingOcCharacters(
   };
   final result = <OcBrowseItem>[];
   for (final source in sources) {
+    final rule = blocks[source.id];
     for (final c in source.catalog.characters) {
+      if (rule != null && rule.hides(c)) continue;
       if (author != null && c.author != author) continue;
       final localTags = byCharacter.isEmpty
           ? null
@@ -324,7 +328,10 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
         TagCategory.character,
         externalCards: cards,
         suggestions: widget.sources.expand(
-          (s) => s.tagsWithEdits(widget.tagOverrides),
+          (s) => s.tagsWithEdits(
+            widget.tagOverrides,
+            blocks: ref.read(ocBlocksProvider)[s.id],
+          ),
         ),
       );
     } finally {
@@ -451,6 +458,19 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
   }
 
   Widget _tile(_Tile tile, double width, List<TagEntry> order) {
+    final item = tile.item;
+    void blockCharacter() {
+      ref
+          .read(ocBlocksProvider.notifier)
+          .blockCharacter(item.source.id, item.character);
+    }
+
+    final author = item.character.author;
+    final VoidCallback? blockAuthor = author.isEmpty
+        ? null
+        : () => ref
+              .read(ocBlocksProvider.notifier)
+              .blockAuthor(item.source.id, author);
     if (tile.entry case final e?) {
       return MetaData(
         metaData: e.id,
@@ -467,6 +487,8 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
             onSelect: () => _pick(e),
             onFavorite: () =>
                 ref.read(ocFavoritesProvider.notifier).toggle(e.id),
+            onBlockCharacter: blockCharacter,
+            onBlockAuthor: blockAuthor,
             onMenu: (action) async {
               switch (action) {
                 case InspirationEntryAction.edit:
@@ -492,38 +514,52 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
         ),
       );
     }
-    final item = tile.item;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _failed.contains(item)
-                ? Center(
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.refresh),
-                      label: Text(context.l10n.retry),
-                      onPressed: () => setState(() => _failed.remove(item)),
-                    ),
-                  )
-                : _OcDemand(item: item, watch: _watch),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(9),
-            child: Text(
-              tile.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: (details) => showInspirationCardMenu(
+        context,
+        details.globalPosition,
+        onBlockCharacter: blockCharacter,
+        onBlockAuthor: blockAuthor,
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _failed.contains(item)
+                  ? Center(
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.refresh),
+                        label: Text(context.l10n.retry),
+                        onPressed: () => setState(() => _failed.remove(item)),
+                      ),
+                    )
+                  : _OcDemand(item: item, watch: _watch),
             ),
-          ),
-        ],
+            InspirationCardCaption(name: tile.title),
+          ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(ocBlocksProvider, (_, rules) {
+      if (_selected.isEmpty) return;
+      setState(() {
+        for (final group in _entries.entries) {
+          final item = group.key;
+          if (rules[item.source.id]?.hides(item.character) ?? false) {
+            for (final card in group.value) {
+              _selected.remove(card.id);
+            }
+          }
+        }
+      });
+    });
     final favorites = ref.watch(ocFavoritesProvider);
     final characters = widget.onCharacters;
     final onCharacters = characters == null ? null : () => _apply(characters);
@@ -550,7 +586,13 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                 MediaQuery.textScalerOf(context),
               );
               final rows = _rows(columns, favorites);
-              if (rows.isEmpty) return const Center(child: Text('没有匹配的角色'));
+              if (rows.isEmpty) {
+                return Center(
+                  child: Text(
+                    context.l10n.noCategoryMatches(context.l10n.characters),
+                  ),
+                );
+              }
               final order = [
                 for (final row in rows)
                   for (final tile in row.tiles) ?tile.entry,

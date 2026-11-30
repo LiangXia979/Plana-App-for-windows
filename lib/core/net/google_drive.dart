@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' show min;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -59,6 +60,13 @@ class GoogleDriveAuth extends Notifier<String?> {
   }
 
   DesktopDriveOAuth get _oauth => ref.read(desktopDriveOAuthProvider);
+
+  String? get backupScope {
+    final email = state;
+    if (email == null) return null;
+    final clientId = ref.read(prefsStoreProvider).get(_accountClientIdKey);
+    return jsonEncode([clientId, email.trim().toLowerCase()]);
+  }
 
   @override
   String? build() {
@@ -266,12 +274,35 @@ typedef DriveFile = ({
   Map<String, String> props,
 });
 
+abstract interface class DriveFiles {
+  void close();
+  Future<List<DriveFile>> list({String? nameContains});
+  Future<int?> free();
+  Future<String> createBytes(
+    String name,
+    Uint8List bytes, {
+    String mime = 'application/octet-stream',
+    Map<String, String>? props,
+    void Function(int sent)? onSent,
+  });
+  Future<String> createFile(
+    String name,
+    File file, {
+    String mime = 'application/octet-stream',
+    void Function(int sent)? onSent,
+  });
+  Future<Uint8List> download(String id);
+  Future<void> delete(String id);
+}
+
 /// 云端硬盘隐藏数据区的文件接口。令牌失效自动换一次。
-class DriveClient {
+class DriveClient implements DriveFiles {
   /// [interactive] = 第一次取令牌时允许弹授权(用户刚点过按钮)。
-  DriveClient(this._auth, {this._interactive = false});
+  DriveClient(this._auth, {this._interactive = false})
+    : _revision = _auth._sessionRevision;
 
   final GoogleDriveAuth _auth;
+  final int _revision;
   bool _interactive;
   String? _token;
   final http.Client _http = http.Client();
@@ -285,6 +316,7 @@ class DriveClient {
   /// 每段大小(须是 256KB 的整数倍)。
   static const _chunk = 8 << 20;
 
+  @override
   void close() => _http.close();
 
   Future<http.Response> _send(
@@ -292,7 +324,9 @@ class DriveClient {
     Duration timeout = const Duration(seconds: 60),
   }) async {
     for (var attempt = 0; ; attempt++) {
+      _auth._checkRevision(_revision);
       final token = _token ??= await _auth.token(interactive: _interactive);
+      _auth._checkRevision(_revision);
       _interactive = false;
       final http.Response r;
       try {
@@ -302,6 +336,7 @@ class DriveClient {
       } catch (_) {
         throw DriveException('连不上 Google,请检查网络');
       }
+      _auth._checkRevision(_revision);
       if (r.statusCode == 401 && attempt == 0) {
         await _auth.dropToken(token);
         _token = null;
@@ -331,6 +366,7 @@ class DriveClient {
       Duration(seconds: 60 + bytes ~/ 50000);
 
   /// 隐藏数据区的全部文件;[nameContains] 只列名字含它的。
+  @override
   Future<List<DriveFile>> list({String? nameContains}) async {
     final out = <DriveFile>[];
     String? page;
@@ -367,6 +403,7 @@ class DriveClient {
   }
 
   /// 剩余空间(字节);null = 不限。
+  @override
   Future<int?> free() async {
     final r = await _send(
       (h) => _http.get(
@@ -381,6 +418,7 @@ class DriveClient {
   }
 
   /// 新建文件,返回 id。[props] 附在文件上(列文件时能读到),[onSent] 报已传字节。
+  @override
   Future<String> createBytes(
     String name,
     Uint8List bytes, {
@@ -396,6 +434,7 @@ class DriveClient {
     onSent,
   );
 
+  @override
   Future<String> createFile(
     String name,
     File file, {
@@ -528,11 +567,50 @@ class DriveClient {
     return end == null ? 0 : end + 1;
   }
 
+  @override
   Future<Uint8List> download(String id) async => (await _send(
     (h) => _http.get(Uri.parse('$_api/files/$id?alt=media'), headers: h),
     timeout: const Duration(minutes: 5),
   )).bodyBytes;
 
+  /// v2 exposes the file ETag in metadata. A concurrent password reset must
+  /// never silently replace another device's newer key envelope.
+  Future<void> replaceEnvelope(
+    String id,
+    Uint8List expected,
+    Uint8List next,
+  ) async {
+    final metadata = await _send(
+      (h) => _http.get(
+        Uri.https('www.googleapis.com', '/drive/v2/files/$id', {
+          'fields': 'etag',
+        }),
+        headers: h,
+      ),
+    );
+    final etag = (jsonDecode(metadata.body) as Map)['etag'];
+    if (etag is! String ||
+        etag.isEmpty ||
+        !listEquals(await download(id), expected)) {
+      throw const DriveException('Drive header changed', status: 412);
+    }
+    await _send(
+      (h) => _http.put(
+        Uri.https('www.googleapis.com', '/upload/drive/v2/files/$id', {
+          'uploadType': 'media',
+          'newRevision': 'false',
+        }),
+        headers: {
+          ...h,
+          'If-Match': etag,
+          'Content-Type': 'application/octet-stream',
+        },
+        body: next,
+      ),
+    );
+  }
+
+  @override
   Future<void> delete(String id) async {
     try {
       await _send(

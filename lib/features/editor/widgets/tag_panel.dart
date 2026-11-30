@@ -1,13 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/editor_theme.dart';
 import '../../generate/widgets/common.dart' show hintSnack;
-import '../data/suggestions.dart' show translationOf;
 import '../editor_models.dart';
 import '../../../core/util/haptics.dart';
 import '../../../l10n/l10n.dart';
@@ -136,1285 +135,324 @@ class DesktopWeightControl extends StatelessWidget {
   }
 }
 
-enum DesktopTagStrip { floating, member }
+/// Shared layout for a single tag, a block member and a selection of multiple tags.
+class _PromptWeightStrip extends StatelessWidget {
+  const _PromptWeightStrip({
+    required this.multiplier,
+    required this.onStep,
+    required this.disabled,
+    required this.onToggleDisabled,
+    required this.onDelete,
+    required this.onClear,
+    required this.onCopy,
+    this.onWiki,
+    this.onSaveInspiration,
+    this.member,
+    this.tapGroupId,
+    this.menuItems = const [],
+    this.showMenuButton = false,
+    this.selectionLabel,
+  });
 
-/// 词条栏 / 权重面板 —— 光标右邻是本标签正文时吸在键盘上方。
-/// 头部(名字·热度·翻译·维基·复制·收藏·关闭)+ 权重(括号快捷键 · 数值加减,长按持续)
-/// + 清除/关联/禁用/删除 + 关联标签(点「关联」才展开)。改动都由页面改文本落地。
+  final double multiplier;
+  final ValueChanged<bool>? onStep;
+  final bool disabled, showMenuButton;
+  final VoidCallback? onToggleDisabled,
+      onDelete,
+      onWiki,
+      onClear,
+      onCopy,
+      onSaveInspiration;
+  final Tok? member;
+  final Object? tapGroupId;
+  final List<Widget> menuItems;
+  final String? selectionLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final token = member;
+        final labels =
+            token != null &&
+            bounds.maxWidth >=
+                530 * MediaQuery.textScalerOf(context).scale(14) / 14;
+        Widget strip(MenuController? menu) {
+          final actions = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DesktopWeightControl(
+                multiplier: multiplier,
+                enabled: onStep != null,
+                onStep: (up) => onStep?.call(up),
+              ),
+              const SizedBox(height: 14, child: VerticalDivider(width: 10)),
+              DesktopTagAction(
+                icon: disabled
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                label: disabled ? l.enable : l.disableTag,
+                showLabel: labels,
+                onPressed: onToggleDisabled,
+              ),
+              DesktopTagAction(
+                icon: Icons.delete_outline,
+                label: l.delete,
+                color: context.scheme.error,
+                showLabel: labels,
+                onPressed: onDelete,
+              ),
+              DesktopTagAction(
+                icon: Icons.language,
+                label: l.danbooruWiki,
+                color: context.scheme.primary,
+                showLabel: labels,
+                onPressed: onWiki,
+              ),
+              DesktopTagAction(
+                key: const ValueKey('tag-reset-weight'),
+                icon: Icons.restart_alt,
+                label: l.studioResetWeight,
+                onPressed: onClear,
+              ),
+              DesktopTagAction(
+                key: const ValueKey('tag-copy'),
+                icon: Icons.content_copy,
+                label: l.copy,
+                onPressed: onCopy,
+              ),
+              if (onSaveInspiration != null)
+                DesktopTagAction(
+                  key: const ValueKey('tag-save-inspiration'),
+                  icon: Icons.library_add_outlined,
+                  label: l.saveSelectionAsInspiration,
+                  onPressed: onSaveInspiration,
+                ),
+              if (menu != null && showMenuButton)
+                DesktopTagAction(
+                  icon: Icons.more_horiz,
+                  label: l.more,
+                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                ),
+            ],
+          );
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: token == null ? 4 : 12,
+              vertical: 3,
+            ),
+            child: token != null && bounds.maxWidth >= 315
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: token.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (token.trans case final String t
+                                  when t.isNotEmpty)
+                                TextSpan(
+                                  text: '  $t',
+                                  style: context.texts.bodySmall?.copyWith(
+                                    color: context.scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: (bounds.maxWidth - 24) * .74,
+                        ),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: actions),
+                      ),
+                    ],
+                  )
+                : FittedBox(fit: BoxFit.scaleDown, child: actions),
+          );
+        }
+
+        return Semantics(
+          container: true,
+          label: selectionLabel,
+          child: menuItems.isEmpty
+              ? strip(null)
+              : MenuAnchor(
+                  menuChildren: [
+                    for (final item in menuItems)
+                      TextFieldTapRegion(
+                        child: TapRegion(groupId: tapGroupId, child: item),
+                      ),
+                  ],
+                  builder: (context, controller, _) => GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapUp: (e) =>
+                        controller.open(position: e.localPosition),
+                    child: strip(controller),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+MenuItemButton _menuAction(String label, VoidCallback? action) =>
+    MenuItemButton(onPressed: action, child: Text(label));
+
 class TagPanel extends StatefulWidget {
   const TagPanel({
     super.key,
     required this.tok,
-    required this.count,
-    required this.related,
-    this.relatedLoading = false,
-    this.weightStep = 0.1,
-    this.compact = false,
-    this.sdConvert,
-    this.onSelectGroup,
-    required this.onWrap,
+    required this.weightStep,
     required this.onSetMult,
     required this.onClear,
     required this.onToggleDisabled,
     required this.onDelete,
-    required this.onAddRelated,
-    required this.onClose,
-    this.onRename,
-    this.content,
-    this.contentHeader,
-    this.titleSpan,
-    this.contentFooter,
-    this.constrainContent = false,
-    this.expandContent = false,
-    this.onFullscreen,
-    this.onEditInspiration,
-    this.temporaryInspiration = false,
-    this.copyText,
-    this.showWiki = true,
-    this.mixedWeight = false,
-    this.strip,
+    this.member = false,
+    this.showMenuButton = false,
     this.tapGroupId,
+    this.onWrap,
+    this.onSelectGroup,
+    this.sdConvert,
+    this.onRename,
+    this.related = const [],
+    this.onAddRelated,
+    this.onClose,
   });
 
-  final DesktopTagStrip? strip;
-  final Object? tapGroupId;
-  final InlineSpan? titleSpan;
   final Tok tok;
-
-  /// A block inspector uses the same actions around editable body text.
-  final Widget? content;
-  final Widget? contentHeader, contentFooter;
-  final bool constrainContent, expandContent;
-  final VoidCallback? onFullscreen;
-  final VoidCallback? onEditInspiration;
-  final bool temporaryInspiration;
-  final String? copyText;
-  final bool showWiki, mixedWeight;
-  final int? count;
-  final List<String> related;
-
-  /// 行内改名入口，供标签视图和块内词条操作使用。
-  /// null = 文本模式,点标题不进编辑态——直接点正文里那个词就行。
-  final void Function(String name)? onRename;
-
-  /// 当前词条是 SD 权重语法时的转换回调(web convertSDToNAI);null=非 SD。
-  final VoidCallback? sdConvert;
-
-  /// 词条处于跨词条权重组时的「选中整组」回调(把选区扩到整组进批量
-  /// 面板调组权重);null=不在组内。
-  final VoidCallback? onSelectGroup;
-
-  /// 数值加减每步的调整量(编辑器设置:0.05 / 0.1)。
   final double weightStep;
-
-  /// 一行精简版(编辑器设置「精简词条栏」)。见 [_TagPanelState._compactRow]。
-  final bool compact;
-
-  /// 关联标签正在异步拉取(按钮不置灰,左侧显示转圈)。
-  final bool relatedLoading;
-
-  /// 括号快捷键:套一层 {}(up=true)或 [](up=false),不动数值
-  final void Function(bool up) onWrap;
-
-  /// 数值加减:改内层 `N::tag::` 倍率
-  final void Function(double mult) onSetMult;
-
-  /// 清除权重:去括号 + 数值
-  final VoidCallback onClear;
-  final VoidCallback onToggleDisabled;
-  final VoidCallback onDelete;
-  final void Function(String tag) onAddRelated;
-
-  /// 关闭词条栏
-  final VoidCallback onClose;
+  final bool member, showMenuButton;
+  final Object? tapGroupId;
+  final ValueChanged<double> onSetMult;
+  final VoidCallback onClear, onToggleDisabled, onDelete;
+  final VoidCallback? onSelectGroup, sdConvert, onClose;
+  final ValueChanged<bool>? onWrap;
+  final ValueChanged<String>? onRename, onAddRelated;
+  final List<String> related;
 
   @override
   State<TagPanel> createState() => _TagPanelState();
 }
 
-/// 精简词条栏的控件尺寸。抽成常量是因为 [_TagPanelState._compactRow] 要靠
-/// 它们判断放不放得下 —— 硬编码两份迟早对不上。
-///
-/// 尺寸按窄屏倒推:1200px / 520dpi = **369 dp**,
-/// 去掉内边距只剩 353 装八个控件。按这一版的数是 334,留 19 的余量,
-/// 360 那档也放得下。一行里塞八样东西,单颗就只能到这个尺寸 ——
-/// 想再粗只能减功能。
-///
-/// ⇄ 那枚条件图标出现时(SD 语法,很少见)会超出这个预算,整排退化成横向
-/// 可滚。那是有意的取舍:为了一个罕见状态把常态的按钮再削一圈不划算。
-const double _kWrapW = 38; // [ ] / { }
-const double _kWrapH = 38;
-const double _kStepW = 36; // ⊖ / ⊕
-const double _kReadW = 48; // ×N 读数(mono 12 下「×1.2」正好 48)
-const double _kTailW = 34; // ⌫ / 👁 / 🗑 / ⇄
-
-/// 控件之间**唯一**的间距。原先是 2/2/8/10/2 各不相同,想用疏密表达分组,
-/// 结果只是看着乱 —— 分组交给中间那道弹性空隙就够了。
-///
-/// 5 而不是 6:八个控件排下来差的那 6 宽,正好是 360 那档机型「一屏摆下」
-/// 和「退化成横向滚动」的分界。
-const double _kGap = 5;
-
-/// 完整版面板(词条栏 / 批量面板)的控件高度:头部圆钮、权重行的括号键与
-/// 加减钮、底下那排操作键全用这一个数,面板的纵向节奏只由它和几道缝决定。
-const double _kPanelBtnH = 38;
-
 class _TagPanelState extends State<TagPanel> {
-  bool _relatedOpen = false; // 关联标签是否展开
-  bool _renaming = false; // 标题处于行内改名态
-  final TextEditingController _nameCtrl = TextEditingController();
-  final FocusNode _nameFocus = FocusNode();
+  final _name = TextEditingController();
+  bool _renaming = false;
+
+  void _startRename() {
+    final name = widget.tok.name;
+    _name.value = TextEditingValue(
+      text: name,
+      selection: TextSelection(baseOffset: 0, extentOffset: name.length),
+    );
+    setState(() => _renaming = true);
+  }
+
+  void _endRename({bool save = false}) {
+    final name = _name.text.trim();
+    setState(() => _renaming = false);
+    if (save && name.isNotEmpty && name != widget.tok.name) {
+      widget.onRename?.call(name);
+    }
+  }
 
   @override
   void didUpdateWidget(TagPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 切到另一枚标签时收起关联与改名(同枚改权重则保持)
-    if (oldWidget.tok.name != widget.tok.name) {
-      _relatedOpen = false;
-      _renaming = false;
-    }
+    if (oldWidget.tok.name != widget.tok.name) _renaming = false;
   }
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _nameFocus.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  void _startRename() {
-    final name = widget.tok.name;
-    _nameCtrl.value = TextEditingValue(
-      text: name,
-      // 全选:改名多半是整枚换掉,不是补字
-      selection: TextSelection(baseOffset: 0, extentOffset: name.length),
-    );
-    setState(() => _renaming = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _nameFocus.requestFocus();
-    });
-  }
-
-  void _commitRename() {
-    final v = _nameCtrl.text.trim();
-    setState(() => _renaming = false);
-    _nameFocus.unfocus();
-    if (v.isEmpty || v == widget.tok.name) return;
-    widget.onRename?.call(v);
-  }
-
-  void _cancelRename() {
-    setState(() => _renaming = false);
-    _nameFocus.unfocus();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    final pal = context.editor;
-    final tok = widget.tok;
-
-    // 读数/名字色以 +/− 与清除改的那份权重为准([Tok.tagMult]):自身写的,
-    // 或包着它的数值组 —— 读数与操作对象一致才不跳变。括号组单独一行展示。
-    final Color wc = tok.disabled
-        ? scheme.onSurfaceVariant
-        : tok.tagMult > 1.0001
-        ? pal.weightUp
-        : tok.tagMult < 0.9999
-        ? pal.weightDown
-        : scheme.onSurface;
-
-    if (widget.strip != null) return _desktopStrip(context);
-
-    if (widget.compact) {
-      return Material(
-        color: context.editorDock,
-        shape: Border(top: BorderSide(color: context.editorDockLine)),
-        child: Padding(
-          // 上下各 10:按钮 38 高,一行落在 58 —— 完整版约 155
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: _compactRow(context, wc),
-        ),
+    final tok = widget.tok, l = context.l10n;
+    if (_renaming) {
+      return Row(
+        children: [
+          Expanded(
+            child: TextField(
+              autofocus: true,
+              controller: _name,
+              maxLines: 1,
+              decoration: InputDecoration(isDense: true, hintText: l.renameTag),
+              onSubmitted: (_) => _endRename(save: true),
+            ),
+          ),
+          DesktopTagAction(
+            icon: Icons.check,
+            label: l.confirm,
+            onPressed: () => _endRename(save: true),
+          ),
+          DesktopTagAction(
+            icon: Icons.close,
+            label: l.cancel,
+            onPressed: _endRename,
+          ),
+        ],
       );
     }
-
-    return _fullPanel(context, wc);
-  }
-
-  Widget _desktopStrip(BuildContext context) {
-    final tok = widget.tok;
-    final member = widget.strip == DesktopTagStrip.member;
-    final l10n = context.l10n;
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        final labels =
-            member &&
-            bounds.maxWidth >=
-                530 * MediaQuery.textScalerOf(context).scale(14) / 14;
-        final actions = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DesktopWeightControl(
-              multiplier: tok.tagMult,
-              enabled: !tok.disabled,
-              onStep: (up) => widget.onSetMult(
-                tok.numWeight + (up ? widget.weightStep : -widget.weightStep),
-              ),
+    return _PromptWeightStrip(
+      member: widget.member ? tok : null,
+      tapGroupId: widget.tapGroupId,
+      showMenuButton: widget.showMenuButton,
+      multiplier: tok.tagMult,
+      onStep: tok.disabled
+          ? null
+          : (up) => widget.onSetMult(
+              tok.numWeight + (up ? widget.weightStep : -widget.weightStep),
             ),
-            const SizedBox(height: 14, child: VerticalDivider(width: 10)),
-            DesktopTagAction(
-              icon: tok.disabled
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              label: tok.disabled ? l10n.enable : l10n.disableTag,
-              showLabel: labels,
-              onPressed: widget.onToggleDisabled,
-            ),
-            DesktopTagAction(
-              icon: Icons.delete_outline,
-              label: l10n.delete,
-              color: context.scheme.error,
-              showLabel: labels,
-              onPressed: widget.onDelete,
-            ),
-            DesktopTagAction(
-              icon: Icons.language,
-              label: l10n.danbooruWiki,
-              color: context.scheme.primary,
-              showLabel: labels,
-              onPressed: () => openTagWiki(context, tok.name),
-            ),
-            DesktopTagAction(
-              key: const ValueKey('tag-reset-weight'),
-              icon: Icons.restart_alt,
-              label: l10n.studioResetWeight,
-              onPressed: widget.onClear,
-            ),
-            DesktopTagAction(
-              key: const ValueKey('tag-copy'),
-              icon: Icons.content_copy,
-              label: l10n.copy,
-              onPressed: () => Clipboard.setData(
-                ClipboardData(text: widget.copyText ?? tok.name),
-              ),
-            ),
-          ],
-        );
-        return Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: member ? 12 : 4,
-            vertical: 3,
-          ),
-          child: member && bounds.maxWidth >= 315
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: tok.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (tok.trans case final String t when t.isNotEmpty)
-                              TextSpan(
-                                text: '  $t',
-                                style: context.texts.bodySmall?.copyWith(
-                                  color: context.scheme.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: (bounds.maxWidth - 24) * .74,
-                      ),
-                      child: FittedBox(fit: BoxFit.scaleDown, child: actions),
-                    ),
-                  ],
-                )
-              : FittedBox(fit: BoxFit.scaleDown, child: actions),
-        );
-      },
-    );
-  }
-
-  Widget _fullPanel(BuildContext context, Color wc) {
-    final scheme = context.scheme;
-    final pal = context.editor;
-    final tok = widget.tok;
-    final on = !tok.disabled;
-    final hasRelated = widget.related.isNotEmpty;
-    return Material(
-      color: context.editorDock,
-      shape: Border(top: BorderSide(color: context.editorDockLine)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Header(
-              tok: tok,
-              count: widget.count,
-              wc: wc,
-              onClose: widget.onClose,
-              renaming: _renaming,
-              nameCtrl: _nameCtrl,
-              nameFocus: _nameFocus,
-              onStartRename: widget.onRename == null ? null : _startRename,
-              onCommitRename: _commitRename,
-              onCancelRename: _cancelRename,
-              copyText: widget.copyText,
-              showWiki: widget.showWiki,
-              titleSpan: widget.titleSpan,
-              onFullscreen: widget.onFullscreen,
-              onEditInspiration: widget.onEditInspiration,
-              temporaryInspiration: widget.temporaryInspiration,
-            ),
-            if (widget.contentHeader != null) widget.contentHeader!,
-            if (widget.content != null)
-              if (widget.constrainContent)
-                Flexible(
-                  fit: widget.expandContent ? FlexFit.tight : FlexFit.loose,
-                  child: widget.content!,
-                )
-              else
-                widget.content!,
-            if (widget.contentFooter != null) widget.contentFooter!,
-            // 跨词条权重组信息:自身读数之外单独陈述组权重与合计,
-            // 「选中整组」一键进批量面板调组权重。
-            if (tok.inGroup)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.layers_outlined,
-                      size: 15,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        context.l10n.weightGroupInfo(
-                          fmtMult(tok.groupMult),
-                          fmtMult(tok.effMult),
-                        ),
-                        style: context.texts.labelSmall!.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (widget.onSelectGroup != null)
-                      Material(
-                        color: scheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(9),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: widget.onSelectGroup,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            child: Text(
-                              context.l10n.selectWholeGroup,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            if (widget.sdConvert != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Material(
-                  color: scheme.tertiaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: widget.sdConvert,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.autorenew,
-                            size: 16,
-                            color: scheme.onTertiaryContainer,
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              context.l10n.sdWeightConvert,
-                              style: context.texts.labelMedium!.copyWith(
-                                color: scheme.onTertiaryContainer,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right,
-                            size: 16,
-                            color: scheme.onTertiaryContainer,
-                          ),
-                        ],
-                      ),
-                    ),
+      disabled: tok.disabled,
+      onToggleDisabled: widget.onToggleDisabled,
+      onDelete: widget.onDelete,
+      onWiki: () => openTagWiki(context, tok.name),
+      onClear: widget.onClear,
+      onCopy: () => Clipboard.setData(ClipboardData(text: tok.name)),
+      menuItems: [
+        if (widget.onWrap case final wrap?) ...[
+          _menuAction('[ ]', tok.disabled ? null : () => wrap(false)),
+          _menuAction('{ }', tok.disabled ? null : () => wrap(true)),
+        ],
+        if (widget.onSelectGroup case final select?)
+          _menuAction(l.selectWholeGroup, select),
+        if (widget.sdConvert case final convert?)
+          _menuAction(l.sdWeightConvertShort, convert),
+        if (widget.onRename != null) _menuAction(l.rename, _startRename),
+        if (widget.onAddRelated case final add? when widget.related.isNotEmpty)
+          SubmenuButton(
+            menuChildren: [
+              for (final tag in widget.related)
+                TextFieldTapRegion(
+                  child: TapRegion(
+                    groupId: widget.tapGroupId,
+                    child: _menuAction(tag, () => add(tag)),
                   ),
                 ),
-              ),
-            const SizedBox(height: 8),
-            // The two control groups wrap in a desktop sidebar or narrow window.
-            OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              overflowAlignment: OverflowBarAlignment.end,
-              spacing: 12,
-              overflowSpacing: 6,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10nNow.weight,
-                      style: context.texts.bodyMedium!.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _weightBtn(
-                      context,
-                      '[ ]',
-                      pal.weightDown,
-                      scheme.onError,
-                      enabled: on,
-                      onTap: () => widget.onWrap(false),
-                    ),
-                    const SizedBox(width: 6),
-                    _weightBtn(
-                      context,
-                      '{ }',
-                      pal.weightUp,
-                      scheme.onError,
-                      enabled: on,
-                      onTap: () => widget.onWrap(true),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    RepeatBtn(
-                      icon: Icons.remove,
-                      enabled: on,
-                      size: _kPanelBtnH,
-                      step: () =>
-                          widget.onSetMult(tok.numWeight - widget.weightStep),
-                    ),
-                    SizedBox(
-                      width: 60,
-                      child: Text(
-                        widget.mixedWeight ? '混合' : '×${fmtMult(tok.tagMult)}',
-                        textAlign: TextAlign.center,
-                        // 读数只报数,不跟着权重变红蓝 —— 高低看名字色与正文色带
-                        style: widget.mixedWeight
-                            ? context.texts.bodyMedium
-                            : mono(
-                                context,
-                                size: 16,
-                                color: tok.disabled
-                                    ? scheme.onSurfaceVariant
-                                    : scheme.onSurface,
-                              ),
-                      ),
-                    ),
-                    RepeatBtn(
-                      icon: Icons.add,
-                      enabled: on,
-                      size: _kPanelBtnH,
-                      step: () =>
-                          widget.onSetMult(tok.numWeight + widget.weightStep),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            // 操作:清除权重 · 关联(点开展开)· 禁用 · 删除
-            Row(
-              children: [
-                Expanded(
-                  child: _action(
-                    context,
-                    '清除权重',
-                    enabled:
-                        on &&
-                        (widget.mixedWeight ||
-                            tok.braceLevel != 0 ||
-                            (tok.numWeight - 1.0).abs() >= 0.005),
-                    onTap: widget.onClear,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _action(
-                    context,
-                    '关联',
-                    icon: widget.relatedLoading
-                        ? null
-                        : (_relatedOpen
-                              ? Icons.expand_less
-                              : Icons.expand_more),
-                    // 加载中:左侧转圈,按钮不置灰(点击暂无动作)
-                    leading: widget.relatedLoading
-                        ? SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          )
-                        : null,
-                    enabled: widget.relatedLoading || hasRelated,
-                    selected: _relatedOpen,
-                    onTap: widget.relatedLoading
-                        ? () {}
-                        : () => setState(() => _relatedOpen = !_relatedOpen),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _action(
-                    context,
-                    tok.disabled ? '启用' : '禁用',
-                    icon: tok.disabled
-                        ? Icons.visibility
-                        : Icons.visibility_off,
-                    enabled: true,
-                    onTap: widget.onToggleDisabled,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _action(
-                    context,
-                    '删除',
-                    icon: Icons.delete_outline,
-                    danger: true,
-                    enabled: true,
-                    onTap: widget.onDelete,
-                  ),
-                ),
-              ],
-            ),
-            // 关联标签:点「关联」展开一行横向滚动(定高,再多也不溢出;
-            // Wrap 多行版在词多时撑破 dock 区,弃用)
-            AnimatedSize(
-              duration: Motion.fast,
-              curve: Motion.emphasized,
-              alignment: Alignment.topCenter,
-              child: (_relatedOpen && hasRelated)
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: SizedBox(
-                        height: 50,
-                        width: double.infinity,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: widget.related.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (context, i) => TagAddChip(
-                            tag: widget.related[i],
-                            onTap: () => widget.onAddRelated(widget.related[i]),
-                          ),
-                        ),
-                      ),
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 一行精简版。
-  ///
-  ///     [⚠][⇄]   [ ] ⊖ ×1.2 ⊕ { }  ⌫        👁  🗑
-  ///               └────── 权重 ──────┘        └标签┘
-  ///
-  /// **不显示标签名。** 这一栏吸在正文正下方,而那枚标签此刻正在正文里高亮着 ——
-  /// 再抄一遍名字是复述,却要吃掉一百来宽。省下来的位置换成了三样真能用的:
-  /// ×N 读数、启用/禁用,以及粗一圈的按钮。
-  ///
-  /// 分两组,中间用弹性空隙隔开:
-  ///  · **权重组** —— 括号、数值加减、读数、清除。括号在最外、数值在里,
-  ///    读数居中,左半降权右半加权,四颗键排成一条从轻到重的轴;
-  ///  · **标签组** —— 启用/禁用、删除。它们改的是这枚词本身,不是它的权重。
-  ///
-  /// 收走的仍然是:热度、译文、维基、复制、改名、关联。译文在正文的注音层里
-  /// 就有;关联要展开第二行,和「一行」直接冲突。关闭 ✕ 也没有 —— 光标挪开
-  /// (文本模式)、再点一下那枚 chip 或点空白(芯片模式)都会收走这一栏。
-  ///
-  /// 放不下时整排改成横向可滚,一个功能都不砍(分屏 / 超窄机会走到这条)。
-  Widget _compactRow(BuildContext context, Color wc) {
-    final scheme = context.scheme;
-    final pal = context.editor;
-    final tok = widget.tok;
-    final on = !tok.disabled;
-    final canClear =
-        on && (tok.braceLevel != 0 || (tok.numWeight - 1.0).abs() >= 0.005);
-    final inGroup = tok.inGroup;
-    final weighted = (tok.tagMult - 1).abs() > 0.005;
-
-    // 固定宽的那几段。**改控件尺寸要同步改这里** —— 这几个数是「滚不滚」的
-    // 依据,对不上就会在该滚的时候不滚(溢出)。
-    // [ ] ⊖ ×N ⊕ { } ⌫ 六件 + 五道缝
-    const weightW = _kWrapW * 2 + _kStepW * 2 + _kReadW + _kTailW + _kGap * 5;
-    const tagW = _kTailW * 2 + _kGap; // 👁 🗑
-    final extra = widget.sdConvert != null ? _kTailW + _kGap : 0;
-    // 两组之间至少也留一道同样的缝
-    final fixed = weightW + tagW + _kGap + extra;
-
-    /// ×N 读数。**槽是定宽的**,×1 也照常显示 —— 让它在有没有权重之间伸缩,
-    /// 整排键会跟着左右挪,而这一栏正是拿来连点加减的。没权重时压灰:
-    /// 在场但不喧宾夺主。
-    ///
-    /// 读数只报数,不跟着权重变红蓝 —— 高低看正文的色带,以及旁边那两颗
-    /// 本来就是彩的括号键。
-    Widget readout() => SizedBox(
-      width: _kReadW,
-      // 在权重组里时长按报组信息:组权重与合计在这儿没地方常驻,而不说的话
-      // 按 +/− 时同组的词跟着变、括号组那层读数里又没算,这一栏就在骗人。
-      // 旁边那枚图层图标是「这里还有话」的记号。
-      child: GestureDetector(
-        onLongPress: inGroup
-            ? () {
-                Haptics.selection();
-                hintSnack(
-                  context,
-                  context.l10n.weightGroupInfo(
-                    fmtMult(tok.groupMult),
-                    fmtMult(tok.effMult),
-                  ),
-                  icon: Icons.layers_outlined,
-                );
-              }
-            : null,
-        // 三位数权重(×12.5)加上组标记会顶破这 50 宽 —— 缩字而不是溢出
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (inGroup) ...[
-                Icon(
-                  Icons.layers_outlined,
-                  size: 12,
-                  color: scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 2),
-              ],
-              Text(
-                '×${fmtMult(tok.tagMult)}',
-                // 12 不是随手挑的:这套等宽字的步进宽度**等于字号**,
-                // ×1.2 四个字符正好 48,卡在 50 的槽里不用缩
-                style: mono(
-                  context,
-                  size: 12,
-                  weight: weighted ? FontWeight.w700 : FontWeight.w500,
-                  color: (weighted && on)
-                      ? scheme.onSurface
-                      : scheme.onSurfaceVariant,
-                ),
-              ),
             ],
+            child: Text(l.related),
           ),
-        ),
-      ),
-    );
-
-    List<Widget> lead() => [
-      if (widget.sdConvert != null) ...[
-        _denseIcon(
-          context,
-          Icons.autorenew,
-          color: scheme.tertiary,
-          tooltip: context.l10n.sdWeightConvertShort,
-          onTap: widget.sdConvert!,
-        ),
-        const SizedBox(width: _kGap),
-      ],
-    ];
-
-    List<Widget> weightGroup() => [
-      _weightBtn(
-        context,
-        '[ ]',
-        pal.weightDown,
-        scheme.onError,
-        enabled: on,
-        onTap: () => widget.onWrap(false),
-        width: _kWrapW,
-        height: _kWrapH,
-        fontSize: 12, // 3 × 12 = 36,卡在 38 的键里
-      ),
-      const SizedBox(width: _kGap),
-      RepeatBtn(
-        icon: Icons.remove,
-        enabled: on,
-        size: _kStepW,
-        step: () => widget.onSetMult(tok.numWeight - widget.weightStep),
-      ),
-      const SizedBox(width: _kGap),
-      readout(),
-      const SizedBox(width: _kGap),
-      RepeatBtn(
-        icon: Icons.add,
-        enabled: on,
-        size: _kStepW,
-        step: () => widget.onSetMult(tok.numWeight + widget.weightStep),
-      ),
-      const SizedBox(width: _kGap),
-      _weightBtn(
-        context,
-        '{ }',
-        pal.weightUp,
-        scheme.onError,
-        enabled: on,
-        onTap: () => widget.onWrap(true),
-        width: _kWrapW,
-        height: _kWrapH,
-        fontSize: 12,
-      ),
-      const SizedBox(width: _kGap),
-      _denseIcon(
-        context,
-        Icons.backspace_outlined,
-        tooltip: context.l10n.clearWeight,
-        enabled: canClear,
-        onTap: widget.onClear,
-      ),
-    ];
-
-    List<Widget> tagGroup() => [
-      _denseIcon(
-        context,
-        // 禁用是给这枚词套 `~ ~`,正文里它会被划掉。图标报的是**按下去会
-        // 变成什么**:禁着的时候给一只睁眼(点了就启用)。
-        tok.disabled ? Icons.visibility : Icons.visibility_off,
-        color: tok.disabled ? scheme.primary : null,
-        tooltip: tok.disabled ? context.l10n.enable : context.l10n.disableTag,
-        onTap: widget.onToggleDisabled,
-      ),
-      const SizedBox(width: _kGap),
-      _denseIcon(
-        context,
-        Icons.delete_outline,
-        color: scheme.error,
-        tooltip: context.l10n.delete,
-        onTap: widget.onDelete,
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, c) {
-        if (c.maxWidth < fixed) {
-          // 放不下:横向可滚,一个功能都不砍
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ...lead(),
-                ...weightGroup(),
-                const SizedBox(width: _kGap),
-                ...tagGroup(),
-              ],
-            ),
-          );
-        }
-        return Row(
-          children: [
-            ...lead(),
-            ...weightGroup(),
-            // 弹性空隙:宽屏上把两组分得开,窄屏上自己收到 0
-            const Spacer(),
-            ...tagGroup(),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// 加标签的小卡:英文 + 中文双行(web RelatedTagsRow 同形态),点按插入。
-/// 关联标签与底栏收藏共用;高度由外层定。
-class TagAddChip extends StatelessWidget {
-  const TagAddChip({
-    super.key,
-    required this.tag,
-    required this.onTap,
-    this.onLongPress,
-  });
-
-  final String tag;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    final trans = translationOf(tag);
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(11),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.add, size: 13, color: scheme.primary),
-                  const SizedBox(width: 3),
-                  Text(
-                    tag,
-                    style: context.texts.bodySmall!.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              if (trans != null) ...[
-                const SizedBox(height: 1),
-                Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: Text(
-                    trans,
-                    style: context.texts.labelSmall!.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 10,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 头部:名字 · 热度 · 翻译 · 维基 · 复制 · 收藏 · 关闭
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.tok,
-    required this.count,
-    required this.wc,
-    required this.onClose,
-    required this.renaming,
-    required this.nameCtrl,
-    required this.nameFocus,
-    required this.onStartRename,
-    required this.onCommitRename,
-    required this.onCancelRename,
-    this.copyText,
-    this.showWiki = true,
-    this.titleSpan,
-    this.onFullscreen,
-    this.onEditInspiration,
-    this.temporaryInspiration = false,
-  });
-
-  final InlineSpan? titleSpan;
-  final Tok tok;
-  final String? copyText;
-  final bool showWiki;
-  final VoidCallback? onFullscreen;
-  final VoidCallback? onEditInspiration;
-  final bool temporaryInspiration;
-  final int? count;
-  final Color wc;
-  final VoidCallback onClose;
-
-  /// 标题处于行内改名态:整行换成输入框 + 确认/取消。
-  final bool renaming;
-  final TextEditingController nameCtrl;
-  final FocusNode nameFocus;
-
-  /// null = 本模式不给改名入口(点标题没反应)。
-  final VoidCallback? onStartRename;
-  final VoidCallback onCommitRename;
-  final VoidCallback onCancelRename;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    if (renaming) return _renameRow(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onStartRename,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Flexible(
-                      child: Text.rich(
-                        titleSpan ??
-                            TextSpan(
-                              text: tok.name.isEmpty
-                                  ? context.l10n.tagLabel
-                                  : tok.name,
-                            ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.texts.titleMedium!.copyWith(
-                          color: wc,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                          decoration: tok.disabled
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-                    ),
-                    if (count != null) ...[
-                      const SizedBox(width: 10),
-                      Text(
-                        _formatCount(count!),
-                        style: mono(
-                          context,
-                          size: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                // 译文只给一行:长译文折成两行会把整张面板顶高一截
-                if (tok.trans != null && tok.trans!.isNotEmpty)
-                  Text(
-                    tok.trans!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.texts.bodyMedium!.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.3,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (showWiki && tok.name.isNotEmpty) ...[
-          _circleIcon(
-            context,
-            icon: Icons.travel_explore,
-            onTap: () => openTagWiki(context, tok.name),
-          ),
-          const SizedBox(width: 4),
-        ],
-        if (onEditInspiration case final edit?) ...[
-          _circleIcon(
-            context,
-            icon: temporaryInspiration
-                ? Icons.library_add_outlined
-                : Icons.edit_outlined,
-            onTap: edit,
-            tooltip: temporaryInspiration
-                ? context.l10n.saveSelectionAsInspiration
-                : context.l10n.editInspirationBlock,
-          ),
-          const SizedBox(width: 4),
-        ],
-        if (onFullscreen != null) ...[
-          Tooltip(
-            message: l10nNow.desktopOpenFullScreenPromptEditor,
-            child: _circleIcon(
-              context,
-              icon: Icons.open_in_full,
-              onTap: onFullscreen!,
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-        _circleIcon(
-          context,
-          icon: Icons.content_copy,
-          onTap: () {
-            Clipboard.setData(ClipboardData(text: copyText ?? tok.name));
-            hintSnack(
-              context,
-              copyText == null ? '已复制标签' : '已复制提示词',
-              icon: Icons.check,
-            );
-          },
-        ),
-        const SizedBox(width: 4),
-        _circleIcon(context, icon: Icons.close, onTap: onClose),
+        if (widget.onClose case final close?) _menuAction(l.close, close),
       ],
     );
   }
-
-  /// 改名态:标题整行换成输入框。回车 = 确认,Esc/✕ = 放弃。
-  Widget _renameRow(BuildContext context) {
-    final scheme = context.scheme;
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: nameCtrl,
-            focusNode: nameFocus,
-            autocorrect: false,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => onCommitRename(),
-            style: context.texts.titleMedium!.copyWith(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-            cursorColor: scheme.primary,
-            decoration: InputDecoration(
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 7,
-              ),
-              filled: true,
-              fillColor: scheme.surfaceContainerHighest,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        _circleIcon(context, icon: Icons.check, onTap: onCommitRename),
-        const SizedBox(width: 4),
-        _circleIcon(context, icon: Icons.close, onTap: onCancelRename),
-      ],
-    );
-  }
-
-  static String _formatCount(int n) {
-    if (n < 1000) return '';
-    if (n < 10000) return '${(n / 1000).toStringAsFixed(1)}k';
-    return '${(n / 1000).round()}k';
-  }
 }
 
-// ---- 面板共享控件(单词条 TagPanel 与多选 BatchPanel 共用)----
-
-/// 括号快捷键按钮(`[ ]` / `{ }`,语义色填充)。
-Widget _weightBtn(
-  BuildContext context,
-  String label,
-  Color bg,
-  Color fg, {
-  required bool enabled,
-  required VoidCallback onTap,
-  double width = 46,
-  double height = _kPanelBtnH,
-  // 「[ ]」是三个等宽字符,而这套字的步进宽度**等于字号** —— 14 号就是 42,
-  // 比 38 宽的按钮还宽,一直被裁着画。默认留给完整版(46 宽,放得下)。
-  double fontSize = 14,
-}) {
-  final scheme = context.scheme;
-  return Material(
-    color: enabled ? bg : scheme.surfaceContainerHighest,
-    borderRadius: BorderRadius.circular(11),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: enabled ? onTap : null,
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: fontSize,
-              fontWeight: FontWeight.w700,
-              color: enabled ? fg : scheme.outlineVariant,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// 操作按钮(清除权重/禁用/删除等,危险=红调)。
-Widget _action(
-  BuildContext context,
-  String label, {
-  IconData? icon,
-  Widget? leading, // 覆盖 icon 的自定义前导(如加载转圈)
-  bool showIcon = true,
-  bool danger = false,
-  bool selected = false,
-  required bool enabled,
-  required VoidCallback onTap,
-}) {
-  final scheme = context.scheme;
-  final fg = !enabled
-      ? scheme.outlineVariant
-      : selected
-      ? scheme.onSecondaryContainer
-      : danger
-      ? scheme.error
-      : scheme.onSurface;
-  final bg = selected
-      ? scheme.secondaryContainer
-      : danger
-      ? scheme.error.withValues(alpha: .10)
-      : scheme.surfaceContainerHigh;
-  return Material(
-    color: bg,
-    borderRadius: BorderRadius.circular(12),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: enabled ? onTap : null,
-      child: Container(
-        height: _kPanelBtnH,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (leading != null) ...[
-              leading,
-              const SizedBox(width: 5),
-            ] else if (icon != null && showIcon) ...[
-              Icon(icon, size: 17, color: fg),
-              const SizedBox(width: 5),
-            ],
-            Flexible(
-              // 英文标签长,放不下时缩字号
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: context.texts.bodyMedium!.copyWith(
-                    color: fg,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// 圆形小图标按钮(提取 / 复制 / 收藏 / 关闭)。[color] 缺省走 onSurfaceVariant。
-Widget _circleIcon(
-  BuildContext context, {
-  required IconData icon,
-  required VoidCallback onTap,
-  String? tooltip,
-  Color? color,
-  double size = 18,
-}) {
-  final scheme = context.scheme;
-  final btn = Material(
-    color: scheme.surfaceContainerHighest,
-    shape: const CircleBorder(),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: _kPanelBtnH,
-        height: _kPanelBtnH,
-        child: Icon(icon, size: size, color: color ?? scheme.onSurfaceVariant),
-      ),
-    ),
-  );
-  return tooltip == null ? btn : Tooltip(message: tooltip, child: btn);
-}
-
-/// 精简词条栏里的圆钮([_kTailW])。置灰时不可点,颜色跟着语义走。
-Widget _denseIcon(
-  BuildContext context,
-  IconData icon, {
-  required VoidCallback onTap,
-  required String tooltip,
-  Color? color,
-  bool enabled = true,
-}) {
-  final scheme = context.scheme;
-  return Tooltip(
-    message: tooltip,
-    child: Material(
-      color: scheme.surfaceContainerHighest,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        child: SizedBox(
-          width: _kTailW,
-          height: _kTailW,
-          child: Icon(
-            icon,
-            size: 19,
-            color: enabled
-                ? (color ?? scheme.onSurfaceVariant)
-                : scheme.outlineVariant,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// 多选批量面板 —— **划词多选与多选模式共用同一张**:已选数 + 整体权重
-/// + 清除权重 / 禁用 / 删除。
-///
-/// 面板不认识「怎么选的」:划词是选区扫出的连续区间,多选模式是点 chip 攒出
-/// 的集合(可跳选),到这里都只剩已选数与几个能力位。移动不在这里 —— 那是
-/// 多选模式画布上点 chip 间隙的 ⊕,就地完成。
-///
-/// 未选中(只可能出现在多选模式)时按钮全灰,但面板留着占位,不让画布高度
-/// 在选/不选之间来回跳。
+/// Text ranges and noncontiguous chip selections operate on the same set of units.
 class BatchPanel extends StatelessWidget {
   const BatchPanel({
     super.key,
@@ -1423,337 +461,60 @@ class BatchPanel extends StatelessWidget {
     required this.canWeight,
     required this.canDisable,
     required this.anyEnabled,
-    this.groupMult,
-    this.onSelectGroup,
-    this.onUnfold,
-    this.foldCount = 0,
     required this.onCopy,
-    this.onExtract,
-    this.onSaveInspiration,
-    required this.onWrap,
     required this.onStepMult,
     required this.onClearWeight,
     required this.onToggleDisabled,
     required this.onDelete,
     required this.onClose,
-    this.placing = false,
+    required this.onWrap,
+    this.onSaveInspiration,
+    this.onExtract,
+    this.onSelectGroup,
     this.onTogglePlacing,
-    this.showMoveAction = true,
+    this.showMenuButton = false,
+    this.placing = false,
+    this.tapGroupId,
   });
 
-  /// 已选单元数(0 = 多选模式里还没点;划词多选恒 ≥2)。
   final int count;
-
-  /// 芯片模式的**落位阶段**开着(见 ChipFlowView.placing)。
-  final bool placing;
-
-  /// 进/出落位阶段。null = 这条路不适用(划词多选没有芯片可点)或者
-  /// 眼下没有能落的位置(比如全选中了,搬到哪儿都还是原样)。
-  final VoidCallback? onTogglePlacing;
-  final bool showMoveAction;
-
-  /// 面板本地的统一数值权重读数(换一批选中即重置 1.0)。
   final double mult;
-
-  /// 所选里有能加权的连续段(全是零散折叠单元时没有,见 weightRuns)。
-  final bool canWeight;
-
-  /// 所选里有散标签(折叠单元不能禁用)。
-  final bool canDisable;
-
-  /// 选中里还有启用的 → 动作为「禁用」;全禁 → 「启用」。作用于整批。
-  final bool anyEnabled;
-
-  /// 这一批处在更外层权重组里时的组倍率(与 [onSelectGroup] 同进同退)。
-  final double? groupMult;
-
-  /// 把选中扩到整个权重组(扩了才能调组权重);null=没有更外层的组。
-  final VoidCallback? onSelectGroup;
-
-  /// 恰好选中一枚折叠段时的「展开」入口。芯片模式里没有正文可点标题,
-  /// 解散只能从这儿走;null = 选的不是单枚折叠。
-  final VoidCallback? onUnfold;
-
-  /// 该折叠段的成员数(与 [onUnfold] 同进同退):展开会摊出多少枚,先说清楚。
-  final int foldCount;
-
-  /// 复制所选(折叠摊平成成员,权重/禁用记号照搬)。
-  final VoidCallback onCopy;
-
-  /// 把所选提取出来新建一个分区;null = 不给(角色会话没有分区)。
-  final VoidCallback? onExtract;
-  final VoidCallback? onSaveInspiration;
-
-  final void Function(bool up) onWrap;
-  final void Function(bool up) onStepMult;
-  final VoidCallback onClearWeight;
-  final VoidCallback onToggleDisabled;
-  final VoidCallback onDelete;
-
-  /// 划词:关面板并折叠选区;多选模式:清空选中(模式本身由底栏退出)。
-  final VoidCallback onClose;
+  final bool canWeight, canDisable, anyEnabled, placing, showMenuButton;
+  final Object? tapGroupId;
+  final ValueChanged<bool> onWrap, onStepMult;
+  final VoidCallback onCopy, onClearWeight, onToggleDisabled, onDelete, onClose;
+  final VoidCallback? onSaveInspiration,
+      onExtract,
+      onSelectGroup,
+      onTogglePlacing;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    final pal = context.editor;
+    final l = context.l10n;
     final has = count > 0;
     final weight = has && canWeight;
-    // 没得禁用时读数无意义,标签保持「禁用」的默认相,不跳字
-    final off = anyEnabled || !canDisable;
-
-    return Material(
-      color: context.editorDock,
-      shape: Border(top: BorderSide(color: context.editorDockLine)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.select_all,
-                  size: 18,
-                  color: has ? scheme.primary : scheme.outlineVariant,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    placing
-                        ? context.l10n.tapPlusToMove
-                        : (has
-                              ? context.l10n.selectedItems(count)
-                              : context.l10n.tapTagsToSelect),
-                    style: context.texts.titleMedium!.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: has ? scheme.onSurface : scheme.outline,
-                    ),
-                  ),
-                ),
-                if (has) ...[
-                  if (onSaveInspiration case final save?) ...[
-                    _circleIcon(
-                      context,
-                      icon: Icons.library_add_outlined,
-                      onTap: save,
-                      tooltip: context.l10n.saveSelectionAsInspiration,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  if (onExtract case final extract?) ...[
-                    _circleIcon(
-                      context,
-                      icon: Icons.playlist_add,
-                      onTap: extract,
-                      tooltip: context.l10n.extractAsSection,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  _circleIcon(context, icon: Icons.content_copy, onTap: onCopy),
-                  const SizedBox(width: 4),
-                  _circleIcon(context, icon: Icons.close, onTap: onClose),
-                ],
-              ],
-            ),
-            // 这一批还在更大的权重组里:一键把选中扩到整组,才好调组权重
-            // (单词条栏同款入口)。
-            if (onSelectGroup != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.layers_outlined,
-                      size: 15,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        context.l10n.weightGroupOnly(fmtMult(groupMult ?? 1)),
-                        style: context.texts.labelSmall!.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    Material(
-                      color: scheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(9),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: onSelectGroup,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          child: Text(
-                            context.l10n.selectWholeGroup,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSecondaryContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (onUnfold != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.unfold_more,
-                      size: 15,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        context.l10n.foldSegment(foldCount),
-                        style: context.texts.labelSmall!.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    Material(
-                      color: scheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(9),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: onUnfold,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          child: Text(
-                            context.l10n.expand,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSecondaryContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 8),
-            // 权重:括号快捷键(左)· 统一数值加减(右,长按持续步进)
-            Row(
-              children: [
-                Text(
-                  context.l10n.overall,
-                  style: context.texts.bodyMedium!.copyWith(
-                    color: weight ? scheme.onSurfaceVariant : scheme.outline,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _weightBtn(
-                  context,
-                  '[ ]',
-                  pal.weightDown,
-                  scheme.onError,
-                  enabled: weight,
-                  onTap: () => onWrap(false),
-                ),
-                const SizedBox(width: 6),
-                _weightBtn(
-                  context,
-                  '{ }',
-                  pal.weightUp,
-                  scheme.onError,
-                  enabled: weight,
-                  onTap: () => onWrap(true),
-                ),
-                const Spacer(),
-                RepeatBtn(
-                  icon: Icons.remove,
-                  enabled: weight,
-                  size: _kPanelBtnH,
-                  step: () => onStepMult(false),
-                ),
-                SizedBox(
-                  width: 60,
-                  child: Text(
-                    '×${fmtMult(mult)}',
-                    textAlign: TextAlign.center,
-                    style: mono(
-                      context,
-                      size: 16,
-                      color: weight ? scheme.onSurface : scheme.outlineVariant,
-                    ),
-                  ),
-                ),
-                RepeatBtn(
-                  icon: Icons.add,
-                  enabled: weight,
-                  size: _kPanelBtnH,
-                  step: () => onStepMult(true),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                if (showMoveAction) ...[
-                  Expanded(
-                    child: _action(
-                      context,
-                      '移动',
-                      icon: Icons.swap_horiz,
-                      // 亮着 = 落位阶段开着,再点一下退出。没有有效落点时这颗
-                      // 是灰的(判据见 chipValidGaps),免得点进一个空阶段。
-                      selected: placing,
-                      enabled: onTogglePlacing != null,
-                      onTap: onTogglePlacing ?? () {},
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: _action(
-                    context,
-                    '清除权重',
-                    enabled: weight,
-                    onTap: onClearWeight,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _action(
-                    context,
-                    off ? '禁用' : '启用',
-                    icon: off ? Icons.visibility_off : Icons.visibility,
-                    enabled: has && canDisable,
-                    onTap: onToggleDisabled,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _action(
-                    context,
-                    '删除',
-                    icon: Icons.delete_outline,
-                    danger: true,
-                    enabled: has,
-                    onTap: onDelete,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return _PromptWeightStrip(
+      selectionLabel: placing ? l.tapPlusToMove : l.selectedItems(count),
+      tapGroupId: tapGroupId,
+      showMenuButton: showMenuButton,
+      multiplier: mult,
+      onStep: weight ? onStepMult : null,
+      disabled: canDisable && !anyEnabled,
+      onToggleDisabled: has && canDisable ? onToggleDisabled : null,
+      onDelete: has ? onDelete : null,
+      onClear: weight ? onClearWeight : null,
+      onCopy: has ? onCopy : null,
+      onSaveInspiration: has ? onSaveInspiration : null,
+      menuItems: [
+        _menuAction('[ ]', weight ? () => onWrap(false) : null),
+        _menuAction('{ }', weight ? () => onWrap(true) : null),
+        if (onSelectGroup != null)
+          _menuAction(l.selectWholeGroup, onSelectGroup),
+        if (onExtract != null && has)
+          _menuAction(l.extractAsSection, onExtract),
+        if (onTogglePlacing != null) _menuAction(l.move, onTogglePlacing),
+        _menuAction(l.close, onClose),
+      ],
     );
   }
 }
@@ -1828,8 +589,8 @@ class _RepeatBtnState extends State<RepeatBtn> {
   Widget build(BuildContext context) {
     final scheme = context.scheme;
     return Listener(
-      onPointerDown: (_) {
-        if (!widget.enabled) return;
+      onPointerDown: (event) {
+        if (!widget.enabled || event.buttons != kPrimaryButton) return;
         _startHold();
       },
       onPointerUp: (_) => _stop(),

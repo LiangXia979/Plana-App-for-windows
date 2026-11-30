@@ -143,6 +143,7 @@ void main() {
         await tester.ensureVisible(about.first);
         await tester.tap(about.hitTestable().first);
         await tester.pumpAndSettle();
+        expect(find.text('NovelAI 桌面创作端'), findsOneWidget);
         await tester.tap(find.text('检查更新').hitTestable().first);
         await pumpUntil(tester, () => dialog.evaluate().isNotEmpty);
         expect(find.textContaining('优化了提示词编辑。'), findsOneWidget);

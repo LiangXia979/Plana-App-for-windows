@@ -699,8 +699,8 @@ void main() {
         width: 360,
       );
       expect(key('character-fullscreen'), findsNothing);
-      expect(find.byTooltip('灵感库'), findsNothing);
-      expect(find.byTooltip('角色库'), findsNothing);
+      expect(find.byTooltip('灵感库'), findsOneWidget);
+      expect(find.byTooltip('选择角色'), findsOneWidget);
       gen.setPrompts(positive: 'garden');
       gen.addCharacter();
       gen.addCharacter();

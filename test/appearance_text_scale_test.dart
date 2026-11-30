@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,10 +6,12 @@ import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/prefs_store.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
+import 'package:plana_app/core/ui/theme_swatches.dart';
 import 'package:plana_app/features/profile/appearance_page.dart';
 import 'package:plana_app/main.dart';
 
 import 'support/desktop_capture.dart';
+import 'support/pump_until.dart';
 
 /// Use the production app's theme and builder with a small settings route.
 class _App extends ConsumerWidget {
@@ -100,17 +100,20 @@ void main() {
 
   Finder key(String name) => find.byKey(ValueKey(name));
 
-  Future<void> settlePrefs(WidgetTester tester) async {
-    var done = false;
-    unawaited(stores.prefs.idle.then((_) => done = true));
-    for (var i = 0; i < 200 && !done; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect(done, isTrue, reason: 'Font preference must finish writing to disk');
+  Future<void> revealFromTop(WidgetTester tester, Finder target) async {
+    final list = find
+        .descendant(
+          of: find.byType(AppearancePage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    tester.state<ScrollableState>(list).position.jumpTo(0);
+    await tester.pump();
+    await tester.scrollUntilVisible(target, 200, scrollable: list);
   }
+
+  Future<void> settlePrefs(WidgetTester tester) =>
+      pumpUntilComplete(tester, stores.prefs.idle);
 
   Future<ThemeSettings> reloadTheme(WidgetTester tester) async {
     await settlePrefs(tester);
@@ -210,7 +213,7 @@ void main() {
       expect(scaler.scale(14), closeTo(11.2, .001));
       Navigator.of(tester.element(key('dialog-text'))).pop();
       await tester.pumpAndSettle();
-      await tester.ensureVisible(key('appearance-text-scale-reset'));
+      await revealFromTop(tester, key('appearance-text-scale-reset'));
       await tester.pumpAndSettle();
       await tester.tap(key('appearance-text-scale-reset'));
       await tester.pumpAndSettle();
@@ -223,10 +226,57 @@ void main() {
   );
 
   testWidgets(
-    'inspiration category row snapping can be enabled and disabled across restarts',
+    'floating and Material pastel swatches choose different saved themes',
+    (tester) async {
+      final capture = await mountAppearance(tester);
+      tester.view.physicalSize = const Size(1240, 940);
+      await tester.pumpAndSettle();
+      final floatPink = find.byTooltip('浮卡 樱浅粉');
+      final seedPink = find.byTooltip('樱浅粉');
+      final palette = find.byType(ThemeSwatches);
+      expect(
+        find.descendant(of: palette, matching: find.byType(Text)),
+        findsNothing,
+      );
+      final colors = find.descendant(
+        of: palette,
+        matching: find.byType(ThemeSwatch),
+      );
+      expect(colors, findsNWidgets(28));
+      final dots = [for (var i = 0; i < 28; i++) tester.getRect(colors.at(i))];
+      expect(dots[0].left, closeTo(dots[10].left, 1));
+      expect(dots.take(10).every((r) => r.top == dots.first.top), isTrue);
+      expect(dots.skip(10).every((r) => r.top > dots.first.bottom), isTrue);
+      await tester.ensureVisible(floatPink);
+      await tester.tap(floatPink);
+      await tester.pumpAndSettle();
+      expect((await reloadTheme(tester)).seedKey, 'float:sakura');
+      tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(AppearancePage),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+      await captureDesktop(tester, capture, 'pastel-theme-palette');
+      await tester.ensureVisible(seedPink);
+      await tester.tap(seedPink);
+      await tester.pumpAndSettle();
+      expect((await reloadTheme(tester)).seedKey, 'sakura');
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'inspiration category menu and horizontal scroll persist across restarts',
     (tester) async {
       await mount(tester);
-      final setting = key('appearance-inspiration-row-snap');
+      final setting = key('appearance-inspiration-category-bar');
       await tester.scrollUntilVisible(
         setting,
         300,
@@ -238,26 +288,55 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      final toggle = find.descendant(
-        of: setting,
-        matching: find.byType(Switch),
+      final more = find.descendant(of: setting, matching: find.text('更多菜单'));
+      final scroll = find.descendant(of: setting, matching: find.text('横向滚动'));
+      expect(
+        (await reloadTheme(tester)).inspirationCategoryBar,
+        InspirationCategoryBarMode.more,
       );
-      expect(tester.widget<Switch>(toggle).value, isFalse);
-      await tester.tap(toggle);
+      await tester.tap(scroll);
       await tester.pumpAndSettle();
-      expect(tester.widget<Switch>(toggle).value, isTrue);
-      expect((await reloadTheme(tester)).inspirationRowSnap, isTrue);
-      await tester.tap(toggle);
+      expect(
+        (await reloadTheme(tester)).inspirationCategoryBar,
+        InspirationCategoryBarMode.scroll,
+      );
+      await tester.tap(more);
       await tester.pumpAndSettle();
-      expect((await reloadTheme(tester)).inspirationRowSnap, isFalse);
+      expect(
+        (await reloadTheme(tester)).inspirationCategoryBar,
+        InspirationCategoryBarMode.more,
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('manual library imports have their own persistent switch', (
+    tester,
+  ) async {
+    final capture = await mountAppearance(tester);
+    final row = key('appearance-fold-library-imports');
+    await revealFromTop(tester, row);
+    await tester.pumpAndSettle();
+    final toggle = find.descendant(of: row, matching: find.byType(Switch));
+    expect(ThemeSettings.fromJson({}).foldLibraryImports, isTrue);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final restored = await reloadTheme(tester);
+    expect(restored.foldLibraryImports, isFalse);
+    expect(restored.foldAfterInspirationSave, isTrue);
+    await captureDesktop(tester, capture, 'manual-library-import-setting');
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect((await reloadTheme(tester)).foldLibraryImports, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'prompt completion placement uses a two-way control and survives restart',
     (tester) async {
       final capture = await mountAppearance(tester);
+      final block = key('appearance-block-editor-placement');
       final setting = key('appearance-completion-placement');
       await tester.scrollUntilVisible(
         setting,
@@ -270,6 +349,24 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(block).dy,
+        lessThan(tester.getCenter(setting).dy),
+      );
+      expect(
+        tester.getCenter(block).dy,
+        greaterThan(
+          tester.getCenter(key('appearance-fold-after-inspiration-save')).dy,
+        ),
+      );
+      expect(tester.widget<SegmentedButton<bool>>(block).selected, {false});
+      await tester.ensureVisible(block);
+      expect(tester.getSize(block), tester.getSize(setting));
+      await tester.tap(find.descendant(of: block, matching: find.text('固定侧面')));
+      await tester.pumpAndSettle();
+      expect((await reloadTheme(tester)).blockEditorFixedToSide, isTrue);
+      expect(ThemeSettings.fromJson({}).blockEditorFixedToSide, isFalse);
+      await tester.ensureVisible(setting);
       expect(tester.widget<SegmentedButton<bool>>(setting).selected, {false});
       await tester.tap(
         find.descendant(of: setting, matching: find.text('固定侧面')),
@@ -295,6 +392,7 @@ void main() {
       expect((await reloadTheme(tester)).completionFixedToSide, isTrue);
       expect((await reloadTheme(tester)).studioCompletionFixedToSide, isFalse);
       expect(ThemeSettings.fromJson({}).studioCompletionFixedToSide, isTrue);
+      expect((await reloadTheme(tester)).blockEditorFixedToSide, isTrue);
       await captureDesktop(tester, capture, 'studio-completion-settings');
       await tester.pumpWidget(const SizedBox());
     },

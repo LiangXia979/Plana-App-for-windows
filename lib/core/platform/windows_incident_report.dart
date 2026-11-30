@@ -1,0 +1,418 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:archive/archive_io.dart';
+import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart';
+
+import 'session_history.dart';
+
+/// A runner-issued process creation FILETIME and PID identify one launch,
+/// including when two Plana windows run different builds at the same time.
+class WindowsIncidentReport {
+  WindowsIncidentReport(this.logs, this.id, {this.isCurrent = false}) {
+    if (!SessionHistory.validId.hasMatch(id)) {
+      throw const FormatException('session');
+    }
+  }
+  final Directory logs;
+  final String id;
+  final bool isCurrent;
+  bool get incomplete => !isCurrent && !_regular(_sessionFile('end'));
+  int get creation => int.parse(id.split('-').first);
+  int get processId => int.parse(id.split('-').last);
+  DateTime get start => DateTime.fromMicrosecondsSinceEpoch(
+    creation ~/ 10 - 11644473600000000,
+    isUtc: true,
+  );
+  File _sessionFile(String suffix) =>
+      File(p.join(logs.parent.path, 'recent-sessions', '$id.$suffix'));
+  String get _nativeStem {
+    final s = start.toIso8601String();
+    final stamp = s.substring(0, 10).replaceAll('-', '');
+    final time = s.substring(11, 19).replaceAll(':', '');
+    return 'native-$stamp-$time-${s.substring(20, 23)}-$processId';
+  }
+
+  File get _dump =>
+      File(p.join(logs.parent.path, 'diagnostics', '$_nativeStem.dmp'));
+  bool get hasDump => !isCurrent && _regular(_dump);
+  static bool _regular(File f) =>
+      FileSystemEntity.typeSync(f.path, followLinks: false) ==
+      FileSystemEntityType.file;
+
+  static Map<String, Object?> matchWindowsEvents(
+    String xml,
+    int creation,
+    int pid,
+  ) {
+    final matches = <Map<String, Object?>>[];
+    for (final event in XmlDocument.parse(xml).findAllElements('Event')) {
+      final fields = {
+        for (final node in event.findAllElements('Data'))
+          node.getAttribute('Name'): node.innerText,
+      };
+      final name = fields['AppName']?.toLowerCase();
+      final rawPid = fields['ProcessId']?.toLowerCase() ?? '';
+      final ft = fields['ProcessCreationTime']?.toLowerCase().replaceFirst(
+        RegExp('^0x'),
+        '',
+      );
+      if (name != 'plana_app_for_windows.exe' ||
+          int.tryParse(rawPid) != pid ||
+          ft == null ||
+          int.tryParse(ft, radix: 16) != creation) {
+        continue;
+      }
+      final module = fields['ModuleName'] ?? '';
+      String? hex(String key) {
+        final value = fields[key] ?? '';
+        return RegExp(
+              r'^(?:0x)?[a-f\d]{1,16}$',
+              caseSensitive: false,
+            ).hasMatch(value)
+            ? value
+            : null;
+      }
+
+      final at = event
+          .findAllElements('TimeCreated')
+          .firstOrNull
+          ?.getAttribute('SystemTime');
+      matches.add({
+        'eventId': 1000,
+        'at': DateTime.tryParse(at ?? '')?.toUtc().toIso8601String(),
+        'module':
+            RegExp(
+              r'^[a-z\d._-]+\.(dll|exe)$',
+              caseSensitive: false,
+            ).hasMatch(module)
+            ? module
+            : 'unknown',
+        'exceptionCode': hex('ExceptionCode'),
+        'offset': hex('FaultingOffset'),
+      });
+    }
+    return {
+      'status': matches.isEmpty ? 'no-match' : 'matched',
+      'events': matches,
+    };
+  }
+
+  Future<Map<String, Object?>> windowsEvents() async {
+    Process? query;
+    try {
+      final system = Platform.environment['SystemRoot'];
+      if (system == null) return {'status': 'unavailable'};
+      final since = start.toIso8601String().substring(0, 23);
+      final filter =
+          "*[System[Provider[@Name='Application Error'] and EventID=1000 and "
+          "TimeCreated[@SystemTime>='${since}Z']] and "
+          "EventData[Data[@Name='AppName']='plana_app_for_windows.exe']]";
+      query = await Process.start(p.join(system, 'System32', 'wevtutil.exe'), [
+        'qe',
+        'Application',
+        '/q:$filter',
+        '/rd:true',
+        '/c:128',
+        '/f:xml',
+        '/e:Events',
+        '/uni:true',
+      ]);
+      final output = BytesBuilder(copy: false);
+      var code = -1;
+      await Future.wait<void>([
+        query.stdout.forEach(output.add),
+        query.stderr.drain<void>(),
+        query.exitCode.then((value) {
+          code = value;
+        }),
+      ]).timeout(const Duration(seconds: 8));
+      if (code != 0) return {'status': 'unavailable'};
+      final bytes = output.takeBytes();
+      if (bytes.isEmpty) return {'status': 'no-match', 'events': []};
+      final data = ByteData.sublistView(bytes);
+      final xml = String.fromCharCodes([
+        for (var i = 0; i + 1 < bytes.length; i += 2)
+          data.getUint16(i, Endian.little),
+      ]).replaceFirst('\uFEFF', '').trim();
+      return matchWindowsEvents(xml, creation, processId);
+    } on TimeoutException {
+      query?.kill();
+      return {'status': 'timeout'};
+    } on Exception {
+      return {'status': 'unavailable'};
+    }
+  }
+
+  Map<String, String> _snapshot() {
+    final files = <String, String>{};
+    void read(String key, File file) {
+      if (!_regular(file)) return;
+      try {
+        files[key] = utf8.decode(file.readAsBytesSync(), allowMalformed: true);
+      } on PathNotFoundException {
+        // A different instance can expire an optional detailed log.
+      }
+    }
+
+    for (final name in [
+      'run',
+      'end',
+      'identity',
+      'events.1',
+      'events',
+      'environment',
+      'window.1',
+      'window',
+    ]) {
+      read(name, _sessionFile(name));
+    }
+    read('details/native.log', File(p.join(logs.path, '$_nativeStem.log')));
+    if (logs.existsSync()) {
+      final names = RegExp(
+        '^dart-[0-9]+-$processId-[0-9]+-s$id\\.log(?:\\.1)?\$',
+      );
+      for (final file in logs.listSync(followLinks: false).whereType<File>()) {
+        final name = p.basename(file.path);
+        if (names.hasMatch(name)) read('details/$name', file);
+      }
+    }
+    return files;
+  }
+
+  Future<void> export(
+    File destination, {
+    required bool includeDump,
+    Map<String, Object?>? currentEnvironment,
+  }) async {
+    if (isCurrent) {
+      // Capture the Dart journal and its rotation on the owning isolate in one
+      // turn. Compression cannot race active appends or hold the writer open.
+      final snapshot = _snapshot();
+      if (currentEnvironment != null) {
+        snapshot['environment'] = jsonEncode(currentEnvironment);
+      }
+      final at = DateTime.now().toUtc().toIso8601String();
+      await Isolate.run(
+        () => _writeArchive(
+          destination,
+          {'status': 'live-session'},
+          snapshot,
+          capturedUtc: at,
+          includeDump: false,
+        ),
+      );
+      return;
+    }
+    final system = await windowsEvents();
+    await Isolate.run(
+      () => writeArchive(destination, system, includeDump: includeDump),
+    );
+  }
+
+  void writeArchive(
+    File destination,
+    Map<String, Object?> system, {
+    required bool includeDump,
+  }) => _writeArchive(
+    destination,
+    system,
+    _snapshot(),
+    includeDump: includeDump && !isCurrent,
+  );
+
+  void _writeArchive(
+    File destination,
+    Map<String, Object?> system,
+    Map<String, String> snapshot, {
+    String? capturedUtc,
+    required bool includeDump,
+  }) {
+    final runner = _sessionFile('run');
+    if (!isCurrent && !snapshot.containsKey('run')) {
+      throw const FileSystemException('Session expired');
+    }
+    final exit = isCurrent
+        ? 'running'
+        : (snapshot['end']?.trim() ?? 'incomplete');
+    final runnerText = snapshot['run'] ?? '';
+    final window = [
+      snapshot['window.1'],
+      snapshot['window'],
+    ].whereType<String>().join();
+    final lastWindow = const LineSplitter().convert(window).lastOrNull;
+    final lastRunnerEvent = const LineSplitter()
+        .convert(runnerText)
+        .where(
+          (line) => RegExp(r'^\d{4}-\d\d-\d\dT|^native-crash ').hasMatch(line),
+        )
+        .lastOrNull;
+    final events = <Map<String, dynamic>>[];
+    for (final suffix in ['events.1', 'events']) {
+      for (final line in const LineSplitter().convert(snapshot[suffix] ?? '')) {
+        try {
+          final parsed = jsonDecode(line);
+          if (parsed is Map<String, dynamic>) events.add(parsed);
+        } on FormatException {
+          /* A forced exit can leave a partial last line. */
+        }
+      }
+    }
+    final completed = events
+        .where(
+          (e) =>
+              e['event'] == 'tab-frame' ||
+              (e['event'] as String? ?? '').endsWith('-end'),
+        )
+        .lastOrNull;
+    final generationEvents = events
+        .where((e) => (e['event'] as String? ?? '').startsWith('generation-'))
+        .toList();
+    final latestOp = generationEvents.lastOrNull?['op'];
+    final latest = generationEvents.where((e) => e['op'] == latestOp).toList();
+    final recentProblems = events
+        .where(
+          (event) =>
+              event['event'] == 'diagnostic-failure' ||
+              (event['event'] == 'diagnostic-end' &&
+                  !const {'ok', 'cancelled'}.contains(event['outcome'])),
+        )
+        .toList()
+        .reversed
+        .take(8)
+        .toList();
+    final temp = destination.parent.createTempSync('.plana-report-');
+    final pending = File(p.join(temp.path, 'report.zip'));
+    try {
+      final zip = ZipFileEncoder()..create(pending.path);
+      void addText(String name, String text) =>
+          zip.addArchiveFile(ArchiveFile.string(name, text));
+      try {
+        final state = switch (exit) {
+          'running' => '本次运行中 · 现场快照',
+          'normal-exit' => '正常退出',
+          'recording-paused' => '本次会话已关闭简要记录',
+          _ => '上次未完整退出',
+        };
+        final hasNativeFault = runnerText.contains('native-crash code=');
+        final evidence = system['status'] == 'matched' || hasNativeFault;
+        final summary = {
+          'session': id,
+          'startedUtc': start.toIso8601String(),
+          'pid': processId,
+          'exit': exit,
+          'capturedUtc': ?capturedUtc,
+          'briefHistoryAvailable': snapshot.containsKey('run'),
+          'lastWindowState': lastWindow,
+          'lastGeneration': latest,
+          'recentDiagnosticFindings': recentProblems,
+          'nativeFaultRecorded': hasNativeFault,
+          'lastRunnerEvent': lastRunnerEvent,
+          'lastAction': events.lastOrNull,
+          'lastCompletedAction': completed,
+          'windowsApplicationErrors': system,
+          'dumpIncluded': includeDump,
+        };
+        const pretty = JsonEncoder.withIndent('  ');
+        addText('report.json', pretty.convert(summary));
+        addText(
+          'summary.txt',
+          [
+            state,
+            '会话 $id',
+            '开始时间 ${start.toIso8601String()}',
+            if (capturedUtc != null) '导出现场时间 $capturedUtc',
+            runnerText.split('\n').first.trim(),
+            '最后记录 ${jsonEncode(events.lastOrNull)}',
+            '最后原生记录 ${lastRunnerEvent ?? "无"}',
+            '最后完成的操作 ${jsonEncode(completed)}',
+            if (lastWindow != null) '最后窗口状态 $lastWindow',
+            if (latest.isNotEmpty) ...[
+              '最近一次有记录的生图操作 #$latestOp',
+              ...latest.map(_generationLine),
+            ],
+            if (recentProblems.isNotEmpty) ...[
+              '最近的故障和恢复记录',
+              ...recentProblems.map(jsonEncode),
+            ],
+            'Windows 应用程序错误（事件 1000） ${system['status']}',
+            if (exit == 'incomplete')
+              evidence ? '已找到该进程的异常记录，详见报告。' : '退出原因未知。',
+            if (!snapshot.containsKey('identity')) '该会话尚无 Dart 启动指纹。',
+          ].join('\r\n'),
+        );
+        if (runnerText.isNotEmpty) addText('runner.log', runnerText);
+        if (window.isNotEmpty) addText('window.log', window);
+        if (snapshot['identity'] case final identity?) {
+          addText('identity.jsonl', identity);
+        }
+        if (snapshot['environment'] case final env?) {
+          addText('environment.json', env);
+        }
+        addText('actions.jsonl', events.map(jsonEncode).join('\n'));
+        for (final entry in snapshot.entries.where(
+          (e) => e.key.startsWith('details/'),
+        )) {
+          addText(entry.key, entry.value);
+        }
+        if (includeDump) {
+          if (!hasDump) {
+            throw const FileSystemException('Dump no longer available');
+          }
+          zip.addFileSync(_dump, 'private/process.dmp');
+        }
+      } finally {
+        zip.closeSync();
+      }
+      // Another launch may have expired this session while the ZIP was built.
+      if (!isCurrent && !_regular(runner)) {
+        throw const FileSystemException('Session expired');
+      }
+      pending.renameSync(destination.path);
+    } finally {
+      if (pending.existsSync()) pending.deleteSync();
+      temp.deleteSync();
+    }
+  }
+
+  static String _generationLine(Map<String, dynamic> e) {
+    String present(Object? value) => value == true ? '有' : '无';
+    final attempt = e['attempt'];
+    final message = switch (e['event']) {
+      'generation-start' =>
+        e['source'] == 'assistant'
+            ? 'AI 助手发起，关联助手操作 #${e['parentOp']}'
+            : '创作页发起',
+      'generation-input' || 'generation-preparing' =>
+        '${e['event'] == 'generation-input' ? '输入快照' : '准备提交'} · ${e['model']}，'
+            '参考图 ${e['references']} 张，启用 ${e['enabledReferences']} 张，图生图底图 ${present(e['img2imgImage'])}',
+      'generation-route' =>
+        '生图接入 ${e['endpoint']}，${e['streaming'] == true ? '流式预览' : '一次返回'}',
+      'generation-request' =>
+        '${e['transport']} 提交请求，参考图 ${e['references']} 张，'
+            '图生图底图 ${present(e['img2img'])}，重绘蒙版 ${present(e['inpaint'])}',
+      'generation-response' => '接口返回 HTTP ${e['http']}',
+      'generation-retry' => switch (e['reason']) {
+        'rate-limit' => '遇到限流，等待 ${e['delayMs']} ms 后重试',
+        'stream-to-single' => '流式接口不可用，转用单图接口',
+        'multipart-to-json' => '分片接口不可用，转用 JSON 提交',
+        _ => '重试或回退 · ${e['reason']}',
+      },
+      'generation-received' => '收到 ${e['images']} 张，合计 ${e['bytes']} 字节',
+      'generation-saving' =>
+        '写入${e['target'] == 'temporary' ? '临时图库' : '标准图库'}',
+      'generation-save-result' => '成功保存 ${e['saved']} / ${e['expected']} 张',
+      'generation-storage-warning' =>
+        e['reason'] == 'album-assignment'
+            ? '图片已入库，归入指定相册失败'
+            : '图片已入库，导出到作品文件夹失败',
+      'generation-end' => '任务结束 · ${e['outcome']}',
+      _ => jsonEncode(e),
+    };
+    return '+${e['ms']} ms${attempt == null ? '' : ' · 第 $attempt 次请求'}  $message';
+  }
+}

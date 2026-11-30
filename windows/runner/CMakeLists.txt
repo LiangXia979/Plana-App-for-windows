@@ -17,6 +17,8 @@ add_executable(${BINARY_NAME} WIN32
   "proxy_assist_channel.cpp"
   "main.cpp"
   "runtime_diagnostics.cpp"
+  "recent_sessions.cpp"
+  "diagnostic_storage.cpp"
   "utils.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"

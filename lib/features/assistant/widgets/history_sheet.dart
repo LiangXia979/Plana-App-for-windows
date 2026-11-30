@@ -55,7 +55,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
   Future<void> _clear(int count) async {
     final ok = await confirmDialog(
       context,
-      title: l10nNow.clearHistoryQ,
+      title: context.l10n.clearHistoryQ,
       message: '$count 段对话都会删掉,当前对话和创作页不受影响。',
       confirmLabel: '清空',
     );
@@ -81,7 +81,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
             child: Text(
-              l10nNow.chatHistory,
+              context.l10n.chatHistory,
               style: context.texts.labelSmall!.copyWith(color: scheme.outline),
             ),
           ),
@@ -104,7 +104,9 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
             child: Text(
-              query.isNotEmpty ? '没有匹配的会话' : '还没有历史会话\n普通聊天开始后会显示在这里。',
+              query.isNotEmpty
+                  ? context.l10n.emptyHistoryFilter
+                  : context.l10n.historyEmptyHint,
               style: context.texts.bodySmall!.copyWith(
                 color: scheme.onSurfaceVariant,
                 height: 1.7,
@@ -116,7 +118,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
     final clearHistoryButton = state.sessions.isEmpty
         ? null
         : IconButton(
-            tooltip: l10nNow.desktopClearConversationHistory,
+            tooltip: context.l10n.desktopClearConversationHistory,
             visualDensity: VisualDensity.compact,
             onPressed: () => _clear(state.sessions.length),
             icon: const Icon(Icons.delete_sweep_outlined, size: 18),
@@ -134,7 +136,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      l10nNow.chatHistory,
+                      context.l10n.chatHistory,
                       style: context.texts.titleSmall!.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -142,7 +144,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
                   ),
                   ?clearHistoryButton,
                   IconButton(
-                    tooltip: l10nNow.close,
+                    tooltip: context.l10n.close,
                     visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close, size: 18),
@@ -159,7 +161,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
                     child: FilledButton.tonalIcon(
                       onPressed: state.running ? null : widget.onNewChat,
                       icon: const Icon(Icons.edit_square, size: 18),
-                      label: Text(l10nNow.newChat),
+                      label: Text(context.l10n.newChat),
                     ),
                   ),
                   if (clearHistoryButton != null) ...[
@@ -177,7 +179,7 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
                 onChanged: (value) => setState(() => _query = value),
                 style: context.texts.bodySmall,
                 decoration: InputDecoration(
-                  hintText: l10nNow.desktopSearchConversations,
+                  hintText: context.l10n.desktopSearchConversations,
                   prefixIcon: const Icon(Icons.search, size: 18),
                   isDense: true,
                   filled: true,
@@ -230,7 +232,7 @@ class _DesktopSessionRow extends StatelessWidget {
             ListTile(
               key: const ValueKey('assistant-session-rename'),
               leading: const Icon(Icons.drive_file_rename_outline, size: 20),
-              title: Text(l10nNow.rename),
+              title: Text(context.l10n.rename),
               onTap: () => Navigator.pop(context, 'rename'),
             ),
             ListTile(
@@ -240,7 +242,10 @@ class _DesktopSessionRow extends StatelessWidget {
                 size: 20,
                 color: context.scheme.error,
               ),
-              title: Text(l10nNow.delete, style: TextStyle(color: context.scheme.error)),
+              title: Text(
+                context.l10n.delete,
+                style: TextStyle(color: context.scheme.error),
+              ),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
           ],
@@ -290,7 +295,7 @@ class _DesktopSessionRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${_when(session.at)} · ${session.turns} 轮',
+                          '${_when(context, session.at)} · ${context.l10n.turnsN(session.turns)}',
                           style: context.texts.labelSmall!.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -311,7 +316,9 @@ class _DesktopSessionRow extends StatelessWidget {
                   ),
                   IconButton(
                     key: ValueKey('assistant-session-pin-${session.id}'),
-                    tooltip: session.meta.pinned ? '取消置顶' : '置顶',
+                    tooltip: session.meta.pinned
+                        ? context.l10n.unpinUi
+                        : context.l10n.pinUi,
                     visualDensity: VisualDensity.compact,
                     constraints: const BoxConstraints.tightFor(
                       width: 32,
@@ -332,7 +339,7 @@ class _DesktopSessionRow extends StatelessWidget {
                   Builder(
                     builder: (anchor) => IconButton(
                       key: ValueKey('assistant-session-menu-${session.id}'),
-                      tooltip: l10nNow.desktopConversationActions,
+                      tooltip: context.l10n.desktopConversationActions,
                       visualDensity: VisualDensity.compact,
                       constraints: const BoxConstraints.tightFor(
                         width: 32,
@@ -378,7 +385,7 @@ class _RenameConversationState extends State<_RenameConversation> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(l10nNow.desktopRenameConversation),
+    title: Text(context.l10n.desktopRenameConversation),
     content: SizedBox(
       width: 360,
       child: TextField(
@@ -386,7 +393,9 @@ class _RenameConversationState extends State<_RenameConversation> {
         controller: _name,
         autofocus: true,
         maxLength: 100,
-        decoration: InputDecoration(labelText: l10nNow.desktopConversationName),
+        decoration: InputDecoration(
+          labelText: context.l10n.desktopConversationName,
+        ),
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) => _save(),
       ),
@@ -394,11 +403,11 @@ class _RenameConversationState extends State<_RenameConversation> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(l10nNow.cancel),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: _name.text.trim().isEmpty ? null : _save,
-        child: Text(l10nNow.save),
+        child: Text(context.l10n.save),
       ),
     ],
   );
@@ -427,7 +436,7 @@ class _HistorySheet extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      l10nNow.chatHistory,
+                      context.l10n.chatHistory,
                       style: context.texts.titleMedium!.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -438,7 +447,7 @@ class _HistorySheet extends ConsumerWidget {
                       onPressed: () async {
                         final ok = await confirmDialog(
                           context,
-                          title: l10nNow.clearHistoryQ,
+                          title: context.l10n.clearHistoryQ,
                           message: '${sessions.length} 段对话都会删掉,已经写进创作页的改动不受影响。',
                           confirmLabel: '清空',
                         );
@@ -448,7 +457,7 @@ class _HistorySheet extends ConsumerWidget {
                         foregroundColor: scheme.error,
                         minimumSize: const Size(0, 44),
                       ),
-                      child: Text(l10nNow.clear),
+                      child: Text(context.l10n.clear),
                     ),
                 ],
               ),
@@ -457,7 +466,7 @@ class _HistorySheet extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 30, 20, 46),
                 child: Text(
-                  l10nNow.noArchivedChats,
+                  context.l10n.noArchivedChats,
                   textAlign: TextAlign.center,
                   style: context.texts.bodySmall!.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -565,9 +574,9 @@ class _Row extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Text(_when(s.at)),
+                        Text(_when(context, s.at)),
                         const SizedBox(width: 10),
-                        Text('${s.turns} 轮'),
+                        Text(context.l10n.turnsN(s.turns)),
                         if (s.tagCount > 0) ...[
                           const SizedBox(width: 10),
                           Text('${s.tagCount} tag'),
@@ -586,7 +595,7 @@ class _Row extends StatelessWidget {
 }
 
 /// 相对时间:今天报时分,昨天报「昨天 HH:mm」,更早报「M/d」。
-String _when(int ms) {
+String _when(BuildContext context, int ms) {
   if (ms <= 0) return '';
   final t = DateTime.fromMillisecondsSinceEpoch(ms);
   final now = DateTime.now();
@@ -596,8 +605,8 @@ String _when(int ms) {
   final hm = '${two(t.hour)}:${two(t.minute)}';
   final diff = today.difference(that).inDays;
   if (diff == 0) {
-    return now.difference(t).inMinutes < 3 ? '刚刚' : hm;
+    return now.difference(t).inMinutes < 3 ? context.l10n.justNow : hm;
   }
-  if (diff == 1) return '昨天 $hm';
-  return '${t.month}/${t.day}';
+  if (diff == 1) return context.l10n.dateYesterday(hm);
+  return MaterialLocalizations.of(context).formatShortDate(t);
 }

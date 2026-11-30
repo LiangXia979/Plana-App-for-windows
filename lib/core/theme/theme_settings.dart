@@ -5,32 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../store/app_stores.dart';
 import '../store/prefs_store.dart';
-import 'app_theme.dart';
+import 'theme_palette.dart';
 
-/// 主题色档位。
-class ThemeSeed {
-  const ThemeSeed(this.key, this.label, this.color);
-
-  final String key;
-  final String label;
-  final Color color;
-}
-
-// 按色环排列(新增档位只管加,持久化按 key 不受顺序影响)。
-const themeSeeds = <ThemeSeed>[
-  ThemeSeed('gold', '金', Color(0xFFD4A72C)),
-  ThemeSeed('orange', '橙', Color(0xFFEF6C00)),
-  ThemeSeed('red', '红', Color(0xFFC62828)),
-  ThemeSeed('rose', '粉', Color(0xFFD81B60)),
-  ThemeSeed('plum', '梅', Color(0xFF8E24AA)),
-  ThemeSeed('violet', '紫', Color(0xFF6750A4)),
-  ThemeSeed('indigo', '靛', Color(0xFF3949AB)),
-  ThemeSeed('sky', '浅蓝', Color(0xFF4FA3E3)),
-  ThemeSeed('teal', '青', Color(0xFF00897B)),
-  ThemeSeed('green', '绿', Color(0xFF2E7D32)),
-  ThemeSeed('brown', '棕', Color(0xFF795548)),
-  ThemeSeed('grey', '灰', Color(0xFF607D8B)),
-];
+export 'theme_palette.dart' show ThemeSeed, themeSeeds;
 
 /// 默认主题色(未选过时的档位)。
 const kDefaultSeedKey = 'sky';
@@ -85,6 +62,8 @@ enum GalleryDragFeel {
 
 enum PageAlignment { center, left }
 
+enum InspirationCategoryBarMode { more, scroll }
+
 /// 外观与体验设置(持久化):主题、导航、触感与桌面字号、内容对齐。
 class ThemeSettings {
   const ThemeSettings({
@@ -98,11 +77,14 @@ class ThemeSettings {
     this.compactCharCards = false,
     this.collapsiblePromptCards = true,
     this.foldAfterInspirationSave = true,
+    this.showQuickInspiration = true,
+    this.foldLibraryImports = true,
+    this.blockEditorFixedToSide = false,
     this.completionFixedToSide = false,
     this.studioCompletionFixedToSide = true,
     this.codexHoverPreview = true,
     this.galleryDragFeel = GalleryDragFeel.smooth,
-    this.inspirationRowSnap = false,
+    this.inspirationCategoryBar = InspirationCategoryBarMode.more,
     this.inspirationMatchAnyTag = false,
     this.language = 'zh',
   });
@@ -140,11 +122,14 @@ class ThemeSettings {
   /// 桌面主体、分区和角色提示词卡允许手动折叠，默认开启。
   final bool collapsiblePromptCards;
   final bool foldAfterInspirationSave;
+  final bool showQuickInspiration;
+  final bool foldLibraryImports;
+  final bool blockEditorFixedToSide;
   final bool completionFixedToSide;
   final bool studioCompletionFixedToSide;
   final bool codexHoverPreview;
   final GalleryDragFeel galleryDragFeel;
-  final bool inspirationRowSnap;
+  final InspirationCategoryBarMode inspirationCategoryBar;
   final bool inspirationMatchAnyTag;
 
   ThemeSeed get seed => themeSeeds.firstWhere(
@@ -163,11 +148,14 @@ class ThemeSettings {
     bool? compactCharCards,
     bool? collapsiblePromptCards,
     bool? foldAfterInspirationSave,
+    bool? showQuickInspiration,
+    bool? foldLibraryImports,
+    bool? blockEditorFixedToSide,
     bool? completionFixedToSide,
     bool? studioCompletionFixedToSide,
     bool? codexHoverPreview,
     GalleryDragFeel? galleryDragFeel,
-    bool? inspirationRowSnap,
+    InspirationCategoryBarMode? inspirationCategoryBar,
     bool? inspirationMatchAnyTag,
     String? language,
   }) => ThemeSettings(
@@ -184,12 +172,17 @@ class ThemeSettings {
         collapsiblePromptCards ?? this.collapsiblePromptCards,
     foldAfterInspirationSave:
         foldAfterInspirationSave ?? this.foldAfterInspirationSave,
+    showQuickInspiration: showQuickInspiration ?? this.showQuickInspiration,
+    foldLibraryImports: foldLibraryImports ?? this.foldLibraryImports,
+    blockEditorFixedToSide:
+        blockEditorFixedToSide ?? this.blockEditorFixedToSide,
     completionFixedToSide: completionFixedToSide ?? this.completionFixedToSide,
     studioCompletionFixedToSide:
         studioCompletionFixedToSide ?? this.studioCompletionFixedToSide,
     codexHoverPreview: codexHoverPreview ?? this.codexHoverPreview,
     galleryDragFeel: galleryDragFeel ?? this.galleryDragFeel,
-    inspirationRowSnap: inspirationRowSnap ?? this.inspirationRowSnap,
+    inspirationCategoryBar:
+        inspirationCategoryBar ?? this.inspirationCategoryBar,
     inspirationMatchAnyTag:
         inspirationMatchAnyTag ?? this.inspirationMatchAnyTag,
   );
@@ -209,13 +202,21 @@ class ThemeSettings {
     compactCharCards: j['compactCharCards'] == true,
     collapsiblePromptCards: j['collapsiblePromptCards'] != false,
     foldAfterInspirationSave: j['foldAfterInspirationSave'] != false,
+    showQuickInspiration: j['showQuickInspiration'] != false,
+    foldLibraryImports: j['foldLibraryImports'] != false,
+    blockEditorFixedToSide: j['blockEditorFixedToSide'] == true,
     completionFixedToSide: j['completionFixedToSide'] == true,
     studioCompletionFixedToSide: j['studioCompletionFixedToSide'] != false,
     codexHoverPreview: j['codexHoverPreview'] != false,
     galleryDragFeel:
         GalleryDragFeel.values.asNameMap()[j['galleryDragFeel']] ??
         GalleryDragFeel.smooth,
-    inspirationRowSnap: j['inspirationRowSnap'] == true,
+    inspirationCategoryBar:
+        InspirationCategoryBarMode.values
+            .asNameMap()[j['inspirationCategoryBar']] ??
+        (j['inspirationRowSnap'] == true
+            ? InspirationCategoryBarMode.scroll
+            : InspirationCategoryBarMode.more),
     inspirationMatchAnyTag: j['inspirationMatchAnyTag'] == true,
   );
 
@@ -231,11 +232,14 @@ class ThemeSettings {
     'compactCharCards': compactCharCards,
     'collapsiblePromptCards': collapsiblePromptCards,
     'foldAfterInspirationSave': foldAfterInspirationSave,
+    'showQuickInspiration': showQuickInspiration,
+    'foldLibraryImports': foldLibraryImports,
+    'blockEditorFixedToSide': blockEditorFixedToSide,
     'completionFixedToSide': completionFixedToSide,
     'studioCompletionFixedToSide': studioCompletionFixedToSide,
     'codexHoverPreview': codexHoverPreview,
     'galleryDragFeel': galleryDragFeel.name,
-    'inspirationRowSnap': inspirationRowSnap,
+    'inspirationCategoryBar': inspirationCategoryBar.name,
     'inspirationMatchAnyTag': inspirationMatchAnyTag,
   };
 
@@ -253,11 +257,14 @@ class ThemeSettings {
       other.compactCharCards == compactCharCards &&
       other.collapsiblePromptCards == collapsiblePromptCards &&
       other.foldAfterInspirationSave == foldAfterInspirationSave &&
+      other.showQuickInspiration == showQuickInspiration &&
+      other.foldLibraryImports == foldLibraryImports &&
+      other.blockEditorFixedToSide == blockEditorFixedToSide &&
       other.completionFixedToSide == completionFixedToSide &&
       other.studioCompletionFixedToSide == studioCompletionFixedToSide &&
       other.codexHoverPreview == codexHoverPreview &&
       other.galleryDragFeel == galleryDragFeel &&
-      other.inspirationRowSnap == inspirationRowSnap &&
+      other.inspirationCategoryBar == inspirationCategoryBar &&
       other.inspirationMatchAnyTag == inspirationMatchAnyTag;
 
   @override
@@ -273,11 +280,14 @@ class ThemeSettings {
     compactCharCards,
     collapsiblePromptCards,
     foldAfterInspirationSave,
+    showQuickInspiration,
+    foldLibraryImports,
+    blockEditorFixedToSide,
     completionFixedToSide,
     studioCompletionFixedToSide,
     codexHoverPreview,
     galleryDragFeel,
-    inspirationRowSnap,
+    inspirationCategoryBar,
     inspirationMatchAnyTag,
   );
 }

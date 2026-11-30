@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/net/remote_image.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/editor/editor_models.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/inspiration/widgets/tag_card.dart';
@@ -37,7 +38,7 @@ void main() {
 
   for (final remote in [false, true]) {
     testWidgets(
-      '${remote ? 'remote' : 'local'} left click previews the original, right click leaves the canvas alone',
+      '${remote ? 'remote' : 'local'} left click previews the original, right-click picking can be cancelled without changing the canvas',
       (tester) async {
         final source = remote ? CharacterAvatarFixture.remote : fixture.local;
         fixture.setCharacter(source, enabled: false);
@@ -79,6 +80,9 @@ void main() {
           kind: PointerDeviceKind.mouse,
           buttons: kSecondaryButton,
         );
+        await tester.pumpAndSettle();
+        expect(find.text('选择角色'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
         expect(find.byType(Dialog), findsNothing);
         expect(
@@ -187,12 +191,51 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets(
+    'an empty portrait picks into its own slot only after confirmation',
+    (tester) async {
+      fixture.setCharacter(null, enabled: false);
+      await fixture.mount(tester);
+      final before = fixture.container.read(generateProvider).characters.single;
+      final pick = find.byKey(const ValueKey('inspiration-select-replacement'));
+      Future<void> choose() async {
+        await tester.tap(avatar);
+        await tester.pumpAndSettle();
+        await tester.tap(pick);
+        await tester.pumpAndSettle();
+      }
+
+      await choose();
+      expect(find.text('替换角色'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(
+        fixture.container.read(generateProvider).characters.single,
+        same(before),
+      );
+      await choose();
+      await tester.tap(find.text('替换'));
+      await tester.pumpAndSettle();
+      final role = fixture.container.read(generateProvider).characters.single;
+      expect(role.id, before.id);
+      expect(role.position, before.position);
+      expect(role.enabled, before.enabled);
+      expect(role.source, 'replacement');
+      expect(role.positive, contains('new traveler'));
+      expect(role.negative, contains('hat'));
+      await finish(tester);
+    },
+  );
+
   for (final missing in [true, false]) {
     testWidgets(
-      '${missing ? 'empty' : 'unreadable'} avatar opens no picker and handles unavailable artwork',
+      '${missing ? 'empty' : 'unreadable'} avatar with quick picking off handles unavailable artwork',
       (tester) async {
         final corrupt = File('${fixture.root.path}/corrupt.png')
           ..writeAsStringSync('not an image');
+        fixture.container
+            .read(themeSettingsProvider.notifier)
+            .patch((s) => s.copyWith(showQuickInspiration: false));
         fixture.setCharacter(missing ? null : corrupt.path);
         await fixture.mount(tester);
         await tester.tap(avatar, kind: PointerDeviceKind.mouse);

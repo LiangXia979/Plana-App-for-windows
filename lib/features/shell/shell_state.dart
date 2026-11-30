@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/util/runtime_diagnostics.dart';
+import '../../core/platform/session_history.dart';
 
 /// 页面逻辑索引；入口顺序由导航栏映射，既有索引不随入口增减而移动。
 const kTabCreate = 0;
@@ -22,16 +23,19 @@ class ShellIndexNotifier extends Notifier<int> {
 
   void select(int i) {
     if (i == state) return;
-    final tab = switch (i) {
-      kTabCreate => 'create',
-      kTabGallery => 'gallery',
-      kTabAssistant => 'assistant',
-      kTabInspiration => 'inspiration',
-      kTabProfile => 'profile',
-      kTabTools => 'tools',
-      _ => 'unknown',
-    };
+    final tab = shellTabName(i);
     RuntimeDiagnostics.current?.event('tab-selected', tab);
+    SessionHistory.current?.requestTab(tab);
     state = i;
   }
 }
+
+String shellTabName(int i) => switch (i) {
+  kTabCreate => 'create',
+  kTabGallery => 'gallery',
+  kTabAssistant => 'assistant',
+  kTabInspiration => 'inspiration',
+  kTabProfile => 'profile',
+  kTabTools => 'tools',
+  _ => 'unknown',
+};

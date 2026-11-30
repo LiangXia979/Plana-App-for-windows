@@ -1,3 +1,5 @@
+import '../../l10n/l10n.dart';
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -18,7 +20,7 @@ class ProxyAddressCandidate {
 /// A screenshot can contain several ports; preserve choices instead of guessing.
 List<ProxyAddressCandidate> parseProxyAddresses(String input) {
   if (input.length > 128 * 1024) {
-    throw const FormatException('识别内容过长，请只截取代理端口区域');
+    throw FormatException(l10nNow.proxyOcrLength);
   }
   final text = input
       // Chinese Windows OCR can return full-width dots/digits in an IPv4 address.
@@ -59,14 +61,20 @@ List<ProxyAddressCandidate> parseProxyAddresses(String input) {
     if (excluded.hasMatch(line.replaceAll(RegExp(r'\s+'), ''))) continue;
     final matches = full.allMatches(line).toList();
     for (final match in matches) {
-      add(match.group(0)!.replaceAll(RegExp(r'\s+'), ''), '截图 / 文本中的地址');
+      add(
+        match.group(0)!.replaceAll(RegExp(r'\s+'), ''),
+        l10nNow.proxyImageAddress,
+      );
     }
     // Do not reinterpret a rejected SOCKS/HTTPS/credential/subscription URL as HTTP.
     if (matches.isNotEmpty || line.contains('://') || line.contains('@')) {
       continue;
     }
     for (final match in bare.allMatches(line)) {
-      add('http://${match.group(0)!.replaceAll(RegExp(r'\s+'), '')}', '主机与端口');
+      add(
+        'http://${match.group(0)!.replaceAll(RegExp(r'\s+'), '')}',
+        l10nNow.proxyHostPort,
+      );
     }
   }
   final label = RegExp(
@@ -87,7 +95,7 @@ List<ProxyAddressCandidate> parseProxyAddresses(String input) {
     for (final match in label.allMatches(compact)) {
       final port = int.parse(match.group(1)!);
       if (port > 0 && port <= 65535) {
-        add('http://127.0.0.1:$port', 'HTTP / Mixed 端口（本机）');
+        add('http://127.0.0.1:$port', l10nNow.proxyLocalMixed);
       }
     }
   }
@@ -96,7 +104,7 @@ List<ProxyAddressCandidate> parseProxyAddresses(String input) {
 
 Future<String> recognizeProxyImage(Uint8List bytes) async {
   if (bytes.isEmpty || bytes.length > 32 * 1024 * 1024) {
-    throw const FormatException('请使用一张不超过 32 MB 的代理设置截图');
+    throw FormatException(l10nNow.proxyMaxScreenshot);
   }
   try {
     return await _channel.invokeMethod<String>('recognizeImage', {
@@ -104,13 +112,13 @@ Future<String> recognizeProxyImage(Uint8List bytes) async {
         }) ??
         '';
   } on MissingPluginException {
-    throw const FormatException('此平台暂不支持截图识别，可以复制代理地址后粘贴');
+    throw FormatException(l10nNow.proxyNoOcr);
   } on PlatformException catch (e) {
     throw FormatException(switch (e.code) {
-      'image_size' => '截图过大，请只截取代理端口区域后重试',
-      'busy' => '正在识别，请稍后重试',
-      'ocr_unavailable' => 'Windows 文字识别暂不可用，请检查系统 OCR 语言组件；也可复制文字地址后粘贴',
-      _ => '截图识别失败，请重新截图或粘贴文字地址',
+      'image_size' => l10nNow.proxyCropScreenshot,
+      'busy' => l10nNow.proxyOcrBusy,
+      'ocr_unavailable' => l10nNow.proxyOcrUnavailable,
+      _ => l10nNow.proxyOcrFailed,
     });
   }
 }
@@ -125,16 +133,16 @@ final proxyClipboardReaderProvider =
 /// Decode only the single snapshot requested by the user; never monitor clipboard.
 Future<Uint8List> proxyClipboardImage(ClipboardContent content) async {
   if (content.error != null) {
-    throw const FormatException('剪贴板暂不可读，请重新复制截图后重试');
+    throw FormatException(l10nNow.proxyClipReadFailed);
   }
   if (content.paths.length > 1 || content.images.length > 1) {
-    throw const FormatException('请一次只复制一张代理设置截图');
+    throw FormatException(l10nNow.proxyOneScreenshot);
   }
   if (content.images.isNotEmpty) return content.images.single.bytes;
   if (content.paths.isNotEmpty) {
     final file = File(content.paths.single);
     if (await file.length() > 32 * 1024 * 1024) {
-      throw const FormatException('截图不能超过 32 MB');
+      throw FormatException(l10nNow.proxyImageTooLarge);
     }
     return file.readAsBytes();
   }
@@ -159,17 +167,20 @@ final detectedProxySoftwareProvider = FutureProvider.autoDispose
       }
     });
 
-String proxySoftwareLabel(ProxySoftware kind) =>
-    kind == ProxySoftware.clash ? 'Clash' : '代理软件';
+String proxySoftwareLabel(ProxySoftware kind, {AppLocalizations? labels}) =>
+    kind == ProxySoftware.clash
+    ? 'Clash'
+    : (labels ?? l10nNow).desktopProxyApplication;
 
 String appliedProxyRoute(
   NetworkProxySettings settings, {
   required bool relay,
+  AppLocalizations? labels,
   ProxySoftware detected = ProxySoftware.auto,
   bool environmentProxy = false,
 }) {
   if (!settings.enabled && !relay && !environmentProxy) {
-    return '本机直连：Plana → NovelAI';
+    return (labels ?? l10nNow).routeDirect;
   }
   final software = settings.software == ProxySoftware.auto
       ? detected
@@ -177,10 +188,10 @@ String appliedProxyRoute(
   return [
     'Plana',
     if (settings.enabled)
-      proxySoftwareLabel(software)
+      proxySoftwareLabel(software, labels: labels)
     else if (environmentProxy)
-      '代理软件（环境代理）',
-    if (relay) 'Cloudflare 转发',
+      (labels ?? l10nNow).routeEnvironment,
+    if (relay) (labels ?? l10nNow).routeCloudflare,
     'NovelAI',
   ].join(' → ');
 }

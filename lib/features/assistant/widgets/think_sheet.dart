@@ -10,7 +10,7 @@ Future<ThinkLevel?> showThinkSheet(
   required List<ThinkLevel> choices,
 }) => showAssistantChoiceSheet(
   anchor,
-  title: l10nNow.adjustThinkDepth,
+  title: anchor.l10n.adjustThinkDepth,
   current: current,
   choices: choices,
   label: thinkLevelLabel,

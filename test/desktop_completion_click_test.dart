@@ -322,22 +322,27 @@ void main() {
     );
   }
 
-  testWidgets(
-    'the local style alias previews the actual tags and inserts its fold',
-    (tester) async {
-      await mount(tester, true);
-      await typeQuery(tester, 'd33');
-      expect(find.text('artist:one, pastel colors'), findsOneWidget);
-      expect(find.text('画风 1'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      final draft = container.read(generateProvider);
-      expect(draft.promptRaw, contains('粉彩'));
-      expect(draft.prompt, 'solo, artist:one, pastel colors');
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 2));
-    },
-  );
+  for (final asBlocks in [true, false]) {
+    testWidgets(
+      'a local style completion follows the library import setting, blocks=$asBlocks',
+      (tester) async {
+        await mount(tester, true);
+        container
+            .read(themeSettingsProvider.notifier)
+            .patch((s) => s.copyWith(foldLibraryImports: asBlocks));
+        await typeQuery(tester, 'd33');
+        expect(find.text('artist:one, pastel colors'), findsOneWidget);
+        expect(find.text('画风 1'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        final draft = container.read(generateProvider);
+        expect(draft.promptRaw.contains('粉彩'), asBlocks);
+        expect(draft.prompt, 'solo, artist:one, pastel colors');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+      },
+    );
+  }
 
   testWidgets(
     'an unmatched English word can be inserted as typed or translated without leaving the sidebar',

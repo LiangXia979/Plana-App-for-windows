@@ -2,6 +2,8 @@
 /// 规则、工具、回复解析与重试和自定义接口一样在本机跑。响应是 SSE,整段一帧返回。
 library;
 
+import '../../../core/platform/diagnostic_operation.dart';
+import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -95,73 +97,101 @@ class PlanaChannelProvider implements LlmProvider {
       })
       ..bodyBytes = utf8.encode(jsonEncode(requestBody(request)));
 
-    final silent = AgentFailure(l10nNow.noDataIn('${idleTimeout.inSeconds}'));
-    final http.StreamedResponse resp;
-    try {
-      resp = await client.send(req).timeout(idleTimeout);
-    } on TimeoutException {
-      throw silent;
-    } catch (e) {
-      throw AgentFailure('$e');
-    }
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      // 鉴权、限流、超限这些后端自己拒的,再问一遍也一样;网关错可能是一时的
-      final body = await resp.stream.bytesToString();
-      if (resp.statusCode == 404 || resp.statusCode == 405) {
-        throw AgentChannelUnavailable(resp.statusCode, body);
-      }
-      throw AgentFailure.http(
-        resp.statusCode,
-        body,
-        retryable: resp.statusCode >= 500,
-      );
-    }
-
-    // 一帧 = 若干行 + 一个空行。`event:` 定类型,`data:` 装 JSON;`:` 开头的是心跳
-    var event = '';
-    final data = StringBuffer();
-    final lines = resp.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .timeout(idleTimeout, onTimeout: (sink) => sink.addError(silent));
-    await for (final line in lines) {
-      if (line.isNotEmpty) {
-        if (line.startsWith('event:')) {
-          event = line.substring(6).trim();
-        } else if (line.startsWith('data:')) {
-          if (data.isNotEmpty) data.write('\n');
-          data.write(line.substring(5).trim());
-        }
-        continue;
-      }
-      final raw = data.toString();
-      final name = event;
-      event = '';
-      data.clear();
-      Object? payload;
+    final diagnostic = DiagnosticOperation(
+      DiagnosticKind.assistantChannel,
+      route: diagnosticRouteFor(req.url),
+    );
+    yield* diagnostic.trackStream<LlmText>(() async* {
+      final silent = AgentFailure(l10nNow.noDataIn('${idleTimeout.inSeconds}'));
+      final http.StreamedResponse resp;
       try {
-        payload = jsonDecode(raw);
-      } on FormatException {
-        payload = null;
+        resp = await client.send(req).timeout(idleTimeout);
+      } on TimeoutException catch (error) {
+        diagnostic.fail(error);
+        throw silent;
+      } catch (e) {
+        diagnostic.fail(e);
+        throw AgentFailure('$e');
       }
-      final map = payload is Map ? payload : const {};
-      switch (name) {
-        case 'final':
-          yield (
-            text: '${map['text'] ?? ''}',
-            reasoning: '${map['reasoning'] ?? ''}',
-          );
-          return;
-        case 'error':
-          final message = '${map['message'] ?? ''}'.trim();
-          throw AgentFailure(
-            message.isEmpty ? raw : message,
-            status: (map['status'] as num?)?.toInt(),
-            // refused:后端已经原地重掷过;timeout:一跳已经等满,再来一遍也一样
-            retryable: map['code'] == 'upstream',
-          );
+      diagnostic.headers(resp.statusCode);
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        // 鉴权、限流、超限这些后端自己拒的,再问一遍也一样;网关错可能是一时的
+        final body = await resp.stream.bytesToString();
+        if (resp.statusCode == 404 || resp.statusCode == 405) {
+          throw AgentChannelUnavailable(resp.statusCode, body);
+        }
+        throw AgentFailure.http(
+          resp.statusCode,
+          body,
+          retryable: resp.statusCode >= 500,
+        );
       }
-    }
-    throw AgentFailure(l10nNow.channelEndedEarly);
+
+      // 一帧 = 若干行 + 一个空行。`event:` 定类型,`data:` 装 JSON;`:` 开头的是心跳
+      var event = '';
+      final data = StringBuffer();
+      final lines = resp.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(
+            idleTimeout,
+            onTimeout: (sink) {
+              diagnostic.end(DiagnosticOutcome.timeout);
+              sink.addError(silent);
+            },
+          );
+      await for (final line in lines) {
+        if (line.isNotEmpty) {
+          if (line.startsWith('event:')) {
+            event = line.substring(6).trim();
+          } else if (line.startsWith('data:')) {
+            if (data.isNotEmpty) data.write('\n');
+            data.write(line.substring(5).trim());
+          }
+          continue;
+        }
+        final raw = data.toString();
+        final name = event;
+        event = '';
+        data.clear();
+        if (name.isEmpty) continue;
+        diagnostic.firstEvent();
+        Object? payload;
+        try {
+          payload = jsonDecode(raw);
+        } on FormatException {
+          diagnostic.malformedFrames++;
+          payload = null;
+        }
+        final map = payload is Map ? payload : const {};
+        switch (name) {
+          case 'final':
+            diagnostic.end(
+              payload is Map
+                  ? DiagnosticOutcome.ok
+                  : DiagnosticOutcome.malformed,
+            );
+            yield (
+              text: '${map['text'] ?? ''}',
+              reasoning: '${map['reasoning'] ?? ''}',
+            );
+            return;
+          case 'error':
+            diagnostic.end(
+              DiagnosticOutcome.remoteError,
+              status: (map['status'] as num?)?.toInt(),
+            );
+            final message = '${map['message'] ?? ''}'.trim();
+            throw AgentFailure(
+              message.isEmpty ? raw : message,
+              status: (map['status'] as num?)?.toInt(),
+              // refused:后端已经原地重掷过;timeout:一跳已经等满,再来一遍也一样
+              retryable: map['code'] == 'upstream',
+            );
+        }
+      }
+      diagnostic.end(DiagnosticOutcome.interrupted);
+      throw AgentFailure(l10nNow.channelEndedEarly);
+    });
   }
 }

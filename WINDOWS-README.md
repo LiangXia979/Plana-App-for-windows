@@ -1,6 +1,12 @@
 # Plana app for windows
 
-版本 **1.2.5-windows.65（构建 85）**。基于 Flutter 和原版浅蓝主题，提供 Windows 桌面工作台与图库优化。
+版本 **1.2.5-windows.66（构建 86）**。基于 Flutter 和原版浅蓝主题，提供 Windows 桌面工作台与图库优化。
+
+## windows.66 更新
+
+1. 在「我的 → 备份与导入」可为灵感和 Vibe 使用增量合并、加密和离线恢复。[加密备份格式](docs/drive-vault-v1.md)
+2. 模型预设独立记忆，灵感分类和黑名单支持桌面批量操作，临时图库的整批打包与多选操作分开。
+3. 未完整退出时优先提示导出诊断，再提示处理遗留图片。可在存储管理里清理历史日志。[完整更新说明](CHANGELOG.md) · [Windows 66 发布页](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
 
 ## windows.65 更新
 

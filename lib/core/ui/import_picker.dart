@@ -1,7 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/desktop.dart';
+import '../store/storage_stats.dart' show fmtBytes;
 import '../theme/app_theme.dart';
 import '../../l10n/l10n.dart';
+import 'backup_dialog.dart';
+
+part 'cloud_backup_picker.dart';
+
+enum CloudPickerAction {
+  planaBackup,
+  planaRestore,
+  driveBackup,
+  driveRestore,
+  driveOverwrite,
+}
 
 /// 一条可自选的导入内容。
 class ImportOption {
@@ -10,6 +24,7 @@ class ImportOption {
     required this.label,
     required this.detail,
     this.size,
+    this.uploadBytes = 0,
     this.conflict = 0,
     this.enabled = true,
     this.note,
@@ -24,6 +39,7 @@ class ImportOption {
 
   /// 大小之类的第二个数(如「预览 1.25 GB」),放在标签下方那行的最前面。
   final String? size;
+  final int uploadBytes;
 
   /// 与本地按 id 冲突的条数(>0 时标签下方标红提示会被覆盖);算不出就留 0。
   final int conflict;
@@ -50,20 +66,34 @@ Future<Set<String>?> showImportPicker(
   required List<ImportOption> options,
   String? confirmLabel,
   bool mergeHint = true,
+  CloudPickerAction? cloudAction,
+  int? availableBytes,
 }) {
+  final desktop =
+      cloudAction != null &&
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(desktopModeProvider);
+  Widget picker(BuildContext ctx) => _ImportPicker(
+    title: title,
+    notice: notice,
+    options: options,
+    confirmLabel: confirmLabel ?? ctx.l10n.importLabel,
+    mergeHint: mergeHint,
+    desktopAction: desktop ? cloudAction : null,
+    availableBytes: availableBytes,
+  );
+  if (desktop) {
+    return showDialog<Set<String>>(context: context, builder: picker);
+  }
   return showModalBottomSheet<Set<String>>(
     context: context,
     isScrollControlled: true,
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * .85,
     ),
-    builder: (ctx) => _ImportPicker(
-      title: title,
-      notice: notice,
-      options: options,
-      confirmLabel: confirmLabel ?? context.l10n.importLabel,
-      mergeHint: mergeHint,
-    ),
+    builder: picker,
   );
 }
 
@@ -171,6 +201,8 @@ class _ImportPicker extends StatefulWidget {
     required this.confirmLabel,
     required this.mergeHint,
     this.notice,
+    this.desktopAction,
+    this.availableBytes,
   });
 
   final String title;
@@ -178,6 +210,8 @@ class _ImportPicker extends StatefulWidget {
   final List<ImportOption> options;
   final String confirmLabel;
   final bool mergeHint;
+  final CloudPickerAction? desktopAction;
+  final int? availableBytes;
 
   @override
   State<_ImportPicker> createState() => _ImportPickerState();
@@ -188,6 +222,9 @@ class _ImportPickerState extends State<_ImportPicker> {
     for (final o in widget.options)
       if (o.enabled) o.key,
   };
+  void _toggle(String key) => setState(() {
+    if (!_sel.remove(key)) _sel.add(key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +234,24 @@ class _ImportPickerState extends State<_ImportPicker> {
         if (_sel.contains(o.key)) o.conflict,
     ].fold<int>(0, (a, b) => a + b);
 
+    if (widget.desktopAction case final action?) {
+      final enabled = widget.options.where((option) => option.enabled);
+      return _DesktopCloudPicker(
+        picker: widget,
+        action: action,
+        selected: _sel,
+        totalConflict: totalConflict,
+        enabledCount: enabled.length,
+        onToggle: _toggle,
+        onToggleAll: () => setState(() {
+          if (_sel.length == enabled.length) {
+            _sel.clear();
+          } else {
+            _sel.addAll(enabled.map((option) => option.key));
+          }
+        }),
+      );
+    }
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -256,14 +311,7 @@ class _ImportPickerState extends State<_ImportPicker> {
                   _OptionRow(
                     option: o,
                     selected: _sel.contains(o.key),
-                    onTap: o.enabled
-                        ? () => setState(
-                            () => _sel.contains(o.key)
-                                ? _sel.remove(o.key)
-                                : _sel.add(o.key),
-                          )
-                        : null,
-
+                    onTap: o.enabled ? () => _toggle(o.key) : null,
                   ),
               ],
             ),

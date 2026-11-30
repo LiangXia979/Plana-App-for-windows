@@ -89,17 +89,17 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
       segments: [
         ButtonSegment(
           value: 0,
-          label: Text(l10nNow.weightConverter, maxLines: 1),
+          label: Text(context.l10n.weightConverter, maxLines: 1),
           icon: Icon(Icons.swap_horiz, size: 17),
         ),
         ButtonSegment(
           value: 1,
-          label: Text(l10nNow.imageMetadata, maxLines: 1),
+          label: Text(context.l10n.imageMetadata, maxLines: 1),
           icon: Icon(Icons.document_scanner_outlined, size: 17),
         ),
         ButtonSegment(
           value: 2,
-          label: Text(l10nNow.compareImages, maxLines: 1),
+          label: Text(context.l10n.compareImages, maxLines: 1),
           icon: const Icon(Icons.compare_outlined, size: 17),
         ),
       ],
@@ -117,7 +117,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
       child: selector,
     );
     return Scaffold(
-      appBar: desktop ? null : AppBar(title: Text(l10nNow.toolbox)),
+      appBar: desktop ? null : AppBar(title: Text(context.l10n.toolbox)),
       body: desktop
           ? _desktopBody(
               tab,

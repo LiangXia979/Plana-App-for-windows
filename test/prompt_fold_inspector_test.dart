@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/editor/data/suggestions.dart';
 import 'package:plana_app/features/editor/editor_models.dart';
 import 'package:plana_app/features/editor/editor_settings.dart';
@@ -134,6 +135,98 @@ void main() {
             matching: find.byType(AnnotatedField),
           );
   }
+
+  testWidgets(
+    'fixed block editor uses the sidebar edge and keeps its body when switching position',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1100, 740);
+      addTearDown(tester.view.reset);
+      await mount(tester, width: 350, topPadding: 120);
+      await inspect(tester);
+      final popup = find.byKey(const ValueKey('desktop-tag-popover'));
+      final follow = tester.getRect(popup);
+      final setting = container.read(themeSettingsProvider.notifier);
+      setting.patch((s) => s.copyWith(blockEditorFixedToSide: true));
+      await tester.pumpAndSettle();
+      final fixed = tester.getRect(popup);
+      expect(fixed.left, closeTo(350 + 8, .01));
+      expect(fixed.left, greaterThan(follow.left));
+      expect(fixed.width, 460);
+      await captureDesktop(tester, capture, 'creation-pinned-block-editor');
+      expect(
+        tester.widget<AnnotatedField>(bodyField()).controller.text,
+        contains('artist:jyt'),
+      );
+      await tester.tap(find.byKey(const ValueKey('fold-inspector-负面')));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(popup), fixed.topLeft);
+      await tester.enterText(
+        find.descendant(
+          of: bodyField(positive: false),
+          matching: find.byType(TextField),
+        ),
+        'haze',
+      );
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(390, 590);
+      await tester.pumpAndSettle();
+      final narrow = tester.getRect(popup);
+      expect(narrow.left, greaterThanOrEqualTo(8));
+      expect(narrow.right, lessThanOrEqualTo(382));
+      expect(narrow.bottom, lessThanOrEqualTo(582));
+      expect(
+        tester
+            .widget<AnnotatedField>(bodyField(positive: false))
+            .controller
+            .text,
+        'haze',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(popup, findsNothing);
+      expect(gen.state.negativePromptRaw, contains('haze'));
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'scrolling the prompt column and opening another block uses the same pinned position',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1100, 640);
+      addTearDown(tester.view.reset);
+      final draft = [
+        '<#first: morning light#>',
+        ...List.generate(110, (i) => 'word $i'),
+        '<#second: evening light#>',
+      ].join(', ');
+      gen.setPrompts(positive: outputOf(draft), positiveRaw: draft);
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(blockEditorFixedToSide: true));
+      await mount(tester, width: 360);
+      await inspect(tester);
+      final popup = find.byKey(const ValueKey('desktop-tag-popover'));
+      final pinned = tester.getTopLeft(popup);
+      final scroll = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(scroll.maxScrollExtent, greaterThan(80));
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(popup), pinned);
+      await tester.tap(foldHit().last);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AnnotatedField>(bodyField()).controller.text,
+        'evening light',
+      );
+      expect(tester.getTopLeft(popup), pinned);
+      await finish(tester);
+    },
+  );
 
   for (final expanded in [false, true]) {
     testWidgets(

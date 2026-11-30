@@ -12,11 +12,13 @@ import 'package:path/path.dart' as p;
 import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/image_drop.dart';
-import '../../core/ui/settings_scaffold.dart';
+import 'generate_state.dart';
 import 'preset_file.dart';
 import 'prompt_presets.dart';
 import 'widgets/common.dart';
 import '../../core/util/haptics.dart';
+
+part 'model_preset_panel.dart';
 
 final _openPresetManagers = Expando<Future<void>>('preset-managers');
 
@@ -31,12 +33,12 @@ Future<void> showPromptPresetManager(BuildContext context) {
     requestFocus: true,
     builder: (_) => const Dialog(
       key: ValueKey('prompt-preset-manager-dialog'),
-      constraints: BoxConstraints(maxWidth: 740, maxHeight: 640),
+      constraints: BoxConstraints(maxWidth: 760, maxHeight: 676),
       insetPadding: EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        width: 740,
-        height: 640,
+        width: 760,
+        height: 676,
         child: PromptPresetManagePage(compact: true),
       ),
     ),
@@ -196,11 +198,13 @@ class _PromptPresetManagePageState
     BuildContext context,
     WidgetRef ref, {
     PromptPreset? preset,
+    PromptPreset? createFrom,
   }) async {
     if (_editing) return;
     _editing = true;
     try {
-      final r = widget.compact
+      final seed = preset ?? createFrom;
+      final r = widget.compact || ref.read(desktopModeProvider)
           ? await showDialog<_PresetDraft>(
               context: context,
               requestFocus: true,
@@ -214,7 +218,7 @@ class _PromptPresetManagePageState
                 clipBehavior: Clip.antiAlias,
                 child: SizedBox(
                   width: 640,
-                  child: _PresetEditSheet(preset: preset, compact: true),
+                  child: _PresetEditSheet(preset: seed, compact: true),
                 ),
               ),
             )
@@ -222,7 +226,7 @@ class _PromptPresetManagePageState
               context: context,
               isScrollControlled: true,
               useSafeArea: true,
-              builder: (_) => _PresetEditSheet(preset: preset),
+              builder: (_) => _PresetEditSheet(preset: seed),
             );
       if (r == null || !mounted) return; // 取消 / 只读查看
       final n = ref.read(promptPresetsProvider.notifier);
@@ -267,129 +271,343 @@ class _PromptPresetManagePageState
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final activeId = ref.watch(activePromptPresetIdProvider);
-    final s = ref.watch(promptPresetsProvider).value;
+    final l = context.l10n;
+    final library = ref.watch(promptPresetsProvider);
+    final presets = library.value?.presets ?? const <PromptPreset>[];
+    final custom = presets.where((p) => !p.isDefault).toList();
+    final model = ref.watch(generateProvider.select((s) => s.params.model));
+    final medium = ref.watch(
+      generateProvider.select((s) => s.params.isNaiMedium),
+    );
+    final active = ref.watch(activePromptPresetProvider);
+    final activeId = active?.id ?? 'none';
+    final memory = ref.watch(modelPresetMemoryProvider);
+    final slot = memory[model] ?? emptyModelPresetSlot;
+    final customActive = active != null && !active.isDefault;
+    final choice = OfficialPromptChoice.forModel(
+      model,
+      customActive ? slot.officialId : activeId,
+    );
+    final saved = _presetSummary(l, model, slot.activeId, presets);
+    final temporary = _presetSummary(l, model, activeId, presets);
     final desktop = ref.watch(desktopModeProvider);
-    final actions = <Widget>[
-      IconButton(
-        tooltip: l10nNow.desktopImportPresetsJSON,
-        onPressed: s == null || _importing ? null : () => _importFiles(),
-        icon: _importing
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.file_upload_outlined),
-      ),
-      IconButton(
-        tooltip: l10nNow.newPreset,
-        onPressed: () => _edit(context, ref),
-        icon: const Icon(Icons.add),
-      ),
-    ];
-    final body = s == null
-        ? const Center(child: CircularProgressIndicator())
-        // 整块拖动排序;桌面鼠标超过位移阈值即拾起,触摸仍长按。
-        : ReorderableListView(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-            buildDefaultDragHandles: false,
-            proxyDecorator: dragProxy,
-            onReorderStart: dragStartHaptic,
-            onReorderEnd: dragEndHaptic,
-            onReorderItem: (from, to) =>
-                ref.read(promptPresetsProvider.notifier).reorder(from, to),
-            header: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!widget.compact) const SettingsPageHeader(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
-                  child: Text(
-                    '${context.l10n.presetPageIntro} '
-                    '${desktop ? context.l10n.promptPresetDesktopImportHint : context.l10n.promptPresetTouchImportHint}',
-                    style: context.texts.bodySmall!.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            children: [
-              for (var i = 0; i < s.presets.length; i++)
-                _PresetReorderListener(
-                  key: ValueKey(s.presets[i].id),
-                  index: i,
-                  desktop: desktop,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _PresetTile(
-                      key: ValueKey('prompt-preset-card-${s.presets[i].id}'),
-                      preset: s.presets[i],
-                      active: s.presets[i].id == activeId,
-                      onTap: () {
-                        Haptics.selection();
-                        ref
-                            .read(promptPresetsProvider.notifier)
-                            .setActive(s.presets[i].id);
-                      },
-                      onEdit: () => _edit(context, ref, preset: s.presets[i]),
-                      onDelete: s.presets[i].isDefault
-                          ? null
-                          : () => _delete(context, ref, s.presets[i]),
-                    ),
-                  ),
-                ),
-            ],
-          );
-    final page = widget.compact
-        ? ScaffoldMessenger(
-            key: _messages,
-            child: Scaffold(
-              backgroundColor: scheme.surface,
-              body: Column(
+    final shortModel = presetModelLabels[model] ?? model;
+    final canClose = widget.compact || Navigator.canPop(context);
+
+    void select(String id) {
+      Haptics.selection();
+      ref.read(promptPresetsProvider.notifier).setActive(id);
+    }
+
+    final page = ScaffoldMessenger(
+      key: _messages,
+      child: Scaffold(
+        backgroundColor: scheme.surface,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide =
+                  constraints.maxWidth >= 580 &&
+                  MediaQuery.textScalerOf(context).scale(14) < 19;
+              final margin = wide ? 20.0 : 10.0;
+              final heading = Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10nNow.promptPresets,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.texts.titleLarge!.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                  if (!widget.compact && canClose) const BackButton(),
+                  Flexible(
+                    child: Text(
+                      l.promptPresets,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.titleMedium!.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (wide) ...[
+                    const SizedBox(width: 9),
+                    _PresetBadge(l.modelPresetMemory, highlight: true),
+                  ],
+                ],
+              );
+              final header = ColoredBox(
+                color: scheme.surfaceContainerLow,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: margin,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: heading),
+                      IconButton(
+                        tooltip: l.desktopImportPresetsJSON,
+                        onPressed: library.value == null || _importing
+                            ? null
+                            : () => _importFiles(),
+                        icon: _importing
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.file_upload_outlined),
+                      ),
+                      if (wide)
+                        Tooltip(
+                          message: l.newPreset,
+                          child: OutlinedButton.icon(
+                            onPressed: () => _edit(context, ref),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: Text(l.modelPresetNew),
                           ),
+                        )
+                      else
+                        IconButton(
+                          tooltip: l.newPreset,
+                          onPressed: () => _edit(context, ref),
+                          icon: const Icon(Icons.add),
                         ),
-                        ...actions,
+                      if (widget.compact)
                         IconButton(
                           key: const ValueKey('prompt-preset-manager-close'),
-                          tooltip: l10nNow.desktopClosePresets,
+                          tooltip: l.desktopClosePresets,
                           onPressed: () => Navigator.pop(context),
                           icon: const Icon(Icons.close),
                         ),
+                    ],
+                  ),
+                ),
+              );
+              final list = ReorderableListView(
+                padding: EdgeInsets.fromLTRB(margin, 14, margin, 12),
+                buildDefaultDragHandles: false,
+                proxyDecorator: dragProxy,
+                onReorderStart: dragStartHaptic,
+                onReorderEnd: dragEndHaptic,
+                onReorderItem: (from, to) => ref
+                    .read(promptPresetsProvider.notifier)
+                    .reorder(
+                      presets.indexOf(custom[from]),
+                      presets.indexOf(custom[to]),
+                    ),
+                header: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (choice != null)
+                      _OfficialPresetCard(
+                        key: ValueKey('official-$model'),
+                        choice: choice,
+                        displayPreset: !customActive && active != null
+                            ? active
+                            : choice.preset,
+                        customActive: customActive,
+                        medium: medium,
+                        onSelect: select,
+                        onCopy: () {
+                          final p = !customActive && active != null
+                              ? active
+                              : choice.preset;
+                          _edit(
+                            context,
+                            ref,
+                            createFrom: PromptPreset(
+                              id: '',
+                              name:
+                                  '$shortModel · ${_shortTier(l, choice.positive, model)} + ${_shortTier(l, choice.negative, model)}',
+                              positive: p.positive,
+                              negative: p.negative,
+                              suffixPositive: true,
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final p in promptPresetsForModel(
+                            presets,
+                            model,
+                          ).where((p) => p.isDefault))
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ChoiceChip(
+                                  label: Text(presetDisplayName(l, p)),
+                                  selected: activeId == p.id,
+                                  onSelected: (_) => select(p.id),
+                                ),
+                                IconButton(
+                                  tooltip: l.viewPreset,
+                                  onPressed: () =>
+                                      _edit(context, ref, preset: p),
+                                  icon: const Icon(
+                                    Icons.visibility_outlined,
+                                    size: 17,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          '${l.modelPresetShared} · ${custom.length}',
+                          style: context.texts.titleSmall!.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          desktop
+                              ? l.modelPresetImportSort
+                              : l.promptPresetTouchImportHint,
+                          style: context.texts.labelSmall!.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ],
                     ),
+                    const SizedBox(height: 9),
+                    if (custom.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        child: Center(child: Text(l.modelPresetEmpty)),
+                      ),
+                  ],
+                ),
+                children: [
+                  for (var i = 0; i < custom.length; i++)
+                    _PresetReorderListener(
+                      key: ValueKey(custom[i].id),
+                      index: i,
+                      desktop: desktop,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _PresetTile(
+                          key: ValueKey('prompt-preset-card-${custom[i].id}'),
+                          preset: custom[i],
+                          active: activeId == custom[i].id,
+                          bindings: [
+                            for (final m in memory.entries)
+                              if (m.value.activeId == custom[i].id)
+                                '${presetModelLabels[m.key] ?? m.key} ${m.key == model && activeId == custom[i].id ? l.modelPresetEnabled : l.modelPresetBound}',
+                          ],
+                          onTap: () => select(custom[i].id),
+                          onEdit: () => _edit(context, ref, preset: custom[i]),
+                          onDelete: () => _delete(context, ref, custom[i]),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+              final footer = ColoredBox(
+                color: scheme.surfaceContainerLow,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: margin,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Tooltip(
+                          message: '$shortModel · $saved',
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '$shortModel · ${l.savedLabel} · $saved',
+                                maxLines: wide ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.texts.labelMedium,
+                              ),
+                              if (slot.activeId != activeId)
+                                Text(
+                                  '${l.modelPresetTemporary} · $temporary',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.texts.labelSmall,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      if (wide)
+                        OutlinedButton(
+                          key: const ValueKey('preset-reset'),
+                          onPressed:
+                              slot.activeId == 'none' && activeId == 'none'
+                              ? null
+                              : () => select('none'),
+                          child: Text(l.modelPresetReset(shortModel)),
+                        )
+                      else
+                        IconButton(
+                          key: const ValueKey('preset-reset'),
+                          tooltip: l.modelPresetReset(shortModel),
+                          onPressed:
+                              slot.activeId == 'none' && activeId == 'none'
+                              ? null
+                              : () => select('none'),
+                          icon: const Icon(Icons.block),
+                        ),
+                      if (canClose) ...[
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(l.done),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+              return Column(
+                children: [
+                  header,
+                  const Divider(height: 1),
+                  _ModelPresetTabs(
+                    model: model,
+                    memory: memory,
+                    library: presets,
+                    onModel: (next) {
+                      final gen = ref.read(generateProvider.notifier);
+                      if (next != model) {
+                        gen.setModel(next);
+                      } else if (slot.activeId != activeId) {
+                        gen.setPromptPreset(slot.activeId);
+                      }
+                    },
                   ),
                   const Divider(height: 1),
-                  Expanded(child: body),
+                  Expanded(
+                    child: library.value == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : list,
+                  ),
+                  const Divider(height: 1),
+                  footer,
                 ],
-              ),
-            ),
-          )
-        : SettingsScaffold(
-            appBar: AppBar(
-              title: Text(l10nNow.promptPresets),
-              actions: actions,
-            ),
-            body: body,
-          );
+              );
+            },
+          ),
+        ),
+      ),
+    );
     return desktop
         ? ImageDropRegion.files(
-            label: context.l10n.desktopImportPresetsJSON,
-            enabled: s != null && !_importing,
+            label: l.desktopImportPresetsJSON,
+            enabled: library.value != null && !_importing,
             onFiles: _importFiles,
             child: page,
           )
@@ -438,6 +656,7 @@ class _PresetTile extends StatelessWidget {
     required this.onTap,
     required this.onEdit,
     this.onDelete,
+    this.bindings = const [],
   });
 
   final PromptPreset preset;
@@ -445,15 +664,12 @@ class _PresetTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback? onDelete;
+  final List<String> bindings;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final badge = switch (preset.scope) {
-      'v5' => 'V5',
-      'legacy' => '4.5 及更早',
-      _ => preset.isDefault ? '默认' : null,
-    };
+    final l = context.l10n;
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -470,20 +686,11 @@ class _PresetTile extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            if (badge != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  badge,
-                  style: context.texts.labelSmall!.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
+            _PresetBadge(
+              preset.suffixPositive ? l.positiveSuffix : l.positivePrefix,
+            ),
+            for (final binding in bindings)
+              _PresetBadge(binding, highlight: true),
           ],
         ),
         const SizedBox(height: 3),
@@ -517,7 +724,7 @@ class _PresetTile extends StatelessWidget {
       children: [
         IconButton(
           key: ValueKey('prompt-preset-edit-${preset.id}'),
-          tooltip: preset.isDefault ? '查看' : '编辑',
+          tooltip: preset.isDefault ? l.view : l.edit,
           visualDensity: VisualDensity.compact,
           onPressed: onEdit,
           icon: Icon(
@@ -546,7 +753,7 @@ class _PresetTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         side: active
             ? BorderSide(color: scheme.primary, width: 1.4)
-            : BorderSide.none,
+            : BorderSide(color: scheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -738,9 +945,9 @@ class _PresetEditSheetState extends State<_PresetEditSheet> {
     final scheme = context.scheme;
     final title = _readOnly
         ? context.l10n.viewPreset
-        : widget.preset == null
-        ? '新建预设'
-        : '编辑预设';
+        : widget.preset == null || widget.preset!.id.isEmpty
+        ? context.l10n.newPreset
+        : context.l10n.editPreset;
     return SingleChildScrollView(
       child: Padding(
         padding: EdgeInsets.only(
@@ -771,21 +978,29 @@ class _PresetEditSheetState extends State<_PresetEditSheet> {
               ),
             ],
             const SizedBox(height: 14),
-            _field('名称', nameCtl),
+            _field(context.l10n.name, nameCtl),
             const SizedBox(height: 12),
-            _field(_suffix ? '正向后缀' : '正向前缀', posCtl, multiline: true),
+            _field(
+              _suffix
+                  ? context.l10n.positiveSuffix
+                  : context.l10n.positivePrefix,
+              posCtl,
+              multiline: true,
+            ),
             const SizedBox(height: 8),
             _placementRow(scheme),
             const SizedBox(height: 12),
             // 负向没有这个选择:官方一律前缀,我们也从没变过
-            _field('负向前缀', negCtl, multiline: true),
+            _field(context.l10n.negativePrefix, negCtl, multiline: true),
             const SizedBox(height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: Text(_readOnly ? '关闭' : '取消'),
+                  child: Text(
+                    _readOnly ? context.l10n.close : context.l10n.cancel,
+                  ),
                 ),
                 if (!_readOnly) ...[
                   const SizedBox(width: 8),

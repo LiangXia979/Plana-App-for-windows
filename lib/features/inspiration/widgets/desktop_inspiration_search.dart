@@ -8,11 +8,12 @@ TextField buildDesktopInspirationSearch(
   required TextEditingController controller,
   required ValueChanged<String> onChanged,
   required String hint,
+  double borderRadius = 12,
   FocusNode? focusNode,
 }) {
   final scheme = context.scheme;
   final outline = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(borderRadius),
     borderSide: BorderSide(color: scheme.outlineVariant),
   );
   return TextField(

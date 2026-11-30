@@ -20,13 +20,20 @@
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。
-当前 Windows 版本为 **1.2.5-windows.65（构建 85）**。提供中文安装包、便携 ZIP、更新说明和 SHA-256 校验清单。[本版发布页](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.65)
+当前 Windows 版本为 **1.2.5-windows.66（构建 86）**。提供中文安装包、便携 ZIP、更新说明和 SHA-256 校验清单。[本版发布页](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
 - Android 原版介绍与下载请前往[上游仓库](https://github.com/mc5024/Plana-App)。
 
-## 本次更新 · windows.65
+## 本次更新 · windows.66
+
+1. Google 云端硬盘支持合并手机与电脑的灵感、Vibe，以及可选的加密备份和离线恢复。备份与恢复弹窗可按分类查看条数、大小和覆盖范围。
+2. 四款 NAI 模型各自记住提示词预设。快捷灵感支持跨分类挑选，提示词可按需自动成块，权重面板可固定到侧栏。
+3. 灵感库新增桌面类别管理、按来源屏蔽角色及作者、两种分类栏和扩展主题色。临时图库可分别整批打包或多选处理。
+4. 可一键导出当前或最近会话的故障报告，在存储管理中清理历史日志。未完整退出和临时图库提醒按优先级共用一栏。[完整更新说明](CHANGELOG.md)
+
+## windows.65 更新
 
 - 每张画布可以独立切换临时图库，支持整批或多选转入标准图库、按画布打包 ZIP，以及退出时保留最近的图片。
 - 全屏三栏工作台支持正负提示词对照、角色站位、块权重、拼音快插和 Ctrl 追加拖选。创作页支持全屏逐项导入图片参数。
@@ -139,9 +146,9 @@ windows.60 发布时的 Bot 强度问题已在 windows.61 更正为客户端漏�
 
 ## 下载与安装
 
-- [中文安装包（Windows x64，构建 85）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.65/Plana-Windows-1.2.5-windows.65-x64-build85-setup.exe)
-- [便携版 ZIP（构建 85）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.65/Plana-Windows-1.2.5-windows.65-x64-build85.zip)
-- [SHA-256 校验清单（构建 85）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.65/Plana-Windows-1.2.5-windows.65-x64-build85-SHA256.txt)
+- [中文安装包（Windows x64，构建 86）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.66/Plana-Windows-1.2.5-windows.66-x64-build86-setup.exe)
+- [便携版 ZIP（构建 86）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.66/Plana-Windows-1.2.5-windows.66-x64-build86.zip)
+- [SHA-256 校验清单（构建 86）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.66/Plana-Windows-1.2.5-windows.66-x64-build86-SHA256.txt)
 
 升级前请关闭旧版。作品自动保存到程序旁的 `output` 文件夹，卸载保留个人数据。发布包不附带个人账号、API/Bot/Web 授权、提示词草稿或私人 tag 库，首次使用请自行配置。当前安装包未进行代码签名。
 

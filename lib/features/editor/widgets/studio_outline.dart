@@ -302,9 +302,7 @@ class _StudioOutline extends StatelessWidget {
                         key: ValueKey('studio-section-${s.id}'),
                         children: branch(
                           s.isMain ? _main : (charId: null, sectionId: s.id),
-                          s.isMain
-                              ? l.studioMain
-                              : sectionDisplayName(l, s.name),
+                          s.isMain ? l.studioMain : promptSectionName(l, s),
                           s.isMain
                               ? Icons.edit_outlined
                               : Icons.layers_outlined,
@@ -343,7 +341,7 @@ class _StudioOutline extends StatelessWidget {
                         key: ValueKey('studio-character-${c.id}'),
                         children: branch(
                           (charId: c.id, sectionId: null),
-                          characterDisplayName(l, c.name),
+                          promptCharacterName(l, c),
                           Icons.person_outline,
                           avatar: c.avatar,
                           position: positionChipLabel(

@@ -406,8 +406,8 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
           icon: const Icon(Icons.download, size: 19),
           label: _fitLabel(
             _saving
-                ? '保存中 $_saveDone/$_saveTotal'
-                : '${widget.desktop ? '导出图片' : '保存'} (${_picked.length})',
+                ? context.l10n.savingProgress(_saveDone, _saveTotal)
+                : '${widget.desktop ? context.l10n.desktopExportImages : context.l10n.save} (${_picked.length})',
           ),
         ),
         FilledButton.tonalIcon(
@@ -419,7 +419,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                     : _organizePicked
               : null,
           icon: const Icon(Icons.drive_file_move_outline, size: 18),
-          label: _fitLabel('移动 (${_picked.length})'),
+          label: _fitLabel(context.l10n.movePickedUi(_picked.length)),
         ),
         if (widget.desktop)
           FilledButton.tonalIcon(
@@ -427,7 +427,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
             style: primary,
             onPressed: canAct ? () => _transferPicked(copy: true) : null,
             icon: const Icon(Icons.copy_outlined, size: 18),
-            label: _fitLabel('复制 (${_picked.length})'),
+            label: _fitLabel(context.l10n.copyPickedUi(_picked.length)),
           ),
         FilledButton.icon(
           style: FilledButton.styleFrom(
@@ -437,7 +437,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
           ),
           onPressed: canAct ? _deletePicked : null,
           icon: const Icon(Icons.delete_outline, size: 19),
-          label: _fitLabel('删除 (${_picked.length})'),
+          label: _fitLabel(context.l10n.deleteN(_picked.length)),
         ),
         if (!widget.desktop)
           OutlinedButton.icon(
@@ -450,14 +450,18 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.ios_share, size: 17),
-            label: _fitLabel(_sharing ? '准备 $_saveDone/$_saveTotal' : '分享'),
+            label: _fitLabel(
+              _sharing
+                  ? context.l10n.preparingProgress(_saveDone, _saveTotal)
+                  : context.l10n.share,
+            ),
           ),
         if (!widget.embedded && !widget.desktop)
           OutlinedButton.icon(
             style: _subActBtn,
             onPressed: canAct ? _downloadToAlbum : null,
             icon: const Icon(Icons.photo_album_outlined, size: 17),
-            label: _fitLabel('手机相册'),
+            label: _fitLabel(context.l10n.phoneAlbumUi),
           ),
         OutlinedButton.icon(
           style: _subActBtn,
@@ -469,7 +473,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.folder_zip_outlined, size: 17),
-          label: _fitLabel(_zipping ? '打包中' : '打包 ZIP'),
+          label: _fitLabel(
+            _zipping ? context.l10n.zipping : context.l10n.packZip,
+          ),
         ),
       ];
       return Wrap(
@@ -526,8 +532,8 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
         hintSnack(
           context,
           widget.desktop
-              ? '长按 0.2 秒进入多选；右键图片可预览、复用参数、保存或删除'
-              : '长按一张图可放大预览,并导入 / 保存 / 删除',
+              ? context.l10n.desktopDragPhotoHint
+              : context.l10n.mobilePhotoHint,
           icon: widget.embedded
               ? Icons.mouse_outlined
               : Icons.touch_app_outlined,
@@ -847,7 +853,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     Map<String, GallerySearchMeta> byId,
   ) {
     _pickFilter<String?>(
-      title: l10nNow.filterByModel,
+      title: context.l10n.filterByModel,
       anchor: _modelAnchor,
       current: _modelFilter,
       options: galleryModelFilterOptions(results, byId),
@@ -916,9 +922,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
       // 复用根 Overlay 提示，让撤销在历史保持打开时仍能点击。
       hintSnack(
         context,
-        '已整理 ${change.count} 张',
+        context.l10n.organizedImagesUi(change.count),
         icon: Icons.photo_library_outlined,
-        actionLabel: change.count == 0 ? null : '撤销',
+        actionLabel: change.count == 0 ? null : context.l10n.undo,
         onAction: change.count == 0
             ? null
             : () async {
@@ -954,11 +960,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     // 不带计数:算另外两个维度的归属要把它们的 provider 都拉起来,而用户只是
     // 想换个分组。归不了的有多少,封面墙上那堆「未归类」自己会说。
     _pickFilter<GalleryGroupBy>(
-      title: l10nNow.groupMode,
+      title: context.l10n.groupMode,
       anchor: _groupAnchor,
       current: _groupBy,
       options: [
-        ('不分组', GalleryGroupBy.day, null),
+        (context.l10n.noGroupUi, GalleryGroupBy.day, null),
         for (final v in [GalleryGroupBy.character, GalleryGroupBy.style])
           (v.label, v, null),
       ],
@@ -1038,11 +1044,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search, size: 20),
-                hintText: l10nNow.desktopSearchPromptsSeedsOrImageIDs,
+                hintText: context.l10n.desktopSearchPromptsSeedsOrImageIDs,
                 suffixIcon: _searchCtrl.text.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: l10nNow.desktopClearSearchLabel,
+                        tooltip: context.l10n.desktopClearSearchLabel,
                         onPressed: () {
                           _searchCtrl.clear();
                           _onSearchChanged('');
@@ -1063,7 +1069,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                   key: const ValueKey('desktop-gallery-date'),
                   onPressed: _pickTimeFilter,
                   icon: Icons.calendar_month_outlined,
-                  label: _dateFilter.active ? _dateFilter.label(now) : '全部时间',
+                  label: _dateFilter.active
+                      ? _dateFilter.label(now)
+                      : context.l10n.allTimeUi,
                   active: _dateFilter.active,
                   dropdown: true,
                 ),
@@ -1075,14 +1083,14 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
           if (widget.browser == null)
             GalleryToolbarButton(
               key: const ValueKey('quick-gallery-library'),
-              label: l10nNow.desktopSwitchGallery,
+              label: context.l10n.desktopSwitchGallery,
               active: _scope != null,
               onPressed: _chooseAlbum,
               dropdown: true,
             ),
           GalleryToolbarButton(
             key: _groupAnchor,
-            label: _groupBy.stacked ? _groupBy.label : '分组',
+            label: _groupBy.stacked ? _groupBy.label : context.l10n.groupUi,
             active: _groupBy.stacked,
             onPressed: _pickGroupBy,
             dropdown: true,
@@ -1090,8 +1098,10 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
           GalleryToolbarButton(
             key: _modelAnchor,
             label: _modelFilter == null
-                ? '模型'
-                : (_modelFilter!.isEmpty ? '未知' : _modelFilter!),
+                ? context.l10n.model
+                : (_modelFilter!.isEmpty
+                      ? context.l10n.unknown
+                      : _modelFilter!),
             active: _modelFilter != null,
             onPressed: () => _pickModelFilter(results, search.byId),
             dropdown: true,
@@ -1101,7 +1111,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
             icon: _favoritesOnly
                 ? Icons.star_rounded
                 : Icons.star_border_rounded,
-            label: l10nNow.favorites,
+            label: context.l10n.favorites,
             active: _favoritesOnly,
             onPressed: () {
               _dragSelectionKey.currentState?.cancel();
@@ -1110,7 +1120,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
           ),
           if (search.building)
             Text(
-              '索引 ${search.done}/${search.total}',
+              context.l10n.indexingProgress(search.done, search.total),
               style: context.texts.bodySmall,
             ),
         ],
@@ -1299,7 +1309,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
               ),
               const SizedBox(width: 7),
               Text(
-                '${g.items.length} 张',
+                context.l10n.imagesN(g.items.length),
                 style: context.texts.bodySmall!.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1321,7 +1331,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
               onPressed: _saving || _zipping
                   ? null
                   : () => setState(() => _selection.toggleGroup(ids)),
-              child: Text(allOn ? '取消' : '全选'),
+              child: Text(allOn ? context.l10n.cancel : context.l10n.selectAll),
             ),
           ),
       ],
@@ -1600,7 +1610,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
         await Gal.requestAccess(toAlbum: toAlbum);
     if (!mounted) return;
     if (!ok) {
-      hintSnack(context, l10nNow.noPhotoPermission, icon: Icons.error_outline);
+      hintSnack(
+        context,
+        context.l10n.noPhotoPermission,
+        icon: Icons.error_outline,
+      );
       return;
     }
     final settings = await ref.read(saveSettingsProvider.future);
@@ -1641,10 +1655,12 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     }
     if (!mounted) return;
     setState(() => _saving = false);
-    final where = album == null ? '相册' : '「$album」';
+    final where = album == null ? context.l10n.photosAlbum : '「$album」';
     hintSnack(
       context,
-      failed == 0 ? '已保存 $saved 张到$where' : '保存 $saved 张到$where,失败 $failed 张',
+      failed == 0
+          ? context.l10n.savedNTo(saved, where)
+          : context.l10n.savedNToFailed(saved, where, failed),
       icon: failed == 0 ? Icons.check_circle_outline : Icons.error_outline,
     );
   }
@@ -1675,7 +1691,13 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
         widget.browser?.onBack();
       }
     } catch (error) {
-      if (mounted) hintSnack(context, '导出失败：$error', icon: Icons.error_outline);
+      if (mounted) {
+        hintSnack(
+          context,
+          context.l10n.metaExportFailed(error.toString()),
+          icon: Icons.error_outline,
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2087,7 +2109,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                     ? Row(
                         children: [
                           Text(
-                            '已选 ${_picked.length} 张',
+                            context.l10n.selectedNImages(_picked.length),
                             style: context.texts.titleMedium!.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
@@ -2102,14 +2124,14 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                             child: Text(
                               _picked.length == selectable.length &&
                                       selectable.isNotEmpty
-                                  ? '全不选'
-                                  : '全选',
+                                  ? context.l10n.selectNone
+                                  : context.l10n.selectAll,
                             ),
                           ),
                           TextButton(
                             style: _headerBtn,
                             onPressed: _saving || _zipping ? null : _exitSelect,
-                            child: Text(l10nNow.shortDone),
+                            child: Text(context.l10n.shortDone),
                           ),
                         ],
                       )
@@ -2130,7 +2152,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                                 minWidth: 32,
                                 minHeight: 32,
                               ),
-                              tooltip: open == null ? '返回图库列表' : '回到全部',
+                              tooltip: open == null
+                                  ? context.l10n.backToGalleryList
+                                  : context.l10n.backToAll,
                               icon: const Icon(Icons.arrow_back, size: 21),
                             ),
                           if (open != null || browser != null)
@@ -2171,10 +2195,13 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                                   // 各堆张数之和会大于总数(一张多角色的图进多堆),
                                   // 所以封面墙上报的仍是**去重后**的总数。
                                   open != null
-                                      ? '${open.items.length} 张'
+                                      ? context.l10n.imagesN(open.items.length)
                                       : filtering
-                                      ? '${filtered.length}/${results.length} 张'
-                                      : '${results.length} 张',
+                                      ? context.l10n.filteredOfTotal(
+                                          filtered.length,
+                                          results.length,
+                                        )
+                                      : context.l10n.imagesN(results.length),
                                   style: context.texts.bodySmall!.copyWith(
                                     color: scheme.onSurfaceVariant,
                                   ),
@@ -2187,7 +2214,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                             IconButton(
                               onPressed: _toggleSearch,
                               visualDensity: VisualDensity.compact,
-                              tooltip: l10nNow.searchPromptTags,
+                              tooltip: context.l10n.searchPromptTags,
                               icon: Icon(
                                 Icons.search,
                                 size: 21,
@@ -2200,7 +2227,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                             TextButton(
                               style: _headerBtn,
                               onPressed: () => _enterSelect(),
-                              child: Text(l10nNow.multiSelect),
+                              child: Text(context.l10n.multiSelect),
                             ),
                         ],
                       ),
@@ -2253,7 +2280,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                     children: [
                       _chip(
                         scheme,
-                        label: widget.embedded ? '切换图库' : '图库',
+                        label: widget.embedded
+                            ? context.l10n.desktopSwitchGallery
+                            : context.l10n.gallery,
                         active: scope != null,
                         onTap: _chooseAlbum,
                       ),
@@ -2261,7 +2290,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                       _chip(
                         scheme,
                         key: _groupAnchor,
-                        label: _groupBy.stacked ? _groupBy.label : '分组',
+                        label: _groupBy.stacked
+                            ? _groupBy.label
+                            : context.l10n.groupUi,
                         active: _groupBy != GalleryGroupBy.day,
                         onTap: _pickGroupBy,
                       ),
@@ -2270,8 +2301,10 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                         scheme,
                         key: _modelAnchor,
                         label: _modelFilter == null
-                            ? '模型'
-                            : (_modelFilter!.isEmpty ? '未知' : _modelFilter!),
+                            ? context.l10n.model
+                            : (_modelFilter!.isEmpty
+                                  ? context.l10n.unknown
+                                  : _modelFilter!),
                         active: _modelFilter != null,
                         onTap: () => _pickModelFilter(results, search.byId),
                       ),
@@ -2293,8 +2326,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                         const SizedBox(width: 6),
                         Text(
                           search.building
-                              ? '索引 ${search.done}/${search.total}'
-                              : '分组中',
+                              ? context.l10n.indexingProgress(
+                                  search.done,
+                                  search.total,
+                                )
+                              : context.l10n.grouping,
                           style: context.texts.bodySmall!.copyWith(
                             color: scheme.outline,
                           ),
@@ -2321,7 +2357,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                filtering ? '没有符合条件的作品' : '图库是空的',
+                                filtering
+                                    ? context.l10n.noMatchingWorks
+                                    : context.l10n.galleryEmpty,
                                 style: context.texts.bodyMedium!.copyWith(
                                   color: scheme.onSurfaceVariant,
                                 ),
@@ -2329,7 +2367,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                               if (filtering)
                                 TextButton(
                                   onPressed: _clearFilters,
-                                  child: Text(l10nNow.desktopClearFilters),
+                                  child: Text(context.l10n.desktopClearFilters),
                                 ),
                             ],
                           ),
@@ -2647,7 +2685,7 @@ class _GroupCard extends StatelessWidget {
             ),
           ),
           Text(
-            '${group.items.length} 张',
+            context.l10n.imagesN(group.items.length),
             maxLines: 1,
             style: context.texts.bodySmall!.copyWith(color: scheme.outline),
           ),
@@ -2734,7 +2772,7 @@ class _ThumbMenuRoute extends PopupRoute<String> {
   bool get barrierDismissible => true;
 
   @override
-  String? get barrierLabel => l10nNow.closeMenu;
+  String? get barrierLabel => navigator?.context.l10n.closeMenu;
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 230);
@@ -2916,23 +2954,35 @@ class _LiftedThumb extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 8),
-          _item(context, Icons.input, '导入', 'import'),
-          _item(context, Icons.download, '保存', 'save'),
+          _item(context, Icons.input, context.l10n.importLabel, 'import'),
+          _item(context, Icons.download, context.l10n.save, 'save'),
           _item(
             context,
             result.favorite ? Icons.favorite : Icons.favorite_border,
-            result.favorite ? '取消收藏' : '收藏',
+            result.favorite
+                ? context.l10n.unfavorite
+                : context.l10n.favoriteAction,
             'favorite',
           ),
           // 「复制到剪贴板」和下面那颗「复制」(复制进别的图库)是两回事,
           // 名字得分开写 —— 挨着排已经够近了,再同名就只能靠试。
           if (desktop)
-            _item(context, Icons.content_copy, '复制到剪贴板', 'clipboard'),
+            _item(
+              context,
+              Icons.content_copy,
+              context.l10n.clipboardCopyUi,
+              'clipboard',
+            ),
           if (desktop) ...[
-            _item(context, Icons.drive_file_move_outline, '移动', 'move'),
-            _item(context, Icons.copy_outlined, '复制', 'copy'),
+            _item(
+              context,
+              Icons.drive_file_move_outline,
+              context.l10n.move,
+              'move',
+            ),
+            _item(context, Icons.copy_outlined, context.l10n.copy, 'copy'),
           ] else
-            _item(context, Icons.ios_share, '分享', 'share'),
+            _item(context, Icons.ios_share, context.l10n.share, 'share'),
           // 删除排最后并单独隔一条线:菜单就在手指底下,不可撤销的那项
           // 排第一位等于放到最容易误落的地方
           Divider(
@@ -2942,7 +2992,13 @@ class _LiftedThumb extends ConsumerWidget {
             endIndent: 14,
             color: scheme.outlineVariant,
           ),
-          _item(context, Icons.delete_outline, '删除', 'delete', danger: true),
+          _item(
+            context,
+            Icons.delete_outline,
+            context.l10n.delete,
+            'delete',
+            danger: true,
+          ),
           const SizedBox(height: 8),
         ],
       ),

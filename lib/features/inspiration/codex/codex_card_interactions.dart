@@ -17,7 +17,7 @@ import 'codex_models.dart';
 Future<void> copyCodexPrompt(BuildContext context, CodexEntry entry) async {
   await Clipboard.setData(ClipboardData(text: entry.fullText));
   if (context.mounted) {
-    hintSnack(context, l10nNow.promptCopied, icon: Icons.copy);
+    hintSnack(context, context.l10n.promptCopied, icon: Icons.copy);
   }
 }
 
@@ -31,11 +31,16 @@ void importCodexPrompt(
   final shell = ref.read(shellIndexProvider.notifier);
   hintSnack(
     context,
-    '${section ? '已创建分区并导入' : '已追加到主提示词'}'
-    '${result.added > 0 ? ' · ${result.added} 个角色' : ''}'
-    '${result.dropped > 0 ? '（另 ${result.dropped} 个超出上限）' : ''}',
+    [
+      section
+          ? context.l10n.codexCreatedSection
+          : context.l10n.desktopAppendedToTheMainPrompt,
+      if (result.added > 0) context.l10n.visibleCharCount(result.added),
+      if (result.dropped > 0)
+        context.l10n.codexOverflowCharacters(result.dropped),
+    ].join(' · '),
     icon: Icons.check_circle_outline,
-    actionLabel: '去创作',
+    actionLabel: context.l10n.goCreate,
     onAction: () => shell.select(kTabCreate),
   );
 }
@@ -52,7 +57,9 @@ Future<void> importCodexImage(
   try {
     final bytes = await fetchRemoteImageBytes(url);
     if (!context.mounted) return;
-    final name = entry.title.trim().isEmpty ? '法典原图' : entry.title.trim();
+    final name = entry.title.trim().isEmpty
+        ? context.l10n.codexOriginalImage
+        : entry.title.trim();
     final path = Uri.tryParse(url)?.path ?? url;
     final extension =
         RegExp(r'\.[A-Za-z0-9]{2,4}$').firstMatch(path)?.group(0) ?? '.png';
@@ -69,7 +76,7 @@ Future<void> importCodexImage(
     if (context.mounted) {
       hintSnack(
         context,
-        l10nNow.desktopCouldNotDownloadTheOriginalCheckYourConnection,
+        context.l10n.desktopCouldNotDownloadTheOriginalCheckYourConnection,
         icon: Icons.wifi_off_outlined,
       );
     }
@@ -165,14 +172,22 @@ class _CodexCardInteractionsState extends ConsumerState<CodexCardInteractions> {
             alignment: WrapAlignment.center,
             children: [
               action(
-                '导入图片',
+                context.l10n.importImage,
                 Icons.add_photo_alternate_outlined,
                 widget.entry.hasImage && !_importing ? _importImage : null,
                 busy: _importing,
               ),
-              action('复制提示词', Icons.copy, _copy),
-              action('创建分区并导入', Icons.playlist_add, () => _importPrompt(true)),
-              action('导入主提示词', Icons.notes_rounded, () => _importPrompt(false)),
+              action(context.l10n.copyPrompt, Icons.copy, _copy),
+              action(
+                context.l10n.desktopImportIntoANewSection,
+                Icons.playlist_add,
+                () => _importPrompt(true),
+              ),
+              action(
+                context.l10n.importMainPrompt,
+                Icons.notes_rounded,
+                () => _importPrompt(false),
+              ),
             ],
           ),
         ),

@@ -21,7 +21,10 @@ import '../../l10n/l10n.dart';
 /// 官方请求体(`buildNaiPayload` 那份)→ chat 请求体。
 ///
 /// 预设文本在拼载荷前已并进提示词,`quality` / `uc_preset` 恒关。
-Map<String, dynamic> naiChatBody(Map<String, dynamic> body) {
+Map<String, dynamic> naiChatBody(
+  Map<String, dynamic> body, {
+  void Function(Map<String, dynamic>)? onPayload,
+}) {
   final p = body['parameters'] is Map
       ? (body['parameters'] as Map).cast<String, dynamic>()
       : const <String, dynamic>{};
@@ -65,6 +68,7 @@ Map<String, dynamic> naiChatBody(Map<String, dynamic> body) {
         for (var i = 0; i < refs.length; i++) _charRef(p, refs, i),
       ],
   };
+  onPayload?.call(payload);
   return {
     'model': _baseModel('${body['model']}'),
     'stream': false,

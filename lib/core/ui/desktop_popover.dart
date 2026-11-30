@@ -11,6 +11,7 @@ Future<T?> showDesktopPopover<T>(
   double width = 380,
   double maxHeight = 480,
   bool preferAbove = false,
+  bool alignStart = false,
 }) {
   final navigator = Navigator.of(context);
   final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
@@ -40,6 +41,7 @@ Future<T?> showDesktopPopover<T>(
               anchor: anchor,
               width: width,
               preferAbove: preferAbove,
+              alignStart: alignStart,
               maxHeight: maxHeight,
               padding: MediaQuery.paddingOf(context),
             ),
@@ -69,11 +71,12 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
     required this.anchor,
     required this.width,
     required this.preferAbove,
+    required this.alignStart,
     required this.maxHeight,
     required this.padding,
   });
   final Rect anchor;
-  final bool preferAbove;
+  final bool preferAbove, alignStart;
   final double width;
   final double maxHeight;
   final EdgeInsets padding;
@@ -113,7 +116,7 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
         ? below
         : anchor.top - gap - childSize.height;
     return Offset(
-      (anchor.right - childSize.width).clamp(
+      (alignStart ? anchor.left : anchor.right - childSize.width).clamp(
         bounds.left,
         bounds.right - childSize.width,
       ),
@@ -125,6 +128,7 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
   bool shouldRelayout(_PopoverLayout oldDelegate) =>
       anchor != oldDelegate.anchor ||
       preferAbove != oldDelegate.preferAbove ||
+      alignStart != oldDelegate.alignStart ||
       width != oldDelegate.width ||
       maxHeight != oldDelegate.maxHeight ||
       padding != oldDelegate.padding;

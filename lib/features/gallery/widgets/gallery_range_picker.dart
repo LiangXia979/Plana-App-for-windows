@@ -192,9 +192,9 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
         lastDate: widget.lastDate,
         initialDate: _start,
         initialEntryMode: DatePickerEntryMode.inputOnly,
-        helpText: l10nNow.desktopEnterDate,
-        cancelText: '返回日历',
-        confirmText: '应用',
+        helpText: context.l10n.desktopEnterDate,
+        cancelText: context.l10n.backToCalendar,
+        confirmText: context.l10n.applyLabel,
       );
       if (day != null && mounted) {
         Navigator.pop(context, DateTimeRange(start: day, end: day));
@@ -225,11 +225,11 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
       currentDate: _today,
       initialDateRange: DateTimeRange(start: _start, end: _end ?? _start),
       initialEntryMode: DatePickerEntryMode.inputOnly,
-      helpText: l10nNow.desktopChooseADateRangeIncludingTheEndDate,
-      cancelText: '返回日历',
-      confirmText: '应用',
-      fieldStartLabelText: '开始日期',
-      fieldEndLabelText: '结束日期',
+      helpText: context.l10n.desktopChooseADateRangeIncludingTheEndDate,
+      cancelText: context.l10n.backToCalendar,
+      confirmText: context.l10n.applyLabel,
+      fieldStartLabelText: context.l10n.startDate,
+      fieldEndLabelText: context.l10n.endDate,
     );
     if (range != null && mounted) Navigator.pop(context, range);
   }
@@ -271,7 +271,7 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
           elevation: 0,
           scrolledUnderElevation: 0,
           leading: IconButton(
-            tooltip: l10nNow.cancel,
+            tooltip: context.l10n.cancel,
             onPressed: () => Navigator.pop(context),
             icon: const Icon(Icons.close),
           ),
@@ -285,7 +285,7 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                       context,
                       DateTimeRange(start: _start, end: _end!),
                     ),
-              child: Text(l10nNow.desktopApplication),
+              child: Text(context.l10n.applyLabel),
             ),
             const SizedBox(width: 8),
           ],
@@ -309,7 +309,9 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          l10nNow.desktopChooseADateRangeIncludingTheEndDate,
+                          context
+                              .l10n
+                              .desktopChooseADateRangeIncludingTheEndDate,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style:
@@ -322,7 +324,7 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                           fit: BoxFit.scaleDown,
                           alignment: AlignmentDirectional.centerStart,
                           child: Text(
-                            '${dateLabel(_start)} – ${_end == null ? '结束日期' : dateLabel(_end!)}',
+                            '${dateLabel(_start)} – ${_end == null ? context.l10n.endDate : dateLabel(_end!)}',
                             style: textStyle?.copyWith(color: header),
                           ),
                         ),
@@ -343,7 +345,8 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
   Widget _desktop(Widget input) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    String date(DateTime value) => '${value.year}/${value.month}/${value.day}';
+    String date(DateTime value) =>
+        MaterialLocalizations.of(context).formatCompactDate(value);
     final summary = Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -351,17 +354,19 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            widget.singleDay ? '已选日期' : '开始日期',
+            widget.singleDay
+                ? context.l10n.selectedDateUi
+                : context.l10n.startDate,
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: 8),
           Text(date(_start), style: theme.textTheme.titleLarge),
           if (!widget.singleDay) ...[
             const SizedBox(height: 20),
-            Text(l10nNow.endDate, style: theme.textTheme.labelLarge),
+            Text(context.l10n.endDate, style: theme.textTheme.labelLarge),
             const SizedBox(height: 8),
             Text(
-              _end == null ? '请选择' : date(_end!),
+              _end == null ? context.l10n.pleaseChoose : date(_end!),
               style: theme.textTheme.titleLarge,
             ),
           ],
@@ -383,13 +388,15 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                 children: [
                   Expanded(
                     child: Text(
-                      widget.singleDay ? '选择日期' : '选择日期范围',
+                      widget.singleDay
+                          ? context.l10n.selectDate
+                          : context.l10n.selectDateRange,
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
                   input,
                   IconButton(
-                    tooltip: l10nNow.desktopCloseCalendar,
+                    tooltip: context.l10n.desktopCloseCalendar,
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close),
                   ),
@@ -437,7 +444,7 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                     child: Text(
                       widget.singleDay
                           ? date(_start)
-                          : '${date(_start)} – ${_end == null ? '结束日期' : date(_end!)}',
+                          : '${date(_start)} – ${_end == null ? context.l10n.endDate : date(_end!)}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
@@ -446,7 +453,7 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                   const SizedBox(width: 8),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: Text(l10nNow.cancel),
+                    child: Text(context.l10n.cancel),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
@@ -456,7 +463,7 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                             context,
                             DateTimeRange(start: _start, end: _end!),
                           ),
-                    child: Text(l10nNow.desktopApplication),
+                    child: Text(context.l10n.applyLabel),
                   ),
                 ],
               ),
@@ -672,7 +679,9 @@ class _GalleryRangePickerState extends State<GalleryRangePicker>
                     : null,
                 child: Semantics(
                   label: semantics,
-                  hint: selected && !widget.singleDay ? '可直接拖动调整日期' : null,
+                  hint: selected && !widget.singleDay
+                      ? context.l10n.dragToAdjustDate
+                      : null,
                   selected: selected,
                   child: ExcludeSemantics(
                     child: Text(

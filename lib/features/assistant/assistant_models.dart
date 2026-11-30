@@ -427,10 +427,13 @@ class DrawProposal {
     this.negative = '',
     this.characters = const [],
     this.blocks = const [],
+    this.libraryBlocksOnly = false,
     this.clearNegative = false,
   });
 
   final List<PromptBlock> blocks;
+  // Base presets only annotate library matches. Older chats keep their saved layout.
+  final bool libraryBlocksOnly;
   final String section;
   final String positive;
   final String negative;
@@ -443,6 +446,7 @@ class DrawProposal {
     if (section.isNotEmpty) 'section': section,
     if (includeBlocks && blocks.isNotEmpty)
       'promptBlocks': [for (final b in blocks) b.toJson()],
+    if (includeBlocks && libraryBlocksOnly) 'libraryBlocksOnly': true,
     if (includeBlocks && clearNegative) 'clearNegative': true,
     'positive': positive,
     'negative': negative,
@@ -471,12 +475,14 @@ class DrawProposal {
       negative: negative,
       characters: characters,
       blocks: valid,
+      libraryBlocksOnly: libraryBlocksOnly,
       clearNegative: clearNegative,
     );
   }
 
   factory DrawProposal.fromJson(Map<String, dynamic> j) => DrawProposal(
     section: assistantSectionName(j['section']),
+    libraryBlocksOnly: j['libraryBlocksOnly'] == true,
     clearNegative: j['clearNegative'] == true,
     positive: j['positive']?.toString() ?? '',
     negative: j['negative']?.toString() ?? '',

@@ -147,7 +147,6 @@ class _EditorPageState extends ConsumerState<EditorPage>
   double _multiMult = 1.0; // 批量面板的统一数值权重读数
   List<String> _related = const []; // 当前词的关联标签(异步拉取)
   String? _relatedFor; // _related 归属的词名(防过期回调窜词)
-  bool _relatedLoading = false; // 关联标签拉取中(词条栏「关联」显示转圈)
   Set<int> _chipSel = {}; // 芯片模式已选顶层单元下标
 
   /// 芯片模式的**落位阶段**:芯片从选择开关变成插入靶子(见 ChipFlowView.placing)。
@@ -707,17 +706,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
       setState(() {
         _related = const [];
         _relatedFor = name;
-        _relatedLoading = true;
       });
       ref.read(tagCompletionProvider).relatedOf(name).then((r) {
         if (!mounted || _relatedFor != name) return;
         setState(() {
           _related = r;
-          _relatedLoading = false;
         });
       });
-    } else if (name == null && _relatedLoading) {
-      setState(() => _relatedLoading = false);
     }
   }
 
@@ -866,6 +861,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   ///   占位符要独占一段才是折叠单元,塞半截词里徒增乱子。
   String _insertTextOf(Suggestion s, {required bool plainSlot}) {
     final ins = s.insertText ?? s.text;
+    if (s.isLibraryEntry &&
+        !ref.read(themeSettingsProvider).foldLibraryImports) {
+      return stripFolds(ins);
+    }
     if (widget.charId != null || !plainSlot) return ins;
     final body = ins.trim();
     if (parseToks(body).length < 2) return ins; // 单枚不折,折了徒增记号
@@ -1317,7 +1316,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _save(); // 当场回写:别让这几枚在原处和新分区里同时存着
     hintSnack(
       context,
-      context.l10n.extractedTo(sectionDisplayName(context.l10n, section.name)),
+      context.l10n.extractedTo(promptSectionName(context.l10n, section)),
       icon: Icons.check,
     );
   }
@@ -1834,17 +1833,28 @@ class _EditorPageState extends ConsumerState<EditorPage>
     if (widget.embedded) {
       final completing = _query.isNotEmpty;
       final block = _inspectedFold != null;
-      final singleTag = !completing && !block && dock is TagPanel;
-      final side = ref.watch(
+      final weightStrip =
+          !completing && !block && (dock is TagPanel || dock is BatchPanel);
+      final pinBlock = ref.watch(
+        themeSettingsProvider.select((s) => s.blockEditorFixedToSide),
+      );
+      final pinCompletion = ref.watch(
         themeSettingsProvider.select((s) => s.completionFixedToSide),
       );
-      final placement = completing && side
-          ? DesktopPopoverPlacement.side
-          : block
-          ? DesktopPopoverPlacement.block
-          : singleTag
-          ? DesktopPopoverPlacement.token
-          : DesktopPopoverPlacement.below;
+      final placement = switch ((completing, block)) {
+        (true, _) =>
+          pinCompletion
+              ? DesktopPopoverPlacement.side
+              : DesktopPopoverPlacement.below,
+        (_, true) =>
+          pinBlock
+              ? DesktopPopoverPlacement.blockSide
+              : DesktopPopoverPlacement.block,
+        _ =>
+          weightStrip
+              ? DesktopPopoverPlacement.token
+              : DesktopPopoverPlacement.below,
+      };
       final prefix = widget.charId != null
           ? 'desktop-character-${widget.charId}'
           : widget.sectionId != null
@@ -1902,20 +1912,20 @@ class _EditorPageState extends ConsumerState<EditorPage>
               tapGroupId: _popoverTapGroup,
               yieldToControlDrag: _inspectedFold == null && _query.isEmpty,
               placement: placement,
-              chipRows: singleTag && _chipMode
+              chipRows: weightStrip && _chipMode
                   ? () => _inlineChipKey.currentState?.chipRows()
                   : null,
               panelWidth: completing
                   ? 552
                   : block
                   ? 460
-                  : singleTag
-                  ? 242
-                  : 360,
+                  : dock is BatchPanel
+                  ? 270
+                  : 242,
               maxPanelHeight: block ? 520 : 420,
               avoidAnchor: completing || block,
-              followAnchor: completing || singleTag,
-              scrollPanel: !completing && !block && !singleTag,
+              followAnchor: completing || weightStrip,
+              scrollPanel: !completing && !block && !weightStrip,
               visible:
                   _inlineHasFocus &&
                   !_cursorDragging &&
@@ -2006,7 +2016,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                           onCursorDrag: _setCursorDragging,
                           onFoldTap: _inspectFold,
                           onFoldDoubleTap: _unfoldByName,
-                          hint: '输入提示词…',
+                          hint: context.l10n.enterPromptHint,
                           scrollable: false,
                           minLines: widget.charId == null ? 3 : 2,
                           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -2044,10 +2054,17 @@ class _EditorPageState extends ConsumerState<EditorPage>
           child: DesktopTagPopover(
             tapGroupId: _popoverTapGroup,
             yieldToControlDrag: _inspectedFold == null && _query.isEmpty,
-            panelWidth: _inspectedFold == null ? 360 : 460,
+            placement: _inspectedFold != null
+                ? DesktopPopoverPlacement.block
+                : DesktopPopoverPlacement.token,
+            panelWidth: _inspectedFold != null
+                ? 460
+                : dock is BatchPanel
+                ? 270
+                : 242,
             maxPanelHeight: _inspectedFold == null ? 420 : 620,
             avoidAnchor: _inspectedFold != null,
-            scrollPanel: _inspectedFold == null,
+            scrollPanel: false,
             visible:
                 (widget.floatingPanels || _inspectedFold != null) &&
                 !_cursorDragging &&
@@ -2143,7 +2160,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                                       onCursorDrag: _setCursorDragging,
                                       onFoldTap: _inspectFold,
                                       onFoldDoubleTap: _unfoldByName,
-                                      hint: '点击输入标签,可输入中文自动触发翻译与联想',
+                                      hint: context.l10n.editorInputHint,
                                     ),
                                   ),
                                 ),
@@ -2249,7 +2266,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       canWeight: weightRuns(units, live).isNotEmpty,
       canDisable: canDisable,
       anyEnabled: anyEnabled,
-      groupMult: group?.$1.mult,
+      tapGroupId: _popoverTapGroup,
       onSelectGroup: group == null
           ? null
           : () => onSelectGroup(group.$1, group.$2),
@@ -2270,10 +2287,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
       onDelete: onDelete,
       onClose: onClose,
       placing: _chipPlacing,
-      showMoveAction: !widget.embedded,
+      showMenuButton: !widget.embedded && !widget.floatingPanels,
       // 只有芯片模式有芯片可点;没有有效落点时(比如全选中了,搬到哪儿都
       // 还是原样)这条路给 null,按钮不出现,免得点进去一个空阶段。
-      onTogglePlacing: _chipMode && chipValidGaps(live, units.length).isNotEmpty
+      onTogglePlacing:
+          !widget.embedded &&
+              _chipMode &&
+              chipValidGaps(live, units.length).isNotEmpty
           ? () => setState(() => _chipPlacing = !_chipPlacing)
           : null,
     );
@@ -2379,14 +2399,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
       final tok = _panelTok!;
       return TagPanel(
         key: const ValueKey('dock-tag'),
-        strip: widget.embedded ? DesktopTagStrip.floating : null,
+        showMenuButton: !widget.embedded && !widget.floatingPanels,
         tapGroupId: _popoverTapGroup,
         tok: tok,
-        count: countOf(tok.name),
         related: tok.name == _relatedFor ? _related : const [],
-        relatedLoading: tok.name == _relatedFor && _relatedLoading,
         weightStep: _settings.weightStep,
-        compact: _settings.compactTagPanel,
         sdConvert:
             isSdWeightSeg(_controller.text.substring(tok.segStart, tok.segEnd))
             ? _convertSd

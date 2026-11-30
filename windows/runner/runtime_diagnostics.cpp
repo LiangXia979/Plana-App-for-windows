@@ -1,4 +1,5 @@
 #include "runtime_diagnostics.h"
+#include "recent_sessions.h"
 
 #include <dbghelp.h>
 #include <shlobj.h>
@@ -8,15 +9,19 @@
 #include <cstring>
 #include <cwchar>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
+#include <regex>
 #include <vector>
 
 namespace {
 std::filesystem::path profile;
 std::string app_version;
 volatile LONG recording = 0;
+volatile LONG capture_dump = 0;
 HANDLE log_file = INVALID_HANDLE_VALUE;
 wchar_t dump_path[32768] = {};
+wchar_t crash_journal[32768] = {};
 LONG handling_crash = 0;
 HMODULE dbghelp_module = nullptr;
 using DumpWriter = decltype(&MiniDumpWriteDump);
@@ -32,7 +37,7 @@ void WriteLog(const char* message) {
 }
 
 LONG WINAPI RecordCrash(EXCEPTION_POINTERS* exception) {
-  if (RuntimeDiagnosticsEnabled() &&
+  if ((RecentSessionsEnabled() || RuntimeDiagnosticsEnabled() || CrashDumpsEnabled()) &&
       InterlockedCompareExchange(&handling_crash, 1, 0) == 0) {
     const auto* record = exception ? exception->ExceptionRecord : nullptr;
     char line[1024];
@@ -53,8 +58,19 @@ LONG WINAPI RecordCrash(EXCEPTION_POINTERS* exception) {
                   static_cast<unsigned long long>(
                       reinterpret_cast<ULONG_PTR>(address) -
                       reinterpret_cast<ULONG_PTR>(fault_module)));
+    RecordSessionFault(line);
+    if (CrashDumpsEnabled() && !RecentSessionsEnabled() && crash_journal[0]) {
+      // A dump-only opt-in still needs a session identity in the report picker.
+      HANDLE minimal = CreateFileW(crash_journal, FILE_APPEND_DATA, FILE_SHARE_READ,
+          nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (minimal != INVALID_HANDLE_VALUE) {
+        DWORD written;
+        WriteFile(minimal, line, static_cast<DWORD>(std::strlen(line)), &written, nullptr);
+        CloseHandle(minimal);
+      }
+    }
     WriteLog(line);
-    if (dump_writer && dump_path[0]) {
+    if (CrashDumpsEnabled() && dump_writer && dump_path[0]) {
       HANDLE dump = CreateFileW(dump_path, GENERIC_WRITE, 0, nullptr,
                                 CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
       if (dump != INVALID_HANDLE_VALUE) {
@@ -80,11 +96,14 @@ LONG WINAPI RecordCrash(EXCEPTION_POINTERS* exception) {
 
 void TrimReports(const std::filesystem::path& directory, const wchar_t* extension,
                  size_t keep) {
+  const auto attr = GetFileAttributesW(directory.c_str());
+  if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return;
+  static const std::wregex owned(LR"(^native-[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9]{1,10}\.(log|dmp)$)");
   std::vector<std::filesystem::path> reports;
   std::error_code error;
   for (const auto& entry : std::filesystem::directory_iterator(directory, error)) {
-    if (entry.path().filename().wstring().rfind(L"native-", 0) == 0 &&
-        entry.path().extension() == extension && entry.is_regular_file(error)) {
+    if (entry.path().extension() == extension && std::regex_match(entry.path().filename().wstring(), owned) &&
+        std::filesystem::is_regular_file(entry.symlink_status(error))) {
       reports.push_back(entry.path());
     }
   }
@@ -108,7 +127,8 @@ bool PrepareLog() {
     if (error) return false;
     TrimReports(directory, L".log", 9);
     SYSTEMTIME now = {};
-    GetSystemTime(&now);
+    const auto started = SessionCreationTime();
+    FileTimeToSystemTime(&started, &now);
     wchar_t name[100];
     std::swprintf(name, 100, L"native-%04u%02u%02u-%02u%02u%02u-%03u-%lu",
                    now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
@@ -119,25 +139,41 @@ bool PrepareLog() {
                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (log_file == INVALID_HANDLE_VALUE) return false;
-    // A memory dump is private. Only text files belong in the shareable folder.
-    const auto dumps = profile / L"diagnostics";
-    std::filesystem::create_directories(dumps, error);
-    const auto dump = (dumps / name).wstring() + L".dmp";
-    if (!error && dump.size() < std::size(dump_path)) {
-      TrimReports(dumps, L".dmp", 9);
-      std::copy(dump.begin(), dump.end(), dump_path);
-      dump_path[dump.size()] = L'\0';
-    }
-    // Resolve before crashing; loading DLLs in a fault handler is unsafe.
-    dbghelp_module = LoadLibraryExW(L"dbghelp.dll", nullptr,
-                                    LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (dbghelp_module) {
-      const auto address = GetProcAddress(dbghelp_module, "MiniDumpWriteDump");
-      static_assert(sizeof(address) == sizeof(dump_writer));
-      std::memcpy(&dump_writer, &address, sizeof(dump_writer));
-    }
-    previous_filter = SetUnhandledExceptionFilter(RecordCrash);
+
   }
+  return true;
+}
+
+bool PrepareDump() {
+  if (dump_writer && dump_path[0]) return true;
+  SYSTEMTIME now{};
+  const auto started = SessionCreationTime();
+  if (!FileTimeToSystemTime(&started, &now)) return false;
+  wchar_t name[100];
+  std::swprintf(name, std::size(name), L"native-%04u%02u%02u-%02u%02u%02u-%03u-%lu.dmp",
+                now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+                now.wSecond, now.wMilliseconds, GetCurrentProcessId());
+  const auto directory = profile / L"diagnostics";
+  std::error_code error;
+  std::filesystem::create_directories(directory, error);
+  if (error) return false;
+  const auto history = profile / L"recent-sessions";
+  std::filesystem::create_directories(history, error);
+  if (error) return false;
+  const auto journal = (history / (CurrentSessionId() + ".run")).wstring();
+  if (journal.size() >= std::size(crash_journal)) return false;
+  std::copy(journal.begin(), journal.end(), crash_journal);
+  crash_journal[journal.size()] = L'\0';
+  const auto path = (directory / name).wstring();
+  if (path.size() >= std::size(dump_path)) return false;
+  if (!dbghelp_module) dbghelp_module = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!dbghelp_module) return false;
+  const auto address = GetProcAddress(dbghelp_module, "MiniDumpWriteDump");
+  if (!address) return false;
+  static_assert(sizeof(address) == sizeof(dump_writer));
+  std::memcpy(&dump_writer, &address, sizeof(dump_writer));
+  std::copy(path.begin(), path.end(), dump_path);
+  dump_path[path.size()] = L'\0';
   return true;
 }
 
@@ -158,6 +194,28 @@ bool RuntimeDiagnosticsEnabled() {
   return InterlockedCompareExchange(&recording, 0, 0) != 0;
 }
 
+bool CrashDumpsEnabled() {
+  return InterlockedCompareExchange(&capture_dump, 0, 0) != 0;
+}
+
+bool SetCrashDumpsEnabled(bool value) {
+  try {
+    if (profile.empty() || (value && !PrepareDump())) return false;
+    std::filesystem::create_directories(profile);
+    const auto marker = profile / L"crash-dump.preference";
+    const auto pending = profile / (L"crash-dump-" + std::to_wstring(GetCurrentProcessId()) + L".tmp");
+    {
+      std::ofstream out(pending, std::ios::binary | std::ios::trunc);
+      out << (value ? '1' : '0');
+      out.close();
+      if (!out) return false;
+    }
+    if (!MoveFileExW(pending.c_str(), marker.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return false;
+    InterlockedExchange(&capture_dump, value ? 1 : 0);
+    return true;
+  } catch (...) { return false; }
+}
+
 bool InitializeRuntimeDiagnostics(const char* version, const std::wstring& profile_override) {
   try {
     app_version = version;
@@ -170,6 +228,16 @@ bool InitializeRuntimeDiagnostics(const char* version, const std::wstring& profi
       CoTaskMemFree(local);
       if (profile.empty()) return false;
     }
+    InitializeRecentSessions(profile, version);
+    // Migrate the former opt-in, then keep native dumps independent of text logging.
+    const auto marker = profile / L"crash-dump.preference";
+    if (std::filesystem::exists(marker)) {
+      if (std::ifstream(marker).get() == '1' && PrepareDump()) InterlockedExchange(&capture_dump, 1);
+    } else if (std::filesystem::is_regular_file(PreferencePath())) {
+      SetCrashDumpsEnabled(true);
+    }
+    TrimReports(profile / L"diagnostics", L".dmp", 2);
+    previous_filter = SetUnhandledExceptionFilter(RecordCrash);
     if (std::filesystem::is_regular_file(PreferencePath())) {
       if (!PrepareLog()) return false;
       StartRecording();
@@ -185,6 +253,8 @@ bool SetRuntimeDiagnosticsEnabled(bool enabled) {
   try {
     if (profile.empty()) return false;
     if (enabled) {
+      if (!std::filesystem::exists(profile / L"crash-dump.preference") &&
+          !SetCrashDumpsEnabled(false)) return false;
       if (!PrepareLog()) return false;
       HANDLE marker = CreateFileW(PreferencePath().c_str(), GENERIC_WRITE,
                                   FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
@@ -207,6 +277,7 @@ bool SetRuntimeDiagnosticsEnabled(bool enabled) {
 }
 
 void RecordRuntimeEvent(const char* event, DWORD error) {
+  RecordSessionEvent(event, error);
   if (!RuntimeDiagnosticsEnabled()) return;
   SYSTEMTIME now = {};
   GetSystemTime(&now);

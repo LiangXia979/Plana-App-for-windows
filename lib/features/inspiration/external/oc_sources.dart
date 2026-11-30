@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../../../core/auth/secure_storage.dart';
@@ -13,6 +14,7 @@ import '../../../core/store/atomic_file.dart';
 import '../../../core/util/runtime_diagnostics.dart';
 import '../tag_models.dart';
 import '../../assistant/assistant_settings.dart';
+import 'oc_blocks.dart';
 import 'oc_catalog.dart';
 
 part 'oc_connection_diagnostics.dart';
@@ -46,10 +48,34 @@ class OcSource {
   int timeOf(OcCharacter c) => c.updatedAt > 0 ? c.updatedAt : added[c.id] ?? 0;
   late final String id = ocKey(location.toString());
 
-  Iterable<String> tagsWithEdits(Map<String, List<String>> overrides) sync* {
-    yield* catalog.tags;
+  Iterable<String> tagsWithEdits(
+    Map<String, List<String>> overrides, {
+    OcBlockRule? blocks,
+  }) sync* {
+    final hiddenPrefixes = <String>{};
+    if (blocks == null || !blocks.active) {
+      yield* catalog.tags;
+    } else {
+      for (final c in catalog.characters) {
+        if (blocks.hides(c)) {
+          if (overrides.isNotEmpty) hiddenPrefixes.add(c.entryPrefix(id));
+          continue;
+        }
+        yield* c.tags;
+        for (final form in c.forms) {
+          yield* form.tags;
+        }
+      }
+    }
     for (final e in overrides.entries) {
-      if (e.key.startsWith('ext:$id:')) yield* e.value;
+      if (!e.key.startsWith('ext:$id:')) continue;
+      if (hiddenPrefixes.isNotEmpty &&
+          hiddenPrefixes.contains(
+            e.key.substring(0, e.key.lastIndexOf(':') + 1),
+          )) {
+        continue;
+      }
+      yield* e.value;
     }
   }
 }
@@ -95,6 +121,8 @@ final ocRepositoryProvider = Provider<OcRepository>((ref) {
     saveSecret: (id, s) => vault.write(key: 'external_oc_$id', value: s),
     deleteSecret: (id) => vault.delete(key: 'external_oc_$id'),
     onRemoved: (removed) async {
+      if (!ref.mounted) return;
+      await ref.read(ocBlocksProvider.notifier).removeSource(removed);
       if (!ref.mounted) return;
       final settings = await ref.read(assistantSettingsProvider.future);
       final saved = settings.sourceSelection;
@@ -518,41 +546,74 @@ class OcRepository {
       if (coverEntryId != null && entry.id != coverEntryId) continue;
       final images = <String>{};
       for (final image in entry.previews) {
-        final uri = source.location.isScheme('file') && p.isAbsolute(image)
-            ? File(image).uri
-            : source.location.resolve(image.replaceAll('\\', '/'));
-        if (uri.isScheme('file') &&
-            source.location.isScheme('file') &&
-            uri.host.isEmpty) {
-          images.add(uri.toFilePath());
-        } else if ((uri.isScheme('https') || uri.isScheme('http')) &&
-            uri.userInfo.isEmpty) {
-          if (source.guest && uri.origin == source.location.origin) {
-            final file = _file(
-              source.id,
-              'images/${ocKey('${catalog.release}|$uri')}.img',
-            );
-            try {
-              await cached(file, () async {
-                final reply = await read(uri);
-                if (reply.type?.startsWith('image/') != true) {
-                  throw const OcAccessError('站点未返回图片');
-                }
-                return reply.bytes;
-              });
-              images.add(file.path);
-            } on OcAccessError catch (e) {
-              if (e.status != 404 && e.status != 410) rethrow;
-            }
-          } else {
-            images.add(uri.toString());
-          }
-        }
+        final path = await _resolveImage(source, image, schedule: schedule);
+        if (path != null) images.add(path);
         if (coverEntryId != null && images.isNotEmpty) break;
       }
       resolved.add(entry.copyWith(previews: images.toList()));
     }
     return resolved;
+  }
+
+  // A blacklist card represents the whole character. Read one cover from the
+  // index without fetching each form's prompt or all of its gallery images.
+  Future<String?> characterCover(
+    OcSource source,
+    OcCharacter character, {
+    OcRead? schedule,
+  }) async {
+    for (final image in character.forms.expand((form) => form.images)) {
+      final path = await _resolveImage(source, image, schedule: schedule);
+      if (path != null) return path;
+    }
+    return null;
+  }
+
+  Future<String?> _resolveImage(
+    OcSource source,
+    String image, {
+    OcRead? schedule,
+  }) async {
+    final uri = source.location.isScheme('file') && p.isAbsolute(image)
+        ? File(image).uri
+        : source.location.resolve(image.replaceAll('\\', '/'));
+    if (uri.isScheme('file') &&
+        source.location.isScheme('file') &&
+        uri.host.isEmpty) {
+      return uri.toFilePath();
+    }
+    if ((!uri.isScheme('https') && !uri.isScheme('http')) ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    if (!source.guest ||
+        source.location.isScheme('file') ||
+        uri.origin != source.location.origin) {
+      return uri.toString();
+    }
+    final file = _file(
+      source.id,
+      'images/${ocKey('${source.catalog.release}|$uri')}.img',
+    );
+    Future<Uint8List> load() => _cached(file, () async {
+      final reply = await _visitor(
+        source.location,
+      ).read(uri, guest: true, secret: () => readSecret(source.id));
+      final binary =
+          reply.type == null || reply.type == 'application/octet-stream';
+      if (reply.type?.startsWith('image/') != true &&
+          !(binary && img.findDecoderForData(reply.bytes) != null)) {
+        throw const OcAccessError('站点未返回图片');
+      }
+      return reply.bytes;
+    });
+    try {
+      await (schedule == null ? load() : schedule(load));
+      return file.path;
+    } on OcAccessError catch (e) {
+      if (e.status != 404 && e.status != 410) rethrow;
+      return null;
+    }
   }
 
   // Character instances belong to one catalog revision. Lookup and prefetch

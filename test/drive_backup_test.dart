@@ -1,13 +1,34 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:plana_app/core/net/google_drive.dart';
+import 'package:plana_app/core/store/prefs_store.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 import 'package:plana_app/features/profile/drive_backup.dart';
+import 'package:plana_app/features/profile/drive_crypto.dart';
+import 'package:plana_app/features/profile/drive_vault.dart';
+import 'package:plana_app/features/profile/drive_vault_dialog.dart';
+import 'package:plana_app/features/profile/local_backup.dart';
+import 'package:plana_app/features/vibe_library/vibe_library.dart';
+import 'package:plana_app/l10n/l10n.dart';
+
+import 'support/pump_until.dart';
+
+class _SyntheticDriveAuth extends GoogleDriveAuth {
+  @override
+  Future<String> token({bool interactive = false}) async => 'test-credential';
+}
 
 class _Library extends TagLibrary {
   _Library(this.initial);
@@ -26,22 +47,28 @@ class _FakeDrive implements DriveClient {
   final files =
       <String, ({String name, Uint8List bytes, Map<String, String> props})>{};
   final created = <String>[];
+  Future<void> Function(String name)? onCreate;
+  Future<void> Function()? onList;
+  bool closed = false;
   var _next = 0;
 
   @override
-  void close() {}
+  void close() => closed = true;
 
   @override
-  Future<List<DriveFile>> list({String? nameContains}) async => [
-    for (final e in files.entries)
-      if (nameContains == null || e.value.name.contains(nameContains))
-        (
-          id: e.key,
-          name: e.value.name,
-          size: e.value.bytes.length,
-          props: e.value.props,
-        ),
-  ];
+  Future<List<DriveFile>> list({String? nameContains}) async {
+    await onList?.call();
+    return [
+      for (final e in files.entries)
+        if (nameContains == null || e.value.name.contains(nameContains))
+          (
+            id: e.key,
+            name: e.value.name,
+            size: e.value.bytes.length,
+            props: e.value.props,
+          ),
+    ];
+  }
 
   @override
   Future<int?> free() async => null;
@@ -59,6 +86,7 @@ class _FakeDrive implements DriveClient {
     final id = 'f${_next++}';
     files[id] = (name: name, bytes: bytes, props: props ?? const {});
     created.add(name);
+    await onCreate?.call(name);
     onSent?.call(bytes.length);
     return id;
   }
@@ -75,12 +103,81 @@ class _FakeDrive implements DriveClient {
   Future<Uint8List> download(String id) async => files[id]!.bytes;
 
   @override
+  Future<void> replaceEnvelope(
+    String id,
+    Uint8List expected,
+    Uint8List next,
+  ) async {
+    final old = files[id]!;
+    if (base64.encode(old.bytes) != base64.encode(expected)) {
+      throw const DriveException('changed', status: 412);
+    }
+    files[id] = (name: old.name, bytes: next, props: old.props);
+  }
+
+  @override
   Future<void> delete(String id) async => files.remove(id);
 
   List<String> names(String prefix) => [
     for (final f in files.values)
       if (f.name.startsWith(prefix)) f.name,
   ];
+
+  Future<void> phone(Map<String, dynamic> sections) async {
+    final times = [
+      DateTime.now().millisecondsSinceEpoch,
+      for (final n in names('backup_')) int.parse(n.substring(7, n.length - 5)),
+    ]..sort();
+    final body = {
+      'identifier': kLocalBackupIdentifier,
+      'version': 1,
+      'createdAt': '2026-11-29',
+      ...sections,
+    };
+    await createBytes(
+      'backup_${times.last + 1}.json',
+      utf8.encode(jsonEncode(body)),
+    );
+  }
+}
+
+class _RecoveryFilePicker extends FilePicker {
+  PlatformFile? file;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    expect(allowedExtensions, ['json']);
+    return file == null ? null : FilePickerResult([file!]);
+  }
+}
+
+class _DelayedModeSettings extends DriveVaultSettings {
+  _DelayedModeSettings(PrefsStore prefs)
+    : super(prefs, const FlutterSecureStorage());
+  final written = Completer<void>();
+  int calls = 0;
+  @override
+  String? selected(String scope) => 'previous-vault';
+  @override
+  Future<String?> active(String scope) async => selected(scope);
+  @override
+  Future<void> disable(String scope) {
+    calls++;
+    return written.future;
+  }
 }
 
 void main() {
@@ -103,18 +200,945 @@ void main() {
     } catch (_) {}
   });
 
-  ProviderContainer containerWith(List<TagEntry> entries, _FakeDrive drive) {
+  ProviderContainer containerWith(
+    List<TagEntry> entries,
+    _FakeDrive drive, {
+    String scope = 'test',
+    DriveVaultSettings? vaults,
+  }) {
     final c = ProviderContainer(
       overrides: [
         tagLibraryProvider.overrideWith(() => _Library(entries)),
         driveBackupProvider.overrideWith(
-          (ref) => DriveBackup(ref, client: (_) => drive),
+          (ref) => DriveBackup(
+            ref,
+            client: (_) => drive,
+            syncScope: scope,
+            vaults: vaults,
+          ),
         ),
       ],
     );
     addTearDown(c.dispose);
     return c;
   }
+
+  TagEntry item(String id, [String? name]) => TagEntry(
+    id: id,
+    category: TagCategory.character,
+    name: name ?? id,
+    positive: 'prompt $id',
+  );
+  Map<String, dynamic> phoneTags(List<Map<String, dynamic>> rows) => {
+    'inspiration': {
+      'categories': {'character': rows},
+      'custom': {'defs': [], 'items': {}, 'order': [], 'hidden': []},
+      'pools': {},
+      'codex_favorites': [],
+    },
+  };
+  Future<Map<String, dynamic>> cloudTags(DriveBackup backup) async {
+    final snap = (await backup.snapshot())!;
+    snap.drive.close();
+    return {
+      for (final row in snap.inspiration!['categories']['character'])
+        row['id'] as String: row,
+    };
+  }
+
+  Future<void> sync(
+    DriveBackup backup, {
+    bool tags = true,
+    bool vibes = false,
+    bool overwrite = false,
+  }) async {
+    await backup.backup(
+      await backup.plan(),
+      inspiration: tags,
+      vibes: vibes,
+      overwrite: overwrite,
+    );
+  }
+
+  Future<DriveVaultSettings> deviceSettings(String device) async {
+    final dir = await Directory('${root.path}/$device').create();
+    return DriveVaultSettings(
+      await PrefsStore.open(dir, legacyRead: (_) async => null),
+      const FlutterSecureStorage(),
+    );
+  }
+
+  test(
+    'password changes require the original Drive ETag and replace the head revision',
+    () async {
+      final original = Uint8List.fromList([1, 2]),
+          replacement = Uint8List.fromList([3, 4]);
+      var version = '"first"', conflict = false, writes = 0;
+      Uint8List stored = original;
+      final server = MockClient((request) async {
+        final uri = request.url;
+        if (request.method == 'GET' && uri.path == '/drive/v2/files/header') {
+          expect(uri.queryParameters['fields'], 'etag');
+          return http.Response(jsonEncode({'etag': version}), 200);
+        }
+        if (request.method == 'GET' && uri.path == '/drive/v3/files/header') {
+          expect(uri.queryParameters['alt'], 'media');
+          return http.Response.bytes(stored, 200);
+        }
+        expect(request.method, 'PUT');
+        expect(uri.path, '/upload/drive/v2/files/header');
+        expect(uri.queryParameters, {
+          'uploadType': 'media',
+          'newRevision': 'false',
+        });
+        expect(request.headers['If-Match'], version);
+        writes++;
+        if (conflict) return http.Response('{}', 412);
+        stored = request.bodyBytes;
+        version = '"second"';
+        return http.Response('{}', 200);
+      });
+      await http.runWithClient(() async {
+        final drive = DriveClient(_SyntheticDriveAuth());
+        try {
+          await drive.replaceEnvelope('header', original, replacement);
+          expect(stored, replacement);
+          final stale = throwsA(
+            isA<DriveException>().having((e) => e.status, 'status', 412),
+          );
+          await expectLater(
+            drive.replaceEnvelope('header', original, original),
+            stale,
+          );
+          expect(writes, 1);
+          conflict = true;
+          await expectLater(
+            drive.replaceEnvelope('header', replacement, original),
+            stale,
+          );
+          expect(stored, replacement);
+        } finally {
+          drive.close();
+        }
+      }, () => server);
+    },
+  );
+
+  Future<void> openVault(
+    WidgetTester tester,
+    _FakeDrive drive,
+    DriveVaultSettings settings, {
+    void Function(bool)? onResult,
+    bool settle = true,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const Key('open'),
+              onPressed: () async {
+                final changed = await DriveVaultDialog.show(
+                  context,
+                  repository: DriveVaultRepository(drive),
+                  settings: settings,
+                  scope: 'test',
+                );
+                onResult?.call(changed);
+              },
+              child: Text(context.l10n.vaultTitle),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  testWidgets(
+    'first setup validates both passphrases and backdrop discards the draft',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive();
+      final settings = DriveVaultSettings(
+        PrefsStore.emptyForTest(root),
+        const FlutterSecureStorage(),
+      );
+      bool? result;
+      await openVault(tester, drive, settings, onResult: (v) => result = v);
+      expect(find.text(l10nNow.vaultFirstSetup), findsOneWidget);
+      final fields = find.byType(TextField);
+      final action = find.widgetWithText(
+        FilledButton,
+        l10nNow.vaultSetupAction,
+      );
+      expect(fields, findsNWidgets(2));
+      expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      const secret = '🐈🐈🐈🐈🐈🐈🐈🐈🐈🐈🐈🐈';
+      await tester.enterText(fields.first, secret);
+      await tester.enterText(fields.last, 'different-password');
+      await tester.pump();
+      expect(find.text('12 / 12'), findsOneWidget);
+      expect(find.text(l10nNow.vaultMismatch), findsOneWidget);
+      expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      await tester.enterText(fields.last, secret);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
+      await tester.tap(find.widgetWithText(TextButton, l10nNow.show).first);
+      await tester.pump();
+      expect(tester.widget<TextField>(fields.first).obscureText, isFalse);
+      expect(tester.widget<TextField>(fields.last).obscureText, isTrue);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(result, isFalse);
+      expect(find.byType(DriveVaultDialog), findsNothing);
+      expect(settings.selected('test'), isNull);
+      expect(drive.created, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'missing key leads to recovery, returns to the warning and allows compatible backup',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive();
+      drive.files['preview'] = (
+        name: 'ep_${'a' * 32}_${'b' * 64}',
+        bytes: Uint8List(1),
+        props: {},
+      );
+      final settings = DriveVaultSettings(
+        PrefsStore.emptyForTest(root),
+        const FlutterSecureStorage(),
+      );
+      await openVault(tester, drive, settings);
+      expect(find.text(l10nNow.vaultMissingTitle), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, l10nNow.vaultRecover));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nNow.vaultRecoverTitle), findsOneWidget);
+      expect(find.text(l10nNow.vaultRecoveryStep), findsOneWidget);
+      expect(find.text(l10nNow.vaultNewPassStep), findsOneWidget);
+      expect(find.byType(TextField), findsNWidgets(3));
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, l10nNow.vaultResetAction),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byTooltip(l10nNow.desktopBack));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nNow.vaultMissingTitle), findsOneWidget);
+      await tester.tap(
+        find.widgetWithText(TextButton, l10nNow.vaultContinueCompatible),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DriveVaultDialog), findsNothing);
+      expect(drive.files.keys, ['preview']);
+    },
+  );
+
+  testWidgets(
+    'offline form rejects a bad file, accepts the real recovery code and resets the same vault',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive(), repo = DriveVaultRepository(drive);
+      final settings = DriveVaultSettings(
+        PrefsStore.emptyForTest(root),
+        const FlutterSecureStorage(),
+      );
+      final created = (await tester.runAsync(
+        () => DriveVaultHeader.create('sample old passphrase'),
+      ))!;
+      final manifest = created.key.manifestName(1);
+      drive.files['snapshot'] = (
+        name: manifest,
+        bytes: await created.key.encrypt(manifest, [1, 2, 3]),
+        props: {},
+      );
+      final bytes = created.header.encode(recoveryOnly: true);
+      final file = PlatformFile(
+        name: 'plana-recovery-sample.json',
+        size: bytes.length,
+        bytes: bytes,
+      );
+      final picker = _RecoveryFilePicker()..file = file;
+      // A host platform implementation is not registered in widget tests.
+      FilePicker.platform = picker;
+      bool? result;
+      await openVault(tester, drive, settings, onResult: (v) => result = v);
+      await tester.tap(find.widgetWithText(FilledButton, l10nNow.vaultRecover));
+      await tester.pumpAndSettle();
+      final browse = find.text(l10nNow.desktopBrowse);
+      await tester.tap(browse);
+      await tester.pumpAndSettle();
+      expect(find.text(file.name), findsOneWidget);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), created.code.toLowerCase());
+      await tester.enterText(fields.at(1), 'a new sample passphrase');
+      await tester.enterText(fields.at(2), 'a new sample passphrase');
+      await tester.pump();
+      final submit = find.widgetWithText(
+        FilledButton,
+        l10nNow.vaultResetAction,
+      );
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      picker.file = PlatformFile(
+        name: 'malformed.json',
+        size: 2,
+        bytes: Uint8List.fromList([123, 125]),
+      );
+      await tester.ensureVisible(browse);
+      await tester.tap(browse);
+      await tester.pumpAndSettle();
+      expect(find.text(file.name), findsNothing);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(find.text(l10nNow.vaultInvalid), findsOneWidget);
+      picker.file = file;
+      await tester.ensureVisible(browse);
+      await tester.tap(browse);
+      await tester.pumpAndSettle();
+      expect(find.text(file.name), findsOneWidget);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      await tester.tap(submit);
+      await pumpUntil(tester, () => result != null);
+      expect(result, isTrue);
+      expect(settings.selected('test'), created.key.id);
+      expect(drive.created, [DriveVaultRepository.headerName]);
+      final envelope = await repo.read((await repo.headers()).single);
+      final unlocked = await tester.runAsync(
+        () => envelope.unlock('a new sample passphrase'),
+      );
+      expect(unlocked?.id, created.key.id);
+    },
+  );
+
+  testWidgets(
+    'the backdrop and Escape dismiss a stalled key read without popping the settings page',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final settings = DriveVaultSettings(
+        PrefsStore.emptyForTest(root),
+        const FlutterSecureStorage(),
+      );
+      for (final escape in [false, true]) {
+        final gate = Completer<void>(), drive = _FakeDrive();
+        drive.onList = () => gate.future;
+        bool? result;
+        await openVault(
+          tester,
+          drive,
+          settings,
+          settle: false,
+          onResult: (v) => result = v,
+        );
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        if (escape) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          await tester.tapAt(const Offset(5, 5));
+        }
+        await tester.pumpAndSettle();
+        expect(result, isFalse);
+        expect(drive.closed, isTrue);
+        expect(find.byKey(const Key('open')), findsOneWidget);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(drive.created, isEmpty);
+      }
+    },
+  );
+
+  testWidgets(
+    'dismiss during a confirmed mode change keeps the client alive until completion',
+    (tester) async {
+      final settings = _DelayedModeSettings(PrefsStore.emptyForTest(root)),
+          drive = _FakeDrive();
+      bool? result;
+      await openVault(tester, drive, settings, onResult: (v) => result = v);
+      await tester.tap(find.widgetWithText(TextButton, l10nNow.vaultSwitch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, l10nNow.vaultSwitch));
+      await tester.pump();
+      expect(settings.calls, 1);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(DriveVaultDialog), findsNothing);
+      expect(result, isNull);
+      expect(drive.closed, isFalse);
+      settings.written.complete();
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+      expect(drive.closed, isTrue);
+      expect(find.byKey(const Key('open')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'vault discovery ignores compatible backups and unrelated filenames',
+    () async {
+      final drive = _FakeDrive();
+      for (final name in [
+        'backup_123.json',
+        'p_${'a' * 64}',
+        'web_notes.json',
+        'ep_notes',
+      ]) {
+        drive.files[name] = (name: name, bytes: Uint8List(0), props: {});
+      }
+      expect(await DriveVaultRepository(drive).discover(null), isNull);
+    },
+  );
+
+  test(
+    'losing ordinary preferences keeps an opted-in account encrypted',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive(), repo = DriveVaultRepository(drive);
+      final old = await deviceSettings('old');
+      final created = await DriveVaultHeader.create('device-memory-test');
+      await repo.create(created.header);
+      await old.enable('test', created.key);
+      final fresh = await deviceSettings('new-preferences');
+      expect(fresh.selected('test'), isNull);
+      final backup = containerWith(
+        [item('private')],
+        drive,
+        vaults: fresh,
+      ).read(driveBackupProvider);
+      await sync(backup);
+      expect(fresh.selected('test'), created.key.id);
+      expect(drive.names('backup_'), isEmpty);
+      expect(drive.names('eb_'), hasLength(1));
+      await fresh.disable('test');
+      expect(await fresh.active('test'), isNull);
+    },
+  );
+
+  test(
+    'encrypted backups share no plaintext metadata or ledger with v1.2.5, survive its cleanup, and restore on a fresh device',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive(), repo = DriveVaultRepository(drive);
+      final settings = await deviceSettings('first');
+      final pic = File('${root.path}/local.png')
+        ..writeAsBytesSync([8, 3, 5, 1]);
+      final c = containerWith(
+        [
+          item('secret-card').copyWith(previews: [pic.path]),
+        ],
+        drive,
+        vaults: settings,
+      );
+      final backup = c.read(driveBackupProvider);
+      await c.read(vibeLibraryProvider.notifier).importVibeRaws([
+        {'id': 'secret-vibe', 'name': 'secret-vibe', 'encodings': {}},
+      ]);
+      await drive.phone(phoneTags([encodeBackupEntry(item('mobile-only'))]));
+      final made = await DriveVaultHeader.create('correct passphrase');
+      await repo.create(made.header);
+      await settings.enable('test', made.key);
+      for (var i = 0; i < 4; i++) {
+        await sync(backup, vibes: true);
+      }
+      expect(drive.names('eb_'), hasLength(3));
+      expect(drive.names('ep_'), hasLength(1));
+      expect(drive.names('ev_'), hasLength(1));
+      expect(drive.names('backup_'), hasLength(1));
+      expect((await cloudTags(backup)).keys, ['secret-card']);
+      final sha = sha256.convert(await pic.readAsBytes()).toString();
+      for (final f in drive.files.values.where(
+        (f) => f.name.startsWith('e') && f.name != 'evault.json',
+      )) {
+        expect(f.props, isEmpty);
+        expect(f.name, isNot(contains(sha)));
+        final bytes = latin1.decode(f.bytes);
+        for (final term in ['secret-card', 'secret-vibe', sha]) {
+          expect(bytes, isNot(contains(term)));
+        }
+        expect(bytes, startsWith('PVE1'));
+      }
+      final status = await backup.status();
+      expect(status.tags?.count, 1);
+      expect(status.vibes?.count, 1);
+      // Exercise the upstream v1.2.5 manifest retention and attachment sweep
+      // four times, with an empty mobile backup referencing zero blobs.
+      for (var i = 0; i < 4; i++) {
+        await drive.phone(phoneTags([]));
+        final manifests =
+            drive.files.entries
+                .where(
+                  (e) =>
+                      RegExp(r'^backup_[0-9]+\.json$').hasMatch(e.value.name),
+                )
+                .toList()
+              ..sort((a, b) => b.value.name.compareTo(a.value.name));
+        for (final old in manifests.skip(3)) {
+          await drive.delete(old.key);
+        }
+        drive.files.removeWhere(
+          (_, f) => f.name.startsWith('p_') || f.name.startsWith('v_'),
+        );
+      }
+      final second = await deviceSettings('second');
+      final freshRoot = await Directory('${root.path}/fresh-profile').create();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (_) async => freshRoot.path,
+          );
+      await pic.delete();
+      final read = await repo.read(repo.choose(await repo.headers())!);
+      await second.enable('new-PC', await read.unlock('correct passphrase'));
+      final fresh = containerWith([], drive, scope: 'new-PC', vaults: second);
+      final restored = fresh.read(driveBackupProvider);
+      final preview = drive.files.entries.singleWhere(
+        (e) => e.value.name.startsWith('ep_'),
+      );
+      final damaged = Uint8List.fromList(preview.value.bytes)..[16] ^= 1;
+      drive.files[preview.key] = (
+        name: preview.value.name,
+        bytes: damaged,
+        props: preview.value.props,
+      );
+      await expectLater(
+        restored.restore(
+          (await restored.snapshot())!,
+          inspiration: true,
+          vibes: true,
+        ),
+        throwsA(VaultProblem.unlockFailed),
+      );
+      expect(
+        await fresh.read(tagLibraryProvider.future).then((s) => s.entries),
+        isEmpty,
+      );
+      expect(await fresh.read(vibeLibraryProvider.future), isEmpty);
+      drive.files[preview.key] = preview.value;
+      await restored.restore(
+        (await restored.snapshot())!,
+        inspiration: true,
+        vibes: true,
+      );
+      final entry = fresh.read(tagLibraryProvider).requireValue.entries.single;
+      expect(entry.id, 'secret-card');
+      expect(File(entry.previews.single).readAsBytesSync(), [8, 3, 5, 1]);
+      expect(
+        fresh.read(vibeLibraryProvider).requireValue.single.id,
+        'secret-vibe',
+      );
+      await second.disable('new-PC');
+      expect((await cloudTags(restored)).keys, isEmpty);
+      expect(drive.names('eb_'), hasLength(3));
+    },
+  );
+
+  test(
+    'losing the cloud header can be repaired offline without uploading blobs or accepting wrong credentials',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive(),
+          repo = DriveVaultRepository(drive),
+          settings = await deviceSettings('pc');
+      final c = containerWith([item('private')], drive, vaults: settings),
+          backup = c.read(driveBackupProvider);
+      final created = await DriveVaultHeader.create('long old passphrase');
+      await repo.create(created.header);
+      await settings.enable('test', created.key);
+      await sync(backup);
+      final offline = DriveVaultHeader.parse(
+        created.header.encode(recoveryOnly: true),
+        recoveryOnly: true,
+      );
+      await expectLater(
+        offline.unlock('wrong', recovery: true),
+        throwsA(VaultProblem.unlockFailed),
+      );
+      await repo.replacePassword(
+        repo.choose(await repo.headers())!,
+        created.header,
+        created.key,
+        'new first passphrase',
+      );
+      await expectLater(
+        repo.replacePassword(
+          repo.choose(await repo.headers())!,
+          created.header,
+          created.key,
+          'stale password',
+        ),
+        throwsA(VaultProblem.changed),
+      );
+      await drive.delete(repo.choose(await repo.headers())!.id);
+      await expectLater(backup.plan(), throwsA(isA<DriveException>()));
+      expect(drive.names('backup_'), isEmpty);
+      await expectLater(
+        repo.create((await DriveVaultHeader.create('another vault')).header),
+        throwsA(VaultProblem.missing),
+      );
+      final key = await offline.unlock(created.code, recovery: true);
+      drive.created.clear();
+      await repo.recover(offline, key, 'recovered new password');
+      expect(drive.created, ['evault.json']);
+      final repaired = await repo.read(repo.choose(await repo.headers())!);
+      await expectLater(
+        repaired.unlock('long old passphrase'),
+        throwsA(VaultProblem.unlockFailed),
+      );
+      expect((await repaired.unlock('recovered new password')).id, key.id);
+      expect((await cloudTags(backup)).keys, ['private']);
+    },
+  );
+
+  test(
+    'compatible import is read-only and a stale plan cannot publish in a different mode',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = _FakeDrive(), settings = await deviceSettings('dual');
+      final c = containerWith([item('pc')], drive, vaults: settings);
+      final backup = c.read(driveBackupProvider);
+      await drive.phone(phoneTags([encodeBackupEntry(item('phone'))]));
+      final stale = await backup.plan();
+      final vault = await DriveVaultHeader.create('compatibility test');
+      await backup.vaultRepository().create(vault.header);
+      await settings.enable('test', vault.key);
+      await expectLater(
+        backup.backup(stale, inspiration: true, vibes: false),
+        throwsA(isA<DriveException>()),
+      );
+      expect(await backup.snapshot(), isNull);
+      final original = Map.of(drive.files);
+      await backup.restore(
+        (await backup.snapshot(fromCompatible: true))!,
+        inspiration: true,
+        vibes: false,
+      );
+      expect(drive.files, original);
+      await sync(backup);
+      expect((await cloudTags(backup)).keys, unorderedEquals(['pc', 'phone']));
+      final phone = await backup.snapshot(fromCompatible: true);
+      expect(DriveBackup.entryCount(phone!), 1);
+      phone.drive.close();
+    },
+  );
+
+  test(
+    'phone and desktop additions are merged into a phone-readable snapshot and downloaded once',
+    () async {
+      final drive = _FakeDrive();
+      final data = Uint8List.fromList([8, 14, 21]);
+      final sha = sha256.convert(data).toString();
+      await drive.createBytes('p_$sha', data);
+      final row = encodeBackupEntry(item('phone'))
+        ..['preview'] = previewRef(sha)
+        ..['previews'] = [previewRef(sha)];
+      await drive.phone(phoneTags([row, encodeBackupEntry(item('shared'))]));
+      final c = containerWith([item('desktop'), item('shared')], drive),
+          backup = c.read(driveBackupProvider);
+      drive.created.clear();
+      await sync(backup);
+      expect(
+        (await cloudTags(backup)).keys,
+        unorderedEquals(['desktop', 'phone', 'shared']),
+      );
+      final local = c.read(tagLibraryProvider).requireValue.entries;
+      final imported = local.singleWhere((e) => e.id == 'phone');
+      expect(File(imported.previews.single).readAsBytesSync(), data);
+      expect(drive.created.where((n) => n.startsWith('p_')), isEmpty);
+      await sync(backup);
+      expect(c.read(tagLibraryProvider).requireValue.entries, hasLength(3));
+      final snap = (await backup.snapshot())!;
+      snap.drive.close();
+      expect(snap.body['identifier'], kLocalBackupIdentifier);
+      expect(snap.body['version'], 1);
+      expect(snap.body.containsKey('deleted'), isFalse);
+      expect(drive.names('p_'), hasLength(1));
+    },
+  );
+
+  test(
+    'desktop deletes survive restart and a stale phone backup; phone deletion keeps the desktop copy only',
+    () async {
+      final drive = _FakeDrive();
+      final entries = [item('drop'), item('keep'), item('remoteDeleted')];
+      final c = containerWith(entries, drive),
+          backup = c.read(driveBackupProvider);
+      await sync(backup);
+      await c.read(tagLibraryProvider.notifier).remove('drop');
+      await drive.phone(
+        phoneTags([
+          encodeBackupEntry(item('drop')),
+          encodeBackupEntry(item('keep')),
+        ]),
+      );
+      await sync(backup);
+      expect((await cloudTags(backup)).keys, ['keep']);
+      expect(
+        c.read(tagLibraryProvider).requireValue.entries.map((e) => e.id),
+        contains('remoteDeleted'),
+      );
+      final next = containerWith(
+        c.read(tagLibraryProvider).requireValue.entries,
+        drive,
+      );
+      final reopened = next.read(driveBackupProvider);
+      await drive.phone(
+        phoneTags([
+          encodeBackupEntry(item('drop')),
+          encodeBackupEntry(item('keep')),
+        ]),
+      );
+      await sync(reopened);
+      expect((await cloudTags(reopened)).keys, ['keep']);
+      await next
+          .read(tagLibraryProvider.notifier)
+          .upsert(item('remoteDeleted', 'Edited again'));
+      await sync(reopened);
+      expect(
+        (await cloudTags(reopened))['remoteDeleted']['name'],
+        'Edited again',
+      );
+    },
+  );
+
+  test(
+    'remote-only edits flow back, simultaneous edits use desktop, and the ledger is per account',
+    () async {
+      final drive = _FakeDrive();
+      final c = containerWith([item('id')], drive);
+      final backup = c.read(driveBackupProvider);
+      await sync(backup);
+      await drive.phone(
+        phoneTags([encodeBackupEntry(item('id', 'phone edit'))]),
+      );
+      await sync(backup);
+      expect(
+        c.read(tagLibraryProvider).requireValue.entries.single.name,
+        'phone edit',
+      );
+      await c
+          .read(tagLibraryProvider.notifier)
+          .upsert(item('id', 'desktop edit'));
+      await drive.phone(
+        phoneTags([encodeBackupEntry(item('id', 'new phone edit'))]),
+      );
+      await sync(backup);
+      expect((await cloudTags(backup))['id']['name'], 'desktop edit');
+      await c.read(tagLibraryProvider.notifier).remove('id');
+      await sync(backup);
+      final otherDrive = _FakeDrive();
+      await otherDrive.phone(
+        phoneTags([encodeBackupEntry(item('id', 'desktop edit'))]),
+      );
+      final empty = containerWith([], otherDrive, scope: 'other-account');
+      await sync(empty.read(driveBackupProvider));
+      expect(
+        empty.read(tagLibraryProvider).requireValue.entries.single.id,
+        'id',
+      );
+    },
+  );
+
+  test(
+    'another phone manifest during image upload is included; advanced replace only touches the selected section',
+    () async {
+      final drive = _FakeDrive();
+      final file = File('${root.path}/picture.png')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+      final desk = item('pc').copyWith(previews: [file.path]);
+      final c = containerWith([desk], drive),
+          backup = c.read(driveBackupProvider);
+      final plan = await backup.plan();
+      drive.onCreate = (name) async {
+        if (!name.startsWith('p_')) return;
+        drive.onCreate = null;
+        await drive.phone({
+          ...phoneTags([encodeBackupEntry(item('new-phone'))]),
+          'vibes': [],
+          'vibesAt': 33,
+        });
+      };
+      await backup.backup(plan, inspiration: true, vibes: false);
+      expect(
+        (await cloudTags(backup)).keys,
+        unorderedEquals(['pc', 'new-phone']),
+      );
+      await drive.phone({
+        ...phoneTags([encodeBackupEntry(item('phone-only'))]),
+        'vibes': [],
+        'vibesAt': 33,
+      });
+      await sync(backup, overwrite: true);
+      expect(
+        (await cloudTags(backup)).keys,
+        unorderedEquals(['pc', 'new-phone']),
+      );
+      final snap = (await backup.snapshot())!;
+      snap.drive.close();
+      expect(snap.body['vibesAt'], 33);
+      expect(drive.names('p_'), hasLength(1));
+    },
+  );
+
+  test(
+    'cloud damage or a library change after opening the picker does not advance the backup',
+    () async {
+      final drive = _FakeDrive();
+      final c = containerWith([item('pc')], drive),
+          backup = c.read(driveBackupProvider);
+      await sync(backup);
+      final plan = await backup.plan();
+      await c.read(tagLibraryProvider.notifier).upsert(item('fresh'));
+      await expectLater(
+        backup.backup(plan, inspiration: true, vibes: false),
+        throwsA(isA<DriveException>()),
+      );
+      expect(drive.names('backup_'), hasLength(1));
+      await drive.phone({'version': 42, ...phoneTags([])});
+      await expectLater(backup.plan(), throwsFormatException);
+      expect(drive.names('backup_'), hasLength(2));
+    },
+  );
+
+  test(
+    'legacy phone Vibes are reused by content, imported and new bytes are uploaded just once',
+    () async {
+      final drive = _FakeDrive();
+      final c = containerWith([], drive), backup = c.read(driveBackupProvider);
+      final lib = c.read(vibeLibraryProvider.notifier);
+      Map<String, dynamic> raw(String id) => {
+        'id': id,
+        'name': id,
+        'encodings': {},
+        'importInfo': {'strength': 1.0},
+      };
+      final shared = raw('shared'), newPhone = raw('from-phone');
+      await lib.importVibeRaws([shared, raw('from-desktop')]);
+      final rows = <Map<String, dynamic>>[];
+      for (final v in [shared, newPhone]) {
+        final id = v['id'] as String, key = 'old-mobile-$id';
+        final bytes = utf8.encode(jsonEncode(v));
+        await drive.createBytes('v_$key', bytes);
+        rows.add({'id': id, 'name': id, 'key': key, 'bytes': bytes.length});
+      }
+      await drive.phone({'vibes': rows});
+      drive.created.clear();
+      final plan = await backup.plan();
+      expect(plan.vibesToSend, hasLength(1));
+      await backup.backup(plan, inspiration: false, vibes: true);
+      var snap = (await backup.snapshot())!;
+      snap.drive.close();
+      expect(
+        snap.vibes.map((row) => row['id']),
+        unorderedEquals(['from-phone', 'shared', 'from-desktop']),
+      );
+      expect(
+        snap.vibes.singleWhere((row) => row['id'] == 'shared')['key'],
+        'old-mobile-shared',
+      );
+      expect(
+        snap.vibes.singleWhere((row) => row['id'] == 'from-desktop')['key'],
+        matches(RegExp(r'^[a-f0-9]{64}$')),
+      );
+      expect(
+        c.read(vibeLibraryProvider).requireValue.map((v) => v.id),
+        contains('from-phone'),
+      );
+      expect(
+        drive.created.where((name) => name.startsWith('v_')),
+        hasLength(1),
+      );
+      final e = c
+          .read(vibeLibraryProvider)
+          .requireValue
+          .singleWhere((v) => v.id == 'from-desktop');
+      await lib.fileOf(e).setLastModified(DateTime(2025));
+      await sync(backup, tags: false, vibes: true);
+      expect(drive.created.where((n) => n.startsWith('v_')), hasLength(1));
+    },
+  );
+
+  test(
+    'a corrupt phone preview aborts before publication and can be retried after the file is fixed',
+    () async {
+      final drive = _FakeDrive(),
+          c = containerWith([item('pc')], drive),
+          backup = c.read(driveBackupProvider);
+      final data = Uint8List.fromList([1, 4, 9]),
+          sha = sha256.convert(data).toString();
+      final fid = await drive.createBytes('p_$sha', Uint8List.fromList([9]));
+      await drive.phone(
+        phoneTags([
+          encodeBackupEntry(item('phone'))..['previews'] = [previewRef(sha)],
+        ]),
+      );
+      await expectLater(sync(backup), throwsFormatException);
+      expect(drive.names('backup_'), hasLength(1));
+      expect(c.read(tagLibraryProvider).requireValue.entries.map((e) => e.id), [
+        'pc',
+      ]);
+      await drive.delete(fid);
+      await drive.createBytes('p_$sha', data);
+      await sync(backup);
+      expect((await cloudTags(backup)).keys, unorderedEquals(['pc', 'phone']));
+    },
+  );
+
+  test(
+    'explicit restore establishes a deletion baseline and an empty new Drive can be repopulated',
+    () async {
+      final drive = _FakeDrive(),
+          c = containerWith([item('pc')], drive),
+          backup = c.read(driveBackupProvider);
+      await drive.phone(phoneTags([encodeBackupEntry(item('phone'))]));
+      await backup.restore(
+        (await backup.snapshot())!,
+        inspiration: true,
+        vibes: false,
+      );
+      await c.read(tagLibraryProvider.notifier).remove('phone');
+      await sync(backup);
+      expect((await cloudTags(backup)).keys, ['pc']);
+      drive.files.clear();
+      await sync(backup);
+      expect((await cloudTags(backup)).keys, ['pc']);
+    },
+  );
+
+  test(
+    'an unreadable local Vibe cannot erase the cloud Vibe section',
+    () async {
+      final drive = _FakeDrive(),
+          c = containerWith([item('pc')], drive),
+          backup = c.read(driveBackupProvider);
+      final lib = c.read(vibeLibraryProvider.notifier);
+      final e = (await lib.importVibeRaws([
+        {'id': 'v', 'name': 'v', 'encodings': {}},
+      ])).single;
+      await sync(backup, tags: false, vibes: true);
+      await lib.fileOf(e).delete();
+      await expectLater(
+        sync(backup, tags: false, vibes: true),
+        throwsFormatException,
+      );
+      expect(drive.names('backup_'), hasLength(1));
+      await sync(backup);
+      final snap = (await backup.snapshot())!;
+      snap.drive.close();
+      expect(snap.vibes.single['id'], 'v');
+    },
+  );
 
   test('只传云端硬盘没有的预览;清单留 3 份;没人引用的预览删掉', () async {
     final drive = _FakeDrive();

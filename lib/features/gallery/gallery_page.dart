@@ -21,6 +21,7 @@ import '../generate/widgets/common.dart' show hintSnack;
 import '../inpaint/inpaint_overlay.dart';
 import 'gallery_state.dart';
 import 'temporary_gallery_actions.dart';
+import 'temporary_batch_menu.dart';
 import 'temporary_gallery_state.dart';
 import 'models.dart';
 import 'result_clipboard.dart';
@@ -41,8 +42,14 @@ import '../../l10n/l10n.dart';
 /// 图跟手走、松手吸附 —— 以前那套「raw pointer 认快滑 + 自己放一段推移动画」的
 /// 假翻页已删。shell 的 tab 横滑同时关掉了,横向手势这一层现在归画布独占。
 class GalleryPage extends ConsumerStatefulWidget {
-  const GalleryPage({super.key, this.desktop = false, this.libraryControl});
+  const GalleryPage({
+    super.key,
+    this.desktop = false,
+    this.libraryControl,
+    this.incidentNotice,
+  });
   final Widget? libraryControl;
+  final Widget? incidentNotice;
   final bool desktop;
 
   @override
@@ -361,52 +368,37 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
 
   Widget _batchMenu(
     String canvas,
-    List<ResultImage> images,
     DesktopLibrarySelection target,
     String label,
   ) {
-    final l = context.l10n;
-    final store = ref.read(appStoresProvider).temporaryGallery;
-    final fresh = {
-      for (final r in images)
-        if (!store.isPromoted(r.id)) r.id,
-    };
-    return PopupMenuButton<bool>(
-      key: const ValueKey('temporary-batch-menu'),
-      enabled: !_batchWorking,
-      tooltip: l.temporaryBatchPick,
-      icon: const Icon(Icons.expand_more, size: 16),
-      style: IconButton.styleFrom(
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(26, 32),
-        maximumSize: const Size(26, 32),
-        visualDensity: VisualDensity.compact,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.horizontal(right: Radius.circular(16)),
-        ),
-        side: BorderSide(color: context.scheme.outlineVariant),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      onSelected: (pick) {
-        if (ref.read(temporaryCanvasProvider) != canvas) return;
-        if (!pick) {
-          _processBatch(canvas, fresh, target);
-          return;
-        }
-        setState(() {
-          _historyOpen = true;
-          _batchIds = fresh.isEmpty ? {images.first.id} : fresh;
-        });
-        _historyFocus.requestFocus();
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          value: false,
-          enabled: fresh.isNotEmpty,
-          child: Text(l.temporaryBatchAll(fresh.length, label)),
-        ),
-        PopupMenuItem(value: true, child: Text(l.temporaryBatchPick)),
-      ],
+    return TemporaryBatchMenu(
+      canvas: canvas,
+      targetLabel: label,
+      onSelected: _batchWorking
+          ? null
+          : (action) {
+              if (!mounted ||
+                  _batchWorking ||
+                  ref.read(temporaryCanvasProvider) != canvas) {
+                return;
+              }
+              final store = ref.read(appStoresProvider).temporaryGallery;
+              final current = store.images(canvas);
+              if (current.isEmpty) return;
+              final fresh = {
+                for (final image in current)
+                  if (!store.isPromoted(image.id)) image.id,
+              };
+              if (action == TemporaryBatchAction.fileAll) {
+                _processBatch(canvas, fresh, target);
+                return;
+              }
+              setState(() {
+                _historyOpen = true;
+                _batchIds = fresh.isEmpty ? {current.first.id} : fresh;
+              });
+              _historyFocus.requestFocus();
+            },
     );
   }
 
@@ -566,7 +558,9 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
     children: [
       IconButton(
         visualDensity: VisualDensity.compact,
-        tooltip: _historyOpen ? '收起历史' : '展开历史',
+        tooltip: _historyOpen
+            ? context.l10n.codexWideHideHistory
+            : context.l10n.expandHistoryUi,
         onPressed: _toggleHistory,
         icon: Icon(
           _historyOpen ? Icons.expand_more : Icons.expand_less,
@@ -575,8 +569,8 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
       ),
       Text(
         total != null && total != count
-            ? '历史 · $count / $total'
-            : '历史 · $count',
+            ? context.l10n.historyPartUi(count, total)
+            : context.l10n.historyCountUi(count),
         style: context.texts.bodySmall,
       ),
       if (widget.libraryControl != null)
@@ -706,12 +700,15 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
       initialCount,
       history.results,
     );
-    final recovery = temp != null && readiness!.hasError
-        ? TextButton(
-            onPressed: () => ref.invalidate(temporaryReadyProvider(temp)),
-            child: Text(context.l10n.temporaryLoadError),
-          )
-        : const TemporaryRecoveryBanner();
+    var notice = widget.incidentNotice;
+    if (notice == null && (widget.desktop || temp != null)) {
+      notice = temp != null && readiness!.hasError
+          ? TextButton(
+              onPressed: () => ref.invalidate(temporaryReadyProvider(temp)),
+              child: Text(context.l10n.temporaryLoadError),
+            )
+          : const TemporaryRecoveryBanner();
+    }
     final previewImage = preview == null
         ? null
         : ref
@@ -772,7 +769,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
     if (!gen.busy && state.isEmpty && inpaint == null && jobs.isEmpty) {
       return Column(
         children: [
-          if (temp != null) recovery,
+          ?notice,
           if (widget.desktop)
             const ResultActions(result: null, canvasBar: CanvasActionBar.top),
           Expanded(
@@ -793,7 +790,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
               key: const ValueKey('empty-gallery-trash'),
               onPressed: () => showGalleryTrash(context),
               icon: const Icon(Icons.delete_outline),
-              label: Text(l10nNow.trashName),
+              label: Text(context.l10n.trashName),
             ),
         ],
       );
@@ -868,7 +865,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
           children: [
             Column(
               children: [
-                if (temp != null) recovery,
+                ?notice,
                 if (widget.desktop)
                   ResultActions(
                     key: ValueKey('canvas-top-${selected?.id}'),
@@ -1020,7 +1017,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                     child: Row(
                       children: [
                         IconButton(
-                          tooltip: l10nNow.backToHistory,
+                          tooltip: context.l10n.backToHistory,
                           onPressed: () => ref
                               .read(galleryResultPreviewProvider.notifier)
                               .clear(),
@@ -1043,7 +1040,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                                     ? preview.target.albumId
                                     : null,
                               ),
-                          child: Text(l10nNow.desktopBrowseGallery),
+                          child: Text(context.l10n.desktopBrowseGallery),
                         ),
                       ],
                     ),
@@ -1057,12 +1054,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                     temporaryCanvas: temp,
                     temporaryBatchMenu: temp == null || history.results.isEmpty
                         ? null
-                        : _batchMenu(
-                            temp,
-                            history.results,
-                            destination!,
-                            destinationLabel,
-                          ),
+                        : _batchMenu(temp, destination!, destinationLabel),
                     enabled: showChrome,
                     history: _historyHeader(
                       _batchIds == null
@@ -1476,12 +1468,12 @@ class _DesktopEmptyCanvas extends ConsumerWidget {
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  l10nNow.desktopReadyToCreate,
+                  context.l10n.desktopReadyToCreate,
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  l10nNow.desktopEnterAPromptToCreateYourFirstImage,
+                  context.l10n.desktopEnterAPromptToCreateYourFirstImage,
                   style: TextStyle(
                     fontSize: 12,
                     color: context.scheme.onSurfaceVariant,
@@ -1524,7 +1516,7 @@ class _EmptyGallery extends ConsumerWidget {
           const SizedBox(height: 6),
           TextButton(
             onPressed: () => showAlbumLibrary(context),
-            child: Text(l10nNow.desktopChooseOrCreateAGallery),
+            child: Text(context.l10n.desktopChooseOrCreateAGallery),
           ),
           if (ref.watch(galleryBrowseAlbumProvider) != null) ...[
             TextButton(
@@ -1540,13 +1532,13 @@ class _EmptyGallery extends ConsumerWidget {
                   if (context.mounted) albumError(context, e);
                 }
               },
-              child: Text(l10nNow.desktopAddFromAllImages),
+              child: Text(context.l10n.desktopAddFromAllImages),
             ),
             TextButton(
               onPressed: () => ref
                   .read(albumsProvider.notifier)
                   .setSave(ref.read(galleryBrowseAlbumProvider)),
-              child: Text(l10nNow.desktopSaveNewImagesHere),
+              child: Text(context.l10n.desktopSaveNewImagesHere),
             ),
           ],
           Text(

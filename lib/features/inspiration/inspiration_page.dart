@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'external/oc_sources.dart';
 import 'external/oc_browser.dart';
+import 'external/oc_blocks.dart';
+import 'external/oc_blocklist_view.dart';
 import '../../core/ui/fade_in_once.dart';
 import 'dart:async';
 
@@ -18,7 +20,6 @@ import '../../core/theme/theme_settings.dart';
 import '../../core/ui/pinch_columns.dart';
 import '../../core/ui/scroll_memory.dart';
 import '../../core/ui/selection_bar.dart';
-import '../editor/editor_models.dart' show draftOf, outputOf;
 import '../generate/canvas_state.dart';
 import '../generate/gen_modules.dart';
 import '../generate/generate_state.dart';
@@ -38,6 +39,7 @@ import 'widgets/category_sheets.dart';
 import 'widgets/tag_card.dart' show TagTextPreview;
 import 'tag_models.dart';
 import 'widgets/desktop_category_strip.dart';
+import 'widgets/blocklist_toolbar.dart';
 import 'widgets/desktop_inspiration_search.dart';
 import 'widgets/desktop_tag_filter_bar.dart';
 import 'widgets/scope_seg_tabs.dart';
@@ -114,9 +116,11 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       ? _sources
       : _sources.where((s) => s.id == _sourceId).toList();
   bool get _isExternal => _activeSources.isNotEmpty;
+  Map<String, OcBlockRule> _externalBlocks = const {};
   List<String> _tagPool(TagLibraryState lib) => _isExternal
       ? ({
-          for (final s in _activeSources) ...s.tagsWithEdits(lib.externalTags),
+          for (final s in _activeSources)
+            ...s.tagsWithEdits(lib.externalTags, blocks: _externalBlocks[s.id]),
         }.toList()..sort())
       : lib.knownTags(_cat);
   int get _remoteIndex {
@@ -177,6 +181,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         ),
         favorites: ref.watch(ocFavoritesProvider),
         tagOverrides: lib.externalTags,
+        blocks: _externalBlocks,
       );
   Widget _external(TagLibraryState lib) => ExternalOcBrowser(
     key: ValueKey(_sourceId),
@@ -217,7 +222,11 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   bool get _desktopLibrary => ref.read(desktopModeProvider) && !widget.embedded;
 
   var _filter = const InspirationTagFilter();
-  late final _blockDraft = {...ref.read(publicTagBlocksProvider)};
+  late final _initialPublicRules = ref.read(publicTagBlocksProvider);
+  late final _blockDraft = {..._initialPublicRules};
+  String? _blockSourceId;
+  late final _initialOcRules = ref.read(ocBlocksProvider);
+  final _ocDraft = <String, OcBlockRule>{};
   PublicTagRule get _blockRule => _blockDraft[_cat] ?? const PublicTagRule();
   bool _savingBlocks = false;
 
@@ -387,7 +396,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         //   去撞每个作者的号码,一搜就是满屏不相干的串。
         (author != null &&
             author.isNotEmpty &&
-            ((q.length >= 5 && has(author)) ||
+            (((widget.manageBlocks || q.length >= 5) && has(author)) ||
                 has(_authorNames[author] ?? '')));
   }
 
@@ -559,19 +568,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     if (entries.isEmpty) return;
     final cap = maxCharactersOf(ref.read(generateProvider).params.model);
     final pubPreview = ref.read(tagCoverPreviewsProvider(_cat));
-    final drafts = [for (final e in entries) foldTagEntry(e)];
-    final notifier = ref.read(generateProvider.notifier);
-    final oldCount = ref.read(generateProvider).characters.length;
-    final added = notifier.addNamedCharactersFrom([
-      for (var i = 0; i < entries.length; i++)
-        (
-          name: entries[i].name,
-          positive: outputOf(drafts[i].positiveDraft),
-          negative: outputOf(drafts[i].negativeDraft),
-          avatar: tagPreviewOf(entries[i], pubPreview),
-          source: entries[i].id,
-        ),
-    ]);
+    final added = ref
+        .read(generateProvider.notifier)
+        .addEntryCharacters(
+          entries,
+          previewOf: (entry) => tagPreviewOf(entry, pubPreview),
+        )
+        .length;
     if (added == 0) {
       hintSnack(
         context,
@@ -579,20 +582,6 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         icon: Icons.block_outlined,
       );
       return;
-    }
-    final addedCharacters = ref
-        .read(generateProvider)
-        .characters
-        .skip(oldCount)
-        .toList();
-    for (var i = 0; i < added; i++) {
-      final draft = drafts[i], character = addedCharacters[i];
-      notifier.updateCharacter(
-        character.id,
-        positiveRaw: draftOf(draft.positiveDraft, character.positive),
-        negativeRaw: draftOf(draft.negativeDraft, character.negative),
-        foldLinks: draft.links,
-      );
     }
     await _afterConfirm(
       entries,
@@ -621,10 +610,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     super.build(context);
     final scheme = context.scheme;
     final lib = ref.watch(tagLibraryProvider).value ?? const TagLibraryState();
-    if (widget.manageBlocks) {
-      _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
-      return _blocklistPage(lib);
-    }
+    if (widget.manageBlocks) return _blocklistPage(lib);
     ref.listen(publicTagBlocksProvider, (_, rules) {
       for (final selection in _selected.entries) {
         final rule = rules[selection.key];
@@ -648,6 +634,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     _sources = _cat == TagCategory.character && ref.watch(desktopModeProvider)
         ? ref.watch(ocSourcesProvider).value ?? const []
         : const [];
+    _externalBlocks = _sources.isEmpty ? const {} : ref.watch(ocBlocksProvider);
     _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
     if (ref.watch(desktopModeProvider) && !widget.embedded) {
       return _desktopPage(scheme, lib);
@@ -728,7 +715,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                               final filter = _validFilter(lib);
                               return IconButton(
                                 key: const ValueKey('sidebar-tag-filter'),
-                                tooltip: l10nNow.desktopFilterByTag,
+                                tooltip: context.l10n.desktopFilterByTag,
                                 visualDensity: VisualDensity.compact,
                                 icon: Badge.count(
                                   count: filter.tags.length,
@@ -830,78 +817,218 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     );
   }
 
+  Future<void> _saveBlocks(List<OcSource> sources) async {
+    if (_savingBlocks) return;
+    setState(() => _savingBlocks = true);
+    try {
+      final publicChanges = {
+        for (final e in _blockDraft.entries)
+          if (!identical(e.value, _initialPublicRules[e.key])) e.key: e.value,
+      };
+      final externalChanges = {
+        for (final source in sources) source.id: ?_ocDraft[source.id],
+      };
+      await Future.wait([
+        if (publicChanges.isNotEmpty)
+          ref.read(publicTagBlocksProvider.notifier).save({
+            ...ref.read(publicTagBlocksProvider),
+            ...publicChanges,
+          }),
+        if (externalChanges.isNotEmpty)
+          ref
+              .read(ocBlocksProvider.notifier)
+              .saveEdits(_initialOcRules, externalChanges),
+      ]);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    } on Exception {
+      if (mounted) {
+        hintSnack(
+          context,
+          context.l10n.desktopCouldNotSaveThisSettingTryAgainLater,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingBlocks = false);
+    }
+  }
+
   Widget _blocklistPage(TagLibraryState lib) {
     final l = context.l10n;
-    return Scaffold(
-      appBar: AppBar(title: Text(l.publicLibraryBlocklist)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SegmentedButton<TagCategory>(
-                  segments: [
-                    for (final cat in [
-                      TagCategory.character,
-                      TagCategory.artist,
-                    ])
-                      ButtonSegment(
-                        value: cat,
-                        icon: Icon(tagCategoryDef(cat).icon),
-                        label: Text(tagCategoryDef(cat).label),
-                      ),
-                  ],
-                  selected: {_cat},
-                  onSelectionChanged: (value) => _switchCategory(value.single),
-                  showSelectedIcon: false,
-                ),
-                SizedBox(
-                  width: 300,
-                  child: buildDesktopInspirationSearch(
-                    context,
-                    key: const ValueKey('blocklist-search'),
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _search = v),
-                    hint: l.searchPublicEntries,
-                  ),
-                ),
-              ],
+    final scheme = context.scheme;
+    final sources = ref.watch(desktopModeProvider)
+        ? ref.watch(ocSourcesProvider).value ?? const <OcSource>[]
+        : const <OcSource>[];
+    final source = sources.where((s) => s.id == _blockSourceId).firstOrNull;
+    if (source == null) {
+      _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
+    }
+    final ocRules = {..._initialOcRules, ..._ocDraft};
+    var count = 0;
+    for (final e in _blockDraft.entries) {
+      final rule = e.value;
+      if (rule.authors.isEmpty) {
+        count += rule.items.length;
+      } else {
+        final catalog =
+            ref.watch(publicTagsProvider(e.key)).value ?? const <TagEntry>[];
+        final unseenAuthors = {...rule.authors.keys};
+        final ids = {...rule.items};
+        for (final entry in catalog) {
+          unseenAuthors.remove(entry.createdBy?.trim());
+          if (rule.hides(entry)) ids.add(entry.publicId ?? entry.id);
+        }
+        count += ids.length + unseenAuthors.length;
+      }
+    }
+    for (final library in sources) {
+      count +=
+          ocRules[library.id]?.blockedCount(library.catalog.characters) ?? 0;
+    }
+    final hasRules =
+        _blockDraft.values.any((rule) => rule.active) ||
+        sources.any((lib) => ocRules[lib.id]?.active == true);
+    final summary = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: scheme.primaryContainer,
+            shape: const StadiumBorder(),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(
+              l.blocklistCount(count),
+              key: const ValueKey('blocklist-count'),
+              style: context.texts.labelLarge?.copyWith(
+                color: scheme.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          Expanded(child: _publicTab(lib)),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          key: const ValueKey('blocklist-clear'),
+          onPressed: _savingBlocks || !hasRules
+              ? null
+              : () => setState(() {
+                  for (final cat in _blockDraft.keys.toList()) {
+                    _blockDraft[cat] = const PublicTagRule();
+                  }
+                  for (final lib in sources) {
+                    _ocDraft[lib.id] = const OcBlockRule();
+                  }
+                }),
+          child: Text(l.desktopClearSelection),
+        ),
+      ],
+    );
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        560 * MediaQuery.textScalerOf(context).scale(14) / 14;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          l.inspirationLibraryBlocklist,
+          style: context.texts.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        centerTitle: false,
+        actions: compact
+            ? null
+            : [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 24),
+                  child: summary,
+                ),
+              ],
+      ),
+      body: Column(
+        children: [
+          if (compact)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 16),
+                child: summary,
+              ),
+            ),
+          BlocklistToolbar(
+            sources: sources,
+            source: source,
+            category: _cat,
+            scroll: _scopeScroll,
+            search: _searchController,
+            onSource: (id) => setState(() {
+              if (_blockSourceId == id) return;
+              _blockSourceId = id;
+              _search = '';
+              _searchController.clear();
+            }),
+            onCategory: _switchCategory,
+            onSearch: (v) => setState(() => _search = v),
+          ),
+          Expanded(
+            child: source == null
+                ? _publicTab(lib)
+                : OcBlocklistView(
+                    key: ValueKey(source.id),
+                    source: source,
+                    rule: ocRules[source.id] ?? const OcBlockRule(),
+                    saved: _initialOcRules[source.id] ?? const OcBlockRule(),
+                    search: _search,
+                    onChanged: (rule) =>
+                        setState(() => _ocDraft[source.id] = rule),
+                    header: (title, count, action) => _sectionHeader(
+                      Icons.person_outline,
+                      title,
+                      count,
+                      action: action,
+                    ),
+                    columns: _desktopColumns,
+                  ),
+          ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+      bottomNavigationBar: Material(
+        color: scheme.surfaceContainerLowest,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton(
-                key: const ValueKey('blocklist-confirm'),
-                onPressed: _savingBlocks
-                    ? null
-                    : () async {
-                        setState(() => _savingBlocks = true);
-                        await ref
-                            .read(publicTagBlocksProvider.notifier)
-                            .save(_blockDraft);
-                        if (mounted &&
-                            ModalRoute.of(context)?.isCurrent == true) {
-                          Navigator.pop(context);
-                        }
-                      },
-                child: Text(l.confirm),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton(
-                key: const ValueKey('blocklist-cancel'),
-                onPressed: _savingBlocks ? null : () => Navigator.pop(context),
-                child: Text(l.cancel),
+              Divider(height: 1, color: scheme.outlineVariant),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 16,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    FilledButton(
+                      key: const ValueKey('blocklist-confirm'),
+                      onPressed: _savingBlocks
+                          ? null
+                          : () => _saveBlocks(sources),
+                      child: Text(l.confirm),
+                    ),
+                    const SizedBox(width: 12),
+                    OutlinedButton(
+                      key: const ValueKey('blocklist-cancel'),
+                      onPressed: _savingBlocks
+                          ? null
+                          : () => Navigator.pop(context),
+                      child: Text(l.cancel),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -913,8 +1040,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   Widget _desktopPage(ColorScheme scheme, TagLibraryState lib) {
     final mine = _mineAll(lib);
     final inlineFilters = MediaQuery.sizeOf(context).width >= 1000;
-    final snapRows = ref.watch(
-      themeSettingsProvider.select((s) => s.inspirationRowSnap),
+    final barMode = ref.watch(
+      themeSettingsProvider.select((s) => s.inspirationCategoryBar),
     );
     final external = _isExternal;
     final public = !external && _def.hasPublic && _tabIndex == 1;
@@ -933,7 +1060,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
-              final categories = _desktopCategories(lib, snapRows);
+              final categories = _desktopCategories(lib, barMode);
               final search =
                   codexSearch ??
                   buildDesktopInspirationSearch(
@@ -942,7 +1069,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                     controller: _searchController,
                     onChanged: (value) => setState(() => _search = value),
                     hint: !external
-                        ? l10nNow.desktopSearchNamesTagsOrPrompts
+                        ? context.l10n.desktopSearchNamesTagsOrPrompts
                         : context.l10n.externalOcSearch,
                   );
               final tools = Wrap(
@@ -965,7 +1092,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         IconButton(
-                          tooltip: l10nNow.desktopDataBackup,
+                          tooltip: context.l10n.desktopDataBackup,
                           onPressed: () => showTagBackupSheet(context, ref),
                           icon: const Icon(Icons.cloud_outlined, size: 21),
                         ),
@@ -980,7 +1107,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                           label: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 160),
                             child: Text(
-                              '新建${_def.label}',
+                              context.l10n.newInCategory(_def.label),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1033,7 +1160,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                         children: [
                           _libraryChip(
                             key: const ValueKey('inspiration-scope-mine'),
-                            label: '我的 · ${mine.length}',
+                            label: context.l10n.scopeMineN(mine.length),
                             icon: Icons.bookmark_outline,
                             index: 0,
                             selected: !external && !public,
@@ -1041,7 +1168,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                           const SizedBox(width: 8),
                           _libraryChip(
                             key: const ValueKey('inspiration-scope-public'),
-                            label: l10nNow.publicLibrary,
+                            label: context.l10n.publicLibrary,
                             icon: Icons.public,
                             index: 1,
                             selected: public,
@@ -1068,7 +1195,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 ] else
                   const Spacer(),
                 Text(
-                  !external ? '$visibleCount 个条目' : '$visibleCount 个角色',
+                  !external
+                      ? context.l10n.visibleEntriesCount(visibleCount)
+                      : context.l10n.visibleCharCount(visibleCount),
                   style: context.texts.bodySmall!.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -1080,7 +1209,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 ],
                 if (public)
                   IconButton(
-                    tooltip: l10nNow.desktopRefreshPublicLibrary,
+                    tooltip: context.l10n.desktopRefreshPublicLibrary,
                     onPressed: _reloadPublic,
                     icon: const Icon(Icons.refresh, size: 20),
                   ),
@@ -1125,7 +1254,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   List<TagCategory> _categories(TagLibraryState lib) => lib.visibleCategories;
 
   Widget _categoryManager() => IconButton(
-    tooltip: l10nNow.desktopManageCategories,
+    tooltip: context.l10n.desktopManageCategories,
     icon: const Icon(Icons.dashboard_customize_outlined, size: 20),
     onPressed: _manageCategories,
   );
@@ -1143,14 +1272,17 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     _revealCategory(added.lastOrNull ?? (_codex ? _kCodexSel : _cat));
   }
 
-  Widget _desktopCategories(TagLibraryState lib, bool snapRows) => Row(
+  Widget _desktopCategories(
+    TagLibraryState lib,
+    InspirationCategoryBarMode barMode,
+  ) => Row(
     children: [
       Expanded(
         child: DesktopCategoryStrip(
           controller: _categoryScroll,
-          snap: snapRows,
+          mode: barMode,
           onReflow: () => _revealCategory(_codex ? _kCodexSel : _cat),
-          children: [
+          items: [
             for (final tab in lib.visibleTabKeys)
               if (tab == kCodexTabKey)
                 _desktopCategory(_kCodexSel, codexTabLabel(), _codex)
@@ -1168,73 +1300,23 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     ],
   );
 
-  Widget _desktopCategory(Object category, String label, bool selected) {
-    final scheme = context.scheme;
-    final isCodex = category == _kCodexSel;
-    final foreground = selected
-        ? scheme.onPrimary
-        : isCodex
-        ? scheme.onSecondaryContainer
-        : scheme.onSurfaceVariant;
-    return Semantics(
-      key: category is TagCategory
-          ? _categoryKeys.putIfAbsent(category, () => GlobalKey())
-          : _codexCategoryKey,
-      selected: selected,
-      child: TextButton.icon(
-        key: ValueKey(
-          'inspiration-category-${category is TagCategory ? category.name : 'codex'}',
-        ),
-        onPressed: () => _onPickCat(category),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(104, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          backgroundColor: selected
-              ? scheme.primary
-              : isCodex
-              ? scheme.secondaryContainer
-              : scheme.surfaceContainerLow,
-          foregroundColor: foreground,
-          textStyle: context.texts.labelLarge!.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        icon: Icon(
-          category is TagCategory
-              ? tagCategoryDef(category).icon
-              : Icons.menu_book_outlined,
-          size: 20,
-        ),
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            if (isCodex) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: foreground.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Text(
-                  l10nNow.desktopOnline,
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  DesktopCategoryItem _desktopCategory(
+    Object category,
+    String label,
+    bool selected,
+  ) => DesktopCategoryItem(
+    id: category is TagCategory ? category.name : 'codex',
+    anchor: category is TagCategory
+        ? _categoryKeys.putIfAbsent(category, () => GlobalKey())
+        : _codexCategoryKey,
+    label: label,
+    icon: category is TagCategory
+        ? tagCategoryDef(category).icon
+        : Icons.menu_book_outlined,
+    online: category == _kCodexSel,
+    selected: selected,
+    onPick: () => _onPickCat(category),
+  );
 
   Widget _topBar(ColorScheme scheme, TagLibraryState lib) {
     if (widget.embedded) {
@@ -1267,7 +1349,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   Expanded(
                     child: Text(
                       _isExternal
-                          ? '${_externalItems(lib).length} 个角色'
+                          ? context.l10n.visibleCharCount(
+                              _externalItems(lib).length,
+                            )
                           : context.l10n.sidebarLocalEntries(
                               lib.of(_cat).length,
                             ),
@@ -1281,12 +1365,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   _categoryManager(),
                   _sortButton(scheme),
                   IconButton(
-                    tooltip: l10nNow.desktopDataBackup,
+                    tooltip: context.l10n.desktopDataBackup,
                     icon: const Icon(Icons.cloud_outlined, size: 18),
                     onPressed: () => showTagBackupSheet(context, ref),
                   ),
                   IconButton(
-                    tooltip: l10nNow.newLabel,
+                    tooltip: context.l10n.newLabel,
                     icon: const Icon(Icons.add, size: 19),
                     onPressed: () => showTagEditor(
                       context,
@@ -1296,7 +1380,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   ),
                   Builder(
                     builder: (anchor) => IconButton(
-                      tooltip: l10nNow.manageTags,
+                      tooltip: context.l10n.manageTags,
                       icon: const Icon(Icons.settings_outlined, size: 18),
                       onPressed: () => showTagPoolSheet(anchor, ref, _cat),
                     ),
@@ -1318,12 +1402,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           // 排序只给有公共库的两类:场景/其他的条目全是自己的,没有作者可分组
           if (_def.hasPublic) _sortButton(scheme),
           IconButton(
-            tooltip: l10nNow.desktopDataBackup,
+            tooltip: context.l10n.desktopDataBackup,
             icon: const Icon(Icons.cloud_outlined),
             onPressed: () => showTagBackupSheet(context, ref),
           ),
           IconButton(
-            tooltip: l10nNow.newLabel,
+            tooltip: context.l10n.newLabel,
             icon: const Icon(Icons.add),
             onPressed: () =>
                 showTagEditor(context, cat: _cat, categories: _categories(lib)),
@@ -1339,7 +1423,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     final mode = _sortMode;
     final on = mode != defaultTagSort(_cat);
     return PopupMenuButton<TagSort>(
-      tooltip: '排序:${mode.label}',
+      tooltip: context.l10n.sortModeTip(mode.label),
       offset: widget.embedded ? Offset.zero : const Offset(0, 44),
       position: widget.embedded ? PopupMenuPosition.under : null,
       iconSize: widget.embedded ? 18 : null,
@@ -1410,7 +1494,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   /// 分类切换:整块 filled 胶囊(图标+名称+计数+▾),点开下拉选分类。
   Widget _categoryPill(ColorScheme scheme, TagLibraryState lib) {
     return PopupMenuButton<Object>(
-      tooltip: l10nNow.desktopSwitchCategory,
+      tooltip: context.l10n.desktopSwitchCategory,
       offset: const Offset(0, 50),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       onSelected: (v) => v == 'manage-categories'
@@ -1440,7 +1524,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         const PopupMenuDivider(),
         PopupMenuItem(
           value: 'manage-categories',
-          child: Text(l10nNow.desktopManageCategories),
+          child: Text(context.l10n.desktopManageCategories),
         ),
       ],
       child: Container(
@@ -1457,7 +1541,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   Icon(Icons.menu_book, size: 19, color: scheme.primary),
                   const SizedBox(width: 8),
                   Text(
-                    l10nNow.sectionCodex,
+                    context.l10n.sectionCodex,
                     style: context.texts.titleMedium!.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -1563,7 +1647,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     final label = _filterPillLabel;
     if (label == null) {
       return IconButton(
-        tooltip: l10nNow.filter,
+        tooltip: context.l10n.filter,
         visualDensity: VisualDensity.compact,
         icon: Icon(
           Icons.filter_alt_outlined,
@@ -1636,6 +1720,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         matchAny: matchAny,
         favorites: favorites,
         tagOverrides: lib.externalTags,
+        blocks: ref.read(ocBlocksProvider),
       );
       final groups = <String, List<OcBrowseItem>>{};
       for (final item in items) {
@@ -1728,8 +1813,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     if (list.isEmpty) {
       return _empty(
         _search.isNotEmpty || _validFilter(lib).active || _narrowed
-            ? '没有匹配的${_def.label}'
-            : '还没有${_def.label},点右上角 + 新建',
+            ? context.l10n.noCategoryMatches(_def.label)
+            : context.l10n.emptyCategoryNew(_def.label),
       );
     }
     // 按作者排序:整个 scope 改成一个作者一栏(我的这边同理 —— 自建的归自己
@@ -1752,7 +1837,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         (
           header: _sectionHeader(
             Icons.favorite,
-            '我的${_def.label}',
+            context.l10n.localCategoryTitle(_def.label),
             mine.length,
           ),
           items: mine,
@@ -1761,7 +1846,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         (
           header: _sectionHeader(
             Icons.star_rounded,
-            '收藏的${_def.label}',
+            context.l10n.favoriteCategoryTitle(_def.label),
             fav.length,
             muted: true,
           ),
@@ -1794,31 +1879,30 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   Widget _publicContent(AsyncValue<List<TagEntry>> async, TagLibraryState lib) {
     return async.when(
       loading: () => pinchBuilder(
-        (_) => ref.read(desktopModeProvider)
-            ? LayoutBuilder(
-                builder: (context, bounds) {
-                  final library = _desktopLibrary;
-                  final cols = library
-                      ? _desktopColumns(bounds.maxWidth)
-                      : gridColumns;
-                  final edge = library ? _desktopEdge : _kEdge;
-                  final gap = library ? _desktopGap : _gap;
-                  final width =
-                      (bounds.maxWidth - 2 * edge - gap * (cols - 1)) / cols;
-                  return _SkeletonGrid(
-                    aspect: _cardAspect,
-                    cols: cols,
-                    edge: edge,
-                    gap: gap,
-                    mainAxisExtent: InspirationEntryCard.extent(
-                      _def,
-                      width,
-                      MediaQuery.textScalerOf(context),
-                    ),
-                  );
-                },
-              )
-            : _SkeletonGrid(aspect: _cardAspect, cols: gridColumns),
+        (_) => LayoutBuilder(
+          builder: (context, bounds) {
+            final library = _desktopLibrary;
+            final cols = library
+                ? _desktopColumns(bounds.maxWidth)
+                : gridColumns;
+            final edge = library ? _desktopEdge : _kEdge;
+            final gap = library ? _desktopGap : _gap;
+            final width =
+                (bounds.maxWidth - 2 * edge - gap * (cols - 1)) / cols;
+            return _SkeletonGrid(
+              aspect: _cardAspect,
+              cols: cols,
+              edge: edge,
+              gap: gap,
+              mainAxisExtent: InspirationEntryCard.extent(
+                _def,
+                width,
+                MediaQuery.textScalerOf(context),
+                blocklist: widget.manageBlocks,
+              ),
+            );
+          },
+        ),
       ),
       error: (e, _) {
         // 会话过期后端回 401/403,与无会话同样给「去授权」出口,
@@ -1828,9 +1912,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             (e is BackendException && (e.status == 401 || e.status == 403));
         if (needBot) {
           return _empty(
-            '公共库需要 Bot 授权',
+            context.l10n.linkBotHint,
             action: (
-              '去授权',
+              context.l10n.desktopAuthorize,
               () {
                 if (widget.manageBlocks) {
                   Navigator.of(context).push<void>(
@@ -1843,7 +1927,10 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             ),
           );
         }
-        return _empty('公共库加载失败', action: ('重试', _reloadPublic));
+        return _empty(
+          context.l10n.publicUnavailable,
+          action: (context.l10n.retry, _reloadPublic),
+        );
       },
       data: (all) {
         final list = _publicList(all, lib);
@@ -1860,8 +1947,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                             _narrowed ||
                             (ref.read(desktopModeProvider) &&
                                 _validFilter(lib).active)
-                        ? '没有匹配的${_def.label}'
-                        : '公共库暂无内容',
+                        ? context.l10n.noCategoryMatches(_def.label)
+                        : context.l10n.emptyPublic,
                   ),
                 ),
               ],
@@ -1874,7 +1961,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 (
                   header: _sectionHeader(
                     Icons.public,
-                    '公共${_def.label}',
+                    context.l10n.publicCategoryTitle(_def.label),
                     list.length,
                   ),
                   items: list,
@@ -1936,7 +2023,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         (
           header: _sectionHeader(
             Icons.no_accounts_outlined,
-            '未认领',
+            widget.manageBlocks ? context.l10n.blocklistUncredited : '未认领',
             unclaimed.length,
             muted: true,
           ),
@@ -1989,6 +2076,15 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   }) {
     final scheme = context.scheme;
     final color = muted ? scheme.onSurfaceVariant : scheme.primary;
+    final title = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.texts.labelLarge!.copyWith(
+        fontWeight: FontWeight.w700,
+        color: color,
+      ),
+    );
     return SizedBox(
       height: 32,
       child: Row(
@@ -1996,17 +2092,15 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           Icon(icon, size: 15, color: color),
           const SizedBox(width: 6),
           // 作者栏的标题是 `昵称(QQ 号)`,可以很长:截断,别把分隔线顶出行外
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.labelLarge!.copyWith(
-                fontWeight: FontWeight.w700,
-                color: color,
+          if (widget.manageBlocks)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .55,
               ),
-            ),
-          ),
+              child: title,
+            )
+          else
+            Flexible(child: title),
           const SizedBox(width: 6),
           Text(
             '$count',
@@ -2096,6 +2190,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                               _def,
                               decodeW,
                               MediaQuery.textScalerOf(context),
+                              blocklist: widget.manageBlocks,
                             ),
                             childAspectRatio: _cardAspect,
                           )
@@ -2104,7 +2199,15 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                               crossAxisCount: n,
                               mainAxisSpacing: _gap,
                               crossAxisSpacing: _gap,
-                              childAspectRatio: _cardAspect,
+                              mainAxisExtent: InspirationEntryCard.extent(
+                                _def,
+                                (constraints.maxWidth -
+                                        edge * 2 -
+                                        gap * (n - 1)) /
+                                    n,
+                                MediaQuery.textScalerOf(context),
+                                blocklist: widget.manageBlocks,
+                              ),
                             ),
                           ),
                     delegate: SliverChildBuilderDelegate((context, i) {
@@ -2128,7 +2231,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                         }
                       }
 
-                      if (desktop) {
+                      if (desktop || widget.manageBlocks) {
+                        final publicMenu = isPublic && !widget.manageBlocks;
+                        final author = e.createdBy?.trim() ?? '';
                         return MetaData(
                           key: ValueKey('drag-entry-${e.id}'),
                           metaData: e.id,
@@ -2138,6 +2243,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                             entry: e,
                             preview: preview,
                             width: decodeW,
+                            blocklist: widget.manageBlocks,
                             masked: masked,
                             selected: widget.manageBlocks
                                 ? _blockRule.hides(e)
@@ -2148,6 +2254,27 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                             onFavorite: widget.manageBlocks
                                 ? null
                                 : () => _toggleFavorite(e, isPublic),
+                            onBlockCharacter: publicMenu
+                                ? () => ref
+                                      .read(publicTagBlocksProvider.notifier)
+                                      .blockEntry(e)
+                                : null,
+                            onBlockAuthor: publicMenu && author.isNotEmpty
+                                ? () => ref
+                                      .read(publicTagBlocksProvider.notifier)
+                                      .blockAuthor(
+                                        e.category,
+                                        author,
+                                        ref
+                                                .read(
+                                                  publicTagsProvider(
+                                                    e.category,
+                                                  ),
+                                                )
+                                                .value ??
+                                            [e],
+                                      )
+                                : null,
                             onMenu: widget.manageBlocks
                                 ? null
                                 : (action) => _entryMenu(
@@ -2269,13 +2396,11 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     final itemW = (_gridWidth - edge * 2 - rowGap * (cols - 1)) / cols;
     final rowExtent =
         rowGap +
-        (ref.read(desktopModeProvider)
-            ? InspirationEntryCard.extent(
-                _def,
-                itemW,
-                MediaQuery.textScalerOf(context),
-              )
-            : itemW / _cardAspect);
+        InspirationEntryCard.extent(
+          _def,
+          itemW,
+          MediaQuery.textScalerOf(context),
+        );
     // 逐组累加(组头 + 该组行高),命中组内再按行偏移
     var offset = 0.0;
     for (final g in groups) {
@@ -2353,7 +2478,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             initialEntry: entry,
             selected: _sel,
             categoryLabel: tagCategoryDef(entry.category).label,
-            scope: publicScope ? l10nNow.publicLibrary : l10nNow.scopeMine,
+            scope: publicScope
+                ? context.l10n.publicLibrary
+                : context.l10n.scopeMine,
             previewOf: (e) => tagPreviewOf(e, previews),
             isMasked: (e) =>
                 publicScope && e.mosaic && !_revealed.contains(_revealKey(e)),
@@ -2442,32 +2569,34 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     final localOnly = entries.length - published.length - favorited.length;
     final one = entries.length == 1 ? entries.first : null;
 
+    final l = context.l10n;
     final String title, message;
     if (one != null) {
       if (published.isNotEmpty) {
-        title = '删除「${one.name}」?';
-        message = '将彻底删除公共库条目与本地副本,不可恢复。';
+        title = l.deleteNamedQ(one.name);
+        message = l.deletePublishedBody;
       } else if (favorited.isNotEmpty) {
-        title = '删除收藏?';
-        message = '将从本地移除「${one.name}」,公共库原作不受影响。';
+        title = l.deleteFavoriteCopyTitle;
+        message = l.deleteFavoriteCopyBody(one.name);
       } else {
-        title = '删除「${one.name}」?';
-        message = '仅删除本地条目,不可恢复。';
+        title = l.deleteNamedQ(one.name);
+        message = l.localOnlyDeleteBody;
       }
     } else {
-      title = '删除 ${entries.length} 项?';
+      title = l.deleteNItemsQ(entries.length);
       final lines = [
-        if (published.isNotEmpty) '· 你发布的 ${published.length} 项:连同公共库条目一起删',
-        if (favorited.isNotEmpty) '· 收藏的 ${favorited.length} 项:只移除本地副本,原作不动',
-        if (localOnly > 0) '· 本地的 $localOnly 项:仅删除本地',
+        if (published.isNotEmpty) l.deletePublishedNLine(published.length),
+        if (favorited.isNotEmpty) l.deleteFavoritesNLine(favorited.length),
+        if (localOnly > 0) l.localOnlyNLine(localOnly),
+        l.cantUndoShort,
       ];
-      message = '${lines.join('\n')}\n\n不可恢复。';
+      message = lines.join('\n');
     }
     final ok = await confirmDialog(
       context,
       title: title,
       message: message,
-      confirmLabel: '删除',
+      confirmLabel: context.l10n.delete,
     );
     if (!ok || !mounted) return;
     await _runBatch(() async {
@@ -2535,7 +2664,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         unawaited(showTagEditor(context, cat: _cat, edit: e));
       case 'copy':
         await Clipboard.setData(ClipboardData(text: e.positive));
-        if (mounted) hintSnack(context, l10nNow.promptCopied, icon: Icons.copy);
+        if (mounted) {
+          hintSnack(context, context.l10n.promptCopied, icon: Icons.copy);
+        }
       case 'delete':
         await _deleteEntries([e]);
     }
@@ -2579,13 +2710,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         if (publicScope && !widget.embedded)
           SelectionPill(
             icon: Icons.favorite_border,
-            label: l10nNow.favorites,
+            label: context.l10n.favorites,
             onTap: _busy ? null : () => _batchCollect(lib),
           ),
         if (!publicScope)
           SelectionPill(
             icon: Icons.sell_outlined,
-            label: l10nNow.tagLabel,
+            label: context.l10n.tagLabel,
             onTap: _busy ? null : () => _batchTag(lib),
           ),
       ],
@@ -2593,7 +2724,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           ? null
           : SelectionPill(
               icon: Icons.delete_outline,
-              label: l10nNow.delete,
+              label: context.l10n.delete,
               color: scheme.error,
               onTap: _busy ? null : () => _batchDelete(lib),
             ),
@@ -2771,7 +2902,7 @@ class _TagCard extends StatelessWidget {
 
   Widget _mosaicHint(BuildContext context) => Center(
     child: Tooltip(
-      message: l10nNow.desktopClickToShowOriginal,
+      message: context.l10n.desktopClickToShowOriginal,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
@@ -2805,186 +2936,184 @@ class _TagCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
-          child: Stack(
-            fit: StackFit.expand,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!tagCategoryDef(entry.category).hasPreview)
-                TagTextPreview(text: entry.positive)
-              else
-                _CardPreview(
-                  url: previewUrl,
-                  name: entry.name,
-                  decodeWidth: decodeWidth,
-                  mosaic: mosaic,
-                ),
-              if (mosaic) _mosaicHint(context),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: compact
-                      ? const EdgeInsets.fromLTRB(7, 10, 6, 5)
-                      : const EdgeInsets.fromLTRB(10, 14, 8, 7),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: .62),
-                      ],
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // 适用模型角标(按分档归并:标了 V5 Full + Curated 只出一个)。
-                      // 没标注的不画 —— 「通用」是默认档,给每张卡都挂一个反而是噪音。
-                      if (modelGroups.isNotEmpty && !compact) ...[
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final g in modelGroups.take(2))
-                              Container(
-                                margin: const EdgeInsets.only(right: 4),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (!tagCategoryDef(entry.category).hasPreview)
+                      TagTextPreview(text: entry.positive)
+                    else
+                      _CardPreview(
+                        url: previewUrl,
+                        name: entry.name,
+                        decodeWidth: decodeWidth,
+                        mosaic: mosaic,
+                      ),
+                    if (mosaic) _mosaicHint(context),
+                    if (modelGroups.isNotEmpty && !compact)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(10, 14, 8, 7),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: .62),
+                              ],
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final g in modelGroups.take(2))
+                                Container(
+                                  margin: const EdgeInsets.only(right: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: .22),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    g.label,
+                                    style: const TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: .22),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  g.label,
+                              if (modelGroups.length > 2)
+                                Text(
+                                  '+${modelGroups.length - 2}',
                                   style: const TextStyle(
                                     fontSize: 9,
                                     fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                    color: Colors.white70,
                                   ),
                                 ),
-                              ),
-                            if (modelGroups.length > 2)
-                              Text(
-                                '+${modelGroups.length - 2}',
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                      ],
-                      Text(
-                        entry.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: compact ? 11.5 : 13,
-                          fontWeight: FontWeight.w800,
-                          color: selected ? scheme.primary : Colors.white,
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                top: compact ? 5 : 7,
-                left: compact ? 5 : 7,
-                child: AnimatedContainer(
-                  duration: Motion.fast,
-                  width: compact ? 20 : 24,
-                  height: compact ? 20 : 24,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: selected
-                        ? scheme.primary
-                        : Colors.black.withValues(alpha: .3),
-                    border: selected
-                        ? null
-                        : Border.all(color: Colors.white70, width: 1.5),
-                  ),
-                  child: selected
-                      ? Icon(
-                          Icons.check,
-                          size: compact ? 13 : 16,
-                          color: scheme.onPrimary,
-                        )
-                      : null,
-                ),
-              ),
-              // 公共卡:右上角收藏钮(40px 圆钮 + 半透明底,已收藏=实心红心);
-              // 我的卡:右上角 ⋮ 菜单。
-              if (isPublic)
-                Positioned(
-                  right: inset,
-                  top: inset,
-                  child: Material(
-                    color: collected
-                        ? Colors.white.withValues(alpha: .92)
-                        : Colors.black.withValues(alpha: .42),
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: onCollect,
-                      child: SizedBox(
-                        width: btn,
-                        height: btn,
-                        child: Icon(
-                          collected ? Icons.favorite : Icons.favorite_border,
-                          size: compact ? 17 : 21,
-                          color: collected ? scheme.error : Colors.white,
+                    Positioned(
+                      top: compact ? 5 : 7,
+                      left: compact ? 5 : 7,
+                      child: AnimatedContainer(
+                        duration: Motion.fast,
+                        width: compact ? 20 : 24,
+                        height: compact ? 20 : 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: selected
+                              ? scheme.primary
+                              : Colors.black.withValues(alpha: .3),
+                          border: selected
+                              ? null
+                              : Border.all(color: Colors.white70, width: 1.5),
                         ),
+                        child: selected
+                            ? Icon(
+                                Icons.check,
+                                size: compact ? 13 : 16,
+                                color: scheme.onPrimary,
+                              )
+                            : null,
                       ),
                     ),
-                  ),
-                ),
-              if (!isPublic)
-                Positioned(
-                  right: inset,
-                  top: inset,
-                  child: Material(
-                    color: Colors.black.withValues(alpha: .42),
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: SizedBox(
-                      width: btn,
-                      height: btn,
-                      child: PopupMenuButton<String>(
-                        onSelected: onMenu,
-                        padding: EdgeInsets.zero,
-                        icon: Icon(
-                          Icons.more_vert,
-                          size: compact ? 17 : 20,
-                          color: Colors.white,
-                        ),
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'edit',
-                            child: _MenuRow(Icons.edit_outlined, '编辑'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'copy',
-                            child: _MenuRow(Icons.copy, '复制提示词'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: _MenuRow(
-                              Icons.delete_outline,
-                              '删除',
-                              danger: true,
+                    // 公共卡:右上角收藏钮(40px 圆钮 + 半透明底,已收藏=实心红心);
+                    // 我的卡:右上角 ⋮ 菜单。
+                    if (isPublic)
+                      Positioned(
+                        right: inset,
+                        top: inset,
+                        child: Material(
+                          color: collected
+                              ? Colors.white.withValues(alpha: .92)
+                              : Colors.black.withValues(alpha: .42),
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: onCollect,
+                            child: SizedBox(
+                              width: btn,
+                              height: btn,
+                              child: Icon(
+                                collected
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                size: compact ? 17 : 21,
+                                color: collected ? scheme.error : Colors.white,
+                              ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
+                    if (!isPublic)
+                      Positioned(
+                        right: inset,
+                        top: inset,
+                        child: Material(
+                          color: Colors.black.withValues(alpha: .42),
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: SizedBox(
+                            width: btn,
+                            height: btn,
+                            child: PopupMenuButton<String>(
+                              onSelected: onMenu,
+                              padding: EdgeInsets.zero,
+                              icon: Icon(
+                                Icons.more_vert,
+                                size: compact ? 17 : 20,
+                                color: Colors.white,
+                              ),
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: _MenuRow(
+                                    Icons.edit_outlined,
+                                    context.l10n.edit,
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'copy',
+                                  child: _MenuRow(
+                                    Icons.copy,
+                                    context.l10n.copyPrompt,
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: _MenuRow(
+                                    Icons.delete_outline,
+                                    context.l10n.delete,
+                                    danger: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
+              InspirationCardCaption(
+                name: entry.name,
+                tags: entry.tags,
+                entryId: entry.id,
+              ),
             ],
           ),
         ),

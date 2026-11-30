@@ -2,6 +2,8 @@
 /// 各家只管地址、鉴权头、请求体和响应字段(见 openai / gemini / anthropic 三个实现)。
 library;
 
+import '../../../core/platform/diagnostic_operation.dart';
+import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
 
@@ -108,86 +110,141 @@ abstract class HttpLlmProvider implements LlmProvider {
         jsonEncode(requestBody(request, stream: stream)),
       );
 
-    final noReply = AgentFailure(
-      l10nNow.modelNoReplyIn('${timeout?.inSeconds}'),
+    final diagnostic = DiagnosticOperation(
+      DiagnosticKind.assistantCustom,
+      route: diagnosticRouteFor(uri),
     );
-    Future<T> limited<T>(Future<T> f) async {
-      if (timeout == null) return f;
+    yield* diagnostic.trackStream<LlmText>(() async* {
+      final noReply = AgentFailure(
+        l10nNow.modelNoReplyIn('${timeout?.inSeconds}'),
+      );
+      Future<T> limited<T>(Future<T> f) async {
+        if (timeout == null) return f;
+        try {
+          return await f.timeout(timeout);
+        } on TimeoutException catch (error) {
+          diagnostic.fail(error);
+          throw noReply;
+        }
+      }
+
+      Future<String> readAll(http.StreamedResponse r) =>
+          limited(r.stream.bytesToString());
+
+      final http.StreamedResponse resp;
       try {
-        return await f.timeout(timeout);
-      } on TimeoutException {
-        throw noReply;
+        resp = await limited(client.send(req));
+      } on AgentFailure {
+        rethrow;
+      } catch (e) {
+        diagnostic.fail(e);
+        throw AgentFailure('$e');
       }
-    }
 
-    Future<String> readAll(http.StreamedResponse r) =>
-        limited(r.stream.bytesToString());
-
-    final http.StreamedResponse resp;
-    try {
-      resp = await limited(client.send(req));
-    } on AgentFailure {
-      rethrow;
-    } catch (e) {
-      throw AgentFailure('$e');
-    }
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw AgentFailure.http(resp.statusCode, await readAll(resp));
-    }
-    final Stream<String> lines;
-    final media = (resp.headers['content-type'] ?? '').toLowerCase();
-    if (stream &&
-        (media.contains('event-stream') ||
-            (newlineDelimited && media.contains('ndjson')))) {
-      final all = resp.stream
-          .transform(utf8.decoder)
-          .transform(const LineSplitter());
-      lines = timeout == null
-          ? all
-          : all.timeout(timeout, onTimeout: (sink) => sink.addError(noReply));
-    } else {
-      // 没开流,或者中转不认流式:收完整段按非流式解析
-      final raw = await readAll(resp);
-      final text = parseResponse(_tryJson(raw));
-      if (text.isNotEmpty ||
-          !stream ||
-          (!raw.contains('data:') &&
-              !(newlineDelimited && raw.trim().contains('\n')))) {
-        yield (text: text, reasoning: '');
-        return;
+      diagnostic.headers(resp.statusCode);
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw AgentFailure.http(resp.statusCode, await readAll(resp));
       }
-      // 类型写着 json、身子却是一串 SSE 帧:按帧收,只是整段一起到
-      lines = Stream.fromIterable(const LineSplitter().convert(raw));
-    }
-
-    final text = StringBuffer();
-    final reasoning = StringBuffer();
-    var lastFrame = 0;
-    await for (final line in lines) {
-      // `event:` 行与 `:` 心跳不看:三家的 data 自带类型
-      if (!newlineDelimited && !line.startsWith('data:')) continue;
-      final data = newlineDelimited ? line.trim() : line.substring(5).trim();
-      if (data.isEmpty || data == '[DONE]') continue;
-      final frame = _tryJson(data);
-      // Claude 的报错是流中间的一帧,不是 HTTP 状态码
-      if (frame is Map &&
-          (frame['error'] != null ||
-              frame['type'] == 'error' ||
-              frame['type'] == 'response.failed')) {
-        throw AgentFailure(endpoint.redactSecrets(data));
+      final Stream<String> lines;
+      final media = (resp.headers['content-type'] ?? '').toLowerCase();
+      if (stream &&
+          (media.contains('event-stream') ||
+              (newlineDelimited && media.contains('ndjson')))) {
+        final all = resp.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter());
+        lines = timeout == null
+            ? all
+            : all.timeout(
+                timeout,
+                onTimeout: (sink) {
+                  diagnostic.end(DiagnosticOutcome.timeout);
+                  sink.addError(noReply);
+                },
+              );
+      } else {
+        // 没开流,或者中转不认流式:收完整段按非流式解析
+        final raw = await readAll(resp);
+        final json = _tryJson(raw);
+        final text = parseResponse(json);
+        if (text.isNotEmpty ||
+            !stream ||
+            (!raw.contains('data:') &&
+                !(newlineDelimited && raw.trim().contains('\n')))) {
+          diagnostic.firstEvent();
+          diagnostic.end(
+            json == null
+                ? DiagnosticOutcome.malformed
+                : text.isEmpty
+                ? DiagnosticOutcome.empty
+                : DiagnosticOutcome.ok,
+          );
+          yield (text: text, reasoning: '');
+          return;
+        }
+        // 类型写着 json、身子却是一串 SSE 帧:按帧收,只是整段一起到
+        lines = Stream.fromIterable(const LineSplitter().convert(raw));
       }
-      final d = parseDelta(frame);
-      if (d.text.isEmpty && d.reasoning.isEmpty) continue;
-      text.write(d.text);
-      reasoning.write(d.reasoning);
-      final now = DateTime.now().millisecondsSinceEpoch;
-      if (now - lastFrame < _frameMs) continue;
-      lastFrame = now;
+
+      final text = StringBuffer();
+      final reasoning = StringBuffer();
+      var lastFrame = 0;
+      var terminal = false;
+      await for (final line in lines) {
+        // `event:` 行与 `:` 心跳不看:三家的 data 自带类型
+        if (!newlineDelimited && !line.startsWith('data:')) continue;
+        final data = newlineDelimited ? line.trim() : line.substring(5).trim();
+        if (data.isEmpty) continue;
+        diagnostic.firstEvent();
+        if (data == '[DONE]') {
+          terminal = true;
+          continue;
+        }
+        final frame = _tryJson(data);
+        if (frame == null) diagnostic.malformedFrames++;
+        if (!terminal && frame is Map) {
+          final choices = frame['choices'] ?? frame['candidates'];
+          terminal =
+              frame['done'] == true ||
+              frame['type'] == 'message_stop' ||
+              frame['type'] == 'response.completed' ||
+              (choices is List &&
+                  choices.any(
+                    (item) =>
+                        item is Map &&
+                        (item['finish_reason'] != null ||
+                            item['finishReason'] != null),
+                  ));
+        }
+        // Claude 的报错是流中间的一帧,不是 HTTP 状态码
+        if (frame is Map &&
+            (frame['error'] != null ||
+                frame['type'] == 'error' ||
+                frame['type'] == 'response.failed')) {
+          diagnostic.end(DiagnosticOutcome.remoteError);
+          throw AgentFailure(endpoint.redactSecrets(data));
+        }
+        final d = parseDelta(frame);
+        if (d.text.isEmpty && d.reasoning.isEmpty) continue;
+        text.write(d.text);
+        reasoning.write(d.reasoning);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (now - lastFrame < _frameMs) continue;
+        lastFrame = now;
+        yield (text: text.toString(), reasoning: reasoning.toString());
+      }
+      diagnostic.end(
+        text.isEmpty && reasoning.isEmpty
+            ? (diagnostic.malformedFrames > 0
+                  ? DiagnosticOutcome.malformed
+                  : DiagnosticOutcome.empty)
+            : terminal
+            ? DiagnosticOutcome.ok
+            : DiagnosticOutcome.endedWithoutMarker,
+      );
+      // 收尾补一帧:最后几个字多半还卡在上面那道攒帧里
       yield (text: text.toString(), reasoning: reasoning.toString());
-    }
-    // 收尾补一帧:最后几个字多半还卡在上面那道攒帧里
-    yield (text: text.toString(), reasoning: reasoning.toString());
+    });
   }
 
   /// 拉模型列表。失败抛 [AgentFailure],内容是原始错误。

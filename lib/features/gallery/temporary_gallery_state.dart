@@ -146,6 +146,15 @@ final temporaryReadyProvider = FutureProvider.autoDispose.family<void, String>(
   (ref, canvas) =>
       ref.watch(appStoresProvider).temporaryGallery.open(canvas: canvas),
 );
+
+// Check existing sessions once even if the active canvas uses a permanent
+// gallery. Merely showing the recovery offer must not visit a canvas.
+final temporaryRecoveryScanProvider = FutureProvider<void>((ref) async {
+  final store = ref.watch(appStoresProvider).temporaryGallery;
+  if (await store.root.exists() && ref.mounted) {
+    await store.open(markUsed: false);
+  }
+});
 final temporaryRevisionProvider = NotifierProvider<TemporaryRevision, int>(
   TemporaryRevision.new,
 );

@@ -95,7 +95,7 @@ class _SetupState extends ConsumerState<_Setup> {
     final quote = ref.watch(botImagePriceProvider(sent.params.model));
     final free = quote?.free ?? (cost == 0 && vibeFee == 0);
     final costText =
-        quote?.forCount(n) ??
+        quote?.forCount(n, l) ??
         (free
             ? l.free
             : n > 0
@@ -212,9 +212,13 @@ class _SetupState extends ConsumerState<_Setup> {
                       (quote == null ? !free : (quote.yuan ?? 0) > 0)) {
                     final ok = await confirmDialog(
                       context,
-                      title: quote == null ? l.infiniteLoopTitle : '无限循环生成',
+                      title: quote == null
+                          ? l.infiniteLoopTitle
+                          : l.relayContinuousTitle,
                       message: quote != null
-                          ? '每张按 ${formatRelayPrice(quote.yuan!)} 计费，将持续生成直到停止。'
+                          ? l.relayContinuousCharge(
+                              formatRelayPrice(quote.yuan!, l),
+                            )
                           : vibeFee > 0
                           ? l.infiniteLoopBodyFee(cost, vibeFee)
                           : l.infiniteLoopBody(cost),

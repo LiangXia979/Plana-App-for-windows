@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import '../store/app_stores.dart';
+import '../platform/diagnostic_operation.dart';
 
 const kNetworkProxyKey = 'network_proxy';
 const kDefaultNetworkProxyAddress = 'http://127.0.0.1:7890';
@@ -29,9 +31,7 @@ class NetworkProxySettings {
     final value = input.trim();
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'http') {
-      throw const FormatException(
-        '请填写 http://主机:端口，使用 Clash 的 HTTP / Mixed 端口',
-      );
+      throw FormatException(l10nNow.proxyHttpAddress);
     }
     // Explicit port prevents a pasted dashboard/subscription URL silently using 80.
     final explicitPort = RegExp(r':(\d+)/?$').firstMatch(value);
@@ -44,7 +44,7 @@ class NetworkProxySettings {
         uri.port < 1 ||
         uri.port > 65535 ||
         !RegExp(r'^[a-zA-Z0-9.\-\[\]:]+$').hasMatch(uri.host)) {
-      throw const FormatException('地址需包含主机和 1–65535 的端口，不含路径、账号或密码');
+      throw FormatException(l10nNow.proxyInvalidPort);
     }
     final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
     return 'http://$host:${uri.port}';
@@ -93,6 +93,29 @@ class NetworkProxySettings {
     if (bypassLocal && isLocalProxyDestination(uri.host)) return 'DIRECT';
     // Never silently bypass a selected proxy on connection failure.
     return directive;
+  }
+}
+
+DiagnosticRoute diagnosticRouteFor(Uri uri) {
+  try {
+    final override = HttpOverrides.current;
+    if (override != null && override is! NetworkProxyOverrides) {
+      return DiagnosticRoute.unknown;
+    }
+    final settings = override is NetworkProxyOverrides
+        ? override.settings
+        : const NetworkProxySettings();
+    final decision = settings.findProxy(uri);
+    if (decision == 'DIRECT') {
+      return settings.enabled
+          ? DiagnosticRoute.localBypass
+          : DiagnosticRoute.direct;
+    }
+    return settings.enabled
+        ? DiagnosticRoute.configuredProxy
+        : DiagnosticRoute.environmentProxy;
+  } catch (_) {
+    return DiagnosticRoute.unknown;
   }
 }
 
@@ -209,6 +232,10 @@ Future<String> testNetworkProxy(
   SecurityContext? securityContext,
 }) async {
   final validated = settings.validated();
+  final diagnostic = DiagnosticOperation(
+    DiagnosticKind.proxyProbe,
+    route: DiagnosticRoute.configuredProxy,
+  )..start(DiagnosticPhase.request);
   final client =
       NetworkProxyOverrides(validated).createHttpClient(securityContext)
         ..findProxy = ((_) => validated.directive)
@@ -221,19 +248,39 @@ Future<String> testNetworkProxy(
       request.followRedirects = false;
       final response = await request.close();
       await response.drain<void>();
+      diagnostic.end(
+        response.statusCode == 407
+            ? DiagnosticOutcome.proxyAuth
+            : DiagnosticOutcome.ok,
+        status: response.statusCode,
+      );
       if (response.statusCode == 407) {
-        return '代理要求身份验证；请使用无需账号密码的本机 HTTP / Mixed 端口。';
+        return l10nNow.proxyAuthRequired;
       }
-      return '已通过代理收到目标响应（HTTP ${response.statusCode}）。这不代表账号或生成可用。';
+      return l10nNow.proxyProbeResponse(response.statusCode);
     })().timeout(timeout);
-  } on TimeoutException {
-    return '连接超时，请检查 Clash 是否运行、端口及节点是否可用。';
-  } on SocketException {
-    return '无法连接，请检查 Clash 是否运行、HTTP / Mixed 地址与端口是否正确。';
-  } on HandshakeException {
-    return '安全连接失败，请检查节点和证书；未跳过证书验证。';
-  } on HttpException {
-    return '代理未能建立连接，请检查 HTTP / Mixed 端口、节点及代理认证设置。';
+  } on TimeoutException catch (error) {
+    diagnostic.fail(error);
+    return l10nNow.proxyProbeTimeout;
+  } on SocketException catch (error) {
+    diagnostic.fail(error);
+    return l10nNow.proxyProbeOffline;
+  } on HandshakeException catch (error) {
+    diagnostic.fail(error);
+    return l10nNow.proxyProbeTls;
+  } on HttpException catch (error) {
+    // Dart rejects a failed CONNECT before exposing an HttpClientResponse.
+    if (RegExp(
+      r'failed to establish tunnel \(407(?:\s|\))',
+    ).hasMatch(error.message.toLowerCase())) {
+      diagnostic.end(DiagnosticOutcome.proxyAuth, status: 407);
+      return l10nNow.proxyAuthRequired;
+    }
+    diagnostic.fail(error);
+    return l10nNow.proxyProbeFailed;
+  } catch (error) {
+    diagnostic.fail(error);
+    rethrow;
   } finally {
     client.close(force: true);
   }

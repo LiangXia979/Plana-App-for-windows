@@ -2,6 +2,7 @@ import '../../core/util/log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import '../../core/platform/session_history.dart';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -109,18 +110,34 @@ class GalleryStore {
   static final _seqRe = RegExp(r'^gen(\d+)$');
 
   Future<void> load() async {
+    final history = SessionHistory.current;
+    final clock = history == null ? null : (Stopwatch()..start());
+    var outcome = 'failed';
+    try {
+      outcome = await _loadIndex();
+    } finally {
+      history?.finishTiming(
+        GalleryTiming.historyLoad,
+        clock!.elapsed,
+        initialResults.length,
+        outcome: outcome,
+      );
+    }
+  }
+
+  Future<String> _loadIndex() async {
     try {
       await _imagesDir.create(recursive: true);
       await _thumbsDir.create(recursive: true);
       await _inputsDir.create(recursive: true);
       if (!await _indexFile.exists()) {
         await _rebuildFromDisk(); // 索引缺失但图还在(如首次升级/被误删)
-        return;
+        return 'index-missing';
       }
       final j = await _readIndexInBackground(_indexFile.path);
       if (j is! Map) {
         await _rebuildFromDisk();
-        return;
+        return 'index-rebuilt';
       }
       seq = (j['seq'] as num?)?.toInt() ?? 0;
       initialSelectedId = j['selectedId'] as String?;
@@ -164,9 +181,11 @@ class GalleryStore {
         }
       }
       await _includeUnindexedImages();
+      return 'ok';
     } catch (e) {
       logd('[gallery-store] 索引载入失败,改从目录重建: $e');
       await _rebuildFromDisk();
+      return 'index-rebuilt';
     }
   }
 
@@ -773,9 +792,16 @@ class GalleryStore {
 
   Future<({Uint8List bytes, bool jpeg})> _makeThumb(Uint8List bytes) {
     final lane = _nextThumbLane++ % _thumbLanes.length;
+    final history = SessionHistory.current;
+    history?.beginThumbnail();
     final work = _thumbLanes[lane].then((_) => makeThumb(bytes));
     // Release the decoding lane before waiting for the serialized disk writer.
-    _thumbLanes[lane] = work.then<void>((_) {}, onError: (Object _) {});
+    _thumbLanes[lane] = work.then<void>(
+      (_) => history?.endThumbnail(failed: false),
+      onError: (Object _) {
+        history?.endThumbnail(failed: true);
+      },
+    );
     return work;
   }
 

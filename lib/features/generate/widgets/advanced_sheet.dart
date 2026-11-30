@@ -81,6 +81,16 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    ref.listen(generateProvider.select((s) => s.params.model), (_, model) {
+      // A picker model change is immediate; keep the sheet's unsaved parameter edits.
+      final actual = ref.read(generateProvider).params;
+      _set(
+        draft
+            .rememberModalSampling()
+            .copyWith(model: model, naiEffort: actual.naiEffort)
+            .recallModalSampling(),
+      );
+    });
     final isAnima = isAnimaModel(draft.model);
     final isKrea = isKreaModel(draft.model);
     // Show the effective values while retaining the user's editable High settings.
@@ -115,9 +125,9 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
             children: [
               // 预设选择即时生效(全局偏好,不随「恢复默认/确认」走草稿)。
               if (!draft.isNaiMedium) ...[
-                _SectionLabel('提示词预设'),
+                _SectionLabel(context.l10n.promptPresets),
                 const SizedBox(height: 10),
-                _PresetRow(model: draft.model),
+                const _PresetRow(),
                 const SizedBox(height: 4),
                 Text(
                   l10nNow.promptPresetsHelp,
@@ -715,83 +725,30 @@ class _SelectTile extends StatelessWidget {
   }
 }
 
-/// 预设切换行:下拉单选即时生效(自定义多了 chip 行放不下,用户定稿下拉)
-/// + 尾部「管理」进独立管理页。
 class _PresetRow extends ConsumerWidget {
-  const _PresetRow({required this.model});
-
-  /// 当前(草稿里的)模型 —— 内置档按系列过滤要用。
-  final String model;
+  const _PresetRow();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = context.scheme;
-    final s = ref.watch(promptPresetsProvider).value;
-    if (s == null) return const SizedBox(height: 44);
-    // V5 与 4.5 的内置档是两套文本,各只在自己那边出现;自定义档两边都留。
-    final visible = promptPresetsForModel(s.presets, model);
-    // 存的那个档在当前模型下可能根本不在列表里(切了模型、档没跟着换)。
-    // 这里只是**显示**成同强度的那一档 —— 真正落地由 _applyPreset 再算一次,
-    // 不在这儿写回:草稿里的模型用户还可能取消。
-    final activeId = remapPromptPresetId(
-      ref.watch(activePromptPresetIdProvider),
-      s.presets,
-      model,
-    );
-    return Row(
-      children: [
-        Expanded(
-          // DropdownButton 受控 value(FormField 版的 value 已弃用且替代品
-          // 不响应外部变化):管理页改名/删除回落后,返回时显示自动跟随。
-          child: InputDecorator(
-            decoration: InputDecoration(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
-            ),
-            child: DropdownButton<String>(
-              value: activeId,
-              isExpanded: true,
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              borderRadius: BorderRadius.circular(12),
-              style: context.texts.bodyMedium!.copyWith(
-                color: scheme.onSurface,
-              ),
-              items: [
-                for (final p in visible)
-                  DropdownMenuItem(
-                    value: p.id,
-                    child: Text(
-                      presetDisplayName(context.l10n, p),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (id) {
-                if (id == null) return;
-                Haptics.selection();
-                ref.read(promptPresetsProvider.notifier).setActive(id);
-              },
+    final active = ref.watch(activePromptPresetProvider);
+    return OutlinedButton(
+      onPressed: () => showPromptPresetManager(context),
+      child: Row(
+        children: [
+          const Icon(Icons.bookmark_outline, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              active == null
+                  ? context.l10n.modelPresetNone
+                  : presetDisplayName(context.l10n, active),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-        ),
-        const SizedBox(width: 6),
-        IconButton(
-          tooltip: context.l10n.managePresets,
-          visualDensity: VisualDensity.compact,
-          onPressed: () => Navigator.of(
-            context,
-          ).push(sharedAxisRoute(const PromptPresetManagePage())),
-          icon: Icon(Icons.edit_note, size: 22, color: scheme.onSurfaceVariant),
-        ),
-      ],
+          Text(context.l10n.managePresets),
+          const Icon(Icons.chevron_right, size: 18),
+        ],
+      ),
     );
   }
 }

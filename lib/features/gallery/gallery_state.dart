@@ -9,6 +9,7 @@ import '../../core/store/inpaint_history_cleanup.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/store/date_album.dart';
 import '../../core/store/storage_settings.dart';
+import '../../core/platform/generation_trace.dart';
 import '../generate/models.dart' show GenerateState;
 import '../generate/generation_controller.dart'
     show genNoticeProvider, generationProvider;
@@ -498,6 +499,10 @@ class GalleryNotifier extends Notifier<GalleryState> {
             .read(albumsProvider.notifier)
             .organize({r.id}, {target.albumId!});
       } catch (_) {
+        GenerationTrace.current?.mark('storage-warning', {
+          'reason': 'album-assignment',
+          'inGallery': true,
+        });
         actual = const GallerySaveTarget.all();
         ref.read(genNoticeProvider.notifier).show(l10nNow.savedAllAlbumFailed);
       }
@@ -524,6 +529,10 @@ class GalleryNotifier extends Notifier<GalleryState> {
             .desktopOutput
             .save(r, albumId: actual.albumId);
       } catch (_) {
+        GenerationTrace.current?.mark('storage-warning', {
+          'reason': 'output-export',
+          'inGallery': true,
+        });
         if (ref.mounted && state.results.any((e) => e.id == r.id)) {
           ref
               .read(genNoticeProvider.notifier)

@@ -1,18 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/theme_settings.dart';
+import '../../../l10n/l10n.dart';
 import '../../editor/editor_models.dart' show draftOf, outputOf, pickEditorText;
 import '../../generate/generate_state.dart';
 import '../../generate/models.dart'
     show GenProvider, GenerateState, providerOfModel;
-import '../tag_models.dart'
-    show TagCategory, TagEntry, appendTagPositivesFolded;
+import '../tag_models.dart' show TagCategory, TagEntry, appendTagPositives;
 import 'codex_char_split.dart';
 import 'codex_models.dart';
 
 /// 把一条法典词条追加进创作页,返回角色卡的落地情况(供调用方措辞)。
 ///
-/// 默认创建命名分区；显式导入主提示词时将完整内容作为命名块追加到末尾，
-/// 保留主提示词已有的权重、禁用和折叠草稿。
+/// 默认创建命名分区。显式追加时保留主提示词原有的权重、禁用和折叠草稿。
 ///
 /// 角色段有**两种**来源,都要认:
 ///  ① 数据源的 `characterPrompts` 字段([CodexEntry.characters])—— 这是主流,
@@ -31,6 +31,7 @@ import 'codex_models.dart';
   bool asSection = true,
 }) {
   final gen = ref.read(generateProvider);
+  final asBlocks = ref.read(themeSettingsProvider).foldLibraryImports;
   final isNai = providerOfModel(gen.params.model) == GenProvider.nai;
   // An explicit main-prompt import contains all tags and never creates a section.
   if (!asSection) {
@@ -38,7 +39,7 @@ import 'codex_models.dart';
       e.tags,
       ...e.characters.map((c) => c.prompt),
     ].where((s) => s.trim().isNotEmpty).join(', ');
-    return _codexFoldInto(ref, e, content, gen);
+    return _appendCodexToMain(ref, e, content, gen, asBlocks: asBlocks);
   }
   void put(String content) => _codexSectionInto(ref, e, content);
 
@@ -70,18 +71,30 @@ import 'codex_models.dart';
   put(base);
 
   if (!hasChars) return (added: 0, dropped: 0);
-  final added = ref.read(generateProvider.notifier).addCharactersFilled([
-    for (final c in chars)
-      (
-        name: c.index > 0 ? '角色 ${c.index}' : '角色',
+  final title = e.title.trim();
+  String characterName(int slot, int ordinal) {
+    if (asBlocks || title.isEmpty) {
+      return slot > 0 ? l10nNow.charRangeLabel('$slot') : l10nNow.refCharacter;
+    }
+    if (chars.length == 1) return title;
+    final number = slot > 0 ? slot : ordinal + 1;
+    return '$title · ${l10nNow.charRangeLabel('$number')}';
+  }
+
+  final added = ref.read(generateProvider.notifier).addEntryCharacters([
+    for (final (i, c) in chars.indexed)
+      TagEntry(
+        id: 'codex_${e.id}:char${i + 1}',
+        category: TagCategory.character,
+        name: characterName(c.index, i),
         positive: c.positive,
         negative: c.negative,
       ),
-  ]);
+  ]).length;
   return (added: added, dropped: chars.length - added);
 }
 
-/// 一段内容自成一格(不折叠),使用词条名称。空段跳过。
+/// 公共提示词使用词条名称新建分区。空段跳过。
 void _codexSectionInto(WidgetRef ref, CodexEntry e, String content) {
   if (content.trim().isEmpty) return;
   ref.read(generateProvider.notifier).addEntrySections([
@@ -94,14 +107,14 @@ void _codexSectionInto(WidgetRef ref, CodexEntry e, String content) {
   ]);
 }
 
-/// 把一段内容作为**命名折叠组**追加进主提示词(复用灵感页同一条链路:草稿带回
-/// 既有禁用/折叠,定稿由 outputOf 导出,两者同写)。空段直接跳过。
-({int added, int dropped}) _codexFoldInto(
+/// Append only the incoming entry in the chosen style, keeping the existing draft.
+({int added, int dropped}) _appendCodexToMain(
   WidgetRef ref,
   CodexEntry e,
   String content,
-  GenerateState gen,
-) {
+  GenerateState gen, {
+  required bool asBlocks,
+}) {
   if (content.trim().isEmpty) return (added: 0, dropped: 0);
   final entry = TagEntry(
     id: 'codex_${e.id}',
@@ -109,10 +122,9 @@ void _codexSectionInto(WidgetRef ref, CodexEntry e, String content) {
     name: e.title,
     positive: content,
   );
-  final draft = appendTagPositivesFolded(
-    pickEditorText(gen.promptRaw, gen.prompt),
-    [entry],
-  );
+  final draft = appendTagPositives(pickEditorText(gen.promptRaw, gen.prompt), [
+    entry,
+  ], asBlocks: asBlocks);
   final positive = outputOf(draft);
   ref
       .read(generateProvider.notifier)

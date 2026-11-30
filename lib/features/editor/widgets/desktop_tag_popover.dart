@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-enum DesktopPopoverPlacement { below, token, side, block }
+enum DesktopPopoverPlacement { below, token, side, block, blockSide }
 
 /// Anchors editor controls in the overlay without changing the sidebar layout.
 class DesktopTagPopover extends StatefulWidget {
@@ -151,6 +151,7 @@ class _DesktopTagPopoverState extends State<DesktopTagPopover> {
                 Offset.zero & info.childSize,
               );
               var visible = viewport;
+              Rect? sidebarViewport;
               var current = this.context;
               // The active card can extend underneath fixed sidebar headers/footers.
               while (true) {
@@ -160,18 +161,22 @@ class _DesktopTagPopoverState extends State<DesktopTagPopover> {
                 );
                 if (scrollable == null) break;
                 final box = scrollable.context.findRenderObject();
-                if (box is RenderBox &&
-                    box.hasSize &&
-                    scrollable.position.hasContentDimensions &&
-                    scrollable.position.maxScrollExtent >
-                        scrollable.position.minScrollExtent) {
-                  visible = visible.intersect(
-                    relative(box.localToGlobal(Offset.zero) & box.size),
+                if (box is RenderBox && box.hasSize) {
+                  final bounds = relative(
+                    box.localToGlobal(Offset.zero) & box.size,
                   );
+                  sidebarViewport = bounds;
+                  if (scrollable.position.hasContentDimensions &&
+                      scrollable.position.maxScrollExtent >
+                          scrollable.position.minScrollExtent) {
+                    visible = visible.intersect(bounds);
+                  }
                 }
                 current = scrollable.context;
               }
               final placement = widget.placement;
+              final pinnedBlock =
+                  placement == DesktopPopoverPlacement.blockSide;
               if (widget.followAnchor &&
                   !visible.overlaps(
                     (placement == DesktopPopoverPlacement.side ? host : anchor)
@@ -189,7 +194,7 @@ class _DesktopTagPopoverState extends State<DesktopTagPopover> {
                   widget.maxPanelHeight,
                   widget.avoidAnchor,
                   placement,
-                  host,
+                  pinnedBlock ? sidebarViewport ?? host : host,
                   visible,
                   chipRows == null ? null : relative(chipRows),
                 ),
@@ -204,7 +209,8 @@ class _DesktopTagPopoverState extends State<DesktopTagPopover> {
                         borderRadius: BorderRadius.circular(
                           placement == DesktopPopoverPlacement.token
                               ? 28
-                              : placement == DesktopPopoverPlacement.block
+                              : placement == DesktopPopoverPlacement.block ||
+                                    pinnedBlock
                               ? 18
                               : 12,
                         ),
@@ -254,7 +260,12 @@ class _TagPopoverLayout extends SingleChildLayoutDelegate {
   final bool avoidAnchor;
   static const margin = 8.0;
   // Includes the inset between the editor and its sidebar card border.
-  static const sideGap = 16.0;
+  double get sideGap =>
+      placement == DesktopPopoverPlacement.blockSide ? margin : 16.0;
+
+  bool get atSide =>
+      placement == DesktopPopoverPlacement.side ||
+      placement == DesktopPopoverPlacement.blockSide;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
@@ -268,7 +279,7 @@ class _TagPopoverLayout extends SingleChildLayoutDelegate {
         availableWidth,
         math.max(0.0, host.width - margin),
       );
-    } else if (placement == DesktopPopoverPlacement.side) {
+    } else if (atSide) {
       // Prefer the outer side. With a narrow window, use the free space on
       // either side if it can hold a readable list, or fit inside the window.
       final room =
@@ -293,7 +304,7 @@ class _TagPopoverLayout extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size childSize) {
     double fit(double value, double min, double max) =>
         value.clamp(min, math.max(min, max)).toDouble();
-    if (placement == DesktopPopoverPlacement.side) {
+    if (atSide) {
       final right = host.right + sideGap;
       final left = host.left - sideGap - childSize.width;
       // Reserve room for a full list, so results of different lengths share

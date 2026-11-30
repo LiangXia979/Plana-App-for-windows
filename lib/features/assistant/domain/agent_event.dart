@@ -1,8 +1,9 @@
+import '../../../core/util/runtime_diagnostics.dart' show DiagnosticHttpError;
 export '../../../core/net/agent_stream.dart'
     show AgentEvent, AgentToolCall, AgentToolResult, AgentDelta, AgentDone;
 
 /// 一轮失败。[message] 是原始错误内容(上游状态码 + 原文、异常原文),界面原样显示。
-class AgentFailure implements Exception {
+class AgentFailure implements DiagnosticHttpError {
   AgentFailure(this.message, {this.status, this.retryable = true});
 
   /// HTTP 状态码 + 响应原文。原文过长时截断,免得一整页 HTML 进对话存档。
@@ -21,6 +22,7 @@ class AgentFailure implements Exception {
   static const kMaxBody = 4000;
 
   final String message;
+  @override
   final int? status;
 
   /// 降级重试有没有用。后端已经重掷过的拒绝、后端自己拒掉的请求为 false。

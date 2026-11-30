@@ -51,7 +51,7 @@ class _PromptInlineNameState extends ConsumerState<PromptInlineName> {
   final _controller = TextEditingController();
   final _focus = FocusNode(debugLabel: 'Prompt name');
   late final EditorSessions _sessions;
-  ({ValueChanged<String> save, String fallback})? _edit;
+  ({ValueChanged<String> save, String fallback, String initial})? _edit;
   bool _compositionEnter = false;
 
   bool get _composing =>
@@ -85,7 +85,11 @@ class _PromptInlineNameState extends ConsumerState<PromptInlineName> {
       selection: TextSelection(baseOffset: 0, extentOffset: widget.name.length),
     );
     _compositionEnter = false;
-    final edit = (save: widget.onRename, fallback: widget.fallbackName);
+    final edit = (
+      save: widget.onRename,
+      fallback: widget.fallbackName,
+      initial: widget.name,
+    );
     setState(() => _edit = edit);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _edit != edit) return;
@@ -110,7 +114,7 @@ class _PromptInlineNameState extends ConsumerState<PromptInlineName> {
     // especially after Escape.
     setState(() => _edit = null);
     _focus.unfocus();
-    if (save) {
+    if (save && _controller.text != edit.initial) {
       final value = _controller.text.trim();
       edit.save(value.isEmpty ? edit.fallback : value);
     }

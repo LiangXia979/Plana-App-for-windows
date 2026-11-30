@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../util/runtime_diagnostics.dart';
+import 'session_history.dart';
+import 'windows_incident_report.dart';
 
 final windowsDiagnostics = WindowsDiagnostics();
 final windowsDiagnosticsProvider = Provider((ref) => windowsDiagnostics);
@@ -16,7 +21,13 @@ class WindowsDiagnostics extends ChangeNotifier {
   Directory? _directory;
   bool _enabled = false;
   bool _busy = false;
+  bool _dumpEnabled = false;
+  bool get dumpEnabled => _dumpEnabled;
+  bool _recentEnabled = false;
+  String? _session;
+  SessionHistory? _history;
   bool get enabled => _enabled;
+  bool get recentEnabled => _recentEnabled;
   bool get busy => _busy;
 
   Future<void> _readStatus() async {
@@ -27,13 +38,56 @@ class WindowsDiagnostics extends ChangeNotifier {
     }
     _directory = Directory(path);
     _enabled = status?['enabled'] == true;
+    _dumpEnabled = status?['dumpEnabled'] == true;
+    _recentEnabled = status?['recentEnabled'] == true;
+    final id = status?['session'];
+    _session = id is String && SessionHistory.validId.hasMatch(id) ? id : null;
+  }
+
+  void _startHistory() {
+    _stopHistory();
+    final id = _session;
+    if (!_recentEnabled || id == null) return;
+    final journal = SessionHistory(
+      Directory(p.join(_directory!.parent.path, 'recent-sessions')),
+      id,
+    );
+    _history = SessionHistory.current = journal;
+    WidgetsBinding.instance.addSemanticsEnabledListener(
+      journal.semanticsChanged,
+    );
+    journal.semanticsChanged();
+    unawaited(journal.identify(Platform.resolvedExecutable));
+  }
+
+  void _stopHistory() {
+    final history = _history;
+    if (history == null) return;
+    WidgetsBinding.instance.removeSemanticsEnabledListener(
+      history.semanticsChanged,
+    );
+    if (identical(history, SessionHistory.current)) {
+      SessionHistory.current = null;
+    }
+    _history = null;
+  }
+
+  @override
+  void dispose() {
+    _stopHistory();
+    super.dispose();
   }
 
   Future<void> initialize() async {
     try {
       await _readStatus();
+      _startHistory();
       if (_enabled) {
-        RuntimeDiagnostics.initialize(directory: _directory, shareable: true);
+        RuntimeDiagnostics.initialize(
+          directory: _directory,
+          shareable: true,
+          windowsSession: _session,
+        );
       }
     } on Exception {
       // Even a missing channel or inaccessible profile must allow startup.
@@ -58,6 +112,7 @@ class WindowsDiagnostics extends ChangeNotifier {
         final log = RuntimeDiagnostics.initialize(
           directory: directory,
           shareable: true,
+          windowsSession: _session,
         );
         if (log == null) {
           // Keep the switch aligned with the runner even if rolling back also
@@ -76,6 +131,87 @@ class WindowsDiagnostics extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  Future<void> setRecentEnabled(bool value) async {
+    if (_busy) return;
+    _busy = true;
+    notifyListeners();
+    try {
+      await logDirectory();
+      await _channel.invokeMethod<void>('setRecentEnabled', value);
+      _recentEnabled = value;
+      if (value) {
+        _startHistory();
+      } else {
+        _stopHistory();
+      }
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setDumpEnabled(bool value) async {
+    if (_busy) return;
+    _busy = true;
+    notifyListeners();
+    try {
+      await _channel.invokeMethod<void>('setDumpEnabled', value);
+      _dumpEnabled = value;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<WindowsIncidentReport?> claimInterruptedSession() async {
+    if (!_recentEnabled || _directory == null) return null;
+    final id = await _channel.invokeMethod<String>('claimInterruptedSession');
+    if (id == null || !SessionHistory.validId.hasMatch(id) || id == _session) {
+      return null;
+    }
+    return WindowsIncidentReport(_directory!, id);
+  }
+
+  Future<({int total, int cleanable, int failed})> storageUsage({
+    bool clean = false,
+  }) async {
+    final usage = await _channel.invokeMapMethod<String, int>(
+      clean ? 'cleanDiagnosticStorage' : 'diagnosticStorage',
+    );
+    return (
+      total: usage?['total'] ?? 0,
+      cleanable: usage?['cleanable'] ?? 0,
+      failed: usage?['failed'] ?? 0,
+    );
+  }
+
+  Future<WindowsIncidentReport?> currentReport() async {
+    await _readStatus();
+    final id = _session;
+    return id == null
+        ? null
+        : WindowsIncidentReport(_directory!, id, isCurrent: true);
+  }
+
+  Future<WindowsIncidentReport?> previousReport() async {
+    final logs = await logDirectory();
+    final id = await _channel.invokeMethod<String>('previousSession');
+    if (id == null || !SessionHistory.validId.hasMatch(id) || id == _session) {
+      return null;
+    }
+    return WindowsIncidentReport(logs, id);
+  }
+
+  Future<List<WindowsIncidentReport>> previousReports() async {
+    final logs = await logDirectory();
+    final ids = await _channel.invokeListMethod<String>('previousSessions');
+    return [
+      for (final id in ids ?? const <String>[])
+        if (id != _session && SessionHistory.validId.hasMatch(id))
+          WindowsIncidentReport(logs, id),
+    ];
   }
 
   Future<List<String>> displayAdapters() async {

@@ -20,11 +20,6 @@ class _Presets extends PromptPresetsNotifier {
   @override
   Future<PromptPresetsState> build() async =>
       const PromptPresetsState(presets: kDefaultPromptPresets);
-
-  @override
-  Future<void> setActive(String id) async {
-    ref.read(generateProvider.notifier).setPromptPreset(id);
-  }
 }
 
 void main() {
@@ -524,6 +519,65 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Curated PNG imports its negative-only preset onto the canvas and undo preserves its saved pair',
+    (tester) async {
+      const model = 'NAI 4.5 Curated';
+      final selection = const OfficialPromptChoice(
+        model,
+        'standard',
+        'light',
+      ).id;
+      final incoming = const OfficialPromptChoice(model, 'none', 'humanFocus');
+      final baked = applyPromptPreset(
+        incoming.preset,
+        'garden, text: Hello',
+        'rain',
+      );
+      final hints = promptPresetTagHints(incoming.id);
+      metadata = (await tester.runAsync(
+        () => writeImageMetadataPng(
+          plain,
+          source: 'NovelAI Diffusion V4.5 C02D4F98',
+          comment: {
+            'prompt': baked.positive,
+            'uc': baked.negative,
+            'tag_hint_qt': hints.qt,
+            'tag_hint_uc_preset': hints.ucPreset,
+          },
+        ),
+      ))!;
+      await mount(tester);
+      await drain(tester, () => container.read(promptPresetsProvider).hasValue);
+      final gen = container.read(generateProvider.notifier);
+      gen.setModel(model);
+      await tester.runAsync(
+        () =>
+            container.read(promptPresetsProvider.notifier).setActive(selection),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(key('desktop-import-confirm'));
+      await drain(
+        tester,
+        () => find.byType(ImportImagePanel).evaluate().isEmpty,
+      );
+      expect(container.read(generateProvider).prompt, 'garden, text: Hello');
+      expect(container.read(generateProvider).negativePrompt, 'rain');
+      expect(container.read(activePromptPresetIdProvider), incoming.id);
+      expect(
+        container.read(modelPresetMemoryProvider)[model]?.activeId,
+        selection,
+      );
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      expect(container.read(activePromptPresetIdProvider), selection);
+      gen.setModel('NAI 5.0 Full');
+      gen.setModel(model);
+      expect(container.read(activePromptPresetIdProvider), selection);
+      await finish(tester);
+    },
+  );
+
   for (final presetId in ['v5-light', 'v5-standard']) {
     testWidgets(
       'Medium PNG import selects effort without replacing High sampling: $presetId',
@@ -583,6 +637,15 @@ void main() {
           'keep negative',
         );
         expect(container.read(activePromptPresetIdProvider), presetId);
+        expect(
+          container.read(modelPresetMemoryProvider)['NAI 5.0 Full']?.activeId ??
+              'none',
+          'none',
+        );
+        final gen = container.read(generateProvider.notifier);
+        gen.setModel('NAI 4.5 Full');
+        gen.setModel('NAI 5.0 Full');
+        expect(container.read(activePromptPresetIdProvider), 'none');
         await finish(tester);
       },
     );

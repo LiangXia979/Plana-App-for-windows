@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../canvas_state.dart';
+import '../display_names.dart';
 import 'common.dart';
 
 /// A compact canvas switcher above the desktop prompt controls.
@@ -30,6 +31,7 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
   final _menu = MenuController();
   final _menuAnchor = GlobalKey();
   String? _renamingId;
+  String _initialRenameText = '';
   bool _confirmingDelete = false;
   PointerDownEvent? _labelDown;
   ({String id, PointerDownEvent down})? _lastLabelClick;
@@ -105,7 +107,8 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
     if (workspace.activeId == workspace.defaultId || _renamingId != null) {
       return;
     }
-    final name = workspace.active.name;
+    final name = canvasDisplayName(context.l10n, workspace.active.name);
+    _initialRenameText = name;
     // Keep the caret at the leading edge of the selection: a focused field
     // would otherwise scroll a long name to its end as soon as it appears.
     final selection = TextSelection(baseOffset: name.length, extentOffset: 0);
@@ -123,7 +126,9 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
     final id = _renamingId;
     if (id == null) return;
     setState(() => _renamingId = null);
-    if (save) ref.read(canvasWorkspaceProvider.notifier).rename(id, _name.text);
+    if (save && _name.text.trim() != _initialRenameText) {
+      ref.read(canvasWorkspaceProvider.notifier).rename(id, _name.text);
+    }
     if (focusTabs) _tabsFocus.requestFocus();
   }
 
@@ -144,10 +149,13 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
       confirmEmpty: () => mounted
           ? confirmDialog(
               context,
-              title: '删除「${canvas.name}」？',
-              message:
-                  l10nNow.desktopRemoveThisCanvasAndItsSettingsGeneratedImages,
-              confirmLabel: '删除',
+              title: context.l10n.deleteAlbumQ(
+                canvasDisplayName(context.l10n, canvas.name),
+              ),
+              message: context
+                  .l10n
+                  .desktopRemoveThisCanvasAndItsSettingsGeneratedImages,
+              confirmLabel: context.l10n.delete,
             )
           : Future.value(false),
     );
@@ -160,8 +168,8 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
     if (removed == null) return;
     hintSnack(
       context,
-      l10nNow.desktopCanvasDeleted,
-      actionLabel: '撤销',
+      context.l10n.desktopCanvasDeleted,
+      actionLabel: context.l10n.undo,
       onAction: () => canvases.restore(
         removed.canvas,
         removed.index,
@@ -182,14 +190,14 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(l10nNow.desktopCanvasesAndReferences),
+        title: Text(context.l10n.desktopCanvasesAndReferences),
         content: Text(
-          l10nNow.desktopEachCanvasKeepsItsOwnPromptsCharactersPresets,
+          context.l10n.desktopEachCanvasKeepsItsOwnPromptsCharactersPresets,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(l10nNow.desktopGotIt),
+            child: Text(context.l10n.desktopGotIt),
           ),
         ],
       ),
@@ -300,7 +308,7 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
       for (final canvas in workspace.canvases)
         _tabExtent(
           context,
-          canvas.name,
+          canvasDisplayName(context.l10n, canvas.name),
           labelStyle,
           closable: canvas.id != workspace.defaultId,
         ),
@@ -343,18 +351,18 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
                 control: true,
                 shift: true,
               ),
-              child: Text(l10nNow.newCanvas),
+              child: Text(context.l10n.newCanvas),
             ),
             MenuItemButton(
               onPressed: () => createCanvas(duplicate: true),
-              child: Text(l10nNow.desktopDuplicateCurrentCanvas),
+              child: Text(context.l10n.desktopDuplicateCurrentCanvas),
             ),
             MenuItemButton(
               onPressed: workspace.activeId == workspace.defaultId
                   ? null
                   : renameActiveCanvas,
               shortcut: const SingleActivator(LogicalKeyboardKey.f2),
-              child: Text(l10nNow.rename),
+              child: Text(context.l10n.rename),
             ),
             MenuItemButton(
               onPressed: workspace.activeId == workspace.defaultId
@@ -364,17 +372,17 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
                 LogicalKeyboardKey.keyD,
                 control: true,
               ),
-              child: Text(l10nNow.desktopDeleteCurrentCanvas),
+              child: Text(context.l10n.desktopDeleteCurrentCanvas),
             ),
             const Divider(height: 8),
             MenuItemButton(
               onPressed: () => showCanvasHistory(context, workspace.active),
               leadingIcon: const Icon(Icons.history),
-              child: Text(l10nNow.desktopCanvasHistory),
+              child: Text(context.l10n.desktopCanvasHistory),
             ),
             MenuItemButton(
               onPressed: _showSharedInfo,
-              child: Text(l10nNow.desktopCanvasesAndReferences),
+              child: Text(context.l10n.desktopCanvasesAndReferences),
             ),
           ],
           child: SizedBox(
@@ -419,7 +427,10 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
                                   'desktop-canvas-drag-preview',
                                 ),
                                 child: _CanvasTab(
-                                  name: workspace.canvases[index].name,
+                                  name: canvasDisplayName(
+                                    context.l10n,
+                                    workspace.canvases[index].name,
+                                  ),
                                   selected: true,
                                   index: index,
                                   labelStyle: labelStyle,
@@ -440,7 +451,10 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
                               final canvas = workspace.canvases[index];
                               return _CanvasTab(
                                 key: ValueKey('desktop-canvas-${canvas.id}'),
-                                name: canvas.name,
+                                name: canvasDisplayName(
+                                  context.l10n,
+                                  canvas.name,
+                                ),
                                 selected: canvas.id == workspace.activeId,
                                 index: index,
                                 labelStyle: labelStyle,
@@ -463,35 +477,11 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
                     ),
                   ),
                 ),
-                if (workspace.canvases.length > 1)
-                  SizedBox(
-                    width: 36,
-                    child: PopupMenuButton<String>(
-                      key: const ValueKey('desktop-canvas-picker'),
-                      tooltip: l10nNow.switchCanvas,
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.expand_more, size: 20),
-                      initialValue: workspace.activeId,
-                      onSelected: _select,
-                      itemBuilder: (_) => [
-                        for (final canvas in workspace.canvases)
-                          CheckedPopupMenuItem(
-                            value: canvas.id,
-                            checked: canvas.id == workspace.activeId,
-                            child: Text(
-                              canvas.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
                 SizedBox(
                   width: 36,
                   child: IconButton(
                     key: const ValueKey('desktop-canvas-new'),
-                    tooltip: l10nNow.desktopNewCanvasCtrlShiftN,
+                    tooltip: context.l10n.desktopNewCanvasCtrlShiftN,
                     padding: EdgeInsets.zero,
                     icon: const Icon(Icons.add, size: 20),
                     onPressed: createCanvas,

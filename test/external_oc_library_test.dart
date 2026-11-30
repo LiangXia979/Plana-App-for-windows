@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:plana_app/core/net/network_proxy.dart';
 import 'package:plana_app/core/util/runtime_diagnostics.dart';
 import 'package:plana_app/features/inspiration/external/oc_catalog.dart';
+import 'package:plana_app/features/inspiration/external/oc_blocks.dart';
 import 'package:plana_app/features/inspiration/external/oc_browser.dart';
 import 'package:plana_app/features/inspiration/widgets/tag_filter_chips.dart';
 import 'package:plana_app/features/inspiration/external/oc_sources.dart';
@@ -59,6 +60,101 @@ void main() {
     repo.close();
     await dir.delete(recursive: true);
   });
+  test(
+    'blocked characters and authors are excluded in the index before reading any forms',
+    () async {
+      final lazy = OcCatalog.parse({
+        'name': 'Atlas',
+        'releaseId': 'v1',
+        'characters': [
+          {
+            'id': 'c',
+            'name': 'One',
+            'owner': 'First',
+            'formIds': ['f1', 'f2'],
+          },
+          {
+            'id': 'd',
+            'name': 'Two',
+            'owner': 'Shared',
+            'formIds': ['f3'],
+          },
+          {
+            'id': 'e',
+            'name': 'Later',
+            'owner': 'Shared',
+            'formIds': ['f4'],
+          },
+        ],
+        'entries': [
+          for (final id in ['f1', 'f2', 'f3', 'f4'])
+            {
+              'id': id,
+              'name': id,
+              'tags': ['private'],
+            },
+        ],
+      });
+      final source = OcSource(
+        Uri.file('${dir.path}/no-network.json'),
+        'Atlas',
+        lazy,
+        true,
+      );
+      final other = OcSource(
+        Uri.file('${dir.path}/other.json'),
+        'Other',
+        lazy,
+        true,
+      );
+      final rule = const OcBlockRule(
+        characters: {'c': 'Old name'},
+        authors: {'Shared'},
+      );
+      final rules = {source.id: rule};
+      final edited = {
+        '${lazy.characters.first.entryPrefix(source.id)}form': ['custom'],
+      };
+      final shown = matchingOcCharacters(
+        [source, other],
+        search: '',
+        author: null,
+        filter: const InspirationTagFilter(),
+        matchAny: false,
+        favorites: {},
+        tagOverrides: edited,
+        blocks: rules,
+      );
+      expect(shown.map((item) => item.source.id), [
+        other.id,
+        other.id,
+        other.id,
+      ]);
+      expect(source.tagsWithEdits(edited, blocks: rule), isEmpty);
+      expect(other.tagsWithEdits(edited), contains('private'));
+      for (final query in [null, 'Shared', 'One']) {
+        // The visitor's prompt files do not exist. A detail read would fail.
+        final refs = await externalOcReferences(
+          repo,
+          [source],
+          query: query,
+          blocks: rules,
+        );
+        expect(refs[source.id], isEmpty);
+      }
+      final exceptOne = rule.selectCharacters([lazy.characters[1]], false);
+      final savedAgain = OcBlockRule.fromJson(
+        jsonDecode(jsonEncode(exceptOne.toJson())),
+      );
+      expect(savedAgain.hides(lazy.characters[1]), isFalse);
+      expect(savedAgain.hides(lazy.characters.last), isTrue);
+      expect(await repo.characterCover(source, lazy.characters.first), isNull);
+      final restored = rule.selectAuthor('Shared', false);
+      expect(restored.hides(lazy.characters.first), isTrue);
+      expect(restored.hides(lazy.characters.last), isFalse);
+    },
+  );
+
   test(
     'connection failures identify the network stage without recording private input',
     () async {
@@ -478,6 +574,9 @@ void main() {
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         addTearDown(() => server.close(force: true));
         var detailCalls = 0, imageCalls = 0;
+        final png = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jmOQAAAAASUVORK5CYII=',
+        );
         final requests = <String>[];
         server.listen((r) async {
           requests.add(r.uri.path);
@@ -544,8 +643,8 @@ void main() {
                 );
               } else if (r.uri.path.startsWith('/image/')) {
                 imageCalls++;
-                r.response.headers.contentType = ContentType('image', 'png');
-                r.response.add([1, 2, 3]);
+                r.response.headers.contentType = ContentType.binary;
+                r.response.add(png);
               } else {
                 r.response.statusCode = 404;
               }
@@ -595,21 +694,25 @@ void main() {
         final fresh = open();
         addTearDown(fresh.close);
         final actual = (await fresh.sources()).single;
+        final blacklistCover = await fresh.characterCover(
+          actual,
+          actual.catalog.characters.single,
+        );
+        expect(await File(blacklistCover!).readAsBytes(), png);
+        expect(detailCalls, 0);
+        expect(imageCalls, 1);
         final texts = await fresh.referenceEntries(actual);
         expect(texts.single.positive, 'same');
         expect(texts.single.previews, isEmpty);
         expect(detailCalls, 2);
-        expect(imageCalls, 0);
+        expect(imageCalls, 1);
         final cover = await fresh.character(
           actual,
           actual.catalog.characters.single,
           coverEntryId: texts.single.id,
         );
-        expect(await File(cover.single.previews.single).readAsBytes(), [
-          1,
-          2,
-          3,
-        ]);
+        expect(cover.single.previews.single, blacklistCover);
+        expect(await File(cover.single.previews.single).readAsBytes(), png);
         expect(imageCalls, 1);
         final results = await Future.wait([
           for (var i = 0; i < 2; i++)

@@ -54,6 +54,7 @@ app.*.map.json
 # 内部工作文档保留在本地；分发所需的运行库许可证公开。
 docs/*
 !docs/runtime-licenses/
+!docs/drive-vault-v1.md
 recovery-backup-*/
 
 # Local user data and publication work must never be committed.

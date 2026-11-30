@@ -5,63 +5,9 @@ import 'package:material_color_utilities/material_color_utilities.dart'
 
 import '../ui/slide_back_transitions.dart';
 import 'app_skin.dart';
+import 'theme_palette.dart';
 
-/// 浮卡主题的一档主色。主色的色度、明度与蓝色对齐,只换色相;深色底是把
-/// 「夜空」各层转到同一色相。
-class FloatAccent {
-  const FloatAccent(this.key, this.label, this.light, this.dark, this.onDark);
-
-  final String key;
-  final String label;
-
-  /// 浅色主色(上面放白字)
-  final Color light;
-
-  /// 深色主色及其上的字色
-  final Color dark;
-  final Color onDark;
-}
-
-const kFloatBlue = FloatAccent(
-  'blue',
-  '蓝',
-  Color(0xFF1F80C6),
-  Color(0xFF6CB8F6),
-  Color(0xFF06223D),
-);
-
-/// 浮卡档位,按色环排列。
-const floatAccents = <FloatAccent>[
-  FloatAccent(
-    'orange',
-    '橙',
-    Color(0xFFC15F36),
-    Color(0xFFFF966C),
-    Color(0xFF3A1708),
-  ),
-  FloatAccent(
-    'rose',
-    '粉',
-    Color(0xFFBF5A7C),
-    Color(0xFFFA92B2),
-    Color(0xFF391521),
-  ),
-  FloatAccent(
-    'violet',
-    '紫',
-    Color(0xFF896AC7),
-    Color(0xFFC0A3FA),
-    Color(0xFF261B3C),
-  ),
-  kFloatBlue,
-  FloatAccent(
-    'green',
-    '绿',
-    Color(0xFF008D62),
-    Color(0xFF5CC497),
-    Color(0xFF002718),
-  ),
-];
+export 'theme_palette.dart' show FloatAccent, floatAccents, kFloatBlue;
 
 /// 全局主题。当前阶段按用户要求使用 M3 默认配色(基准种子色),
 /// 组件一律走语义角色(primary/surfaceContainer* 等),
@@ -171,7 +117,7 @@ abstract final class AppTheme {
   /// 浮卡浅色卡内凹槽 / 按钮的灰。
   static const Color _floatGrey = Color(0xFFEBEDF0);
 
-  /// 蓝色原样;其余主色容器色取自各自种子,深色底转到各自色相。
+  /// 浮卡的主色、主色容器和卡片来自所选色板。
   /// 第三色(点数胶囊、计数徽章的粉)照种子主题的取法:蓝色取旧版浅蓝档,
   /// 其余取各自种子。
   static ColorScheme _floatScheme(FloatAccent a, bool dark) {
@@ -195,16 +141,17 @@ abstract final class AppTheme {
       seedColor: a.light,
       brightness: brightness,
     );
+    final colors = dark ? a.darkColors : a.lightColors;
     final s = base.copyWith(
-      primary: dark ? a.dark : a.light,
-      onPrimary: dark ? a.onDark : const Color(0xFFFFFFFF),
-      primaryContainer: own.primaryContainer,
-      onPrimaryContainer: own.onPrimaryContainer,
+      primary: colors.primary,
+      onPrimary: colors.onPrimary,
+      primaryContainer: colors.container,
+      onPrimaryContainer: colors.onContainer,
       primaryFixed: own.primaryFixed,
       primaryFixedDim: own.primaryFixedDim,
       onPrimaryFixed: own.onPrimaryFixed,
       onPrimaryFixedVariant: own.onPrimaryFixedVariant,
-      surfaceTint: own.surfaceTint,
+      surfaceTint: colors.primary,
       inversePrimary: dark ? a.light : a.dark,
     );
     if (!dark) return s;
@@ -212,15 +159,15 @@ abstract final class AppTheme {
     return s.copyWith(
       secondary: n(s.secondary),
       onSecondary: n(s.onSecondary),
-      secondaryContainer: n(s.secondaryContainer),
+      secondaryContainer: colors.surface,
       onSecondaryContainer: n(s.onSecondaryContainer),
-      surface: n(s.surface),
-      surfaceBright: n(s.surfaceBright),
-      surfaceContainerLowest: n(s.surfaceContainerLowest),
-      surfaceContainerLow: n(s.surfaceContainerLow),
-      surfaceContainer: n(s.surfaceContainer),
-      surfaceContainerHigh: n(s.surfaceContainerHigh),
-      surfaceContainerHighest: n(s.surfaceContainerHighest),
+      surface: colors.surface,
+      surfaceBright: colors.card,
+      surfaceContainerLowest: colors.card,
+      surfaceContainerLow: colors.card,
+      surfaceContainer: colors.surface,
+      surfaceContainerHigh: colors.surface,
+      surfaceContainerHighest: colors.surface,
       onSurface: n(s.onSurface),
       onSurfaceVariant: n(s.onSurfaceVariant),
       outline: n(s.outline),
@@ -240,17 +187,17 @@ abstract final class AppTheme {
   static final ColorScheme _floatLight =
       ColorScheme.fromSeed(seedColor: kFloatBlue.light).copyWith(
         primary: kFloatBlue.light,
-        onPrimary: const Color(0xFFFFFFFF),
-        primaryContainer: const Color(0xFFCEE5FF),
-        onPrimaryContainer: const Color(0xFF00466E),
+        onPrimary: kFloatBlue.lightColors.onPrimary,
+        primaryContainer: kFloatBlue.lightColors.container,
+        onPrimaryContainer: kFloatBlue.lightColors.onContainer,
         secondary: const Color(0xFF5B6A79),
         onSecondary: const Color(0xFFFFFFFF),
         secondaryContainer: _floatGrey,
         onSecondaryContainer: const Color(0xFF14191F),
-        surface: const Color(0xFFF3F4F6),
-        surfaceBright: const Color(0xFFFFFFFF),
-        surfaceContainerLowest: const Color(0xFFFFFFFF),
-        surfaceContainerLow: const Color(0xFFFFFFFF),
+        surface: kFloatBlue.lightColors.surface,
+        surfaceBright: kFloatBlue.lightColors.card,
+        surfaceContainerLowest: kFloatBlue.lightColors.card,
+        surfaceContainerLow: kFloatBlue.lightColors.card,
         surfaceContainer: _floatGrey,
         surfaceContainerHigh: _floatGrey,
         surfaceContainerHighest: _floatGrey,
@@ -270,19 +217,19 @@ abstract final class AppTheme {
       ).copyWith(
         primary: kFloatBlue.dark,
         onPrimary: kFloatBlue.onDark,
-        primaryContainer: const Color(0xFF004A76),
-        onPrimaryContainer: const Color(0xFFD0E5FD),
+        primaryContainer: kFloatBlue.darkColors.container,
+        onPrimaryContainer: kFloatBlue.darkColors.onContainer,
         secondary: const Color(0xFFAEBDCF),
         onSecondary: const Color(0xFF1F2D3B),
-        secondaryContainer: const Color(0xFF0B1220),
+        secondaryContainer: kFloatBlue.darkColors.surface,
         onSecondaryContainer: const Color(0xFFE6EDF7),
-        surface: const Color(0xFF0B1220),
-        surfaceBright: const Color(0xFF141D2E),
-        surfaceContainerLowest: const Color(0xFF141D2E),
-        surfaceContainerLow: const Color(0xFF141D2E),
-        surfaceContainer: const Color(0xFF0B1220),
-        surfaceContainerHigh: const Color(0xFF0B1220),
-        surfaceContainerHighest: const Color(0xFF0B1220),
+        surface: kFloatBlue.darkColors.surface,
+        surfaceBright: kFloatBlue.darkColors.card,
+        surfaceContainerLowest: kFloatBlue.darkColors.card,
+        surfaceContainerLow: kFloatBlue.darkColors.card,
+        surfaceContainer: kFloatBlue.darkColors.surface,
+        surfaceContainerHigh: kFloatBlue.darkColors.surface,
+        surfaceContainerHighest: kFloatBlue.darkColors.surface,
         onSurface: const Color(0xFFE6EDF7),
         onSurfaceVariant: const Color(0xFF9DAAC0),
         outline: const Color(0xFF718099),
@@ -292,13 +239,36 @@ abstract final class AppTheme {
         inversePrimary: kFloatBlue.light,
       );
 
-  static ThemeData _build(Brightness brightness, Color seedColor) => _theme(
-    _widenSurfaces(
+  static ThemeData _build(Brightness brightness, Color seedColor) {
+    final base = _widenSurfaces(
       ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness),
       seedColor,
       brightness,
-    ),
-  );
+    );
+    final preset = themeSeeds
+        .where((item) => item.color == seedColor)
+        .firstOrNull;
+    if (preset == null) return _theme(base);
+    final dark = brightness == Brightness.dark;
+    final colors = dark ? preset.darkColors : preset.lightColors;
+    return _theme(
+      base.copyWith(
+        primary: colors.primary,
+        onPrimary: colors.onPrimary,
+        primaryContainer: colors.container,
+        onPrimaryContainer: colors.onContainer,
+        // Segmented buttons and tonal actions use the secondary container.
+        secondaryContainer: colors.container,
+        onSecondaryContainer: colors.onContainer,
+        surface: colors.surface,
+        surfaceContainerLow: colors.card,
+        surfaceTint: colors.primary,
+        inversePrimary: dark
+            ? preset.lightColors.primary
+            : preset.darkColors.primary,
+      ),
+    );
+  }
 
   static ThemeData _theme(ColorScheme scheme) {
     return ThemeData(

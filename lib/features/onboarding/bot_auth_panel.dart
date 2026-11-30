@@ -1,3 +1,5 @@
+import '../../core/platform/diagnostic_operation.dart';
+import '../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import '../../l10n/l10n.dart';
 import 'dart:async';
 
@@ -67,11 +69,19 @@ class _BotAuthPanelState extends ConsumerState<BotAuthPanel> {
         ? (ref.read(backendBaseProvider).value ?? '')
         : _urlCtrl.text.trim();
     if (url.isEmpty) {
-      hintSnack(context, l10nNow.desktopEnterTheBackendURLFirst, icon: Icons.error_outline);
+      hintSnack(
+        context,
+        l10nNow.desktopEnterTheBackendURLFirst,
+        icon: Icons.error_outline,
+      );
       return;
     }
     FocusScope.of(context).unfocus();
     final attempt = ++_attempt;
+    final diagnostic = DiagnosticOperation(
+      DiagnosticKind.botAuthorization,
+      route: diagnosticRouteFor(Uri.tryParse(url) ?? Uri()),
+    )..phase = DiagnosticPhase.request;
     setState(() => _loading = true);
     try {
       if (!widget.compact) {
@@ -91,8 +101,10 @@ class _BotAuthPanelState extends ConsumerState<BotAuthPanel> {
         _pollFailures = 0;
         _pollError = null;
       });
+      diagnostic.end(DiagnosticOutcome.ok);
       _startTimer();
     } catch (error) {
+      diagnostic.fail(error);
       if (!mounted || attempt != _attempt) return;
       setState(() => _loading = false);
       hintSnack(
@@ -145,6 +157,13 @@ class _BotAuthPanelState extends ConsumerState<BotAuthPanel> {
     } catch (error) {
       if (!_isCurrent(attempt)) return;
       _pollFailures++;
+      if (_pollFailures == 1 || error is _AuthorizationSaveFailure) {
+        DiagnosticOperation(DiagnosticKind.botAuthorization)
+          ..phase = error is _AuthorizationSaveFailure
+              ? DiagnosticPhase.save
+              : DiagnosticPhase.access
+          ..fail(error);
+      }
       if (_pollFailures >= 2 || error is _AuthorizationSaveFailure) {
         setState(() {
           _pollError = error is _AuthorizationSaveFailure
@@ -197,7 +216,11 @@ class _BotAuthPanelState extends ConsumerState<BotAuthPanel> {
       _timer?.cancel();
       setState(() => _code = null);
       Haptics.medium();
-      hintSnack(context, l10nNow.desktopBotAuthorizationComplete, icon: Icons.verified_outlined);
+      hintSnack(
+        context,
+        l10nNow.desktopBotAuthorizationComplete,
+        icon: Icons.verified_outlined,
+      );
       widget.onAuthorized?.call();
     } finally {
       if (mounted) setState(() => _savingAuthorization = false);

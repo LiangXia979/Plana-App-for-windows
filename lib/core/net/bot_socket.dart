@@ -211,7 +211,10 @@ class BotSocket {
     _ackTimers[s.taskId] = Timer(_ackTimeout, () {
       _ackTimers.remove(s.taskId);
       if (identical(ws, _ws) && _subs[s.taskId] == s && !s._acked) {
-        logi('[bot-ws] ${s.taskId} 订阅无确认,重连');
+        logi(
+          '[bot-ws] ${s.taskId} 订阅无确认,重连',
+          diagnosticEvent: 'bot-subscription-timeout',
+        );
         _restart();
       }
     });

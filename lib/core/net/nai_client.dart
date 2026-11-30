@@ -1,5 +1,9 @@
+import '../util/runtime_diagnostics.dart' show DiagnosticHttpError;
 import '../util/canonical_number.dart';
 import 'dart:async';
+import '../platform/diagnostic_operation.dart';
+import '../net/network_proxy.dart' show diagnosticRouteFor;
+import '../platform/generation_trace.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -271,9 +275,10 @@ final naiClientProvider = Provider.family<NaiClient, String>(
       NaiClient(base: base, proxy: base.isEmpty && ref.watch(naiProxyProvider)),
 );
 
-class NaiException implements Exception {
+class NaiException implements DiagnosticHttpError {
   NaiException(this.message, {this.status});
   final String message;
+  @override
   final int? status;
   @override
   String toString() => 'NaiException($status): $message';
@@ -308,6 +313,15 @@ class NaiClient {
 
   /// 有没有逐步预览。OpenAI 兼容接口只回终图。
   bool get streams => !_chat;
+
+  /// A fixed category is safe to share even when the endpoint URL is private.
+  String get diagnosticRoute => _chat
+      ? 'chat-compatible'
+      : switch (_host) {
+          kNaiOfficialBase => 'official',
+          kNaiProxyBase => 'nai-relay',
+          _ => 'custom-nai',
+        };
 
   /// 仅供测试观察。
   String get host => _host;
@@ -406,6 +420,7 @@ class NaiClient {
 
     try {
       final payload = await _encodeBody(body);
+      GenerationTrace.current?.naiRequest(body, 'nai-stream');
       final r = req = await (_longIdle ? _longIdleHttp : _shortIdleHttp)
           .postUrl(uri);
       if (abort?.aborted ?? false) throw NaiException(l10nNow.genCancelled);
@@ -415,6 +430,7 @@ class NaiClient {
       r.add(payload.bytes);
 
       final resp = await r.close().timeout(const Duration(seconds: 60));
+      GenerationTrace.current?.response(resp.statusCode);
       if (resp.statusCode != 200) {
         final text = await resp
             .transform(utf8.decoder)
@@ -519,14 +535,24 @@ class NaiClient {
     } on NaiException {
       rethrow;
     } on TimeoutException {
+      GenerationTrace.current?.mark('network-error', {'reason': 'timeout'});
       throw NaiException(l10nNow.genTimeout);
     } on SocketException catch (e) {
+      GenerationTrace.current?.mark('network-error', {'reason': 'connection'});
       throw NaiException(l10nNow.cantConnect(_hostName, e.message));
     } on HandshakeException {
+      GenerationTrace.current?.mark('network-error', {'reason': 'tls'});
       throw NaiException(l10nNow.tlsFailed(_hostName));
     } catch (e) {
       throw NaiException(l10nNow.streamGenFailed('$e'));
     } finally {
+      if (received != 0 || parseFails != 0) {
+        GenerationTrace.current?.mark('stream', {
+          'bytes': received,
+          'imageFrames': yielded,
+          'invalidFrames': parseFails,
+        });
+      }
       // 没正常读完(出错、超时、取消、下游不再收)就拆掉这条连接,别放回池里
       if (!finished) {
         req?.abort();
@@ -576,15 +602,20 @@ class NaiClient {
       ..bodyBytes = payload.bytes;
     final http.Response resp;
     try {
+      GenerationTrace.current?.naiRequest(body, 'nai-single');
       resp = await (_longIdle ? _longIdleIo : _shortIdleIo)
           .send(req)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 120));
     } catch (e) {
       stopNow();
+      GenerationTrace.current?.mark('network-error', {
+        'reason': e is TimeoutException ? 'timeout' : 'connection',
+      });
       throw NaiException(l10nNow.networkError('$e'));
     }
 
+    GenerationTrace.current?.response(resp.statusCode);
     if (resp.statusCode != 200) {
       throw NaiException(_errorText(resp), status: resp.statusCode);
     }
@@ -599,7 +630,23 @@ class NaiClient {
     Map<String, dynamic> body,
     GenAbort? abort,
   ) async {
-    final payload = jsonEncode(naiChatBody(body));
+    final trace = GenerationTrace.current;
+    final payload = jsonEncode(
+      naiChatBody(
+        body,
+        onPayload: trace == null
+            ? null
+            : (params) {
+                trace.request(
+                  'chat',
+                  references: params['character_references'],
+                  img2img: params['i2i']?['image'] != null,
+                  inpaint: params['inpaint']?['mask'] != null,
+                  vibes: params['reference_image_multiple'],
+                );
+              },
+      ),
+    );
     final client = http.Client();
     abort?.whenAbort(() {
       try {
@@ -619,11 +666,15 @@ class NaiClient {
           )
           .timeout(const Duration(seconds: 120));
     } catch (e) {
+      trace?.mark('network-error', {
+        'reason': e is TimeoutException ? 'timeout' : 'connection',
+      });
       throw NaiException(l10nNow.networkError('$e'));
     } finally {
       client.close();
     }
     final text = utf8.decode(resp.bodyBytes, allowMalformed: true);
+    trace?.response(resp.statusCode);
     if (resp.statusCode != 200) {
       throw NaiException(
         _errorTextRaw(text, resp.statusCode),
@@ -739,31 +790,45 @@ class NaiClient {
   Future<NaiSubscription> subscription(String token) async {
     if (_chat) throw NaiException(l10nNow.apiNoAccountStatus);
     final uri = Uri.parse('$_host/user/subscription');
+    final diagnostic = DiagnosticOperation(
+      DiagnosticKind.tokenProbe,
+      route: diagnosticRouteFor(uri),
+    )..phase = DiagnosticPhase.request;
     final http.Response resp;
     try {
       resp = await http
           .get(uri, headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 20));
     } catch (e) {
+      diagnostic.fail(e);
       throw NaiException(l10nNow.networkError('$e'));
     }
-    if (resp.statusCode != 200) {
-      throw NaiException(_errorText(resp), status: resp.statusCode);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      diagnostic.fail(NaiException('', status: resp.statusCode));
     }
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
-    final steps = (data['trainingStepsLeft'] as Map?) ?? const {};
-    final fixed = (steps['fixedTrainingStepsLeft'] as num?)?.toInt() ?? 0;
-    final purchased = (steps['purchasedTrainingSteps'] as num?)?.toInt() ?? 0;
-    final alive = data['active'] == true || data['isGracePeriod'] == true;
-    final tier = alive ? ((data['tier'] as num?)?.toInt() ?? 0) : 0;
-    return (
-      anlas: fixed + purchased,
-      fixedAnlas: fixed,
-      purchasedAnlas: purchased,
-      isOpus: tier == 3,
-      tier: tier,
-      usage: parseNaiUsage(data['usage']),
-    );
+    diagnostic.phase = DiagnosticPhase.decode;
+    try {
+      if (resp.statusCode != 200) {
+        throw NaiException(_errorText(resp), status: resp.statusCode);
+      }
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      final steps = (data['trainingStepsLeft'] as Map?) ?? const {};
+      final fixed = (steps['fixedTrainingStepsLeft'] as num?)?.toInt() ?? 0;
+      final purchased = (steps['purchasedTrainingSteps'] as num?)?.toInt() ?? 0;
+      final alive = data['active'] == true || data['isGracePeriod'] == true;
+      final tier = alive ? ((data['tier'] as num?)?.toInt() ?? 0) : 0;
+      return (
+        anlas: fixed + purchased,
+        fixedAnlas: fixed,
+        purchasedAnlas: purchased,
+        isOpus: tier == 3,
+        tier: tier,
+        usage: parseNaiUsage(data['usage']),
+      );
+    } catch (error) {
+      diagnostic.fail(error);
+      rethrow;
+    }
   }
 
   /// Vibe 编码:POST /ai/encode-vibe(每次固定耗 2 Anlas)。

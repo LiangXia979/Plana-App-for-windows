@@ -245,12 +245,11 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
     required bool plainSlot,
   }) {
     final text = value.trim();
-    if (plainSlot &&
-        _block == null &&
-        suggestion?.insertText?.isNotEmpty == true &&
-        (suggestion!.kind == SuggestionKind.artist ||
-            suggestion.kind == SuggestionKind.oc) &&
-        parseToks(text).length > 1) {
+    if (suggestion == null || !suggestion.isLibraryEntry) return text;
+    if (!ref.read(themeSettingsProvider).foldLibraryImports) {
+      return stripFolds(text);
+    }
+    if (plainSlot && _block == null && parseToks(text).length > 1) {
       return foldRefLiteral(
         _editor.registerFold(suggestion.text, stripFolds(text)),
       );
@@ -287,63 +286,38 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
   void _insertEntry(TagEntry entry) {
     if (!_available(_positive)) return;
     _commitInput();
-    if (entry.category == TagCategory.character &&
-        !HardwareKeyboard.instance.isShiftPressed) {
+    final asBlocks = ref.read(themeSettingsProvider).foldLibraryImports;
+    final isCharacter = entry.category == TagCategory.character;
+    final insertInPlace =
+        isCharacter && HardwareKeyboard.instance.isShiftPressed;
+    if (isCharacter && !insertInPlace) {
       _editor.flushPendingWriteBack();
       final gen = ref.read(generateProvider);
-      final notifier = ref.read(generateProvider.notifier);
-      final current = gen.characters
-          .where((c) => c.id == _target.charId)
-          .firstOrNull;
-      final reuse =
-          current != null &&
-          [
-            current.positive,
-            current.negative,
-            current.positiveRaw,
-            current.negativeRaw,
-          ].every((text) => text.trim().isEmpty);
-      if (!reuse &&
-          gen.characters.length >= maxCharactersOf(gen.params.model)) {
+      final covers = ref.read(tagCoverPreviewsProvider(TagCategory.character));
+      final added = ref
+          .read(generateProvider.notifier)
+          .addEntryCharacters(
+            [entry],
+            previewOf: (item) => tagPreviewOf(item, covers),
+            reuseEmptyId: _target.charId,
+          );
+      if (added.isEmpty) {
         hintSnack(
           context,
           context.l10n.charsFullN(maxCharactersOf(gen.params.model)),
         );
         return;
       }
-      if (!reuse) notifier.addCharacter();
-      final id = reuse
-          ? current.id
-          : ref.read(generateProvider).characters.last.id;
-      final draft = foldTagEntry(entry);
-      final positive = outputOf(draft.positiveDraft);
-      final negative = outputOf(draft.negativeDraft);
-      notifier.fillCharacterFrom(
-        id,
-        name: entry.name,
-        positive: positive,
-        negative: negative,
-        avatar: tagPreviewOf(
-          entry,
-          ref.read(tagCoverPreviewsProvider(TagCategory.character)),
-        ),
-        source: entry.id,
-      );
-      notifier.updateCharacter(
-        id,
-        positiveRaw: draftOf(draft.positiveDraft, positive),
-        negativeRaw: draftOf(draft.negativeDraft, negative),
-        foldLinks: draft.links,
-      );
+      final character = added.single;
       _open(
-        (charId: id, sectionId: null),
-        positive: positive.isNotEmpty || gen.params.isNaiMedium,
+        (charId: character.id, sectionId: null),
+        positive: character.positive.isNotEmpty || gen.params.isNaiMedium,
         reload: true,
       );
       _scaffold.currentState?.closeEndDrawer();
       return;
     }
-    if (_block != null) {
+    if (_block != null || (!asBlocks && insertInPlace)) {
       final body = _positive ? entry.positive : entry.negative;
       _write(
         _positive,
@@ -351,6 +325,18 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
         structural: true,
       );
       setState(() => _selection = {});
+    } else if (!asBlocks) {
+      if (entry.positive.trim().isEmpty && entry.negative.trim().isEmpty) {
+        return;
+      }
+      _editor.flushPendingWriteBack();
+      ref.read(generateProvider.notifier).addEntrySections([entry]);
+      final section = ref.read(generateProvider).sections.last;
+      _open(
+        (charId: null, sectionId: section.id),
+        positive: section.positive.isNotEmpty || section.negative.isEmpty,
+        reload: true,
+      );
     } else {
       _editor.applySavedInspiration(
         entryId: entry.id,
@@ -370,14 +356,14 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
       final char = gen.characters
           .where((c) => c.id == _target.charId)
           .firstOrNull;
-      return characterDisplayName(l, char?.name ?? l.refCharacter);
+      return char == null ? l.refCharacter : promptCharacterName(l, char);
     }
     final section = gen.sections
         .where((s) => s.id == _target.sectionId)
         .firstOrNull;
     return section == null
         ? context.l10n.studioMain
-        : sectionDisplayName(l, section.name);
+        : promptSectionName(l, section);
   }
 
   int _count(String text) =>

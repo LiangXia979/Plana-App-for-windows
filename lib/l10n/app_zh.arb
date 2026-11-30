@@ -1,4 +1,816 @@
 {
+  "vaultSetupPassword": "加密口令（至少 12 个字符）",
+  "vaultSetupRepeat": "再次输入口令",
+  "vaultSetupTitle": "开启加密备份",
+  "vaultFirstSetup": "首次建库",
+  "vaultSetupSubtitle": "为你的云端加密库设置专属口令",
+  "vaultFirstTitle": "首次开启无需恢复文件",
+  "vaultFirstBody": "下一步会生成恢复码，并可保存离线恢复文件。忘记口令或云端密钥文件丢失时，可用它们找回备份。",
+  "vaultSetupAction": "创建并生成恢复码",
+  "vaultMissingBadge": "密钥缺失",
+  "vaultMissingSubtitle": "无法自动解锁云端加密库",
+  "vaultMissingTitle": "云端缺少密钥文件（evault.json）",
+  "vaultMissingBody": "请选择此前保存的离线恢复文件并输入恢复码，找回这个加密库的密钥。已有备份可以继续使用。",
+  "vaultNoFile": "暂时没有离线恢复文件？",
+  "vaultContinueCompatible": "继续使用兼容模式",
+  "vaultRecoverTitle": "离线恢复并重设口令",
+  "vaultRecoverSubtitle": "验证恢复文件后自设新口令，原有云端备份保持可用",
+  "vaultRecoveryStep": "导入原有恢复文件与恢复码",
+  "vaultNewPassStep": "为这个加密库设置新口令",
+  "vaultRecoveryFileHint": "选择此前导出的 plana-recovery-*.json",
+  "vaultCodeHint": "输入恢复码中的 40 位十六进制字符，可保留连字符",
+  "vaultPasswordHint": "输入一段好记的长口令",
+  "vaultRepeatHint": "再输入一次以防拼错",
+  "vaultMatch": "两次输入一致",
+  "vaultMismatch": "两次口令不一致",
+  "vaultResetAction": "恢复并重设口令",
+  "backupChooseSections": "选择同步内容",
+  "backupSelection": "已选 {count} / {total} 项",
+  "@backupSelection": {"placeholders":{"count":{"type":"int"},"total":{"type":"int"}}},
+  "backupApproximate": "约 {size}",
+  "@backupApproximate": {"placeholders":{"size":{"type":"String"}}},
+  "backupSelectOne": "请至少勾选 1 项",
+  "backupPlanaUploadHint": "将所选分类上传至 Plana 云端，可继续在后台备份",
+  "backupPlanaRestoreHint": "从 Plana 云端拉取数据，按 ID 与本机内容合并",
+  "backupDriveUploadHint": "对比电脑与云端差异，增量上传并同步两端变更",
+  "backupDriveRestoreHint": "从 Google 云端硬盘的最新备份恢复到当前电脑",
+  "backupReplaceSubtitle": "用当前电脑的清单替换 Google 云端硬盘中所选分类的记录",
+  "backupMergeTitle": "双向智能合并说明",
+  "backupReplaceWarning": "覆盖云端 · 谨慎操作",
+  "backupCloudOnlyRemoved": "仅在云端的条目将被移除",
+  "backupWillReplace": "云端清单将被本机替换",
+  "backupStartAction": "开始备份",
+  "backupRestoreAction": "开始恢复",
+  "backupReplaceAction": "确认覆盖云端",
+  "vaultImportCompatible": "从兼容备份导入",
+  "vaultImportHint": "将旧版手机的备份合并到本机。随后可用「备份到 Google 云端硬盘」写入加密库。",
+  "vaultTitle": "加密备份",
+  "vaultOff": "兼容模式",
+  "vaultOn": "已启用加密",
+  "vaultIntro": "加密保护灵感、预览图和 Vibe。旧版手机只读写兼容模式的备份，两种模式分别保留记录。",
+  "vaultCreate": "创建加密库",
+  "vaultUnlock": "解锁加密库",
+  "vaultPassword": "备份口令",
+  "vaultNewPassword": "新口令（至少 12 个字符）",
+  "vaultRepeat": "再次输入新口令",
+  "vaultPassHint": "请使用至少 12 个字符，并确认两次输入一致。",
+  "vaultCode": "恢复码",
+  "vaultKeepCode": "请将恢复码保存在安全的离线位置。下方的恢复文件需与恢复码配合，云端密钥文件丢失时也能找回备份。",
+  "vaultSaveRecovery": "保存恢复文件",
+  "vaultSavedRecovery": "恢复文件已保存",
+  "vaultSavedCode": "我已保存恢复码",
+  "vaultEnable": "启用加密备份",
+  "vaultSwitch": "切换到兼容模式",
+  "vaultSwitchHint": "下一次备份会以明文写入兼容模式。已有加密备份会保留。",
+  "vaultChange": "更换口令",
+  "vaultChangeHint": "用当前口令或恢复码验证，再设置新口令。已备份文件无需重新上传。",
+  "vaultRecover": "使用离线恢复文件",
+  "vaultChooseFile": "选择离线恢复文件",
+  "vaultRepairHint": "选择这个加密库的恢复文件并输入恢复码，再为同一批备份设置新口令。",
+  "vaultDeviceHint": "此设备使用系统安全存储记住密钥。",
+  "vaultUnlockFailed": "验证失败，请检查口令、恢复码或备份文件是否完整。",
+  "vaultLockedHint": "请打开「加密备份」解锁这个设备。",
+  "vaultMissing": "云端缺少密钥文件，请使用这个加密库的离线恢复文件。",
+  "vaultAmbiguous": "发现多个密钥文件，请用对应的恢复文件选择加密库。",
+  "vaultWrong": "恢复文件或密钥与此账号的加密库不匹配。",
+  "vaultInvalid": "加密文件格式、完整性或版本校验失败。请检查文件后重试。",
+  "quickInspirationButton": "快捷灵感弹窗按钮",
+  "quickInspirationButtonHint": "在提示词和角色提示词旁显示灵感库按钮。",
+  "removeCurrentImage": "移除当前图片",
+  "selectInspiration": "选择灵感",
+  "selectCharacter": "选择角色",
+  "replaceCharacter": "替换角色",
+  "replaceFromInspiration": "使用「{name}」的提示词替换当前角色的提示词？",
+  "@replaceFromInspiration": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "quickAvatarHint": "点击预览，右键更换角色",
+  "promptTabPositive": "提示",
+  "promptTabNegative": "排除",
+  "enterPromptHint": "输入提示词…",
+  "expandPrompt": "展开提示词",
+  "collapsePrompt": "收起提示词",
+  "tapExpandPrompt": "点击展开编辑提示词…",
+  "selectSection": "选择分区",
+  "sectionPrompt": "分区提示词",
+  "expandSectionPrompt": "展开分区提示词",
+  "collapseSectionPrompt": "收起分区提示词",
+  "disableSection": "停用分区",
+  "enableSection": "启用分区",
+  "expandCharacterPrompt": "展开角色提示词",
+  "collapseCharacterPrompt": "收起角色提示词",
+  "avatarUnavailable": "这张角色图片暂时无法读取",
+  "chooseSaveFolder": "选择保存文件夹",
+  "continueProcessing": "继续处理",
+  "useImageAsInput": "将当前图片放入图生图",
+  "noImg2img": "当前模型不支持图生图",
+  "loadingImageUi": "正在载入",
+  "baseImageAction": "用作基础图像",
+  "saveArtworkUi": "保存作品",
+  "allTimeUi": "全部时间",
+  "noGroupUi": "不分组",
+  "groupUi": "分组",
+  "backToGalleryList": "返回图库列表",
+  "autoByDate": "按日期自动",
+  "viewEveryImage": "查看所有图片",
+  "browseSaveHere": "浏览并保存到这里",
+  "selectedDateUi": "已选日期",
+  "pleaseChoose": "请选择",
+  "roundBrushUi": "圆形刷",
+  "squareBrushUi": "方形刷",
+  "rectSelectUi": "框选",
+  "edgeTopUi": "上",
+  "edgeBottomUi": "下",
+  "edgeLeftUi": "左",
+  "edgeRightUi": "右",
+  "edgeInteger": "请输入非负整数",
+  "edgeHelp": "每边向上取整到 64 像素；新增区域自动加蒙版。再次打开可继续添加。",
+  "globalTextSize": "全局字体大小",
+  "pageAlignUi": "页面对齐方式",
+  "navBarUi": "导航栏",
+  "hideAiTopHint": "关掉后顶部导航不再显示 AI 入口",
+  "collapsePromptOption": "提示词卡片折叠",
+  "collapsePromptOptionHint": "允许折叠主体、分区和角色提示词，关闭后卡片始终展开",
+  "compactRolesHint": "收起头像预览，保留名称、位置与提示词",
+  "botUnauthorizedUi": "未授权",
+  "expiresOnUi": "有效期至",
+  "backendUi": "后端",
+  "revokeUi": "解除",
+  "noBotHint": "尚未授权 Bot,当前无法生成",
+  "useBotGeneration": "使用 Bot 账户生成图片,需按月结算费用",
+  "relayUiTitle": "NovelAI 云端转发",
+  "relayUiHint": "无本机代理且直连 NovelAI 失败时可开启：通过 Plana 的 Cloudflare 中转访问官方接口（账号令牌与请求内容会经由该服务）。已有 Clash 等代理软件或使用 Bot 生成时通常保持关闭。",
+  "relayActiveUi": "当前通过 Cloudflare 云端转发访问 NovelAI 官方接口。",
+  "systemProxyUi": "当前正使用运行环境提供的系统代理。",
+  "directActiveUi": "当前为直连模式（未启用应用内本机代理与云端转发）。",
+  "rulesSettingsTab": "资料与规则",
+  "chatReadingUi": "阅读与回复",
+  "chatTextSizeHint": "对话消息的文字大小",
+  "saveInlineHint": "生成图片仍会保存至图库",
+  "sidebarImagesUi": "侧栏图片按钮",
+  "sidebarFilesHint": "在创作页侧栏显示文件选择按钮，支持多选",
+  "sidebarHistHint": "在创作页侧栏显示历史图片按钮",
+  "sidebarPasteHint": "在创作页侧栏显示图片粘贴按钮",
+  "ocReferenceUi": "OC 引用",
+  "chatMemoryUi": "对话记忆",
+  "promptResultUi": "提示词结果",
+  "promptTextOnlyHint": "提示词只显示为文本，不导入也不出图",
+  "autoActionsUi": "自动操作",
+  "autoWriteHint": "生成的提示词自动写回创作页",
+  "autoDrawHint": "提示词完成后立即生成图片",
+  "referenceDataUi": "参考资料",
+  "creationRulesUi": "创作规则",
+  "recordUi": "记录",
+  "saveChatLogHint": "保存当前对话的请求与回复",
+  "allowAiNegative": "允许 AI 修改负面提示词",
+  "allowAiNegativeHint": "允许导入和直接生成使用 AI 的全局负面提示词",
+  "importDestHint": "手动导入和自动写入使用同一位置",
+  "closeTempChat": "关闭临时聊天",
+  "sendShortcutUi": "发送 (Enter) · Shift + Enter 换行",
+  "preparingImages": "正在准备图片…",
+  "emptyHistoryFilter": "没有匹配的会话",
+  "historyEmptyHint": "还没有历史会话\\n普通聊天开始后会显示在这里。",
+  "unpinUi": "取消置顶",
+  "pinUi": "置顶",
+  "emptyRequired": "待填写",
+  "optionalParen": "(可选)",
+  "exampleCharacter": "例如: 1girl, cat ears, white hair",
+  "exampleScene": "例如: cherry blossoms, garden, sunlight",
+  "ocPreviewHint": "建议竖图 832×1216,用于展示角色全身",
+  "stylePreviewHint": "横图 1216×832 · 四格画风样例,首张为封面",
+  "portraitHint": "建议竖图 832×1216",
+  "landscapeHint": "建议横图 1216×832",
+  "sceneSizeHint": "建议方图 1024×1024,展示场景氛围",
+  "linkBotHint": "公共库需要 Bot 授权",
+  "publicUnavailable": "公共库加载失败",
+  "emptyPublic": "公共库暂无内容",
+  "noneInCategory": "还没有{category}",
+  "@noneInCategory": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "noCategoryMatches": "没有匹配的{category}",
+  "@noCategoryMatches": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "newInCategory": "新建{category}",
+  "@newInCategory": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "editInCategory": "编辑{category}",
+  "@editInCategory": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "nameInCategory": "给{category}起个名字",
+  "@nameInCategory": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "sortModeTip": "排序:{mode}",
+  "@sortModeTip": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasesAdded": "（已加 {n} 个）",
+  "@aliasesAdded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "movePickedUi": "移动 ({n})",
+  "@movePickedUi": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "copyPickedUi": "复制 ({n})",
+  "@copyPickedUi": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "pasteImageShortcut": "从剪贴板粘贴图片 ({shortcut})",
+  "@pasteImageShortcut": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "imageSizeUi": "尺寸 {width}×{height}",
+  "@imageSizeUi": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "perImagePrice": "{price}/张",
+  "@perImagePrice": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "totalImagePrice": "{price} · 共 {total}",
+  "@totalImagePrice": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "expandHistoryUi": "展开历史",
+  "historyCountUi": "历史 · {n}",
+  "@historyCountUi": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "historyPartUi": "历史 · {n} / {total}",
+  "@historyPartUi": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "expandEdgeMore": "{edge}增加 64 像素",
+  "@expandEdgeMore": {
+    "placeholders": {
+      "edge": {
+        "type": "String"
+      }
+    }
+  },
+  "expandEdgeLess": "{edge}减少 64 像素",
+  "@expandEdgeLess": {
+    "placeholders": {
+      "edge": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSectionTarget": "AI 专属分区",
+  "appendMainTarget": "加到主提示词后方",
+  "bothLibrariesUi": "本地库 + 公共库",
+  "unusedLibrariesHint": "完全不使用你的灵感库内容",
+  "localLibraryHint": "使用你在灵感库中创建和收藏的内容",
+  "bothLibrariesHint": "使用本地和公共库的所有内容",
+  "desktopDragPhotoHint": "长按 0.2 秒进入多选；右键图片可预览、复用参数、保存或删除",
+  "mobilePhotoHint": "长按一张图可放大预览,并导入 / 保存 / 删除",
+  "emptyCategoryNew": "还没有{category},点右上角 + 新建",
+  "@emptyCategoryNew": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "localCategoryTitle": "我的{category}",
+  "@localCategoryTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "publicCategoryTitle": "公共{category}",
+  "@publicCategoryTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "favoriteCategoryTitle": "收藏的{category}",
+  "@favoriteCategoryTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "visibleEntriesCount": "{n} 个条目",
+  "@visibleEntriesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "visibleCharCount": "{n} 个角色",
+  "@visibleCharCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "localProxyAddress": "已启用本机代理：{address}",
+  "@localProxyAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "saveFolderStatus": "保存到：{folder}",
+  "@saveFolderStatus": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "clickFolderHint": "点击更换文件夹",
+  "chooseAssetName": "选择作品保存文件夹",
+  "selectionMetaReadFail": "读取图片失败：{error}",
+  "@selectionMetaReadFail": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "historyImageReadFail": "读取历史图片失败：{error}",
+  "@historyImageReadFail": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "readMetaFail": "读取失败：{error}",
+  "@readMetaFail": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "chooseIncidentSession": "选择要导出的会话",
+  "assistantImageLimit": "每条消息最多添加 {n} 张图片",
+  "@assistantImageLimit": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "assistantImageNumber": "图片 {n}",
+  "@assistantImageNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "assistantAttachedCount": "已添加 {n} 张图片",
+  "@assistantAttachedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "assistantImageName": "图片 {n}：{name}",
+  "@assistantImageName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "assistantAttachmentTitle": "消息附图 {n} / {total}",
+  "@assistantAttachmentTitle": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "removeNamedImage": "移除{label}",
+  "@removeNamedImage": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "chooseImageUpdate": "当前应用无法打开文件选择器，请更新应用后重试",
+  "chooseImageRetry": "无法打开图片选择器，请重试",
+  "clipboardImageFailed": "无法读取剪贴板图片",
+  "editAskLaterHint": "保存后会从这条提问重新回答，并替换之后的对话。已导入创作页的内容保留。",
+  "editAskHint": "保存后会从这条提问重新回答。",
+  "editAnswerHint": "保存回复正文，之后续聊会使用修改后的内容。",
+  "editAskLabel": "提问内容",
+  "editAnswerLabel": "回复正文",
+  "saveAndAnswer": "保存并重新回答",
+  "proxyOcrLength": "识别内容过长，请只截取代理端口区域",
+  "proxyImageAddress": "截图 / 文本中的地址",
+  "proxyHostPort": "主机与端口",
+  "proxyLocalMixed": "HTTP / Mixed 端口（本机）",
+  "proxyMaxScreenshot": "请使用一张不超过 32 MB 的代理设置截图",
+  "proxyNoOcr": "此平台暂不支持截图识别，可以复制代理地址后粘贴",
+  "proxyCropScreenshot": "截图过大，请只截取代理端口区域后重试",
+  "proxyOcrBusy": "正在识别，请稍后重试",
+  "proxyOcrUnavailable": "Windows 文字识别暂不可用，请检查系统 OCR 语言组件；也可复制文字地址后粘贴",
+  "proxyOcrFailed": "截图识别失败，请重新截图或粘贴文字地址",
+  "proxyClipReadFailed": "剪贴板暂不可读，请重新复制截图后重试",
+  "proxyOneScreenshot": "请一次只复制一张代理设置截图",
+  "proxyImageTooLarge": "截图不能超过 32 MB",
+  "proxyHttpAddress": "请填写 http://主机:端口，使用 Clash 的 HTTP / Mixed 端口",
+  "proxyInvalidPort": "地址需包含主机和 1–65535 的端口，不含路径、账号或密码",
+  "proxyAuthRequired": "代理要求身份验证；请使用无需账号密码的本机 HTTP / Mixed 端口。",
+  "proxyProbeResponse": "已通过代理收到目标响应（HTTP {status}）。这不代表账号或生成可用。",
+  "@proxyProbeResponse": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "proxyProbeTimeout": "连接超时，请检查 Clash 是否运行、端口及节点是否可用。",
+  "proxyProbeOffline": "无法连接，请检查 Clash 是否运行、HTTP / Mixed 地址与端口是否正确。",
+  "proxyProbeTls": "安全连接失败，请检查节点和证书；未跳过证书验证。",
+  "proxyProbeFailed": "代理未能建立连接，请检查 HTTP / Mixed 端口、节点及代理认证设置。",
+  "codexCreatedSection": "已创建分区并导入",
+  "codexOverflowCharacters": "另 {count} 个超出上限",
+  "@codexOverflowCharacters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "clipboardCopyUi": "复制到剪贴板",
+  "organizedImagesUi": "已整理 {count} 张",
+  "@organizedImagesUi": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneAlbumUi": "手机相册",
+  "superSourceLimit": "超分辨率：源图最多 3,145,728 像素",
+  "superCostFolder": "固定 2× · {cost} 点 · 保存到当前选定图库",
+  "@superCostFolder": {
+    "placeholders": {
+      "cost": {
+        "type": "int"
+      }
+    }
+  },
+  "cannotEnlargeUi": "当前图片不可放大",
+  "noMagnificationUi": "无可用倍率",
+  "seedAppliedUi": "已应用种子 {seed}",
+  "@seedAppliedUi": {
+    "placeholders": {
+      "seed": {
+        "type": "String"
+      }
+    }
+  },
+  "seedAppliedCopiedUi": "已应用并复制种子 {seed}",
+  "@seedAppliedCopiedUi": {
+    "placeholders": {
+      "seed": {
+        "type": "String"
+      }
+    }
+  },
+  "proxyToggleUnsaved": "开关已在本次运行生效，但保存失败，重启可能丢失。请检查磁盘后重试。",
+  "proxyOptionsSaved": "已保存并应用。新请求使用当前设置，进行中的任务和连接不会被重启。",
+  "proxyOptionsUnsaved": "已在本次运行生效，但保存失败，重启可能丢失。请检查磁盘后重新保存。",
+  "proxyAddressNotFound": "未找到 HTTP / Mixed 代理地址。请截取端口设置区域，或复制完整地址后粘贴。",
+  "proxyAddressFilled": "已填入 {address}，确认后点「保存并应用」。",
+  "@proxyAddressFilled": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "proxyReadAgain": "读取失败，请重新复制截图或代理地址后重试",
+  "proxyClipboardEmpty": "剪贴板中没有截图或文字地址，请先复制代理设置截图或地址",
+  "proxyTestIncomplete": "测试未完成，请检查代理地址后重试。",
+  "proxyPasteLabel": "粘贴识别",
+  "proxySaveApply": "保存并应用",
+  "proxyTestBusy": "测试中…",
+  "proxyTestButton": "测试代理",
+  "proxyNameManual": "显示名称：已手动指定",
+  "proxyNameGeneric": "未识别出具体代理软件，暂显示为「代理软件」",
+  "proxyNameDetected": "已自动识别为 {name}",
+  "@proxyNameDetected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "relayContinuousTitle": "无限循环生成",
+  "relayContinuousCharge": "每张按 {price} 计费，将持续生成直到停止。",
+  "@relayContinuousCharge": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "relayPricesShared": "每张 · V5 {v5} · V4.5 及更早 {earlier}",
+  "@relayPricesShared": {
+    "placeholders": {
+      "v5": {
+        "type": "String"
+      },
+      "earlier": {
+        "type": "String"
+      }
+    }
+  },
+  "relayPricesSeparate": "每张 · V5 {v5} · V4.5 {v45} · 更早 {earlier}",
+  "@relayPricesSeparate": {
+    "placeholders": {
+      "v5": {
+        "type": "String"
+      },
+      "v45": {
+        "type": "String"
+      },
+      "earlier": {
+        "type": "String"
+      }
+    }
+  },
+  "artworkFolder": "作品文件夹",
+  "openingFolder": "正在打开…",
+  "autoSavePath": "自动保存：{path}",
+  "@autoSavePath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotOpenArtFolder": "无法打开作品文件夹，请检查目录是否可用：{path}",
+  "@cannotOpenArtFolder": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "promptTokenPriceQuery": "查询价格…",
+  "noQuote": "价格暂不可用",
+  "relayUnavailableUi": "中转不可用",
+  "relayDisabledUi": "中转未启用",
+  "metaChooseImage": "选择要处理的图片",
+  "metaInFolder": "选择输入文件夹",
+  "metaOutFolder": "选择输出文件夹",
+  "metaFolderError": "无法选择文件夹：{error}",
+  "@metaFolderError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "metaReadFolderError": "无法读取输入文件夹：{error}",
+  "@metaReadFolderError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "metaStripping": "正在清除元数据…",
+  "metaWriting": "正在写入元数据…",
+  "metaOneExported": "已导出 1 张",
+  "metaExportFailed": "导出失败：{error}",
+  "@metaExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "metaPreparing": "准备处理…",
+  "metaFailed": "处理失败：{error}",
+  "@metaFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "metaCopyPath": "请复制输出路径，在资源管理器中打开",
+  "metaOpenFolderError": "无法打开文件夹：{error}",
+  "@metaOpenFolderError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "metaReadImage": "读取图片元数据",
+  "metaAddBatch": "加入批量处理",
+  "metaCurrentImage": "当前图片",
+  "metaNoImage": "尚未选择图片 · PNG / JPEG / WebP",
+  "metaPreviewHint": "选择图片后显示预览",
+  "metaNoParams": "未检测到生成参数，可以直接填写新参数",
+  "metaReadSource": "已读取 {source} 的生成参数",
+  "@metaReadSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "metaGuidance": "引导强度",
+  "metaNoise": "噪声强度",
+  "metaInputFolder": "输入文件夹",
+  "metaOutputFolder": "输出文件夹",
+  "metaFolderHint": "选择或粘贴文件夹路径",
+  "metaDefaultFolder": "留空则使用输入文件夹",
+  "metaSaveLocation": "选择保存位置",
+  "metaInputImages": "输入图片",
+  "metaOutputDir": "输出目录",
+  "metaProcessMode": "处理内容",
+  "metaStripHint": "清除生成参数和隐藏元数据",
+  "metaWriteHint": "将「单张处理」中当前编辑的参数写入所选图片",
+  "metaPreviewEmpty": "选择输入文件夹或从历史选图，在这里预览图片",
+  "metaPreviewNoFiles": "没有图片，请确认路径后刷新（不含子文件夹）",
+  "metaResults": "处理结果",
+  "metaCancelling": "正在完成当前图片，随后取消…",
+  "metaDestination": "实际输出：{folder}",
+  "@metaDestination": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "metaChooseFolderFirst": "请先选择文件夹",
+  "metaStartBatch": "开始批量处理",
+  "metaBatchSelected": "图片预览 · {total} 张 · 已选 {n}",
+  "@metaBatchSelected": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "metaSavedAt": "保存位置：{folder}",
+  "@metaSavedAt": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "metaFailureDetails": "失败详情（{n}）",
+  "@metaFailureDetails": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "metaExportCount": "已导出 {n} 张",
+  "@metaExportCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "metaFailures": "{n} 张失败",
+  "@metaFailures": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "weightSdPrompt": "SD 提示词",
+  "weightNaiPrompt": "NAI 提示词",
+  "weightSdResult": "SD 转换结果",
+  "weightNaiResult": "NAI 转换结果",
+  "weightMacShortcut": "⌘Enter 转换",
+  "weightWinShortcut": "Ctrl+Enter 转换",
+  "editAsText": "切换文本编辑",
+  "editAsTags": "切换标签视图",
+  "routeDirect": "本机直连：Plana → NovelAI",
+  "routeEnvironment": "代理软件（环境代理）",
+  "routeCloudflare": "Cloudflare 转发",
+  "recentSessionHistory": "保留最近会话的简要记录",
+  "recentSessionHistoryHint": "在本机记录切页、生图、窗口状态和明显较慢的图库操作，供反馈时导出。",
+  "exportIncidentReport": "导出诊断报告",
+  "exportIncidentReportHint": "选择本次运行或最近四次已结束的会话，将操作经过和当时可用的环境信息保存为 ZIP。",
+  "noPreviousSession": "暂时没有可导出的会话。",
+  "currentDiagnosticSession": "本次运行",
+  "incompleteDiagnosticSession": "上次未完整退出",
+  "endedDiagnosticSession": "已结束的会话",
+  "incidentDumpTitle": "附加进程内存转储？",
+  "incidentDumpHint": "本次故障有可用的内存转储，可能包含提示词、图片或凭据。常规反馈可以只导出文本报告。",
+  "incidentWithDump": "附加内存转储",
+  "incidentTextOnly": "仅导出文本报告",
+  "incidentExported": "诊断报告已保存",
+  "incidentExportFailed": "诊断报告保存失败，请检查目标位置后重试。",
   "updateReleaseNotes": "更新内容",
   "updateNotesUnavailable": "此版本尚未填写更新说明。",
   "updateReleasePage": "查看发布页",
@@ -466,6 +1278,57 @@
   "externalOcRemove": "移除此来源",
   "externalOcSearch": "搜索角色、作者、形态或标签",
   "externalOcImages": "形态图片",
+  "inspirationLibraryBlocklist": "灵感库黑名单",
+  "blocklistCount": "已屏蔽 {n} 项",
+  "@blocklistCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "blocklistBlocked": "已屏蔽",
+  "ocBlocklistHint": "外部 OC 库 · 勾选要隐藏的角色",
+  "blocklistUnavailable": "已不在目录中",
+  "blocklistUncredited": "未署名",
+  "deletePublishedBody": "将删除公共库条目和本地副本，无法撤销。",
+  "deleteFavoriteCopyTitle": "移除收藏？",
+  "deleteFavoriteCopyBody": "将移除「{name}」的本地副本，公共库原作会保留。",
+  "@deleteFavoriteCopyBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deletePublishedNLine": "已发布的 {n} 项会同时从公共库和本地移除。",
+  "@deletePublishedNLine": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteFavoritesNLine": "收藏的 {n} 项将移除本地副本，公共库原作会保留。",
+  "@deleteFavoritesNLine": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "inspirationLibraryBlocklistHint": "公共库可按作者或条目屏蔽，外部库可按来源屏蔽角色或作者。",
+  "blockOcCharacter": "屏蔽此角色",
+  "driveCounts": "本机 {local} · 云端 {cloud}",
+  "@driveCounts": {"placeholders": {"local": {"type": "int"}, "cloud": {"type": "int"}}},
+  "driveSmartBackup": "智能合并备份",
+  "driveMergeHint": "会合并电脑和云端各自新增的条目，并将云端新增或更新的内容带回电脑。两端都改了同一条时采用电脑版本。",
+  "driveReplaceTitle": "以本机覆盖所选云端内容",
+  "driveReplaceHint": "将用电脑当前内容替换所选分类的云端清单。仅在云端的条目会从新清单移除。",
+  "driveSyncChanged": "备份期间内容发生变化，请重试。",
+  "driveSyncInvalid": "备份缺少文件或内容校验失败，请检查后重试。",
+  "blockPublicStyle": "屏蔽此画风",
+  "blockOcAuthor": "屏蔽此作者",
   "publicLibraryBlocklist": "公共库黑名单",
   "publicLibraryBlocklistHint": "分别屏蔽角色和画风，可按作者或单个条目选择。",
   "blockPublicAuthor": "屏蔽此作者的全部条目",
@@ -1280,8 +2143,6 @@
   "settingTagBar": "词条栏",
   "enableTagPanel": "启用标签面板",
   "enableTagPanelDesc": "光标停在词条上时显示权重与操作栏",
-  "compactTagBar": "精简词条栏",
-  "compactTagBarDesc": "压成一行,只留权重与删除,正文多露两行",
   "weightStep": "权重步进",
   "weightStepDesc": "数值 +/− 每步的调整量",
   "kindArtist": "画师",
@@ -1762,6 +2623,29 @@
   "colorGreen": "绿",
   "colorGold": "金",
   "colorLightBlue": "浅蓝",
+  "inspirationCategoryBar": "灵感分类栏",
+  "inspirationCategoryBarHint": "分类放不下时，可收入更多菜单，或用滚轮和箭头横向浏览。",
+  "categoryMoreMenu": "更多菜单",
+  "categoryHorizontalScroll": "横向滚动",
+  "categoryScrollBack": "向前浏览分类",
+  "categoryScrollForward": "向后浏览分类",
+  "floatingPalette": "浮卡主题",
+  "materialPalette": "Material 种子色",
+  "colorSakura": "樱浅粉",
+  "colorBlush": "甜桃粉",
+  "colorPeachApricot": "蜜桃杏",
+  "colorPeachPink": "蜜桃粉",
+  "colorIceCyan": "冰晴青",
+  "colorIceBlue": "冰雾蓝",
+  "colorCreamGold": "奶霜金",
+  "colorLilac": "淡丁香",
+  "colorMint": "薄荷青",
+  "colorLatte": "奶茶杏",
+  "colorSeedRed": "红",
+  "colorSeedPlum": "梅",
+  "colorSeedIndigo": "靛",
+  "colorSeedBrown": "棕",
+  "colorSeedGrey": "灰",
   "colorTeal": "青",
   "switchedToFloat": "已换成浮卡,可在「外观与触感」换回",
   "switchBack": "换回",
@@ -1832,6 +2716,10 @@
   },
   "cantOpenBrowserShort": "打不开浏览器",
   "appTagline": "NovelAI 移动创作端",
+  "desktopAppTagline": "NovelAI 桌面创作端",
+  "quickPickerHint": "单击或拖选卡片，右键查看提示词。按选择顺序加入。",
+  "quickPickerWheelHint": "Shift + 滚轮横向浏览已选条目",
+  "quickPickerCodexHint": "从收藏的法典词条中选择",
   "legaleseBody": "本程序是自由软件,依据 GNU GPL v3 或更新版本分发。分发本程序是希望它有用,但不作任何担保。\n\n{app} 是第三方客户端,与 NovelAI 官方无关联。",
   "@legaleseBody": {
     "placeholders": {
@@ -3301,7 +4189,7 @@
       }
     }
   },
-  "localOnlyNLine": "· 本地的 {n} 项:仅删除本地",
+  "localOnlyNLine": "将从本地删除 {n} 项。",
   "@localOnlyNLine": {
     "placeholders": {
       "n": {
@@ -3521,11 +4409,67 @@
   },
   "editCategory": "编辑类别",
   "categoryName": "类别名称",
+  "manageInspirationCategories": "管理灵感类别",
+  "categoryManageHint": "拖动或用上下箭头调整顶栏顺序，点击类别可编辑",
+  "categoryManagerCount": "共 {total} 个类别 · {removable} 个可删除",
+  "@categoryManagerCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "removable": {
+        "type": "int"
+      }
+    }
+  },
+  "categoryMoveUp": "上移",
+  "categoryMoveDown": "下移",
+  "categoryEditHint": "自定义灵感库分类名称、图标与卡片比例",
+  "categoryNameHint": "输入类别名称（例如服装、动作、光影）",
+  "categoryIconCount": "{count} 个内置图标",
+  "@categoryIconCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "categoryCoverRatio": "卡片预览图比例",
+  "categoryRatioHint": "决定该类别下词条卡片的封面形状",
+  "categoryTextOnly": "纯文字",
+  "categoryBackToManager": "返回管理",
+  "categoryCreateAction": "创建类别",
+  "temporaryBatchCanvas": "临时图库批量操作 · 当前画布 {count} 张",
+  "@temporaryBatchCanvas": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "temporaryBatchMoveTo": "整批转入「{name}」",
+  "@temporaryBatchMoveTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "temporaryUnfiledCount": "{count} 张未收录",
+  "@temporaryUnfiledCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "temporaryBatchMoveHint": "存入标准图库，退出时也会保留",
+  "temporaryBatchPickHint": "可将所选图片转入相册或打包 ZIP",
   "icon": "图标",
   "previewImage": "预览图",
   "create": "创建",
   "manageCategories": "类别管理",
-  "addLibN": "加入 ({n})",
+  "addLibN": "加入创作 ({n})",
   "@addLibN": {
     "placeholders": {
       "n": {
@@ -5079,12 +6023,13 @@
   "sidebarDeselectAndReturn": "取消选择并返回",
   "sidebarPreviousEntry": "上一项",
   "sidebarNextEntry": "下一项",
-  "inspirationRowSnap": "灵感界面自动吸附",
   "temporaryInspirationBlocks": "临时灵感块",
   "semanticPromptGrouping": "语义分块",
   "semanticPromptGroupingLite": "语义分块 · 轻量版",
   "saveSelectionAsInspiration": "存为灵感块",
   "editInspirationBlock": "编辑灵感",
+  "blockEditorPlacement": "块编辑面板位置",
+  "blockEditorPlacementHint": "点击命名块时，在词块附近或提示词侧边栏旁打开编辑面板。",
   "completionPlacement": "提示词补全位置",
   "studioCompletionPlacement": "大屏编辑提示词补全位置",
   "studioCompletionPlacementHint": "在光标附近或大屏编辑器右侧检视器下方显示补全建议",
@@ -5101,10 +6046,24 @@
   "unpackBlock": "解散为散词",
   "selectBlockTag": "点击块内词条即可编辑",
   "pairedPromptBlock": "正负配对",
+  "vibeOriginalPreview": "参考原图",
+  "vibePreviewFull": "查看完整比例",
+  "vibePreviewFill": "铺满预览",
+  "vibeDetailStrength": "默认强度",
+  "vibeDetailExtracted": "默认信息提取",
+  "vibeEncodeOnGenerate": "未编码（生成时自动编码）",
+  "vibeRemoveFromPanel": "从生成面板移除",
+  "materialLibrarySamples": "示例预览",
+  "materialLibraryMyAssets": "我的素材",
+  "materialLibraryLocalFolder": "本地文件夹",
+  "publicVibeSearchHint": "搜索公共库名称…",
+  "publicVibeSelectHint": "点选公共 Vibe，确认后下载并加入创作",
+  "libraryCollectLocally": "收藏到本地",
+  "foldLibraryImports": "导入时自动成块",
+  "foldLibraryImportsHint": "控制灵感库、外部库、法典和 AI 助手基础预设导入的库词。关闭后可逐词编辑，语义分块预设仍会生成命名块。",
   "foldAfterInspirationSave": "保存后自动合并成块",
   "foldAfterInspirationSaveHint": "把选中的提示词存入灵感库后，在原位置合并为一个命名块。",
   "savedWithoutFolding": "已存入灵感库。当前选区已变化或与其他块共用权重，保留原文。",
-  "inspirationRowSnapHint": "在灵感主界面的分类栏滚动鼠标滚轮时，每次切换一排并自动对齐。",
   "sidebarLocalEntries": "{n} 个本地条目",
   "@sidebarLocalEntries": {"placeholders": {"n": {"type": "int"}}},
   "codexDeckCandidates": "{count} 候选",
@@ -5170,6 +6129,31 @@
   "@metadataRemoveBatchImage": {"placeholders": {"name": {"type": "String"}}},
   "proxyExpandDetails": "展开详细设置",
   "proxyCollapseDetails": "收起详细设置",
+  "modelPresetMemory": "按模型独立记住启用状态",
+  "modelPresetOfficial": "官方预设",
+  "modelPresetCustom": "自定义",
+  "modelPresetNew": "新建自定义",
+  "modelPresetNone": "无预设",
+  "modelPresetOff": "无",
+  "modelPresetEnabled": "已启用",
+  "modelPresetUsingCustom": "正在使用自定义",
+  "modelPresetIdle": "已关闭（无拼接）",
+  "modelPresetOriginal": "直接使用画布中的原始提示词。",
+  "modelPresetQuality": "正面质量词",
+  "modelPresetNegative": "负面预设",
+  "modelPresetView": "查看全文",
+  "modelPresetCopy": "存为自定义",
+  "modelPresetShared": "我的自定义预设（全模型共用）",
+  "modelPresetImportSort": "拖入 JSON 导入，拖动卡片排序",
+  "modelPresetEmpty": "暂无自定义预设",
+  "modelPresetBound": "已绑定",
+  "modelPresetTemporary": "画布临时使用",
+  "modelPresetReset": "{model} 设为无",
+  "modelPresetMedium": "Medium 档生成时使用固定的 Heavy 负面预设。",
+  "modelPresetHuman": "Human Focus 人物",
+  "modelPresetFurry": "Furry Focus 兽人",
+  "modelPresetQualityTier": "Quality 质量词",
+  "@modelPresetReset": {"placeholders": {"model": {"type": "String"}}},
   "promptPresetDesktopImportHint": "可拖入或多选 JSON 文件导入，拖动预设可调整顺序。",
   "promptPresetTouchImportHint": "可多选 JSON 文件导入，长按预设可调整顺序。",
   "promptPresetSelectJson": "请选择 JSON 预设文件",
@@ -5655,11 +6639,25 @@
   "guideStudioTip": "打开大屏提示词编辑",
   "guideStudioTipBody": "点提示词卡的展开按钮进入三栏工作台。点命名块可以编辑整块或块内词条。",
   "guideTempTip": "多选收录或打包临时图",
-  "guideTempTipBody": "在临时图库打开「打包 ZIP」旁的箭头，可挑图转入标准图库，或只打包所选。",
+  "guideTempTipBody": "在临时图库打开「批量处理」，可挑图转入标准图库，或只打包所选。",
   "guideToolsTip": "去工具箱比图、查参数",
   "guideToolsTipBody": "在「图片比对」把两张原图放入 A、B 槽。在「图片元数据」可查看、改写或批量导出副本。",
   "temporaryNewCanvas": "新建画布默认使用临时图库",
   "temporaryNewCanvasHint": "新建、复制或恢复画布时自动使用临时图库；已有画布保持原样。",
   "guideTempDetail": "收藏或转入标准图库的图片会保留；单张保存与打包 ZIP 写入所选文件夹（开启「收录到已保存」时单张保存也会在 Plana 留一份）；打包 ZIP 后临时图仍按退出规则处理。",
-  "guideNewTempShort": "新画布默认临时图库"
+  "guideNewTempShort": "新画布默认临时图库",
+  "captureCrashDumps": "保留原生崩溃转储",
+  "captureCrashDumpsHint": "Windows 闪退时在本机保留小型内存转储。导出报告时可单独选择是否附带。",
+  "interruptedSessionNotice": "上次运行未完整退出。要导出那次的诊断报告吗？",
+  "cleanDiagnosticLogs": "清理历史诊断日志",
+  "cleanDiagnosticLogsBody": "将删除已结束会话的诊断记录、详细文本日志和本机崩溃转储。如需反馈，请先导出。正在运行的窗口会继续记录。",
+  "diagnosticStorageHint": "共 {size}，右侧为已结束会话可释放的空间。",
+  "diagnosticCleanupPartial": "部分诊断文件正被占用或无法删除，可稍后重试。",
+  "@diagnosticStorageHint": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -200,6 +200,38 @@ void main() {
   }
 
   testWidgets(
+    'removing the current image clears its draft and keeps the file and output folder',
+    (tester) async {
+      final source = File('${temp.path}/source.png')
+        ..writeAsBytesSync(picker.bytes);
+      picker.path = source.path;
+      await mount(tester);
+      final remove = key('metadata-remove-image');
+      expect(tester.widget<OutlinedButton>(remove).onPressed, isNull);
+      await tapIO(tester, key('metadata-select-image'));
+      final container = ProviderScope.containerOf(tester.element(remove));
+      container
+          .read(metadataDraftProvider.notifier)
+          .setOutputDirectory(temp.path);
+      expect(container.read(metadataDraftProvider).imagePath, source.path);
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(remove).onPressed, isNull);
+      expect(container.read(metadataDraftProvider).imagePath, isNull);
+      expect(container.read(metadataDraftProvider).fields['prompt'], isEmpty);
+      expect(container.read(metadataDraftProvider).outputDirectory, temp.path);
+      expect(find.text(source.path), findsNothing);
+      expect(source.readAsBytesSync(), orderedEquals(picker.bytes));
+      stores.flushNow();
+      await tester.pumpWidget(const SizedBox());
+      await mount(tester);
+      expect(tester.widget<OutlinedButton>(remove).onPressed, isNull);
+      expect(find.text(source.path), findsNothing);
+    },
+  );
+
+  testWidgets(
     'batch strip leaves vertical wheel to the page and supports Shift wheel, drag and arrows',
     (tester) async {
       final input = Directory('${temp.path}/strip')..createSync();

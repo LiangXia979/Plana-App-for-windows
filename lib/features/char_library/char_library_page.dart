@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/util/preview_cache.dart';
+import '../desktop/library_controls.dart';
 import '../desktop/library_samples.dart';
+import '../gallery/widgets/gallery_drag_selection.dart';
 import '../../core/ui/selection_bar.dart';
 import '../../core/ui/image_drop.dart';
 import '../../core/util/image_pick.dart';
@@ -40,6 +42,17 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
   bool _showSamples = false;
   String _search = '';
   bool _busy = false;
+  final _searchController = TextEditingController();
+  final _scroll = ScrollController();
+  final _pending = LibrarySelectionQueue();
+
+  @override
+  void dispose() {
+    _pending.clear();
+    _searchController.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -62,14 +75,30 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
 
   Future<void> _toggle(CharRefEntry e) async {
     if (ref.read(canvasWorkspaceProvider).activeId != _canvasId) return;
+    if (_pending.contains(e.id)) {
+      setState(() => _pending.remove(e.id));
+      return;
+    }
     final activeId = _activeItemId(e);
     if (activeId != null) {
       ref.read(generateProvider.notifier).removeCharRef(activeId);
-      setState(() {});
       return;
     }
+    final work = _pending.add(e.id, (current) => _add(e, current));
+    setState(() {});
+    try {
+      await work;
+    } finally {
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _add(CharRefEntry e, bool Function() current) async {
     final bytes = await _lib.loadImageBytes(e);
-    if (!mounted || ref.read(canvasWorkspaceProvider).activeId != _canvasId) {
+    if (!mounted ||
+        !current() ||
+        ref.read(canvasWorkspaceProvider).activeId != _canvasId ||
+        _activeItemId(e) != null) {
       return;
     }
     if (bytes == null) {
@@ -88,8 +117,10 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
         icon: Icons.swap_horiz,
       );
     }
-    setState(() {});
   }
+
+  bool _selected(CharRefEntry e) =>
+      _pending.contains(e.id) || _activeItemId(e) != null;
 
   // ---- 底部批量操作(作用于已勾选 = 已加入生成的库条目)----
 
@@ -117,6 +148,7 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
   }
 
   void _clearActive() {
+    _pending.clear();
     final notifier = ref.read(generateProvider.notifier);
     for (final r in [...ref.read(generateProvider).charRefs]) {
       notifier.removeCharRef(r.id);
@@ -127,6 +159,7 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
   /// 返回键的动作:还原进入页面时的快照(放弃本次全部勾选增删,含被互斥停用的
   /// Vibe),回生成页。底栏那个键是「取消选择」——只清空,不退页,两回事。
   void _cancel() {
+    _pending.clear();
     ref
         .read(canvasWorkspaceProvider.notifier)
         .updatePrompts(
@@ -180,7 +213,8 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
       message: context.l10n.deleteRefBody(refDisplayName(context.l10n, e.name)),
       confirmLabel: context.l10n.delete,
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    _pending.remove(e.id);
     final activeId = _activeItemId(e);
     if (activeId != null) {
       ref.read(generateProvider.notifier).removeCharRef(activeId);
@@ -325,7 +359,7 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
     );
   }
 
-  Widget _grid(List<CharRefEntry> list) {
+  Widget _grid(List<CharRefEntry> list, {double bottomInset = 0}) {
     final scheme = context.scheme;
     if (list.isEmpty) {
       return Center(
@@ -359,9 +393,11 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
         ),
       );
     }
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      gridDelegate: ref.watch(desktopModeProvider)
+    final desktop = ref.watch(desktopModeProvider);
+    final grid = GridView.builder(
+      controller: _scroll,
+      padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + bottomInset),
+      gridDelegate: desktop
           ? const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 220,
               mainAxisExtent: 246,
@@ -377,17 +413,36 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
       itemCount: list.length,
       itemBuilder: (context, i) {
         final e = list[i];
-        return _CharCard(
-          entry: e,
-          checked: _activeItemId(e) != null,
-          thumb: ref.watch(desktopModeProvider)
-              ? _lib.fileOf(e)
-              : _lib.thumbOf(e),
-          onTap: () => _toggle(e),
-          onRename: () => _rename(e),
-          onDelete: () => _deleteOne(e),
+        return MetaData(
+          key: ValueKey('reference-card-${e.id}'),
+          metaData: e.id,
+          child: _CharCard(
+            entry: e,
+            checked: _selected(e),
+            thumb: desktop ? _lib.fileOf(e) : _lib.thumbOf(e),
+            onTap: () => _toggle(e),
+            onRename: () => _rename(e),
+            onDelete: () => _deleteOne(e),
+          ),
         );
       },
+    );
+    if (!desktop) return grid;
+    return GalleryDragSelection(
+      enabled: true,
+      mouseOnly: true,
+      scrollController: _scroll,
+      order: [for (final e in list) e.id],
+      selected: {
+        for (final e in list)
+          if (_selected(e)) e.id,
+      },
+      onChanged: (next) {
+        for (final e in list) {
+          if (next.contains(e.id) != _selected(e)) unawaited(_toggle(e));
+        }
+      },
+      child: grid,
     );
   }
 
@@ -396,113 +451,140 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
     List<CharRefEntry>? all,
     List<CharRefItem> refs,
     List<CharRefEntry> checked,
-  ) => Scaffold(
-    appBar: AppBar(
-      toolbarHeight: 56,
-      title: Text(
-        l10nNow.charRefLibrary,
-        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-      ),
-      actions: [
-        TextButton.icon(
-          onPressed: () => setState(() => _showSamples = !_showSamples),
-          icon: const Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
-          label: Text(_showSamples ? '我的素材' : '示例预览'),
+  ) {
+    final wide =
+        MediaQuery.sizeOf(context).width >=
+        780 * MediaQuery.textScalerOf(context).scale(1);
+    final search = LibrarySearchField(
+      controller: _searchController,
+      hint: context.l10n.searchName,
+      onChanged: (v) => setState(() => _search = v),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 56,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
+        title: Row(
+          children: [
+            Flexible(
+              flex: wide ? 0 : 1,
+              child: Text(
+                context.l10n.charRefLibrary,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            CountBadge('${all?.length ?? 0}'),
+            if (wide) ...[
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  context.l10n.desktopSelectImagesToAddAsCharacterReferences,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.bodySmall,
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(width: 10),
-        FilledButton.icon(
-          onPressed: _busy ? null : _importImages,
-          icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-          label: Text(l10nNow.importImage),
-        ),
-        const SizedBox(width: 20),
-      ],
-    ),
-    body: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            child: Row(
-              children: [
-                Text(
-                  '我的素材 · ${all?.length ?? 0}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(l10nNow.desktopSelectImagesToAddAsCharacterReferences, style: context.texts.bodySmall),
-                ),
-                SizedBox(
-                  width: 280,
-                  child: TextField(
-                    onChanged: (v) => setState(() => _search = v),
-                    style: const TextStyle(fontSize: 12),
-                    decoration: InputDecoration(
-                      hintText: l10nNow.searchName,
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      isDense: true,
-                      filled: true,
-                      fillColor: scheme.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+        actions: [
+          if (wide && !_showSamples) ...[
+            SizedBox(width: 244, child: search),
+            const SizedBox(width: 12),
+          ],
+          TextButton.icon(
+            onPressed: () => setState(() => _showSamples = !_showSamples),
+            icon: const Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
+            label: Text(
+              _showSamples
+                  ? context.l10n.materialLibraryMyAssets
+                  : context.l10n.materialLibrarySamples,
             ),
           ),
-          if (_busy) const LinearProgressIndicator(minHeight: 2),
-          Expanded(
-            child: _showSamples || all != null && all.isEmpty && _search.isEmpty
-                ? const LibrarySamples()
-                : all == null
-                ? const Center(child: CircularProgressIndicator())
-                : _grid(_visible(all)),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: _busy ? null : _importImages,
+            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+            label: Text(context.l10n.importImage),
           ),
+          const SizedBox(width: 16),
         ],
       ),
-    ),
-    bottomNavigationBar: _showSamples
-        ? null
-        : _bottomBar(scheme, checked, refs),
-  );
+      extendBody: true,
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          children: [
+            if (!wide && !_showSamples)
+              Align(
+                alignment: Alignment.centerRight,
+                child: SizedBox(width: 244, child: search),
+              ),
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            Expanded(
+              child:
+                  _showSamples || all != null && all.isEmpty && _search.isEmpty
+                  ? const LibrarySamples()
+                  : all == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Builder(
+                      builder: (context) => _grid(
+                        _visible(all),
+                        bottomInset: MediaQuery.paddingOf(context).bottom,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _showSamples
+          ? null
+          : _bottomBar(scheme, checked, refs, desktop: true),
+    );
+  }
 
   Widget _bottomBar(
     ColorScheme scheme,
     List<CharRefEntry> checked,
-    List<CharRefItem> refs,
-  ) {
-    final n = refs.length;
-    return SelectionBar(
-      // 全部移出后底栏也要留着:此时唯一的出口是返回键,而返回=还原快照,
-      // 刚做的移出会被一并撤销 —— 没有「确认」就没法把移出落地。
-      visible: n > 0 || _changedFromSnapshot(refs),
-      onClear: n == 0 ? null : _clearActive,
-      destructive: checked.isEmpty
-          ? null
-          : SelectionPill(
-              icon: Icons.delete_outline,
-              label: context.l10n.delete,
-              color: scheme.error,
-              onTap: () => _deleteChecked(checked),
-            ),
-      primary: FilledButton.icon(
-        onPressed: _confirm,
-        style: selectionPrimaryStyle(),
-        icon: const Icon(Icons.check, size: 18),
-        label: Text(
-          n > 0
-              ? context.l10n.confirmSelectionN(n)
-              : context.l10n.confirmSelection,
-        ),
+    List<CharRefItem> refs, {
+    bool desktop = false,
+  }) {
+    final n = refs.length + _pending.length;
+    final visible = n > 0 || _changedFromSnapshot(refs);
+    final clear = n == 0 ? null : _clearActive;
+    final remove = checked.isEmpty
+        ? null
+        : SelectionPill(
+            rounded: desktop,
+            icon: Icons.delete_outline,
+            label: context.l10n.delete,
+            color: scheme.error,
+            onTap: () => _deleteChecked(checked),
+          );
+    final confirm = FilledButton.icon(
+      onPressed: _pending.isEmpty ? _confirm : null,
+      style: desktop ? null : selectionPrimaryStyle(),
+      icon: const Icon(Icons.check, size: 18),
+      label: Text(
+        n > 0
+            ? context.l10n.confirmSelectionN(n)
+            : context.l10n.confirmSelection,
       ),
+    );
+    return SelectionBar(
+      visible: visible,
+      floatingCount: desktop ? n : null,
+      onClear: clear,
+      destructive: remove,
+      primary: confirm,
     );
   }
 
@@ -537,149 +619,91 @@ class _CharCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = context.scheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: checked
-            ? scheme.primaryContainer.withValues(alpha: .28)
-            : scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      // 边框放前景层:选中态加粗高亮只是绘制,不占布局。
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: checked
-              ? scheme.primary.withValues(alpha: .7)
-              : scheme.outlineVariant.withValues(alpha: .3),
-          width: checked ? 1.8 : 1,
+    final desktop = ref.watch(desktopModeProvider);
+    return LibraryCardMenu<String>(
+      items: [
+        PopupMenuItem(
+          value: 'rename',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.drive_file_rename_outline, size: 19),
+            title: Text(context.l10n.rename),
+          ),
         ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 缩略图区(占卡片上部剩余空间)
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (ref.watch(desktopModeProvider))
-                    FittedFilePreview(thumb)
-                  else
-                    Image.file(
-                      thumb,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, _, _) => ColoredBox(
-                        color: scheme.surfaceContainerHigh,
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          color: scheme.outline,
+        PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.delete_outline, size: 19, color: scheme.error),
+            title: Text(
+              context.l10n.delete,
+              style: TextStyle(color: scheme.error),
+            ),
+          ),
+        ),
+      ],
+      onSelected: (v) => v == 'rename' ? onRename() : onDelete(),
+      builder: (more) => LibraryCardSurface(
+        selected: checked,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 缩略图区(占卡片上部剩余空间)
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (desktop)
+                      FittedFilePreview(thumb)
+                    else
+                      Image.file(
+                        thumb,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: scheme.surfaceContainerHigh,
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: scheme.outline,
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: LibrarySelectionMark(selected: checked),
+                    ),
+                  ],
+                ),
+              ),
+              // 卡片体:名称 + 右侧更多菜单
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 6, 9),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.bodyMedium!.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                  if (checked)
-                    Container(color: scheme.primary.withValues(alpha: .18)),
-                  Positioned(top: 8, left: 8, child: _checkbox(scheme)),
-                ],
+                    const SizedBox(width: 2),
+                    more,
+                  ],
+                ),
               ),
-            ),
-            // 卡片体:名称 + 右侧更多菜单
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 6, 9),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(
-                      entry.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.texts.bodyMedium!.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: checked ? scheme.primary : null,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  _CharMenuButton(
-                    onSelected: (v) => v == 'rename' ? onRename() : onDelete(),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _checkbox(ColorScheme scheme) {
-    return Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: checked ? scheme.primary : Colors.black.withValues(alpha: .3),
-        border: Border.all(
-          color: checked ? scheme.primary : Colors.white.withValues(alpha: .85),
-          width: 2,
-        ),
-      ),
-      child: checked
-          ? Icon(Icons.check, size: 16, color: scheme.onPrimary)
-          : null,
-    );
-  }
-}
-
-/// 名称行右侧的紧凑「更多」菜单按钮(重命名 / 删除)。
-class _CharMenuButton extends StatelessWidget {
-  const _CharMenuButton({required this.onSelected});
-
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    return SizedBox(
-      width: 30,
-      height: 22,
-      child: PopupMenuButton<String>(
-        tooltip: context.l10n.more,
-        icon: Icon(Icons.more_vert, size: 20, color: scheme.onSurfaceVariant),
-        padding: EdgeInsets.zero,
-        iconSize: 20,
-        onSelected: onSelected,
-        itemBuilder: (_) => [
-          PopupMenuItem(
-            value: 'rename',
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.drive_file_rename_outline, size: 19),
-              title: Text(context.l10n.rename),
-            ),
+            ],
           ),
-          PopupMenuItem(
-            value: 'delete',
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                Icons.delete_outline,
-                size: 19,
-                color: scheme.error,
-              ),
-              title: Text(
-                context.l10n.delete,
-                style: TextStyle(color: scheme.error),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

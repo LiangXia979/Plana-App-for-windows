@@ -61,6 +61,29 @@ void main() {
     );
   });
 
+  test(
+    'thumbnail sizing and pixels follow the JPEG display orientation',
+    () async {
+      final source = img.Image(width: 1200, height: 600)
+        ..clear(img.ColorRgb8(220, 30, 10));
+      img.fillRect(
+        source,
+        x1: 600,
+        y1: 0,
+        x2: 1199,
+        y2: 599,
+        color: img.ColorRgb8(10, 30, 220),
+      );
+      source.exif.imageIfd.orientation = 6;
+      final thumb = await makeThumb(img.encodeJpg(source));
+      final displayed = img.decodeJpg(thumb.bytes)!;
+      expect((displayed.width, displayed.height), (512, 1024));
+      expect(displayed.getPixel(256, 128).r, greaterThan(200));
+      expect(displayed.getPixel(256, 896).b, greaterThan(200));
+      expectReleased();
+    },
+  );
+
   test('a failed patch decode releases the already decoded original', () async {
     await expectLater(
       pasteBack(

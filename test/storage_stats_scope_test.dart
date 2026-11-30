@@ -98,6 +98,34 @@ void main() {
   }
 
   test(
+    'diagnostics count all owned bytes but offer only ended sessions for cleanup',
+    () async {
+      const channel = MethodChannel('plana/diagnostics');
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        expect(call.method, 'diagnosticStorage');
+        return {'total': 800, 'cleanable': 520, 'failed': 0};
+      });
+      addTearDown(
+        () => binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      final report = await scanStorage(
+        windows: true,
+        executablePath: p.join(installation.path, 'Plana.exe'),
+      );
+      expect(report.totalBytes, 800);
+      expect(report['diagnostics']!.bytes, 800);
+      expect(report['diagnostics']!.cleanableBytes, 520);
+      expect(report.otherBytes, 0);
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test(
     'Windows counts app data, owned temp and works, not global roots',
     () async {
       write(support, 'gallery/images/image.png', 10);

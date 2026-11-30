@@ -53,7 +53,7 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
 
   String? get _error {
     if ([_left, _top, _right, _bottom].any((ctl) => _value(ctl) == null)) {
-      return '请输入非负整数';
+      return context.l10n.edgeInteger;
     }
     return expansionError(widget.width, widget.height, _margins);
   }
@@ -105,7 +105,9 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
   ) => SizedBox(
     height: 23,
     child: IconButton(
-      tooltip: '$name${delta > 0 ? '增加' : '减少'} 64 像素',
+      tooltip: delta > 0
+          ? context.l10n.expandEdgeMore(name)
+          : context.l10n.expandEdgeLess(name),
       padding: EdgeInsets.zero,
       iconSize: 18,
       onPressed: delta < 0 && (_value(ctl) ?? 0) == 0
@@ -196,7 +198,7 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
     return AlertDialog(
       key: const ValueKey('expand-canvas-dialog'),
       insetPadding: const EdgeInsets.all(20),
-      title: Text(l10nNow.expandSize),
+      title: Text(context.l10n.expandSize),
       content: SizedBox(
         width: 620,
         child: ConstrainedBox(
@@ -211,13 +213,13 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(l10nNow.desktopAddPixelsAroundTheCurrentCanvas),
+                    Text(context.l10n.desktopAddPixelsAroundTheCurrentCanvas),
                     const SizedBox(height: 18),
                     if (wide) ...[
                       Center(
                         child: SizedBox(
                           width: 170,
-                          child: _field('top', '上', _top),
+                          child: _field('top', context.l10n.edgeTopUi, _top),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -225,14 +227,22 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
                         children: [
                           SizedBox(
                             width: 130,
-                            child: _field('left', '左', _left),
+                            child: _field(
+                              'left',
+                              context.l10n.edgeLeftUi,
+                              _left,
+                            ),
                           ),
                           const SizedBox(width: 14),
                           Expanded(child: _preview(margins)),
                           const SizedBox(width: 14),
                           SizedBox(
                             width: 130,
-                            child: _field('right', '右', _right),
+                            child: _field(
+                              'right',
+                              context.l10n.edgeRightUi,
+                              _right,
+                            ),
                           ),
                         ],
                       ),
@@ -240,7 +250,11 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
                       Center(
                         child: SizedBox(
                           width: 170,
-                          child: _field('bottom', '下', _bottom),
+                          child: _field(
+                            'bottom',
+                            context.l10n.edgeBottomUi,
+                            _bottom,
+                          ),
                         ),
                       ),
                     ] else ...[
@@ -248,23 +262,43 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
                       const SizedBox(height: 18),
                       Row(
                         children: [
-                          Expanded(child: _field('top', '上', _top)),
+                          Expanded(
+                            child: _field('top', context.l10n.edgeTopUi, _top),
+                          ),
                           const SizedBox(width: 12),
-                          Expanded(child: _field('bottom', '下', _bottom)),
+                          Expanded(
+                            child: _field(
+                              'bottom',
+                              context.l10n.edgeBottomUi,
+                              _bottom,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          Expanded(child: _field('left', '左', _left)),
+                          Expanded(
+                            child: _field(
+                              'left',
+                              context.l10n.edgeLeftUi,
+                              _left,
+                            ),
+                          ),
                           const SizedBox(width: 12),
-                          Expanded(child: _field('right', '右', _right)),
+                          Expanded(
+                            child: _field(
+                              'right',
+                              context.l10n.edgeRightUi,
+                              _right,
+                            ),
+                          ),
                         ],
                       ),
                     ],
                     const SizedBox(height: 18),
                     Text(
-                      error ?? '每边向上取整到 64 像素；新增区域自动加蒙版。再次打开可继续添加。',
+                      error ?? context.l10n.edgeHelp,
                       key: const ValueKey('expand-validation'),
                       style: TextStyle(
                         fontSize: 12,
@@ -283,14 +317,14 @@ class _ExpandCanvasDialogState extends State<ExpandCanvasDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(l10nNow.cancel),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton(
           key: const ValueKey('expand-apply'),
           onPressed: error != null || !changed
               ? null
               : () => Navigator.pop(context, margins),
-          child: Text(l10nNow.desktopExtendCanvas),
+          child: Text(context.l10n.desktopExtendCanvas),
         ),
       ],
     );

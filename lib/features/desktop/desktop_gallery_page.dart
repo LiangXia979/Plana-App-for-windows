@@ -37,7 +37,7 @@ Future<void> showDesktopLibraryPicker(
   WidgetRef ref,
 ) async {
   if (ref.read(inpaintSessionProvider) != null) {
-    hintSnack(context, l10nNow.desktopFinishInpaintingToSwitchGalleries);
+    hintSnack(context, context.l10n.desktopFinishInpaintingToSwitchGalleries);
     return;
   }
   final canvas = ref.read(canvasWorkspaceProvider).activeId;
@@ -74,7 +74,7 @@ Future<void> setDesktopCanvasGalleryMode(
 }) async {
   if (canvas != ref.read(canvasWorkspaceProvider).activeId) return;
   if (ref.read(inpaintSessionProvider) != null) {
-    hintSnack(context, l10nNow.desktopFinishInpaintingToSwitchGalleries);
+    hintSnack(context, context.l10n.desktopFinishInpaintingToSwitchGalleries);
     return;
   }
   if (temporary) {
@@ -129,7 +129,7 @@ class DesktopLibraryButton extends ConsumerWidget {
             if (compact)
               IconButton(
                 key: const ValueKey('desktop-library-picker'),
-                tooltip: l10nNow.desktopSwitchGallery,
+                tooltip: context.l10n.desktopSwitchGallery,
                 style: IconButton.styleFrom(
                   backgroundColor: context.scheme.primary.withValues(
                     alpha: .08,
@@ -163,7 +163,7 @@ class DesktopLibraryButton extends ConsumerWidget {
                         child: Text(
                           temporary
                               ? context.l10n.temporaryName
-                              : l10nNow.desktopSwitchGallery,
+                              : context.l10n.desktopSwitchGallery,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: context.texts.labelMedium!.copyWith(

@@ -36,7 +36,8 @@ part 'desktop_prompt.dart';
 part 'desktop_parameters.dart';
 
 class DesktopWorkspace extends ConsumerStatefulWidget {
-  const DesktopWorkspace({super.key});
+  const DesktopWorkspace({super.key, this.incidentNotice});
+  final Widget? incidentNotice;
   @override
   ConsumerState<DesktopWorkspace> createState() => _DesktopWorkspaceState();
 }
@@ -467,17 +468,12 @@ class _DesktopWorkspaceState extends ConsumerState<DesktopWorkspace>
                                     ? 1
                                     : 0,
                                 children: [
-                                  Column(
+                                  GalleryPage(
                                     key: const ValueKey('desktop-canvas'),
-                                    children: [
-                                      Expanded(
-                                        child: const GalleryPage(
-                                          desktop: true,
-                                          libraryControl:
-                                              DesktopLibraryButton(),
-                                        ),
-                                      ),
-                                    ],
+                                    desktop: true,
+                                    libraryControl:
+                                        const DesktopLibraryButton(),
+                                    incidentNotice: widget.incidentNotice,
                                   ),
                                   if (!wide) _tools(),
                                 ],

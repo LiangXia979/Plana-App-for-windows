@@ -270,7 +270,12 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(key('inspiration-menu-my-character'));
+      await tester.tap(
+        key('inspiration-card-my-character'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
       await tap(find.text('编辑'));
       Size buttonSize(String label) => tester.getSize(
         find
@@ -500,7 +505,11 @@ void main() {
       );
       await captureDesktop(tester, capture, 'windows52-inspiration-wide');
 
-      await tester.tap(key('inspiration-menu-char0'));
+      await tester.tap(
+        key('inspiration-card-char0'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(PopupMenuItem<InspirationEntryAction>, '查看提示词'),
@@ -558,7 +567,11 @@ void main() {
         }),
       );
       await mount(tester);
-      await tester.tap(key('inspiration-menu-char0'));
+      await tester.tap(
+        key('inspiration-card-char0'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(PopupMenuItem<InspirationEntryAction>, '查看提示词'),
@@ -616,7 +629,11 @@ void main() {
       await press(LogicalKeyboardKey.escape);
       await tester.enterText(key('tag-search-character'), '别名1');
       await tester.pumpAndSettle();
-      await tester.tap(key('inspiration-menu-char1'));
+      await tester.tap(
+        key('inspiration-card-char1'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('查看提示词'));
       await tester.pumpAndSettle();
@@ -633,7 +650,7 @@ void main() {
   );
 
   testWidgets(
-    'categories scroll within one row and snap one wheel step without moving the tools',
+    'category overflow menu and horizontal wheel keep every category reachable and tools fixed',
     (tester) async {
       await mount(tester);
       final viewport = key('inspiration-category-viewport');
@@ -642,6 +659,7 @@ void main() {
       final originalSearch = tester.getRect(search);
       final originalNew = tester.getRect(newButton);
       final originalViewport = tester.getRect(viewport);
+      expect(key('inspiration-category-more'), findsNothing);
       final added = <TagCategoryDef>[];
       await tester.runAsync(() async {
         for (var i = 1; i <= 24; i++) {
@@ -658,11 +676,51 @@ void main() {
       });
       await tester.pumpAndSettle();
       final last = key('inspiration-category-${added.last.key.name}');
-      final bar = tester.widget<Scrollbar>(
+      final more = key('inspiration-category-more');
+      expect(tester.getRect(search), originalSearch);
+      expect(tester.getRect(newButton), originalNew);
+      expect(tester.getRect(viewport), originalViewport);
+      expect(
         find.descendant(of: viewport, matching: find.byType(Scrollbar)),
+        findsNothing,
       );
-      final controller = bar.controller!;
-      final row = originalViewport.height;
+      expect(last, findsNothing);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await captureArt(
+        tester,
+        key('inspiration.character.mine'),
+        'category-more-menu',
+      );
+      final menuLast = key('inspiration-overflow-${added.last.key.name}');
+      await tester.ensureVisible(menuLast);
+      await tester.tap(menuLast);
+      await tester.pumpAndSettle();
+      final longLabel = added.last.label;
+      expect(
+        find.descendant(of: more, matching: find.text(longLabel)),
+        findsOneWidget,
+      );
+      expect(key('tag-search-${added.last.webId}'), findsOneWidget);
+
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch(
+            (s) => s.copyWith(
+              inspirationCategoryBar: InspirationCategoryBarMode.scroll,
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+      expect(more, findsNothing);
+      final strip = find.descendant(
+        of: viewport,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final controller = tester
+          .widget<SingleChildScrollView>(strip)
+          .controller!;
+      expect(controller.position.axis, Axis.horizontal);
       Future<void> wheel(double delta) async {
         await tester.sendEventToBinding(
           PointerScrollEvent(
@@ -673,51 +731,31 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      expect(tester.getRect(search), originalSearch);
-      expect(tester.getRect(newButton), originalNew);
-      expect(tester.getRect(viewport), originalViewport);
-      expect(bar.thumbVisibility, isTrue);
-      expect(controller.position.maxScrollExtent, greaterThan(row * 2));
-      expect(last.hitTestable(), findsNothing);
-      expect(find.byTooltip('管理类别').hitTestable(), findsOneWidget);
+      await wheel(-10000);
+      expect(controller.offset, 0);
+      expect(key('inspiration-category-back'), findsNothing);
+      expect(key('inspiration-category-forward'), findsOneWidget);
+      await tester.tap(key('inspiration-category-character'));
+      await tester.pumpAndSettle();
       await captureArt(
         tester,
         key('inspiration.character.mine'),
-        'inspiration-main-categories',
+        'category-horizontal',
       );
-      await wheel(12);
-      expect(controller.offset, closeTo(12, .1));
-      container
-          .read(themeSettingsProvider.notifier)
-          .patch((s) => s.copyWith(inspirationRowSnap: true));
+      await wheel(76);
+      expect(controller.offset, closeTo(76, .01));
+      await tester.tap(key('inspiration-category-forward'));
       await tester.pumpAndSettle();
-      expect(controller.offset, 0);
-      await wheel(500);
-      expect(controller.offset, closeTo(row, .1));
-      await wheel(2);
-      expect(controller.offset, closeTo(2 * row, .1));
-      await wheel(-500);
-      expect(controller.offset, closeTo(row, .1));
-      for (
-        var step = 0;
-        step <= (controller.position.maxScrollExtent / row).ceil();
-        step++
-      ) {
-        await wheel(120);
-      }
-      expect(controller.offset, controller.position.maxScrollExtent);
-      expect(key('inspiration-category-codex').hitTestable(), findsOneWidget);
-      // Depending on label width, Codex can occupy the row after the last custom tab.
-      if (last.hitTestable().evaluate().isEmpty) await wheel(-120);
-      expect(last.hitTestable(), findsOneWidget);
-      expect(tester.getRect(search), originalSearch);
+      expect(controller.offset, greaterThan(76));
+      await wheel(10000);
+      expect(key('inspiration-category-forward'), findsNothing);
+      expect(key('inspiration-category-back'), findsOneWidget);
       await tester.tap(last);
       await tester.pumpAndSettle();
-      expect(key('tag-search-${added.last.webId}'), findsOneWidget);
       tester.view.physicalSize = const Size(760, 680);
       await tester.pumpAndSettle();
       expect(last.hitTestable(), findsOneWidget);
-      expect(tester.getSize(viewport).height, row);
+      expect(tester.getSize(viewport).height, originalViewport.height);
       expect(newButton.hitTestable(), findsOneWidget);
       await finish(tester);
     },
@@ -816,7 +854,11 @@ void main() {
       await tester.tap(find.byTooltip('关闭编辑器'));
       await tester.pumpAndSettle();
       expect(key('tag-editor-dialog'), findsNothing);
-      await tester.tap(key('inspiration-menu-char0'));
+      await tester.tap(
+        key('inspiration-card-char0'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('编辑'));
       await tester.pumpAndSettle();
@@ -1016,7 +1058,11 @@ void main() {
       await tester.tap(key('inspiration-scope-public'));
       await tester.pumpAndSettle();
       expect(key('inspiration-card-pub_cat'), findsOneWidget);
-      await tester.tap(key('inspiration-menu-pub_cat'));
+      await tester.tap(
+        key('inspiration-card-pub_cat'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('查看提示词'));
       await tester.pumpAndSettle();

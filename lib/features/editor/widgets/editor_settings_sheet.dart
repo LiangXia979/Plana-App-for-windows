@@ -195,15 +195,6 @@ class EditorSettingsSheet extends ConsumerWidget {
                       onChanged: (v) =>
                           notifier.patch((c) => c.copyWith(enableTagPanel: v)),
                     ),
-                    SettingRow(
-                      icon: Icons.density_small,
-                      title: context.l10n.compactTagBar,
-                      desc: context.l10n.compactTagBarDesc,
-                      value: s.compactTagPanel,
-                      enabled: s.enableTagPanel,
-                      onChanged: (v) =>
-                          notifier.patch((c) => c.copyWith(compactTagPanel: v)),
-                    ),
                     SettingStepperRow(
                       icon: Icons.exposure,
                       title: context.l10n.weightStep,

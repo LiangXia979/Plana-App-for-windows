@@ -155,15 +155,23 @@ void main() {
   }
 
   testWidgets(
-    'overflow menu selects hidden canvases and preserves each draft',
+    'scrolling to a hidden tab switches canvases and preserves each draft',
     (tester) async {
       await mount(tester);
       expect(label('画布 8').hitTestable(), findsNothing);
-      await tester.tap(key('desktop-canvas-picker'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(CheckedPopupMenuItem<String>, '画布 8'),
-      );
+      expect(key('desktop-canvas-picker'), findsNothing);
+      Future<void> browse(double distance) async {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(find.byType(Scrollable).first),
+            scrollDelta: Offset(0, distance),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await browse(1500);
+      await tester.tap(label('画布 8'));
       await tester.pumpAndSettle();
       expect(container.read(canvasWorkspaceProvider).activeId, ids.last);
       expect(container.read(generateProvider).prompt, 'draft 8');
@@ -179,11 +187,8 @@ void main() {
       expect(label('画布 9').hitTestable(), findsOneWidget);
       expect(container.read(generateProvider).prompt, isEmpty);
 
-      await tester.tap(key('desktop-canvas-picker'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(CheckedPopupMenuItem<String>, '默认画布'),
-      );
+      await browse(-1500);
+      await tester.tap(label('默认画布'));
       await tester.pumpAndSettle();
       expect(label('默认画布').hitTestable(), findsOneWidget);
       expect(container.read(generateProvider).prompt, 'default draft');

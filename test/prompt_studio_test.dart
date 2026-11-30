@@ -242,6 +242,43 @@ void main() {
   );
 
   testWidgets(
+    'plain quick imports open a named section or role and keep both sides',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldLibraryImports: false));
+      await mount(t);
+      final before = gen.state.promptRaw;
+      await tap(t, key('studio-insert-scene'));
+      final imported = gen.state.sections.last;
+      expect(
+        (imported.name, imported.positive, imported.negative),
+        ('黄昏海风', 'ocean, sunset', 'indoors, noon'),
+      );
+      expect(imported.foldLinks, isEmpty);
+      expect((imported.positiveRaw, imported.negativeRaw), ('', ''));
+      expect(
+        t.widget<TextField>(field(true)).controller!.text,
+        imported.positive,
+      );
+      expect(gen.state.promptRaw, before);
+      await tap(t, key('studio-insert-char1'));
+      final character = gen.state.characters.last;
+      expect(
+        (character.name, character.source, character.negative),
+        ('凉夏', 'char1', 'hat'),
+      );
+      expect(character.foldLinks, isEmpty);
+      expect(
+        t.widget<TextField>(field(true)).controller!.text,
+        'green eyes, cat ears',
+      );
+      await captureDesktop(t, capture, 'manual-library-plain-role');
+      await finish(t);
+    },
+  );
+
+  testWidgets(
     'outline actions are fixed, reorder only parent rows and delete an active role',
     (t) async {
       gen.addCharacter();

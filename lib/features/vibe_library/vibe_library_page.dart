@@ -13,7 +13,9 @@ import '../../core/net/remote_image.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/util/preview_cache.dart';
+import '../desktop/library_controls.dart';
 import '../desktop/library_samples.dart';
+import '../gallery/widgets/gallery_drag_selection.dart';
 import '../../core/ui/scroll_memory.dart';
 import '../../core/ui/selection_bar.dart';
 import '../../core/ui/image_drop.dart';
@@ -41,9 +43,6 @@ import '../generate/display_names.dart';
 // 状态圆点:压在缩略图上,不能跟种子色走 —— 单一来源见 [FixedSemantic]
 const _dotOk = FixedSemantic.ok; // 当前模型可用
 const _dotWarn = FixedSemantic.warn; // 缺当前模型编码,不可用
-
-// 保留标签「收藏」:固定显示在「全部」右侧、不可在管理里删除,按含此标签的条目筛选。
-const _kFavTag = '收藏';
 
 /// 顶部各行统一的左右边距;行尾若是 IconButton,用 [_kIconEdge]
 /// (减去按钮 8px 内衬)让图标视觉边与其他行对齐。
@@ -93,9 +92,13 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       setState(() {});
     });
   int _desktopSource = 0;
+  final _searchController = TextEditingController();
+  final _pending = LibrarySelectionQueue();
+  final _updatingFavorites = <String>{};
   String _search = '';
   String? _tagFilter; // null = 全部
   bool _busy = false;
+  bool _closing = false;
   final Set<String> _collecting = {}; // 公共 vibe 下载中的 filename
 
   // 公共库多选模式(长按进入)+ 已选 filename 集合。
@@ -132,6 +135,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
 
   @override
   void dispose() {
+    _pending.clear();
+    _searchController.dispose();
     _tab.dispose();
     _localScroll.dispose();
     _publicScroll.dispose();
@@ -177,7 +182,18 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     return {...e.supportedModels, ...cached}.toList()..sort();
   }
 
+  bool _selected(VibeEntry e) =>
+      _pending.contains(e.id) || _activeItemId(e) != null;
+
   Future<void> _toggle(VibeEntry e) async {
+    if (ref.read(canvasWorkspaceProvider).activeId != _canvasId ||
+        _downloading != null) {
+      return;
+    }
+    if (_pending.contains(e.id)) {
+      setState(() => _pending.remove(e.id));
+      return;
+    }
     final activeId = _activeItemId(e);
     if (activeId != null) {
       ref.read(generateProvider.notifier).removeVibe(activeId);
@@ -192,13 +208,26 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       );
       return;
     }
-    await _addEntryToGenerate(e);
+    _publicPending.remove(e.originFilename);
+    final work = _pending.add(
+      e.id,
+      (current) => _addEntryToGenerate(e, current),
+    );
+    setState(() {});
+    try {
+      await work;
+    } finally {
+      if (mounted) setState(() {});
+    }
   }
 
   /// 库条目 → 生成面板(本地/公共收藏后共用)。
-  Future<void> _addEntryToGenerate(VibeEntry e) async {
+  Future<void> _addEntryToGenerate(VibeEntry e, bool Function() current) async {
     final data = await _lib.loadForGenerate(e, modelKey: _modelKey);
-    if (!mounted || ref.read(canvasWorkspaceProvider).activeId != _canvasId) {
+    if (!mounted ||
+        !current() ||
+        ref.read(canvasWorkspaceProvider).activeId != _canvasId ||
+        _activeItemId(e) != null) {
       return;
     }
     if (data == null) {
@@ -227,7 +256,15 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
         icon: Icons.swap_horiz,
       );
     }
-    setState(() {});
+  }
+
+  Future<void> _favorite(VibeEntry entry) async {
+    if (!_updatingFavorites.add(entry.id)) return;
+    try {
+      await _lib.toggleTag(entry.id, kVibeFavoriteTag);
+    } finally {
+      _updatingFavorites.remove(entry.id);
+    }
   }
 
   // ---- 公共库:点选只标记(待下载),确认选择时才下载并加入生成 ----
@@ -239,12 +276,28 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   bool _publicChecked(PublicVibeMeta m) {
     if (_publicPending.contains(m.filename)) return true;
     final e = _lib.entryByOriginFilename(m.filename);
-    return e != null && _activeItemId(e) != null;
+    return e != null && _selected(e);
   }
 
   /// 点选公共卡(非多选):已加入生成→立即移出;否则切换「待下载」标记(不下载)。
   void _togglePublicSelect(PublicVibeMeta m) {
+    if (_downloading != null ||
+        ref.read(canvasWorkspaceProvider).activeId != _canvasId) {
+      return;
+    }
     final e = _lib.entryByOriginFilename(m.filename);
+    if (e != null && _pending.contains(e.id)) {
+      setState(() => _pending.remove(e.id));
+      return;
+    }
+    if (!_publicChecked(m) && !_publicCompatible(m)) {
+      hintSnack(
+        context,
+        context.l10n.vibeNoEncodingForModel,
+        icon: Icons.info_outline,
+      );
+      return;
+    }
     final activeId = e == null ? null : _activeItemId(e);
     setState(() {
       if (activeId != null) {
@@ -258,6 +311,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
 
   /// 确认选择:下载所有「待下载」公共 vibe(落本地库)并加入生成,然后返回。
   Future<void> _confirmSelection() async {
+    if (_downloading != null || !_pending.isEmpty || _closing) return;
+    if (_publicPending.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
     final all = ref.read(publicVibesProvider).value ?? const <PublicVibeMeta>[];
     final metas = [
       for (final m in all)
@@ -267,7 +325,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       Navigator.of(context).pop();
       return;
     }
-    bool left() => ref.read(canvasWorkspaceProvider).activeId != _canvasId;
+    bool left() =>
+        _closing || ref.read(canvasWorkspaceProvider).activeId != _canvasId;
     var fail = 0;
     for (var i = 0; i < metas.length; i++) {
       if (!mounted) return;
@@ -278,6 +337,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
         var entry = _lib.entryByOriginFilename(m.filename);
         if (entry == null) {
           final text = await _fetchPublicText(m);
+          if (!mounted) return;
+          if (left()) break;
           if (text != null) {
             final entries = await _lib.importVibeText(
               text,
@@ -315,18 +376,19 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
                 sourceId: entry.id,
               );
         }
+        _publicPending.remove(m.filename);
       } catch (_) {
         fail++;
       }
     }
     if (!mounted) return;
-    setState(() {
-      _downloading = null;
-      if (!left()) _publicPending.clear();
-    });
+    setState(() => _downloading = null);
     if (left()) return;
-    if (fail > 0) hintSnack(context, '$fail 条下载失败', icon: Icons.error_outline);
-    if (mounted) Navigator.of(context).pop();
+    if (fail > 0) {
+      hintSnack(context, '$fail 条下载失败', icon: Icons.error_outline);
+      return;
+    }
+    Navigator.of(context).pop();
   }
 
   // ---- 导入(右上角) ----
@@ -455,6 +517,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   }
 
   void _clearActive() {
+    _pending.clear();
     final notifier = ref.read(generateProvider.notifier);
     for (final v in [...ref.read(generateProvider).vibes]) {
       notifier.removeVibe(v.id);
@@ -473,6 +536,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   ///
   /// 只管生成面板的选择 —— 库里删掉/改名/导入的条目是真落盘的,还原不回来。
   void _cancel() {
+    _closing = true;
+    _pending.clear();
     ref
         .read(canvasWorkspaceProvider.notifier)
         .updatePrompts(
@@ -538,9 +603,9 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   Future<void> _editTags(VibeEntry e) async {
     // 标签池 = 「收藏」保留标签 + 库中全部已知标签(在用 + 新建的空标签)
     final pool = [
-      _kFavTag,
+      kVibeFavoriteTag,
       for (final t in _lib.knownTags)
-        if (t != _kFavTag) t,
+        if (t != kVibeFavoriteTag) t,
     ];
     final result = await showModalBottomSheet<List<String>>(
       context: context,
@@ -554,16 +619,28 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     if (mounted) setState(() {});
   }
 
-  void _openDetail(VibeEntry e) async {
-    final added = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => VibeDetailSheet(entryId: e.id),
+  Future<void> _openDetail(VibeEntry e) async {
+    final desktop = ref.read(desktopModeProvider);
+    final detail = VibeDetailSheet(
+      entryId: e.id,
+      desktop: desktop,
+      onExport: _exportOne,
+      onDelete: _deleteOne,
+      onToggle: _toggle,
     );
-    if (!mounted) return;
-    setState(() {}); // 详情里可能改了参数/删除/加入
-    if (added == true) {
+    final added = desktop
+        ? await showDialog<bool>(
+            context: context,
+            barrierColor: context.scheme.scrim.withValues(alpha: .38),
+            builder: (_) => detail,
+          )
+        : await showModalBottomSheet<bool>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (_) => detail,
+          );
+    if (mounted && added == true) {
       hintSnack(
         context,
         context.l10n.addedToGenerate,
@@ -609,6 +686,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       confirmLabel: context.l10n.delete,
     );
     if (!ok || !mounted) return;
+    _pending.remove(e.id);
     final activeId = _activeItemId(e);
     if (activeId != null) {
       ref.read(generateProvider.notifier).removeVibe(activeId);
@@ -624,7 +702,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     final session = await ref.read(botSessionProvider.future);
     if (!mounted) return;
     if (session == null) {
-      hintSnack(context, l10nNow.desktopPublishingToThePublicLibraryRequiresBotAuthorization, icon: Icons.info_outline);
+      hintSnack(
+        context,
+        l10nNow.desktopPublishingToThePublicLibraryRequiresBotAuthorization,
+        icon: Icons.info_outline,
+      );
       return;
     }
     final res =
@@ -650,7 +732,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
         final hash = e.imageHash;
         if (img == null || hash == null) {
           if (mounted) {
-            hintSnack(context, l10nNow.desktopCouldNotReadTheOriginalPublishingWasCanceled, icon: Icons.error_outline);
+            hintSnack(
+              context,
+              l10nNow.desktopCouldNotReadTheOriginalPublishingWasCanceled,
+              icon: Icons.error_outline,
+            );
           }
           return;
         }
@@ -736,7 +822,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
 
   Future<void> _collectPublic(PublicVibeMeta m) async {
     if (_lib.entryByOriginFilename(m.filename) != null) {
-      hintSnack(context, l10nNow.desktopAlreadyInTheLocalLibrary, icon: Icons.info_outline);
+      hintSnack(
+        context,
+        l10nNow.desktopAlreadyInTheLocalLibrary,
+        icon: Icons.info_outline,
+      );
       return;
     }
     setState(() => _collecting.add(m.filename));
@@ -749,7 +839,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
           originFilename: m.filename,
         );
         if (mounted) {
-          hintSnack(context, l10nNow.desktopAddedToLocalFavorites, icon: Icons.check_circle_outline);
+          hintSnack(
+            context,
+            l10nNow.desktopAddedToLocalFavorites,
+            icon: Icons.check_circle_outline,
+          );
         }
       }
     } catch (e) {
@@ -869,7 +963,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       }
       if (raws.isEmpty) {
         if (mounted) {
-          hintSnack(context, l10nNow.desktopNoContentAvailableToPack, icon: Icons.error_outline);
+          hintSnack(
+            context,
+            l10nNow.desktopNoContentAvailableToPack,
+            icon: Icons.error_outline,
+          );
         }
         return;
       }
@@ -895,7 +993,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
 
   List<VibeEntry> _visible(List<VibeEntry> all) {
     final q = _search.trim().toLowerCase();
-    // _tagFilter == _kFavTag(「收藏」)也走同一条 tags.contains 分支。
+    // _tagFilter == kVibeFavoriteTag(「收藏」)也走同一条 tags.contains 分支。
     final list = [
       for (final e in all)
         if ((_tagFilter == null || e.tags.contains(_tagFilter)) &&
@@ -947,11 +1045,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       return ImageDropRegion(
         key: const ValueKey('vibe-library-image-drop'),
         label: l10nNow.desktopImportVibeLibrary,
-        enabled: !_busy,
+        enabled: !_busy && _downloading == null,
         multiple: true,
         onDrop: (images, _) async {
           await _importPickedImages(images);
-          if (mounted) setState(() => _desktopSource = 0);
+          if (mounted) _selectDesktopSource(0);
         },
         child: _desktopScaffold(scheme, all, vibes, checked),
       );
@@ -1058,112 +1156,163 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     );
   }
 
+  void _selectDesktopSource(int index) {
+    setState(() {
+      _desktopSource = index;
+      _tab.index = index == 2 ? 1 : 0;
+    });
+  }
+
   Widget _desktopScaffold(
     ColorScheme scheme,
     List<VibeEntry>? all,
     List<VibeItem> vibes,
     List<VibeEntry> checked,
-  ) => Scaffold(
-    appBar: AppBar(
-      toolbarHeight: 56,
-      title: Text(
-        l10nNow.desktopVibeLibrary,
-        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-      ),
-      actions: [
-        IconButton(
-          tooltip: l10nNow.desktopCloudBackup,
-          onPressed: () => showVibeBackupSheet(context),
-          icon: const Icon(Icons.cloud_outlined, size: 20),
-        ),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _importFiles,
-          icon: const Icon(Icons.file_open_outlined, size: 18),
-          label: Text(l10nNow.desktopImportFiles),
-        ),
-        const SizedBox(width: 10),
-        FilledButton.icon(
-          onPressed: _busy ? null : _importImages,
-          icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-          label: Text(l10nNow.importImage),
-        ),
-        const SizedBox(width: 20),
-      ],
-    ),
-    body: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
+  ) {
+    final wide =
+        MediaQuery.sizeOf(context).width >=
+        900 * MediaQuery.textScalerOf(context).scale(1);
+    final search = LibrarySearchField(
+      controller: _searchController,
+      hint: _desktopSource == 2
+          ? context.l10n.publicVibeSearchHint
+          : context.l10n.searchNameOrTag,
+      onChanged: (v) => setState(() => _search = v),
+    );
+    final tabs = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
-            child: Row(
-              children: [
-                for (final item in [
-                  (0, '已导入 · ${all?.length ?? 0}'),
-                  (1, '本地文件夹'),
-                  (2, '公共库'),
-                  (3, '示例预览'),
-                ]) ...[
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _desktopSource = item.$1;
-                      _tab.index = item.$1 == 2 ? 1 : 0;
-                    }),
-                    style: TextButton.styleFrom(
-                      backgroundColor: _desktopSource == item.$1
-                          ? scheme.primaryContainer
-                          : null,
-                    ),
-                    child: Text(item.$2),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                const Spacer(),
-                SizedBox(
-                  width: 280,
-                  child: TextField(
-                    onChanged: (v) => setState(() => _search = v),
-                    style: const TextStyle(fontSize: 12),
-                    decoration: InputDecoration(
-                      hintText: l10nNow.searchNameOrTag,
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      isDense: true,
-                      filled: true,
-                      fillColor: scheme.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_busy) const LinearProgressIndicator(minHeight: 2),
-          Expanded(
-            child: switch (_desktopSource) {
-              1 => LocalVibeFolderPanel(
-                search: _search,
-                onConfirmed: () => Navigator.of(context).pop(),
+          for (final (index, label) in [
+            (0, context.l10n.importedWith('${all?.length ?? 0}')),
+            (1, context.l10n.materialLibraryLocalFolder),
+            (2, context.l10n.publicLibrary),
+            (3, context.l10n.materialLibrarySamples),
+          ])
+            TextButton(
+              onPressed: _downloading != null
+                  ? null
+                  : () => _selectDesktopSource(index),
+              style: TextButton.styleFrom(
+                backgroundColor: _desktopSource == index
+                    ? scheme.primaryContainer
+                    : null,
               ),
-              2 => _publicTab(),
-              3 => const LibrarySamples(),
-              _ =>
-                all == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : all.isEmpty && _search.isEmpty
-                    ? const LibrarySamples()
-                    : _localTab(all),
-            },
-          ),
+              child: Text(label),
+            ),
         ],
       ),
-    ),
-    bottomNavigationBar: _desktopSource == 1 || _desktopSource == 3
-        ? null
-        : _bottomBar(scheme, checked, vibes),
-  );
+    );
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 56,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
+        title: Row(
+          children: [
+            Flexible(
+              flex: wide ? 0 : 1,
+              child: Text(
+                context.l10n.desktopVibeLibrary,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (wide) ...[const SizedBox(width: 14), Flexible(child: tabs)],
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: context.l10n.desktopCloudBackup,
+            onPressed: () => showVibeBackupSheet(context),
+            icon: const Icon(Icons.cloud_outlined, size: 20),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _importFiles,
+            icon: const Icon(Icons.file_open_outlined, size: 18),
+            label: Text(context.l10n.desktopImportFiles),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: _busy ? null : _importImages,
+            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+            label: Text(context.l10n.importImage),
+          ),
+          const SizedBox(width: 16),
+        ],
+      ),
+      extendBody: true,
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!wide) Align(alignment: Alignment.centerLeft, child: tabs),
+            if (_desktopSource != 3 && _desktopSource != 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 2, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _desktopSource == 0
+                          ? _tagChips(_lib.knownTags)
+                          : Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Text(
+                                context.l10n.publicVibeSelectHint,
+                                style: context.texts.bodySmall,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: MediaQuery.sizeOf(context).width < 600 ? 160 : 244,
+                      child: search,
+                    ),
+                  ],
+                ),
+              ),
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            Expanded(
+              child: switch (_desktopSource) {
+                1 => LocalVibeFolderPanel(
+                  search: _search,
+                  searchField: search,
+                  allowConfirm: _pending.isEmpty,
+                  onConfirmed: _confirmSelection,
+                ),
+                2 => Builder(
+                  builder: (context) => _publicTab(
+                    bottomInset: MediaQuery.paddingOf(context).bottom,
+                  ),
+                ),
+                3 => const LibrarySamples(),
+                _ =>
+                  all == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : all.isEmpty && _search.isEmpty
+                      ? const LibrarySamples()
+                      : Builder(
+                          builder: (context) => _grid(
+                            _visible(all),
+                            bottomInset: MediaQuery.paddingOf(context).bottom,
+                          ),
+                        ),
+              },
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _desktopSource == 1 || _desktopSource == 3
+          ? null
+          : _bottomBar(scheme, checked, vibes, desktop: true),
+    );
+  }
 
   Widget _segTabs(ColorScheme scheme, int localCount) {
     return SizedBox(
@@ -1343,12 +1492,12 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
                 // 固定「收藏」保留标签(全部右侧,不可删除)
                 chip(
                   context.l10n.favorites,
-                  _tagFilter == _kFavTag,
-                  () => setState(() => _tagFilter = _kFavTag),
+                  _tagFilter == kVibeFavoriteTag,
+                  () => setState(() => _tagFilter = kVibeFavoriteTag),
                   icon: Icons.star_rounded,
                 ),
                 for (final t in tags)
-                  if (t != _kFavTag)
+                  if (t != kVibeFavoriteTag)
                     chip(
                       t,
                       _tagFilter == t,
@@ -1384,7 +1533,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       // 被删/改的标签可能正被筛选,回落到全部(新建的空标签、收藏保留标签仍算存在)
       final live = _lib.knownTags.toSet();
       if (_tagFilter != null &&
-          _tagFilter != _kFavTag &&
+          _tagFilter != kVibeFavoriteTag &&
           !live.contains(_tagFilter)) {
         setState(() => _tagFilter = null);
       } else {
@@ -1393,7 +1542,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     }
   }
 
-  Widget _grid(List<VibeEntry> list) {
+  Widget _grid(List<VibeEntry> list, {double bottomInset = 0}) {
     final scheme = context.scheme;
     if (list.isEmpty) {
       return Center(
@@ -1429,10 +1578,11 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     }
     // 发布到公共库是纯后端功能:只看有没有 Bot 会话,与生成走哪条路无关。
     final canPublish = ref.watch(botSessionProvider).value != null;
-    return GridView.builder(
+    final desktop = ref.watch(desktopModeProvider);
+    final grid = GridView.builder(
       controller: _localScroll,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-      gridDelegate: ref.watch(desktopModeProvider)
+      padding: EdgeInsets.fromLTRB(12, 8, 12, desktop ? bottomInset + 12 : 96),
+      gridDelegate: desktop
           ? const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 220,
               mainAxisExtent: 246,
@@ -1448,22 +1598,45 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       itemCount: list.length,
       itemBuilder: (context, i) {
         final e = list[i];
-        return _VibeCard(
-          entry: e,
-          checked: _activeItemId(e) != null,
-          compatible: _compatible(e),
-          encodedModels: _encModelsOf(e),
-          thumb: ref.watch(desktopModeProvider)
-              ? _lib.fileOf(e)
-              : _lib.thumbOf(e),
-          onTap: () => _toggle(e), // 点卡 = 加入/移出生成
-          onDelete: () => _deleteOne(e),
-          onDetail: () => _openDetail(e),
-          onExport: () => _exportOne(e),
-          onEditTags: () => _editTags(e),
-          onPublish: canPublish ? () => _publishToPublic(e) : null,
+        return MetaData(
+          metaData: e.id,
+          key: ValueKey('vibe-card-${e.id}'),
+          child: _VibeCard(
+            entry: e,
+            checked: _selected(e),
+            compatible: _compatible(e),
+            encodedModels: _encModelsOf(e),
+            thumb: desktop ? _lib.fileOf(e) : _lib.thumbOf(e),
+            onTap: () => _toggle(e), // 点卡 = 加入/移出生成
+            onDelete: () => _deleteOne(e),
+            onFavorite: desktop ? () => _favorite(e) : null,
+            onDetail: () => _openDetail(e),
+            onExport: () => _exportOne(e),
+            onEditTags: () => _editTags(e),
+            onPublish: canPublish ? () => _publishToPublic(e) : null,
+          ),
         );
       },
+    );
+    if (!desktop) return grid;
+    return GalleryDragSelection(
+      enabled: _downloading == null,
+      mouseOnly: true,
+      scrollController: _localScroll,
+      order: [
+        for (final e in list)
+          if (_compatible(e) || _selected(e)) e.id,
+      ],
+      selected: {
+        for (final e in list)
+          if (_selected(e)) e.id,
+      },
+      onChanged: (next) {
+        for (final e in list) {
+          if (next.contains(e.id) != _selected(e)) unawaited(_toggle(e));
+        }
+      },
+      child: grid,
     );
   }
 
@@ -1499,7 +1672,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     );
   }
 
-  Widget _publicTab() {
+  Widget _publicTab({double bottomInset = 0}) {
     // 公共库是纯后端功能:只要授权过 Bot 就能用,不要求把生成也切到 Bot。
     final session = ref.watch(botSessionProvider).value;
     if (session == null) {
@@ -1529,7 +1702,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
                 for (final m in all)
                   if (m.name.toLowerCase().contains(q)) m,
               ];
-        return RefreshIndicator(
+        final desktop = ref.watch(desktopModeProvider);
+        final view = RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(publicVibesProvider);
             await ref
@@ -1550,8 +1724,13 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
                   controller: _publicScroll,
                   // 顶距 8:另外 8 由本页外层那圈 Padding 出,两段合起来仍是
                   // 一档间距,只是外面那半留在了滚动区之外(滚动时不跟着走)。
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                  gridDelegate: ref.watch(desktopModeProvider)
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    8,
+                    12,
+                    desktop ? bottomInset + 12 : 96,
+                  ),
+                  gridDelegate: desktop
                       ? const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 220,
                           mainAxisExtent: 246,
@@ -1568,35 +1747,75 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
                   itemBuilder: (context, i) {
                     final m = list[i];
                     final entry = _lib.entryByOriginFilename(m.filename);
-                    return _PublicVibeCard(
-                      meta: m,
-                      checked: _publicMulti
-                          ? _publicSel.contains(m.filename)
-                          : _publicChecked(m),
-                      collected: entry != null,
-                      collecting: _collecting.contains(m.filename),
-                      compatible: _publicCompatible(m),
-                      // 多选:点=选/取消;非多选:点=标记待下载(确认后才下)
-                      onTap: () {
-                        if (_publicMulti) {
-                          _togglePublicSel(m.filename);
-                        } else {
-                          _togglePublicSelect(m);
-                        }
-                      },
-                      // 长按:进入/切换多选
-                      onLongPress: () {
-                        if (_publicMulti) {
-                          _togglePublicSel(m.filename);
-                        } else {
-                          _enterPublicMulti(m.filename);
-                        }
-                      },
-                      // 收藏按钮(名称行右侧);多选模式隐藏
-                      onCollect: _publicMulti ? null : () => _collectPublic(m),
+                    return MetaData(
+                      metaData: m.filename,
+                      key: ValueKey('public-vibe-${m.filename}'),
+                      child: _PublicVibeCard(
+                        desktop: desktop,
+                        meta: m,
+                        checked: _publicMulti
+                            ? _publicSel.contains(m.filename)
+                            : _publicChecked(m),
+                        collected: entry != null,
+                        collecting: _collecting.contains(m.filename),
+                        compatible: _publicCompatible(m),
+                        // 多选:点=选/取消;非多选:点=标记待下载(确认后才下)
+                        onTap: () {
+                          if (_publicMulti) {
+                            _togglePublicSel(m.filename);
+                          } else {
+                            _togglePublicSelect(m);
+                          }
+                        },
+                        // 长按:进入/切换多选
+                        onLongPress: () {
+                          if (_publicMulti) {
+                            _togglePublicSel(m.filename);
+                          } else {
+                            _enterPublicMulti(m.filename);
+                          }
+                        },
+                        // 收藏按钮(名称行右侧);多选模式隐藏
+                        onCollect: _publicMulti
+                            ? null
+                            : () => _collectPublic(m),
+                      ),
                     );
                   },
                 ),
+        );
+        if (!desktop || list.isEmpty) return view;
+        return GalleryDragSelection(
+          enabled: _downloading == null && !_busy,
+          mouseOnly: true,
+          scrollController: _publicScroll,
+          order: [
+            for (final m in list)
+              if (_publicMulti || _publicCompatible(m) || _publicChecked(m))
+                m.filename,
+          ],
+          selected: _publicMulti
+              ? _publicSel
+              : {
+                  for (final m in list)
+                    if (_publicChecked(m)) m.filename,
+                },
+          onChanged: (next) {
+            if (_publicMulti) {
+              setState(() {
+                _publicSel
+                  ..clear()
+                  ..addAll(next);
+              });
+              return;
+            }
+            for (final m in list) {
+              if (next.contains(m.filename) != _publicChecked(m)) {
+                _togglePublicSelect(m);
+              }
+            }
+          },
+          child: view,
         );
       },
     );
@@ -1607,26 +1826,30 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   /// 公共库多选底栏:打包 / 收藏(作用于所选)+ 全选 + 退出多选。
   /// 公共库多选态的底栏。左键仍是「取消选择」(清空勾选、留在多选里),
   /// 主动作是退出多选 —— 和另外几条同一套版式。
-  Widget _publicMultiBar(ColorScheme scheme) {
+  Widget _publicMultiBar(ColorScheme scheme, {required bool desktop}) {
     final n = _publicSel.length;
     final total = _visiblePublic().length;
     final allSelected = n >= total && total > 0;
     return SelectionBar(
       // 多选态是显式进入的,进来就常驻,否则退不出去
       visible: true,
+      floatingCount: desktop ? n : null,
       onClear: n == 0 ? null : () => setState(_publicSel.clear),
       actions: [
         SelectionPill(
+          rounded: desktop,
           icon: Icons.archive_outlined,
           label: l10nNow.bundle,
           onTap: (n == 0 || _busy) ? null : _bundlePublicSelected,
         ),
         SelectionPill(
+          rounded: desktop,
           icon: Icons.favorite_border,
           label: l10nNow.favorites,
           onTap: (n == 0 || _busy) ? null : _collectPublicSelected,
         ),
         SelectionPill(
+          rounded: desktop,
           icon: Icons.done_all,
           label: allSelected ? '取消全选' : '全选',
           onTap: total == 0 ? null : _selectAllPublic,
@@ -1634,7 +1857,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       ],
       primary: FilledButton.icon(
         onPressed: _exitPublicMulti,
-        style: selectionPrimaryStyle(),
+        style: desktop ? null : selectionPrimaryStyle(),
         icon: const Icon(Icons.close, size: 18),
         label: Text('退出多选${n > 0 ? ' · 已选 $n' : ''}'),
       ),
@@ -1644,11 +1867,14 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   Widget _bottomBar(
     ColorScheme scheme,
     List<VibeEntry> checked,
-    List<VibeItem> vibes,
-  ) {
+    List<VibeItem> vibes, {
+    bool desktop = false,
+  }) {
     // 公共库多选态:专用的「打包 / 收藏 / 全选 / 退出」栏。
-    if (_tab.index == 1 && _publicMulti) return _publicMultiBar(scheme);
-    final activeCount = vibes.length;
+    if (_tab.index == 1 && _publicMulti) {
+      return _publicMultiBar(scheme, desktop: desktop);
+    }
+    final activeCount = vibes.length + _pending.length;
     // 没有任何选择/待下载时收起,把整屏留给列表。
     // 「相对进入时有改动」也要露着:全部移出后底栏若消失,唯一出口就只剩返回,
     // 而返回=还原快照,刚做的移出会被撤销 —— 没有「确认」就没法把移出落地。
@@ -1663,15 +1889,18 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
     final local = _tab.index == 0 && checked.isNotEmpty;
     return SelectionBar(
       visible: show,
+      floatingCount: desktop ? selCount : null,
       onClear: downloading || selCount == 0 ? null : _clearAllSelection,
       actions: [
         if (local) ...[
           SelectionPill(
+            rounded: desktop,
             icon: Icons.archive_outlined,
             label: context.l10n.bundle,
             onTap: _busy ? null : () => _exportChecked(checked),
           ),
           SelectionPill(
+            rounded: desktop,
             icon: Icons.sell_outlined,
             label: context.l10n.kindTag,
             onTap: () => _batchTag(checked),
@@ -1680,6 +1909,7 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
       ],
       destructive: local
           ? SelectionPill(
+              rounded: desktop,
               icon: Icons.delete_outline,
               label: context.l10n.delete,
               color: scheme.error,
@@ -1688,8 +1918,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
           : null,
       // 确认 = 下载待下载的公共 vibe;下载中转进度并锁住
       primary: FilledButton.icon(
-        onPressed: downloading ? null : _confirmSelection,
-        style: selectionPrimaryStyle(),
+        onPressed: downloading || !_pending.isEmpty ? null : _confirmSelection,
+        style: desktop ? null : selectionPrimaryStyle(),
         icon: downloading
             ? SizedBox(
                 width: 18,
@@ -1755,6 +1985,7 @@ class _VibeCardShell extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.nameTrailing,
+    this.favorite,
     this.tagLabel,
   });
 
@@ -1767,30 +1998,15 @@ class _VibeCardShell extends StatelessWidget {
   final bool busy; // 下载中
   final VoidCallback onTap;
   final VoidCallback? onLongPress; // 长按(公共多选进入/切换)
+  final Widget? favorite;
   final Widget? nameTrailing; // 名称行右侧(本地菜单 / 公共收藏)
   final String? tagLabel; // 副行标签(公共无标签则 null)
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: checked
-            ? scheme.primaryContainer.withValues(alpha: .28)
-            : scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      // 边框放前景层:选中态加粗高亮只是绘制,不占布局。
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: checked
-              ? scheme.primary.withValues(alpha: .7)
-              : scheme.outlineVariant.withValues(alpha: .3),
-          width: checked ? 1.8 : 1,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return LibraryCardSurface(
+      selected: checked,
       child: InkWell(
         onTap: busy ? null : onTap,
         onLongPress: busy ? null : onLongPress,
@@ -1803,9 +2019,13 @@ class _VibeCardShell extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   thumbnail,
-                  if (checked)
-                    Container(color: scheme.primary.withValues(alpha: .18)),
-                  Positioned(top: 8, left: 8, child: _checkbox(scheme)),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: LibrarySelectionMark(selected: checked),
+                  ),
+                  if (favorite != null)
+                    Positioned(top: 6, right: 6, child: favorite!),
                   if (busy)
                     Container(
                       color: Colors.black.withValues(alpha: .42),
@@ -1840,9 +2060,7 @@ class _VibeCardShell extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: context.texts.bodyMedium!.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: compatible
-                                ? (checked ? scheme.primary : null)
-                                : scheme.onSurfaceVariant,
+                            color: compatible ? null : scheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -1861,24 +2079,6 @@ class _VibeCardShell extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _checkbox(ColorScheme scheme) {
-    return Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: checked ? scheme.primary : Colors.black.withValues(alpha: .3),
-        border: Border.all(
-          color: checked ? scheme.primary : Colors.white.withValues(alpha: .85),
-          width: 2,
-        ),
-      ),
-      child: checked
-          ? Icon(Icons.check, size: 16, color: scheme.onPrimary)
-          : null,
     );
   }
 
@@ -1954,34 +2154,6 @@ class _VibeCardShell extends StatelessWidget {
   }
 }
 
-/// 名称行右侧的紧凑「更多」菜单按钮(卡片体内,非缩略图浮层)。
-class _CardMenuButton extends StatelessWidget {
-  const _CardMenuButton({required this.onSelected, required this.items});
-
-  final ValueChanged<String> onSelected;
-  final List<PopupMenuEntry<String>> items;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 30,
-      height: 22,
-      child: PopupMenuButton<String>(
-        tooltip: context.l10n.more,
-        icon: Icon(
-          Icons.more_vert,
-          size: 20,
-          color: context.scheme.onSurfaceVariant,
-        ),
-        padding: EdgeInsets.zero,
-        iconSize: 20,
-        onSelected: onSelected,
-        itemBuilder: (_) => items,
-      ),
-    );
-  }
-}
-
 /// 本地卡片:点卡 = 加入/移出;右上菜单 = 详情/编辑标签/发布/导出/删除。
 class _VibeCard extends ConsumerWidget {
   const _VibeCard({
@@ -1993,6 +2165,7 @@ class _VibeCard extends ConsumerWidget {
     required this.onTap,
     required this.onDelete,
     required this.onDetail,
+    required this.onFavorite,
     required this.onExport,
     required this.onEditTags,
     this.onPublish,
@@ -2009,6 +2182,7 @@ class _VibeCard extends ConsumerWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final VoidCallback onDetail;
+  final VoidCallback? onFavorite;
   final VoidCallback onExport;
   final VoidCallback onEditTags;
 
@@ -2018,93 +2192,118 @@ class _VibeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = context.scheme;
-    return _VibeCardShell(
-      checked: checked,
-      compatible: compatible,
-      name: vibeDisplayName(context.l10n, entry.name),
-      supportedModels: encodedModels,
-      busy: false,
-      onTap: onTap,
-      tagLabel: entry.tags.isEmpty ? null : entry.tags.first,
-      thumbnail: ref.watch(desktopModeProvider)
-          ? FittedFilePreview(thumb)
-          : entry.hasImage
-          ? Image.file(
-              thumb,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _thumbPh(scheme),
-            )
-          : _thumbPh(scheme, icon: Icons.data_object),
-      nameTrailing: _CardMenuButton(
-        onSelected: (v) {
-          switch (v) {
-            case 'detail':
-              onDetail();
-            case 'tags':
-              onEditTags();
-            case 'publish':
-              onPublish?.call();
-            case 'export':
-              onExport();
-            case 'delete':
-              onDelete();
-          }
-        },
-        items: [
+    final desktop = ref.watch(desktopModeProvider);
+    return LibraryCardMenu<String>(
+      onSelected: (v) {
+        switch (v) {
+          case 'detail':
+            onDetail();
+          case 'tags':
+            onEditTags();
+          case 'publish':
+            onPublish?.call();
+          case 'export':
+            onExport();
+          case 'delete':
+            onDelete();
+        }
+      },
+      items: [
+        PopupMenuItem(
+          value: 'detail',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.tune, size: 19),
+            title: Text(context.l10n.detailsAndParams),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'tags',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.sell_outlined, size: 19),
+            title: Text(context.l10n.editTags),
+          ),
+        ),
+        if (onPublish != null)
           PopupMenuItem(
-            value: 'detail',
+            value: 'publish',
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.tune, size: 19),
-              title: Text(context.l10n.detailsAndParams),
+              leading: Icon(Icons.public, size: 19),
+              title: Text(context.l10n.publishToPublic),
             ),
           ),
-          PopupMenuItem(
-            value: 'tags',
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.sell_outlined, size: 19),
-              title: Text(context.l10n.editTags),
+        PopupMenuItem(
+          value: 'export',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.ios_share, size: 19),
+            title: Text(context.l10n.export),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.delete_outline, size: 19, color: scheme.error),
+            title: Text(
+              context.l10n.delete,
+              style: TextStyle(color: scheme.error),
             ),
           ),
-          if (onPublish != null)
-            PopupMenuItem(
-              value: 'publish',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.public, size: 19),
-                title: Text(context.l10n.publishToPublic),
+        ),
+      ],
+      builder: (more) => _VibeCardShell(
+        checked: checked,
+        compatible: compatible,
+        name: vibeDisplayName(context.l10n, entry.name),
+        supportedModels: encodedModels,
+        busy: false,
+        onTap: onTap,
+        tagLabel: entry.tags.isEmpty ? null : entry.tags.first,
+        thumbnail: desktop
+            ? FittedFilePreview(thumb)
+            : entry.hasImage
+            ? Image.file(
+                thumb,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _thumbPh(scheme),
+              )
+            : _thumbPh(scheme, icon: Icons.data_object),
+        nameTrailing: more,
+        favorite: onFavorite == null
+            ? null
+            : IconButton(
+                key: ValueKey('vibe-favorite-${entry.id}'),
+                tooltip: entry.tags.contains(kVibeFavoriteTag)
+                    ? context.l10n.unfavorite
+                    : context.l10n.favorites,
+                onPressed: onFavorite,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(28),
+                  minimumSize: Size.zero,
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: scheme.surfaceContainerLowest.withValues(
+                    alpha: .94,
+                  ),
+                ),
+                icon: Icon(
+                  entry.tags.contains(kVibeFavoriteTag)
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
+                  size: 19,
+                  color: entry.tags.contains(kVibeFavoriteTag)
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          PopupMenuItem(
-            value: 'export',
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.ios_share, size: 19),
-              title: Text(context.l10n.export),
-            ),
-          ),
-          PopupMenuItem(
-            value: 'delete',
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                Icons.delete_outline,
-                size: 19,
-                color: scheme.error,
-              ),
-              title: Text(
-                context.l10n.delete,
-                style: TextStyle(color: scheme.error),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -2114,6 +2313,7 @@ class _VibeCard extends ConsumerWidget {
 /// 名称行右侧 = 收藏按钮(多选态隐藏)。
 class _PublicVibeCard extends StatelessWidget {
   const _PublicVibeCard({
+    required this.desktop,
     required this.meta,
     required this.checked,
     required this.collected,
@@ -2124,6 +2324,7 @@ class _PublicVibeCard extends StatelessWidget {
     this.onCollect, // null = 不显示收藏(多选模式)
   });
 
+  final bool desktop;
   final PublicVibeMeta meta;
   final bool checked;
   final bool collected;
@@ -2136,14 +2337,14 @@ class _PublicVibeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    return _VibeCardShell(
+    Widget card(Widget? trailing) => _VibeCardShell(
       checked: checked,
       compatible: compatible,
       name: meta.name,
       supportedModels: meta.supportedModels,
       busy: collecting,
       onTap: onTap,
-      onLongPress: onLongPress,
+      onLongPress: desktop ? null : onLongPress,
       tagLabel: null,
       thumbnail: meta.hasImage
           ? RemoteImage(
@@ -2164,12 +2365,53 @@ class _PublicVibeCard extends StatelessWidget {
               errorBuilder: (_, _, _) => _thumbPh(scheme),
             )
           : _thumbPh(scheme, icon: Icons.data_object),
-      nameTrailing: onCollect == null
-          ? null
-          : _CollectButton(
-              collected: collected,
-              onTap: (collecting || collected) ? null : onCollect,
+      nameTrailing: trailing,
+    );
+    if (!desktop) {
+      return card(
+        onCollect == null
+            ? null
+            : _CollectButton(
+                collected: collected,
+                onTap: collecting || collected ? null : onCollect,
+              ),
+      );
+    }
+    return LibraryCardMenu<String>(
+      items: [
+        PopupMenuItem(
+          value: 'select',
+          enabled: !collecting,
+          child: Text(
+            checked
+                ? context.l10n.clearSelection
+                : context.l10n.sidebarPickEntry,
+          ),
+        ),
+        if (onCollect != null)
+          PopupMenuItem(
+            value: 'collect',
+            enabled: !collecting && !collected,
+            child: Text(
+              collected
+                  ? context.l10n.favorited
+                  : context.l10n.libraryCollectLocally,
             ),
+          ),
+        if (onCollect != null && onLongPress != null)
+          PopupMenuItem(value: 'multi', child: Text(context.l10n.multiSelect)),
+      ],
+      onSelected: (action) {
+        switch (action) {
+          case 'select':
+            onTap();
+          case 'collect':
+            onCollect?.call();
+          case 'multi':
+            onLongPress?.call();
+        }
+      },
+      builder: card,
     );
   }
 }
@@ -2188,7 +2430,9 @@ class _CollectButton extends StatelessWidget {
       width: 30,
       height: 22,
       child: IconButton(
-        tooltip: collected ? '已收藏' : '收藏到本地',
+        tooltip: collected
+            ? context.l10n.favorited
+            : context.l10n.libraryCollectLocally,
         onPressed: onTap,
         padding: EdgeInsets.zero,
         iconSize: 20,
@@ -2613,7 +2857,7 @@ class _TagManagerSheetState extends ConsumerState<_TagManagerSheet> {
     // 含新建但尚未挂条目的空标签;排除「收藏」保留标签(不可删除/重命名)。
     final tags = [
       for (final t in lib.knownTags)
-        if (t != _kFavTag) t,
+        if (t != kVibeFavoriteTag) t,
     ];
 
     Future<void> rename(String old) async {

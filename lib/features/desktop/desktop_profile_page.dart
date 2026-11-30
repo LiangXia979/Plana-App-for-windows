@@ -29,29 +29,24 @@ enum _Section {
   about(Icons.info_outline, AboutPage());
 
   const _Section(this.icon, this.page);
-  String get label => switch (this) {
-    _Section.account => l10nNow.accountAccess,
-    _Section.network => l10nNow.desktopNetworkAndProxy,
-    _Section.dataImport => l10nNow.desktopBackupAndImport,
-    _Section.generation => l10nNow.generationSettings,
-    _Section.presets => l10nNow.promptPresets,
-    _Section.appearance => l10nNow.desktopAppearanceAndExperience,
-    _Section.storage => l10nNow.storage,
-    _Section.tools => l10nNow.toolbox,
-    _Section.stats => l10nNow.stats,
-    _Section.about => l10nNow.desktopAboutPlana,
+  String label(AppLocalizations l) => switch (this) {
+    _Section.account => l.accountAccess,
+    _Section.network => l.desktopNetworkAndProxy,
+    _Section.dataImport => l.desktopBackupAndImport,
+    _Section.generation => l.generationSettings,
+    _Section.presets => l.promptPresets,
+    _Section.appearance => l.desktopAppearanceAndExperience,
+    _Section.storage => l.storage,
+    _Section.tools => l.toolbox,
+    _Section.stats => l.stats,
+    _Section.about => l.desktopAboutPlana,
   };
-  String get group => switch (this) {
-    _Section.account => l10nNow.desktopAccountsAndServices,
-    _Section.network => l10nNow.desktopAccountsAndServices,
-    _Section.dataImport => l10nNow.desktopAccountsAndServices,
-    _Section.generation => l10nNow.desktopCreationPreferences,
-    _Section.presets => l10nNow.desktopCreationPreferences,
-    _Section.appearance => l10nNow.desktopApplication,
-    _Section.storage => l10nNow.desktopApplication,
-    _Section.tools => l10nNow.desktopApplication,
-    _Section.stats => l10nNow.desktopApplication,
-    _Section.about => l10nNow.desktopApplication,
+  String group(AppLocalizations l) => switch (this) {
+    _Section.account ||
+    _Section.network ||
+    _Section.dataImport => l.desktopAccountsAndServices,
+    _Section.generation || _Section.presets => l.desktopCreationPreferences,
+    _ => l.desktopApplication,
   };
   final IconData icon;
 
@@ -111,6 +106,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final l = context.l10n;
     final active = ref.watch(shellIndexProvider) == kTabProfile;
     final showTools = ref.watch(
       themeSettingsProvider.select((settings) => settings.showTools),
@@ -147,8 +143,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                   children: [
                     Expanded(
                       child: Text(
-                        l10nNow
-                            .desktopAccountsCreationPreferencesAndAppSettings,
+                        l.desktopAccountsCreationPreferencesAndAppSettings,
                         style: context.texts.bodySmall!.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -157,7 +152,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                     if (!sidebar)
                       PopupMenuButton<_Section>(
                         key: const ValueKey('profile-section-menu'),
-                        tooltip: l10nNow.desktopSettingsCategories,
+                        tooltip: l.desktopSettingsCategories,
                         initialValue: _selected,
                         onSelected: _select,
                         itemBuilder: (context) => [
@@ -165,7 +160,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                             CheckedPopupMenuItem(
                               value: section,
                               checked: section == _selected,
-                              child: Text(section.label),
+                              child: Text(section.label(l)),
                             ),
                         ],
                         child: Padding(
@@ -173,7 +168,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_selected.label),
+                              Text(_selected.label(l)),
                               const SizedBox(width: 8),
                               const Icon(Icons.expand_more, size: 18),
                             ],
@@ -207,9 +202,9 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                             padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
                             children: [
                               for (final group in [
-                                l10nNow.desktopAccountsAndServices,
-                                l10nNow.desktopCreationPreferences,
-                                l10nNow.desktopApplication,
+                                l.desktopAccountsAndServices,
+                                l.desktopCreationPreferences,
+                                l.desktopApplication,
                               ]) ...[
                                 Padding(
                                   padding: const EdgeInsets.fromLTRB(
@@ -226,7 +221,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                                   ),
                                 ),
                                 for (final section in sections.where(
-                                  (s) => s.group == group,
+                                  (s) => s.group(l) == group,
                                 ))
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 4),
@@ -251,7 +246,7 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                                       selectedColor: scheme.primary,
                                       leading: Icon(section.icon, size: 22),
                                       title: Text(
-                                        section.label,
+                                        section.label(l),
                                         style: TextStyle(
                                           fontWeight: _selected == section
                                               ? FontWeight.w700

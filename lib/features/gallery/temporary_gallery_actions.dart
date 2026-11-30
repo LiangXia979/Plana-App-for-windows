@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/store/app_stores.dart';
+import '../../core/ui/recovery_notice_bar.dart';
 import '../desktop/desktop_library_picker.dart';
 import '../generate/canvas_state.dart';
 import '../generate/gen_queue.dart';
@@ -78,8 +79,9 @@ Future<List<File>?> packTemporaryGallery(
   );
   unawaited(navigator.push(route));
   try {
+    final gallery = container.read(appStoresProvider).temporaryGallery;
     final archives = await exportTemporaryArchives(
-      container.read(appStoresProvider).temporaryGallery,
+      gallery,
       Directory(directory),
       settings,
       canvases: canvases,
@@ -91,7 +93,12 @@ Future<List<File>?> packTemporaryGallery(
         return !cancelled;
       },
     );
-    return archives.isEmpty ? null : archives;
+    if (archives.isEmpty) return null;
+    gallery.dismissRecoveryNotice(
+      packedCanvases: canvases,
+      packedImageIds: imageIds,
+    );
+    return archives;
   } finally {
     if (route.isActive) navigator.removeRoute(route);
     progress.dispose();
@@ -301,13 +308,7 @@ class _TemporaryFilmActionsState extends ConsumerState<TemporaryFilmActions> {
         key: const ValueKey('temporary-film-zip'),
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(32, 32),
-          shape: widget.batchMenu == null
-              ? null
-              : const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.horizontal(
-                    left: Radius.circular(16),
-                  ),
-                ),
+          shape: const StadiumBorder(),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.symmetric(horizontal: widget.compactZip ? 7 : 10),
           visualDensity: VisualDensity.compact,
@@ -340,7 +341,13 @@ class _TemporaryFilmActionsState extends ConsumerState<TemporaryFilmActions> {
     return widget.builder(
       Row(
         mainAxisSize: MainAxisSize.min,
-        children: [archive, ?widget.batchMenu],
+        children: [
+          archive,
+          if (widget.batchMenu != null) ...[
+            const SizedBox(width: 7),
+            widget.batchMenu!,
+          ],
+        ],
       ),
       imageActions,
     );
@@ -407,28 +414,23 @@ class _TemporaryRecoveryBannerState
   Widget build(BuildContext context) {
     ref.watch(temporaryRevisionProvider);
     final store = ref.read(appStoresProvider).temporaryGallery;
-    final count = store.recoveredCanvases.fold<int>(
-      0,
-      (sum, c) => sum + store.recoveredImages(c).length,
-    );
+    final count = store.recoveryNoticeCount;
     if (count == 0) return const SizedBox.shrink();
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        children: [
-          Text(context.l10n.temporaryRecovered(count)),
-          TextButton(
-            onPressed: working ? null : () => handle(true),
-            child: Text(context.l10n.packZip),
-          ),
-          TextButton(
-            onPressed: working ? null : () => handle(false),
-            child: Text(context.l10n.temporaryClearAll),
-          ),
-        ],
-      ),
+    return RecoveryNoticeBar(
+      key: const ValueKey('temporary-recovery-notice'),
+      icon: Icons.inventory_2_outlined,
+      message: context.l10n.temporaryRecovered(count),
+      actions: [
+        TextButton(
+          onPressed: working ? null : () => handle(true),
+          child: Text(context.l10n.packZip),
+        ),
+        TextButton(
+          onPressed: working ? null : () => handle(false),
+          child: Text(context.l10n.temporaryClearAll),
+        ),
+      ],
+      onDismiss: working ? null : () => store.dismissRecoveryNotice(),
     );
   }
 }

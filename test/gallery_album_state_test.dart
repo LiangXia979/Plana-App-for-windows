@@ -146,6 +146,63 @@ void main() {
     },
   );
 
+  test(
+    'legacy galleries can interleave built-in and custom cards and restore their order from disk',
+    () async {
+      final store = c.read(albumsProvider.notifier);
+      final a = await store.create('A'), b = await store.create('B');
+      final data = c.read(albumsProvider);
+      final legacy = data.toJson()..remove('overviewOrder');
+      expect(AlbumsData.fromJson(legacy).overviewOrder, [
+        favoritesId,
+        savedGalleryId,
+        b,
+        a,
+        trashId,
+      ]);
+      final moved = [trashId, b, favoritesId, a, savedGalleryId];
+      expect(await store.reorderVisible(data.overviewOrder, moved), isTrue);
+      expect(
+        (await AppStores.open(rootOverride: root)).albums.data.overviewOrder,
+        moved,
+      );
+      final fresh = await store.create('New');
+      await store.rename(a, 'Renamed');
+      expect(
+        await store.reorderVisible(
+          [trashId, favoritesId, savedGalleryId],
+          [savedGalleryId, trashId, favoritesId],
+        ),
+        isTrue,
+      );
+      expect(c.read(albumsProvider).overviewOrder, [
+        savedGalleryId,
+        fresh,
+        b,
+        trashId,
+        a,
+        favoritesId,
+      ]);
+      await store.delete(b);
+      expect(
+        await store.reorderVisible(
+          [savedGalleryId, trashId, favoritesId],
+          [trashId, favoritesId, savedGalleryId],
+        ),
+        isTrue,
+      );
+      final restored = (await AppStores.open(rootOverride: root)).albums.data;
+      expect(restored.overviewOrder, [
+        trashId,
+        fresh,
+        favoritesId,
+        a,
+        savedGalleryId,
+      ]);
+      expect(restored.album(a)!.name, 'Renamed');
+    },
+  );
+
   for (final scoped in [false, true]) {
     test('${scoped ? '指定图库' : '全部作品'}删除后选相邻图片，删除其他图片不改选', () async {
       final albums = c.read(albumsProvider.notifier);

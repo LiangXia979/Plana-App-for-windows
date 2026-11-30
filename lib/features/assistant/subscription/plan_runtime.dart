@@ -1,3 +1,5 @@
+import '../../../core/platform/diagnostic_operation.dart';
+import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -218,98 +220,114 @@ class PlanRuntime implements AgentRuntime {
           if (effort != null) 'reasoning': {'effort': effort},
         }),
       );
-    final response = await client
-        .send(post)
-        .timeout(const Duration(seconds: 60));
-    if (response.statusCode != 200) {
-      final status = response.statusCode;
-      final message = switch (status) {
-        401 => '请在模型列表重新登录 ChatGPT',
-        403 => '当前工作区未授权此模型',
-        429 => '已达到当前套餐或请求限额，请查看 ChatGPT 用量',
-        _ => 'ChatGPT 请求失败',
-      };
-      throw AgentFailure(
-        '$message（HTTP $status）',
-        status: status,
-        retryable: false,
-      );
-    }
-    final text = StringBuffer(), reasoning = StringBuffer();
-    bool completed = false;
-    bool refused = false;
-    final lines = response.stream
-        .timeout(const Duration(seconds: 120))
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-    await for (final line in lines) {
-      if (!line.startsWith('data:')) continue;
-      final data = line.substring(5).trim();
-      if (data.isEmpty || data == '[DONE]') continue;
-      final frame = jsonDecode(data);
-      if (frame is! Map) continue;
-      switch (frame['type']) {
-        case 'response.completed':
-          if (frame['response']?['status'] != 'completed') {
-            throw AgentFailure('ChatGPT 未完成本次回复', retryable: false);
-          }
-          final output = frame['response']?['output'];
-          if (output is List) {
-            refused |= output.whereType<Map>().any(
-              (item) =>
-                  item['content'] is List &&
-                  (item['content'] as List).whereType<Map>().any(
-                    (part) => part['type'] == 'refusal',
-                  ),
-            );
-          }
-          if (text.isEmpty) {
-            text.write(provider.parseResponse(frame['response']));
-          }
-          completed = true;
-        case 'error' || 'response.failed' || 'response.incomplete':
-          throw AgentFailure(
-            'ChatGPT 未完成本次回复，请查看该工作区的模型权限和用量',
-            retryable: false,
-          );
-        default:
-          if (frame['type'] == 'response.refusal.delta' ||
-              frame['type'] == 'response.refusal.done') {
-            refused = true;
-          }
-          final d = provider.parseDelta(frame);
-          text.write(d.text);
-          reasoning.write(d.reasoning);
-          if (r.stream && (d.text.isNotEmpty || d.reasoning.isNotEmpty)) {
-            yield liveDeltaOf((
-              text: text.toString(),
-              reasoning: reasoning.toString(),
-            ));
-          }
-      }
-      if (completed) break;
-    }
-    if (!completed || text.isEmpty) {
-      throw AgentFailure('ChatGPT 回复中断或为空', retryable: false);
-    }
-    if (refused) {
-      yield AgentDone(AgentResult(replyText: text.toString()));
-      return;
-    }
-    ParsedReply parsed;
-    try {
-      parsed = parseReply(text.toString(), texts);
-    } on OutputFailure catch (e) {
-      throw AgentFailure('绘图方案的格式不完整。${e.instruction}', retryable: false);
-    }
-    yield AgentDone(
-      libraryReply(
-        parsed,
-        ctx,
-        {for (final block in matched) ...block.resources},
-        useBlocks: semanticBlocksEnabled(drawingRules, r.modeKeys),
-        trace: trace,
-      ),
+    final diagnostic = DiagnosticOperation(
+      DiagnosticKind.assistantSubscription,
+      route: diagnosticRouteFor(post.url),
     );
+    yield* diagnostic.trackStream<AgentEvent>(() async* {
+      final response = await client
+          .send(post)
+          .timeout(const Duration(seconds: 60));
+      diagnostic.headers(response.statusCode);
+      if (response.statusCode != 200) {
+        final status = response.statusCode;
+        final message = switch (status) {
+          401 => '请在模型列表重新登录 ChatGPT',
+          403 => '当前工作区未授权此模型',
+          429 => '已达到当前套餐或请求限额，请查看 ChatGPT 用量',
+          _ => 'ChatGPT 请求失败',
+        };
+        throw AgentFailure(
+          '$message（HTTP $status）',
+          status: status,
+          retryable: false,
+        );
+      }
+      final text = StringBuffer(), reasoning = StringBuffer();
+      bool completed = false;
+      bool refused = false;
+      final lines = response.stream
+          .timeout(const Duration(seconds: 120))
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      await for (final line in lines) {
+        if (!line.startsWith('data:')) continue;
+        final data = line.substring(5).trim();
+        if (data.isEmpty || data == '[DONE]') continue;
+        diagnostic.firstEvent();
+        final frame = jsonDecode(data);
+        if (frame is! Map) continue;
+        switch (frame['type']) {
+          case 'response.completed':
+            if (frame['response']?['status'] != 'completed') {
+              throw AgentFailure('ChatGPT 未完成本次回复', retryable: false);
+            }
+            final output = frame['response']?['output'];
+            if (output is List) {
+              refused |= output.whereType<Map>().any(
+                (item) =>
+                    item['content'] is List &&
+                    (item['content'] as List).whereType<Map>().any(
+                      (part) => part['type'] == 'refusal',
+                    ),
+              );
+            }
+            if (text.isEmpty) {
+              text.write(provider.parseResponse(frame['response']));
+            }
+            completed = true;
+          case 'error' || 'response.failed' || 'response.incomplete':
+            diagnostic.end(DiagnosticOutcome.remoteError);
+            throw AgentFailure(
+              'ChatGPT 未完成本次回复，请查看该工作区的模型权限和用量',
+              retryable: false,
+            );
+          default:
+            if (frame['type'] == 'response.refusal.delta' ||
+                frame['type'] == 'response.refusal.done') {
+              refused = true;
+            }
+            final d = provider.parseDelta(frame);
+            text.write(d.text);
+            reasoning.write(d.reasoning);
+            if (r.stream && (d.text.isNotEmpty || d.reasoning.isNotEmpty)) {
+              yield liveDeltaOf((
+                text: text.toString(),
+                reasoning: reasoning.toString(),
+              ));
+            }
+        }
+        if (completed) break;
+      }
+      if (!completed || text.isEmpty) {
+        diagnostic.end(
+          completed ? DiagnosticOutcome.empty : DiagnosticOutcome.interrupted,
+        );
+        throw AgentFailure('ChatGPT 回复中断或为空', retryable: false);
+      }
+      if (refused) {
+        diagnostic.end(DiagnosticOutcome.ok);
+        yield AgentDone(AgentResult(replyText: text.toString()));
+        return;
+      }
+      ParsedReply parsed;
+      try {
+        parsed = parseReply(text.toString(), texts);
+      } on OutputFailure catch (e) {
+        diagnostic.end(DiagnosticOutcome.malformed);
+        throw AgentFailure('绘图方案的格式不完整。${e.instruction}', retryable: false);
+      }
+      final result = AgentDone(
+        libraryReply(
+          parsed,
+          ctx,
+          {for (final block in matched) ...block.resources},
+          useBlocks: semanticBlocksEnabled(drawingRules, r.modeKeys),
+          trace: trace,
+        ),
+      );
+      diagnostic.end(DiagnosticOutcome.ok);
+      yield result;
+    });
   }
 }

@@ -50,7 +50,7 @@ class ProposalActions extends ConsumerWidget {
 
   void _import(BuildContext context, WidgetRef ref) {
     if (!ref.read(assistantProvider.notifier).applyProposal(msg.id)) return;
-    hintSnack(context, l10nNow.writtenToCreate, icon: Icons.check);
+    hintSnack(context, context.l10n.writtenToCreate, icon: Icons.check);
     onDone?.call();
   }
 
@@ -64,15 +64,15 @@ class ProposalActions extends ConsumerWidget {
     // 所以这里必须拦一下 —— 整套流程里唯一需要确认的地方。
     final ok = await confirmDialog(
       context,
-      title: l10nNow.undoImportQ,
-      message: l10nNow.undoImportBody,
+      title: context.l10n.undoImportQ,
+      message: context.l10n.undoImportBody,
       confirmLabel: '仍要撤销',
     );
     // 对话框一关焦点会还给输入框、把键盘顶出来,而用户点的是卡上的按钮
     dropFocusSoon();
     if (!ok || !context.mounted) return;
     n.undo(msg.id, force: true);
-    hintSnack(context, l10nNow.undone, icon: Icons.undo);
+    hintSnack(context, context.l10n.undone, icon: Icons.undo);
     onDone?.call();
   }
 
@@ -119,7 +119,9 @@ class ProposalActions extends ConsumerWidget {
             FilledButton.tonalIcon(
               onPressed: _live ? () => _import(context, ref) : null,
               icon: Icon(_live ? Icons.download : Icons.check, size: 17),
-              label: Text(_live ? '导入' : '已导入'),
+              label: Text(
+                _live ? context.l10n.importLabel : context.l10n.imported,
+              ),
               style: FilledButton.styleFrom(
                 minimumSize: Size(0, height),
                 padding: EdgeInsets.symmetric(horizontal: dense ? 12 : 14),
@@ -138,7 +140,7 @@ class ProposalActions extends ConsumerWidget {
                 children: [
                   const Icon(Icons.play_arrow, size: 17),
                   const SizedBox(width: 4),
-                  Text(l10nNow.generate),
+                  Text(context.l10n.generate),
                   const SizedBox(width: 7),
                   // 与吸底栏同一颗胶囊:点了要不要花钱、花多少,按之前就该知道。
                   _costPill(ref),
@@ -152,12 +154,12 @@ class ProposalActions extends ConsumerWidget {
               ? TextButton(
                   onPressed: () => _undo(context, ref),
                   style: undoStyle,
-                  child: Text(l10nNow.undo),
+                  child: Text(context.l10n.undo),
                 )
               : TextButton.icon(
                   onPressed: () => _undo(context, ref),
                   icon: const Icon(Icons.undo, size: 16),
-                  label: Text(l10nNow.undo),
+                  label: Text(context.l10n.undo),
                   style: undoStyle,
                 ),
       ],

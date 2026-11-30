@@ -387,7 +387,7 @@ class _AnlasSheetState extends ConsumerState<_AnlasSheet> {
                   const Spacer(),
                   if (widget.desktop)
                     IconButton(
-                      tooltip: l10nNow.close,
+                      tooltip: context.l10n.close,
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close, size: 18),
                     ),
@@ -557,7 +557,7 @@ class _MyQuotaCard extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                l10nNow.desktopMyNAI5Quota,
+                context.l10n.desktopMyNAI5Quota,
                 style: context.texts.bodyMedium!.copyWith(
                   color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
@@ -576,7 +576,7 @@ class _MyQuotaCard extends StatelessWidget {
               const Spacer(),
               if (noAccess)
                 Text(
-                  l10nNow.desktopIneligible,
+                  context.l10n.desktopIneligible,
                   style: context.texts.titleSmall!.copyWith(
                     color: FixedSemantic.warn,
                     fontWeight: FontWeight.w700,
@@ -658,7 +658,10 @@ class _RelayRowState extends ConsumerState<_RelayRow> {
       await ref.read(naiQuotaProvider.notifier).setRelay(enabled);
     } catch (_) {
       if (mounted) {
-        hintSnack(context, l10nNow.desktopCouldNotSaveThisSettingTryAgainLater);
+        hintSnack(
+          context,
+          context.l10n.desktopCouldNotSaveThisSettingTryAgainLater,
+        );
       }
     } finally {
       if (mounted) setState(() => _pending = null);
@@ -678,7 +681,7 @@ class _RelayRowState extends ConsumerState<_RelayRow> {
           Row(
             children: [
               Text(
-                l10nNow.desktopRelayGeneration,
+                context.l10n.desktopRelayGeneration,
                 style: context.texts.bodyMedium!.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -696,7 +699,7 @@ class _RelayRowState extends ConsumerState<_RelayRow> {
                   height: 32,
                   child: Center(
                     child: Text(
-                      l10nNow.desktopTemporarilyUnavailable,
+                      context.l10n.desktopTemporarilyUnavailable,
                       style: context.texts.bodyMedium!.copyWith(
                         color: scheme.error,
                         fontWeight: FontWeight.w700,
@@ -708,9 +711,16 @@ class _RelayRowState extends ConsumerState<_RelayRow> {
           ),
           if (q.relayAvailable)
             Text(
-              '每张 · V5 ${formatRelayPrice(q.relayPrice)} · '
-              'V4.5${q.relayPrice45 == q.relayPriceLegacy ? ' 及更早' : ''} ${formatRelayPrice(q.relayPrice45)}'
-              '${q.relayPrice45 == q.relayPriceLegacy ? '' : ' · 更早 ${formatRelayPrice(q.relayPriceLegacy)}'}',
+              q.relayPrice45 == q.relayPriceLegacy
+                  ? context.l10n.relayPricesShared(
+                      formatRelayPrice(q.relayPrice, context.l10n),
+                      formatRelayPrice(q.relayPrice45, context.l10n),
+                    )
+                  : context.l10n.relayPricesSeparate(
+                      formatRelayPrice(q.relayPrice, context.l10n),
+                      formatRelayPrice(q.relayPrice45, context.l10n),
+                      formatRelayPrice(q.relayPriceLegacy, context.l10n),
+                    ),
               style: context.texts.labelSmall!.copyWith(color: scheme.outline),
             ),
         ],

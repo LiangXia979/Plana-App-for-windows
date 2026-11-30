@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/net/backend_config.dart';
+import 'package:plana_app/core/platform/session_history.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/preset_rules.dart';
@@ -219,6 +221,18 @@ void main() {
                   allowEditNegative: false,
                 ),
               );
+          c
+              .read(themeSettingsProvider.notifier)
+              .patch((s) => s.copyWith(foldLibraryImports: false));
+          final diagnosticDir = Directory.systemTemp.createTempSync(
+            'plana-assistant-trace-',
+          );
+          const session = '134371441230000000-417';
+          SessionHistory.current = SessionHistory(diagnosticDir, session);
+          addTearDown(() {
+            SessionHistory.current = null;
+            diagnosticDir.deleteSync(recursive: true);
+          });
           final bytes = Uint8List.fromList([1, 2, 3]);
           final refs = [
             CharRefItem(
@@ -273,6 +287,25 @@ void main() {
             expect(snapshot.img2img, same(img2img));
           }
           expect(payloads.single, isNot(contains('画面偏暖色')));
+          final logged = File(
+            '${diagnosticDir.path}/$session.events',
+          ).readAsStringSync();
+          final events = const LineSplitter()
+              .convert(logged)
+              .map((s) => jsonDecode(s) as Map);
+          for (final stage in [
+            'assistant-import-start',
+            'assistant-import-end',
+            'assistant-generate-start',
+          ]) {
+            final event = events.singleWhere((e) => e['event'] == stage);
+            expect(event['references'], 1);
+            expect(event['enabledReferences'], legacy ? 0 : 1);
+            expect(event['img2imgImage'], isTrue);
+            if (stage.endsWith('start')) expect(event['automatic'], isTrue);
+          }
+          expect(logged, isNot(contains('silver hair')));
+          expect(logged, isNot(contains('礼服猫')));
           if (!semantic) {
             expect(payloads.single, contains('__OC_礼服猫__'));
             expect(payloads.single, isNot(contains('silver eyes')));
@@ -288,10 +321,17 @@ void main() {
             expect(draw.blocks.map((b) => b.name), [if (legacy) 'A', '礼服猫']);
           }
           final role = c.read(generateProvider).characters.single;
-          expect(
-            role.foldLinks.single.positiveBody,
-            semantic ? 'standing, $oc, waving' : oc,
-          );
+          for (final snapshot in [c.read(generateProvider), submitted]) {
+            expect(
+              snapshot.characters.single.foldLinks.map(
+                (link) => link.positiveBody,
+              ),
+              semantic ? ['standing, $oc, waving'] : isEmpty,
+            );
+            if (!semantic) {
+              expect(snapshot.sections.expand((s) => s.foldLinks), isEmpty);
+            }
+          }
           expect(role.positive, 'standing, $oc, waving');
           expect(role.source, 'cat');
           expect(role.avatar, 'https://art.invalid/cat.png');
@@ -299,12 +339,45 @@ void main() {
             jsonDecode(jsonEncode(message.toJson())),
           );
           expect(restored.characterSources, message.characterSources);
+          expect(restored.draw!.libraryBlocksOnly, !semantic);
           expect(replayText(restored), isNot(contains('art.invalid')));
           expect(payloads.single, isNot(contains('art.invalid')));
           final assistant = c.read(assistantProvider.notifier);
           expect(assistant.undo(message.id), isTrue);
           expect(c.read(generateProvider).characters, isEmpty);
+          expect(
+            assistant
+                .previewSendState(message.id)!
+                .characters
+                .single
+                .foldLinks
+                .length,
+            semantic ? 1 : 0,
+          );
+          c
+              .read(themeSettingsProvider.notifier)
+              .patch((s) => s.copyWith(foldLibraryImports: true));
+          expect(
+            assistant
+                .previewSendState(message.id)!
+                .characters
+                .single
+                .foldLinks
+                .single
+                .positiveBody,
+            semantic ? 'standing, $oc, waving' : oc,
+          );
           expect(assistant.applyProposal(message.id), isTrue);
+          expect(
+            c
+                .read(generateProvider)
+                .characters
+                .single
+                .foldLinks
+                .single
+                .positiveBody,
+            semantic ? 'standing, $oc, waving' : oc,
+          );
           expect(
             c.read(generateProvider).characters.single.avatar,
             role.avatar,

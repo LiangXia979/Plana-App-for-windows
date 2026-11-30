@@ -1,4 +1,5 @@
 import '../../core/util/log.dart';
+import '../../core/platform/diagnostic_operation.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -60,11 +61,19 @@ class WorkspaceStore {
     }
   }
 
-  Future<void> load() => _loadFrom(_file);
+  Future<void> load() =>
+      _loadFrom(_file, DiagnosticOperation(DiagnosticKind.workspaceRead));
 
-  Future<void> _loadFrom(File source) async {
+  Future<void> _loadFrom(File source, DiagnosticOperation diagnostic) async {
+    final primary = source.path == _file.path;
+    diagnostic.phase = primary
+        ? DiagnosticPhase.primary
+        : DiagnosticPhase.backup;
     try {
-      if (!await source.exists()) return;
+      if (!await source.exists()) {
+        if (!primary) diagnostic.end(DiagnosticOutcome.startedEmpty);
+        return;
+      }
       final j = jsonDecode(await source.readAsString());
       if (j is! Map<String, dynamic>) {
         throw const FormatException('Invalid workspace');
@@ -102,6 +111,8 @@ class WorkspaceStore {
           : null;
 
       final canvases = <CanvasDraft>[];
+      int skipped = 0;
+      Object? firstCanvasError;
       var nextId = (j['nextCanvasId'] as num?)?.toInt() ?? 2;
       // v2 没有顶层 state:全局设置取当前画布那一整份(找不到就取第一张)
       GenerateState? v2Active;
@@ -160,8 +171,19 @@ class WorkspaceStore {
             }
           } catch (e) {
             logd('[workspace] 跳过损坏画布: $e');
+            skipped++;
+            firstCanvasError ??= e;
           }
         }
+      }
+      if (skipped > 0) {
+        DiagnosticOperation(DiagnosticKind.workspaceRead)
+          ..phase = diagnostic.phase
+          ..end(
+            DiagnosticOutcome.skippedCanvas,
+            error: firstCanvasError,
+            count: skipped,
+          );
       }
       full ??= v2Active ?? v2First;
 
@@ -227,7 +249,9 @@ class WorkspaceStore {
       if (presetFilled && legacyPreset != null) {
         schedule(full, canvases: initialCanvases!, idSeq: idSeq);
       }
+      if (!primary) diagnostic.end(DiagnosticOutcome.backupRestored);
     } catch (e) {
+      diagnostic.problem(e);
       logd('[workspace] 载入失败: $e');
       initial = null;
       initialCanvases = null;
@@ -238,7 +262,9 @@ class WorkspaceStore {
         } on FileSystemException catch (backupError) {
           logd('[workspace] 损坏存档备份失败: $backupError');
         }
-        await _loadFrom(_migrationBackup);
+        await _loadFrom(_migrationBackup, diagnostic);
+      } else {
+        diagnostic.end(DiagnosticOutcome.startedEmpty);
       }
     }
   }
@@ -250,6 +276,7 @@ class WorkspaceStore {
   Future<void> _chain = Future.value();
   Future<void> _lastWrite = Future.value();
   int _revision = 0;
+  DiagnosticOperation? _writeFailure;
 
   /// 状态一变就来这里排队;真正写盘在防抖窗口后。
   void schedule(
@@ -307,7 +334,12 @@ class WorkspaceStore {
             'canvases': canvases,
           }),
         );
+        _writeFailure?.end(DiagnosticOutcome.retrySaved);
+        _writeFailure = null;
       } catch (e) {
+        (_writeFailure ??= DiagnosticOperation(
+          DiagnosticKind.workspaceWrite,
+        )..phase = DiagnosticPhase.save).problem(e);
         if (_revision == revision) {
           _pending = s;
           _pendingCanvases = w;

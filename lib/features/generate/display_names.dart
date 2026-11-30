@@ -1,4 +1,5 @@
 import '../../l10n/l10n.dart';
+import 'models.dart';
 
 // 存档里的默认名都是中文原文(分区、角色、画布……),换界面语言不改数据,
 // 只在显示时换成译名;用户自己起的名字原样。
@@ -20,6 +21,16 @@ String sectionDisplayName(AppLocalizations l, String name) {
   }
   return name;
 }
+
+String promptSectionName(AppLocalizations l, PromptSection section) =>
+    section.sources.isEmpty
+    ? sectionDisplayName(l, section.name)
+    : section.name;
+
+String promptCharacterName(AppLocalizations l, CharacterPrompt character) =>
+    character.source == null
+    ? characterDisplayName(l, character.name)
+    : character.name;
 
 /// 角色参考图入库时的默认名。
 String refDisplayName(AppLocalizations l, String name) =>

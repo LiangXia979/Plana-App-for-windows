@@ -1,5 +1,6 @@
 import '../../inspiration/public_tag_blocks.dart';
 import '../../inspiration/external/oc_sources.dart';
+import '../../inspiration/external/oc_blocks.dart';
 import '../../inspiration/tag_models.dart';
 import '../assistant_settings.dart' show LibrarySelection;
 import '../../../core/util/name_query.dart';
@@ -102,25 +103,27 @@ Future<Map<String, List<TagEntry>>> externalOcReferences(
   Iterable<OcSource> sources, {
   String? query,
   bool search = false,
+  Map<String, OcBlockRule> blocks = const {},
 }) async {
   final text = query == null ? null : NameQuery(query);
   final result = <String, List<TagEntry>>{};
   for (final source in sources) {
     try {
+      final rule = blocks[source.id];
       result[source.id] = await repository.referenceEntries(
         source,
-        matches: text == null
-            ? null
-            : (c) {
-                if (text.words.isEmpty) return false;
-                if (query!.contains(c.entryPrefix(source.id))) return true;
-                return c.forms.any((f) {
-                  final names = c.formNames(f);
-                  return search
-                      ? text.score(names) > 0
-                      : names.any((name) => text.mentionLength(name) > 0);
-                });
-              },
+        matches: (c) {
+          if (rule != null && rule.hides(c)) return false;
+          if (text == null) return true;
+          if (text.words.isEmpty) return false;
+          if (query!.contains(c.entryPrefix(source.id))) return true;
+          return c.forms.any((f) {
+            final names = c.formNames(f);
+            return search
+                ? text.score(names) > 0
+                : names.any((name) => text.mentionLength(name) > 0);
+          });
+        },
       );
     } catch (_) {
       throw OcAccessError('无法读取资料库「${source.label}」，请检查连接或在助手设置中取消勾选。');

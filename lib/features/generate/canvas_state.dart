@@ -7,6 +7,7 @@ import '../editor/editor_state.dart';
 import 'canvas_models.dart';
 import 'generate_state.dart';
 import 'models.dart';
+import 'prompt_presets.dart' show modelPresetMemoryProvider;
 
 export 'canvas_models.dart';
 
@@ -168,7 +169,11 @@ class CanvasWorkspaceNotifier extends Notifier<CanvasWorkspace> {
     final prompts = duplicate
         ? current
         : CanvasPrompts(
-            promptPresetId: current.promptPresetId,
+            promptPresetId:
+                ref
+                    .read(modelPresetMemoryProvider)[current.sampling?.model]
+                    ?.activeId ??
+                'none',
             sampling: current.sampling,
             normalizeVibe: current.normalizeVibe,
             kreaStyleRefWeight: current.kreaStyleRefWeight,

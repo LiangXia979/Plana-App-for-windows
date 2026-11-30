@@ -4,6 +4,7 @@ import '../../core/util/name_query.dart';
 import '../../core/util/prompt_block.dart';
 import '../generate/models.dart';
 import 'external/oc_sources.dart';
+import 'external/oc_blocks.dart';
 import 'public_tags.dart';
 import 'tag_library.dart';
 import 'tag_models.dart';
@@ -47,6 +48,7 @@ final _externalCover = FutureProvider.autoDispose.family<String?, String>((
   entryId,
 ) async {
   final repo = ref.watch(ocRepositoryProvider);
+  final blocks = ref.watch(ocBlocksProvider);
   final sources = await ref.watch(ocSourcesProvider.future);
   if (!ref.mounted) return null;
   for (final source in sources) {
@@ -54,7 +56,9 @@ final _externalCover = FutureProvider.autoDispose.family<String?, String>((
     final character = source.catalog.characters
         .where((c) => entryId.startsWith(c.entryPrefix(source.id)))
         .firstOrNull;
-    if (character == null) return null;
+    if (character == null || (blocks[source.id]?.hides(character) ?? false)) {
+      return null;
+    }
     final forms = await repo.character(
       source,
       character,
@@ -114,10 +118,14 @@ final characterLibraryCoverProvider = FutureProvider.autoDispose
       final candidates = <TagEntry>[];
       final sources = ref.watch(ocSourcesProvider).value ?? const <OcSource>[];
       final repo = ref.watch(ocRepositoryProvider);
+      final blocks = ref.watch(ocBlocksProvider);
       for (final source in sources) {
+        final rule = blocks[source.id];
         final entries = await repo.referenceEntries(
           source,
-          matches: (c) => c.forms.any((f) => query.namesMatch(c.formNames(f))),
+          matches: (c) =>
+              !(rule?.hides(c) ?? false) &&
+              c.forms.any((f) => query.namesMatch(c.formNames(f))),
         );
         if (!ref.mounted) return null;
         candidates.addAll(entries);

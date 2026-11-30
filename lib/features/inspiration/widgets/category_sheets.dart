@@ -1,32 +1,138 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/desktop.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/desktop_panel_dialog.dart';
+import '../../../l10n/l10n.dart';
 import '../../generate/widgets/common.dart' show confirmDialog, hintSnack;
+import '../../generate/widgets/prompt_reorder_scroll.dart'
+    show desktopPromptDragProxy;
 import '../tag_library.dart';
 import '../tag_models.dart';
-import '../../../l10n/l10n.dart';
 
-/// 类别管理:页签排序(拖动)、改名(内置类别也能改)、新建 / 编辑自定义类别、
-/// 删除(自定义类别与场景、其他)。
-/// 版式同标签池管理那张。
-Future<void> showCategoryManagerSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
+part 'category_editor_sheet.dart';
+
+Future<void> showCategoryManagerSheet(BuildContext context) {
+  final desktop = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(desktopModeProvider);
+  if (desktop) {
+    return showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const _ManagerSheet(),
+      builder: (_) => const _ManagerSheet(desktop: true),
     );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => const _ManagerSheet(desktop: false),
+  );
+}
 
-class _ManagerSheet extends ConsumerWidget {
-  const _ManagerSheet();
+class _ManagerSheet extends ConsumerStatefulWidget {
+  const _ManagerSheet({required this.desktop});
+  final bool desktop;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = context.scheme;
+  ConsumerState<_ManagerSheet> createState() => _ManagerSheetState();
+}
+
+class _ManagerSheetState extends ConsumerState<_ManagerSheet> {
+  final _scroll = ScrollController();
+  bool _editing = false;
+  TagCategoryDef? _editDef;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final lib = ref.watch(tagLibraryProvider).value ?? const TagLibraryState();
+    if (_editing) {
+      return _EditSheet(edit: _editDef, desktop: true, onResult: _finishEditor);
+    }
+    final keys = lib.visibleTabKeys, l = context.l10n;
     final notifier = ref.read(tagLibraryProvider.notifier);
-    final keys = lib.visibleTabKeys;
+    final list = ReorderableListView.builder(
+      key: const PageStorageKey('inspiration-category-order'),
+      scrollController: _scroll,
+      primary: false,
+      shrinkWrap: true,
+      buildDefaultDragHandles: false,
+      padding: widget.desktop
+          ? const EdgeInsets.only(right: 9)
+          : EdgeInsets.zero,
+      proxyDecorator: desktopPromptDragProxy,
+      onReorderItem: notifier.moveTab,
+      itemCount: keys.length,
+      itemBuilder: (_, i) {
+        final key = keys[i], rowKey = ValueKey(key);
+        final row = _row(lib, key, i, keys.length);
+        if (!widget.desktop) {
+          return ReorderableDelayedDragStartListener(
+            key: rowKey,
+            index: i,
+            child: row,
+          );
+        }
+        return ReorderableDragStartListener(
+          key: rowKey,
+          index: i,
+          child: MouseRegion(cursor: SystemMouseCursors.grab, child: row),
+        );
+      },
+    );
+    final addButton = FilledButton.icon(
+      onPressed: () => _openEditor(),
+      icon: const Icon(Icons.add, size: 17),
+      label: Text(l.newCategory),
+    );
+    if (widget.desktop) {
+      return DesktopPanelDialog(
+        width: 452,
+        title: l.manageInspirationCategories,
+        icon: Icons.dashboard_customize_outlined,
+        subtitle: l.categoryManageHint,
+        scrollableBody: true,
+        body: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.textScalerOf(context).scale(392),
+          ),
+          child: Scrollbar(
+            key: const ValueKey('category-manager-scrollbar'),
+            controller: _scroll,
+            thumbVisibility: true,
+            interactive: true,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: list,
+            ),
+          ),
+        ),
+        leadingAction: Text(
+          l.categoryManagerCount(keys.length, keys.where(_removable).length),
+          style: context.texts.labelMedium?.copyWith(
+            color: context.scheme.onSurfaceVariant,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l.done),
+          ),
+          addButton,
+        ],
+      );
+    }
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -36,53 +142,14 @@ class _ManagerSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.dashboard_customize_outlined,
-                    size: 20,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.l10n.categoryLabel,
-                    style: context.texts.titleMedium!.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+            ListTile(
+              leading: const Icon(Icons.dashboard_customize_outlined),
+              title: Text(l.categoryLabel),
             ),
-            Flexible(
-              // 顺序即顶栏页签的顺序:按住抓手即拖,整行长按也可拖
-              child: ReorderableListView.builder(
-                shrinkWrap: true,
-                buildDefaultDragHandles: false,
-                proxyDecorator: (child, index, animation) => Material(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 3,
-                  child: child,
-                ),
-                onReorderItem: notifier.moveTab,
-                itemCount: keys.length,
-                itemBuilder: (context, i) =>
-                    ReorderableDelayedDragStartListener(
-                      key: ValueKey(keys[i]),
-                      index: i,
-                      child: _row(context, ref, lib, keys[i], i),
-                    ),
-              ),
-            ),
+            Flexible(child: list),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-              child: OutlinedButton.icon(
-                onPressed: () => _create(context, ref),
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(context.l10n.newCategory),
-              ),
+              child: addButton,
             ),
           ],
         ),
@@ -90,94 +157,202 @@ class _ManagerSheet extends ConsumerWidget {
     );
   }
 
-  Widget _row(
-    BuildContext context,
-    WidgetRef ref,
-    TagLibraryState lib,
-    String key,
-    int index,
-  ) {
-    final scheme = context.scheme;
-    final codex = key == kCodexTabKey;
-    final cat = codex ? null : tagCategoryByWebId(key);
+  bool _removable(String key) =>
+      kRemovableBuiltins.contains(key) ||
+      (tagCategoryByWebId(key)?.isCustom ?? false);
+
+  Widget _row(TagLibraryState lib, String key, int index, int length) {
+    final scheme = context.scheme, l = context.l10n;
+    final cat = key == kCodexTabKey ? null : tagCategoryByWebId(key);
     final def = cat == null ? null : tagCategoryDef(cat);
+    final label = def?.label ?? codexTabLabel();
+    final icon = def?.icon ?? Icons.menu_book_outlined;
     final custom = cat?.isCustom ?? false;
-    final removable = custom || kRemovableBuiltins.contains(key);
-    // 自定义类别进完整的编辑面板(名称 / 图标 / 形状),内置的只改名
-    void edit() =>
-        custom ? _edit(context, ref, def!) : _rename(context, ref, lib, key);
-    return ListTile(
-      dense: true,
-      onTap: edit,
-      leading: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ReorderableDragStartListener(
-            index: index,
-            child: SizedBox(
-              width: 30,
-              height: 40,
-              child: Icon(
-                Icons.drag_indicator,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Icon(
-            codex ? Icons.menu_book_outlined : def!.icon,
-            size: 20,
-            color: scheme.onSurfaceVariant,
-          ),
-        ],
-      ),
-      title: Text(
-        codex ? codexTabLabel() : def!.label,
-        style: context.texts.bodyLarge,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (cat != null)
-            Text(
-              '${lib.of(cat).length}',
-              style: mono(context, size: 12, color: scheme.outline),
-            ),
-          SizedBox(
-            width: 48,
-            child: IconButton(
-              tooltip: custom ? '编辑' : '改名',
-              icon: Icon(
-                Icons.edit_outlined,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
-              onPressed: edit,
-            ),
-          ),
-          // 删除钮固定在行尾;角色、画风、法典不能删,留同宽的空位让各行对齐
-          if (removable)
-            SizedBox(
-              width: 48,
-              child: IconButton(
-                tooltip: l10nNow.delete,
-                icon: Icon(Icons.delete_outline, size: 20, color: scheme.error),
-                onPressed: () => _remove(context, ref, lib, def!),
-              ),
+    void edit() => custom ? _openEditor(def) : _rename(context, ref, lib, key);
+    final count = cat == null ? null : lib.of(cat).length;
+    final canRemove = _removable(key);
+    final move = ref.read(tagLibraryProvider.notifier).moveTab;
+    Widget action(
+      String tip,
+      IconData icon,
+      VoidCallback? press, {
+      bool danger = false,
+    }) => IconButton(
+      tooltip: tip,
+      onPressed: press,
+      icon: Icon(icon, size: widget.desktop ? 16 : 20),
+      color: danger ? scheme.error : scheme.onSurfaceVariant,
+      style: widget.desktop
+          ? IconButton.styleFrom(
+              minimumSize: const Size(28, 32),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             )
-          else
-            const SizedBox(width: 48),
-        ],
+          : null,
+    );
+    final editButton = action(
+      custom ? l.edit : l.renameShort,
+      Icons.edit_outlined,
+      edit,
+    );
+    final deleteButton = canRemove
+        ? action(
+            l.delete,
+            Icons.delete_outline,
+            () => _remove(context, ref, lib, def!),
+            danger: true,
+          )
+        : SizedBox(width: widget.desktop ? 28 : 48);
+    if (!widget.desktop) {
+      return ListTile(
+        dense: true,
+        onTap: edit,
+        leading: Icon(icon, size: 20),
+        title: Text(label),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (count != null) Text('$count'),
+            editButton,
+            deleteButton,
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: Color.alphaBlend(
+          scheme.primary.withValues(alpha: .05),
+          scheme.surfaceContainerLowest,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: edit,
+          mouseCursor: SystemMouseCursors.grab,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    color: scheme.surfaceContainerLowest,
+                    border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: .5),
+                    ),
+                  ),
+                  child: Icon(icon, color: scheme.primary, size: 18),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Wrap(
+                    spacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (custom)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            child: Text(
+                              l.sizeCustom,
+                              style: context.texts.labelSmall?.copyWith(
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (count != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '$count',
+                      style: mono(
+                        context,
+                        size: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                action(
+                  l.categoryMoveUp,
+                  Icons.arrow_upward,
+                  index > 0 ? () => move(index, index - 1) : null,
+                ),
+                action(
+                  l.categoryMoveDown,
+                  Icons.arrow_downward,
+                  index + 1 < length ? () => move(index, index + 1) : null,
+                ),
+                editButton,
+                deleteButton,
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final v = await showCategoryEditSheet(context);
-    if (v == null || !context.mounted) return;
+  Future<void> _openEditor([TagCategoryDef? def]) async {
+    if (widget.desktop) {
+      setState(() {
+        _editDef = def;
+        _editing = true;
+      });
+      return;
+    }
+    final form = await showCategoryEditSheet(context, edit: def);
+    if (mounted && form != null) await _saveForm(form, def);
+  }
+
+  void _finishEditor(CategoryForm? form) {
+    final def = _editDef;
+    setState(() {
+      _editing = false;
+      _editDef = null;
+    });
+    if (form != null) _saveForm(form, def);
+  }
+
+  Future<void> _saveForm(CategoryForm v, TagCategoryDef? def) async {
     final notifier = ref.read(tagLibraryProvider.notifier);
-    // 和删掉的场景 / 其他同名:把原来那一类加回来
+    if (def != null) {
+      await notifier.updateCategory(
+        TagCategoryDef.custom(
+          id: def.webId,
+          label: v.label,
+          iconName: v.iconName,
+          layout: v.layout,
+        ),
+      );
+      return;
+    }
     final lib = ref.read(tagLibraryProvider).value;
     for (final d in kTagCategoryDefs) {
       if ((d.label == v.label || builtinCategoryLabel(d.webId) == v.label) &&
@@ -203,41 +378,10 @@ class _ManagerSheet extends ConsumerWidget {
     final current = key == kCodexTabKey
         ? codexTabLabel()
         : tagCategoryDef(tagCategoryByWebId(key)!).label;
-    final input = TextEditingController(text: current);
-    final scheme = context.scheme;
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.renameShort),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          maxLength: 8,
-          decoration: InputDecoration(
-            isDense: true,
-            counterText: '',
-            filled: true,
-            fillColor: scheme.surfaceContainerHigh,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text),
-            child: Text(context.l10n.save),
-          ),
-        ],
-      ),
+      builder: (_) => _RenameCategoryDialog(initialName: current),
     );
-    input.dispose();
     if (name == null || !context.mounted) return;
     final label = name.trim();
     if (label.isNotEmpty &&
@@ -251,25 +395,6 @@ class _ManagerSheet extends ConsumerWidget {
       return;
     }
     await ref.read(tagLibraryProvider.notifier).renameBuiltin(key, label);
-  }
-
-  Future<void> _edit(
-    BuildContext context,
-    WidgetRef ref,
-    TagCategoryDef def,
-  ) async {
-    final v = await showCategoryEditSheet(context, edit: def);
-    if (v == null || !context.mounted) return;
-    await ref
-        .read(tagLibraryProvider.notifier)
-        .updateCategory(
-          TagCategoryDef.custom(
-            id: def.webId,
-            label: v.label,
-            iconName: v.iconName,
-            layout: v.layout,
-          ),
-        );
   }
 
   Future<void> _remove(
@@ -310,253 +435,3 @@ Set<String> takenCategoryLabels(TagLibraryState lib, {String? except}) => {
           ? codexTabLabel()
           : tagCategoryDef(tagCategoryByWebId(k)!).label,
 };
-
-/// 新建 / 编辑类别:名称、图标、预览图形状。取消返回 null。
-Future<CategoryForm?> showCategoryEditSheet(
-  BuildContext context, {
-  TagCategoryDef? edit,
-}) => showModalBottomSheet<CategoryForm>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (_) => _EditSheet(edit: edit),
-);
-
-class _EditSheet extends ConsumerStatefulWidget {
-  const _EditSheet({this.edit});
-
-  final TagCategoryDef? edit;
-
-  @override
-  ConsumerState<_EditSheet> createState() => _EditSheetState();
-}
-
-class _EditSheetState extends ConsumerState<_EditSheet> {
-  late final _name = TextEditingController(text: widget.edit?.label ?? '');
-  late String _icon = kTagCategoryIcons.containsKey(widget.edit?.iconName)
-      ? widget.edit!.iconName!
-      : kTagCategoryIcons.keys.first;
-  late TagCardLayout _layout = widget.edit?.layout ?? TagCardLayout.square;
-
-  static const _iconCols = 8;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final label = _name.text.trim();
-    if (label.isEmpty) return;
-    final lib = ref.read(tagLibraryProvider).value ?? const TagLibraryState();
-    if (takenCategoryLabels(lib, except: widget.edit?.webId).contains(label)) {
-      hintSnack(
-        context,
-        context.l10n.categoryExists,
-        icon: Icons.error_outline,
-      );
-      return;
-    }
-    Navigator.pop(context, (label: label, iconName: _icon, layout: _layout));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    final empty = _name.text.trim().isEmpty;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.edit == null
-                    ? context.l10n.newCategory
-                    : context.l10n.editCategory,
-                style: context.texts.titleMedium!.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 14),
-              // 名称:左边是选中的图标,右边输入
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      kTagCategoryIcons[_icon],
-                      size: 24,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _name,
-                      autofocus: widget.edit == null,
-                      maxLength: 8,
-                      style: context.texts.bodyLarge!.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: context.l10n.categoryName,
-                        counterText: '',
-                        filled: true,
-                        fillColor: scheme.surfaceContainerHigh,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 14,
-                        ),
-                      ),
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (_) => _submit(),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _label(context.l10n.icon),
-              GridView.count(
-                crossAxisCount: _iconCols,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                children: [
-                  for (final e in kTagCategoryIcons.entries)
-                    _iconCell(scheme, e.key, e.value),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _label(context.l10n.previewImage),
-              Row(
-                children: [
-                  for (final l in TagCardLayout.values) ...[
-                    if (l != TagCardLayout.values.first)
-                      const SizedBox(width: 8),
-                    Expanded(child: _layoutCell(scheme, l)),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                      child: Text(context.l10n.cancel),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: empty ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                      child: Text(
-                        widget.edit == null
-                            ? context.l10n.create
-                            : context.l10n.save,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: context.texts.labelLarge!.copyWith(
-        color: context.scheme.onSurfaceVariant,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-
-  Widget _iconCell(ColorScheme scheme, String key, IconData icon) {
-    final sel = key == _icon;
-    return Material(
-      color: sel ? scheme.primary : scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(10),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => setState(() => _icon = key),
-        child: Icon(
-          icon,
-          size: 20,
-          color: sel ? scheme.onPrimary : scheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-
-  /// 预览图形状:一块按比例画的小框 + 名字;无图画一道横线。
-  Widget _layoutCell(ColorScheme scheme, TagCardLayout l) {
-    final sel = l == _layout;
-    final fg = sel ? scheme.primary : scheme.onSurfaceVariant;
-    return Material(
-      color: sel ? scheme.primaryContainer : scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => setState(() => _layout = l),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            children: [
-              SizedBox(
-                height: 34,
-                child: Center(
-                  child: l == TagCardLayout.none
-                      ? Icon(Icons.notes, size: 22, color: fg)
-                      : Container(
-                          width: 34 * (l.aspect > 1 ? 1 : l.aspect),
-                          height: 34 / (l.aspect > 1 ? l.aspect : 1),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: fg, width: 1.6),
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l.label,
-                style: context.texts.labelMedium!.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

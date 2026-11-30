@@ -18,9 +18,17 @@ import '../../editor/editor_state.dart' show editorSessionsProvider;
 import '../../editor/widgets/editor_settings_sheet.dart'
     show showDesktopEditorSettings;
 import '../../editor/widgets/prompt_preset_menu_button.dart';
+import '../../inspiration/codex/codex_actions.dart';
+import '../../inspiration/codex/codex_favorites.dart';
+import '../../inspiration/codex/codex_models.dart';
+import '../../inspiration/codex/codex_providers.dart';
+import '../../inspiration/tag_models.dart' show TagEntry, TagCategory;
+import '../../inspiration/widgets/char_pick_sheet.dart';
+import '../style_recipes.dart';
 import '../canvas_state.dart';
 import '../generate_state.dart';
-import '../models.dart' show kMainSectionId, PromptSection, tokenLimitOf;
+import '../models.dart'
+    show kMainSectionId, PromptSection, tokenLimitOf, maxCharactersOf;
 import '../prompt_presets.dart';
 import '../prompt_sections.dart';
 import 'common.dart';
@@ -67,6 +75,55 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         ..clear()
         ..add(id);
     });
+  }
+
+  Future<void> _importFromLibrary(BuildContext context, WidgetRef ref) async {
+    final canvasId = ref.read(canvasWorkspaceProvider).activeId;
+    final picks = await showLibraryPickSheet(context);
+    if (picks == null || !context.mounted) return;
+    // 面板是模态的,开着时切不了画布;真切了(不该发生)就不写,免得写错地方
+    if (ref.read(canvasWorkspaceProvider).activeId != canvasId) return;
+    ref.read(editorSessionsProvider).flushPending();
+    final index = ref.read(codexIndexProvider).value ?? const <CodexMeta>[];
+    bool artistString(CodexFavorite f) =>
+        f.entry.tags.trim().isNotEmpty &&
+        index.any((m) => m.id == f.codexId && m.type == CodexType.string);
+    // 一条一条按勾选顺序加:新格子都接在最后,顺序就是勾的先后
+    final notifier = ref.read(generateProvider.notifier);
+    var dropped = 0;
+    for (final p in picks) {
+      final t = p.tag, f = p.codex;
+      if (t != null) {
+        notifier.addEntrySections([t.entry]);
+      } else if (f != null && artistString(f)) {
+        notifier.addEntrySections([
+          TagEntry(
+            id: 'codex_${f.entry.id}',
+            category: TagCategory.artist,
+            name: f.entry.title,
+            positive: f.entry.tags,
+          ),
+        ]);
+      } else if (f != null) {
+        dropped += codexAddToPrompt(ref, f.entry, asSection: true).dropped;
+      }
+    }
+    if (dropped > 0) {
+      final cap = maxCharactersOf(ref.read(generateProvider).params.model);
+      hintSnack(
+        context,
+        context.l10n.charactersFull(cap, dropped),
+        icon: Icons.block_outlined,
+      );
+    }
+    // 带推荐参数、且对得上当前模型的,弹窗问套不套(点了才写,不切模型)
+    final artists = [
+      for (final p in picks)
+        if (p.tag?.entry.category == TagCategory.artist) p.tag!.entry,
+    ];
+    if (artists.isNotEmpty && context.mounted) {
+      await offerStyleRecipe(context, ref, artists, canvasId: canvasId);
+    }
   }
 
   void _togglePick(String id) => setState(
@@ -139,7 +196,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
           Icons.checklist,
           key: const ValueKey('prompt-section-select'),
           size: actionSize,
-          tooltip: l10nNow.multiSelect,
+          tooltip: context.l10n.multiSelect,
           color: scheme.onSurfaceVariant,
           onTap: () => _enterSelect(sections.first.id),
         ),
@@ -149,9 +206,23 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         RoundIconBtn(
           Icons.delete_sweep_outlined,
           size: actionSize,
-          tooltip: sections.isEmpty ? '清空正向提示词' : '清空提示词和分区',
+          tooltip: sections.isEmpty
+              ? context.l10n.clearPositivePrompt
+              : context.l10n.clearPromptAndSections,
           color: scheme.onSurfaceVariant,
           onTap: () => _clearPositive(context, ref),
+        ),
+      if (desktop &&
+          ref.watch(
+            themeSettingsProvider.select((s) => s.showQuickInspiration),
+          ))
+        RoundIconBtn(
+          Icons.grid_view,
+          key: const ValueKey('prompt-quick-inspiration'),
+          size: actionSize,
+          color: scheme.onSurfaceVariant,
+          tooltip: context.l10n.inspirationLibrary,
+          onTap: () => _importFromLibrary(context, ref),
         ),
       if (desktop) editorTool(const PromptPresetMenuButton()),
       if (desktop)
@@ -168,7 +239,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       RoundIconBtn(
         Icons.add,
         size: actionSize,
-        tooltip: l10nNow.addSection,
+        tooltip: context.l10n.addSection,
         onTap: notifier.addSection,
       ),
     ];
@@ -249,8 +320,8 @@ class _PromptCardState extends ConsumerState<PromptCard> {
                           label: !collapsible
                               ? context.l10n.prompt
                               : mainCollapsed
-                              ? '展开提示词'
-                              : '收起提示词',
+                              ? context.l10n.expandPrompt
+                              : context.l10n.collapsePrompt,
                           onTap: collapsible
                               ? () {
                                   ref
@@ -318,7 +389,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
                                     state.promptRaw,
                                     state.prompt,
                                   ),
-                                  emptyText: '点击展开编辑提示词…',
+                                  emptyText: context.l10n.tapExpandPrompt,
                                   maxLines: 2,
                                   style: context.texts.bodyMedium,
                                 ),
@@ -352,7 +423,9 @@ class _PromptCardState extends ConsumerState<PromptCard> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(15, 12, 15, 10),
                     child: Text(
-                      state.prompt.isEmpty ? '点击编辑正面提示词…' : state.prompt,
+                      state.prompt.isEmpty
+                          ? context.l10n.tapToEditPositive
+                          : state.prompt,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: context.texts.bodyLarge!.copyWith(
@@ -442,7 +515,9 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       RoundIconBtn(
         Icons.power_settings_new,
         size: size,
-        tooltip: rows.isEmpty || anyOn ? '停用' : '启用',
+        tooltip: rows.isEmpty || anyOn
+            ? context.l10n.disable
+            : context.l10n.enable,
         color: rows.isEmpty ? scheme.outline : scheme.primary,
         onTap: rows.isEmpty
             ? null
@@ -456,7 +531,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       RoundIconBtn(
         Icons.delete_outline,
         size: size,
-        tooltip: l10nNow.delete,
+        tooltip: context.l10n.delete,
         color: rows.isEmpty ? scheme.outline : scheme.error,
         onTap: rows.isEmpty ? null : () => _deletePicked(context, rows),
       ),
@@ -465,7 +540,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         builder: (anchor) => RoundIconBtn(
           Icons.save_outlined,
           size: size,
-          tooltip: l10nNow.saveToInspiration,
+          tooltip: context.l10n.saveToInspiration,
           color: canSave ? scheme.primary : scheme.outline,
           onTap: !canSave
               ? null
@@ -476,7 +551,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       ),
       // 合并是这一栏的正事:勾够两格就填主色
       Tooltip(
-        message: l10nNow.merge,
+        message: context.l10n.merge,
         child: Material(
           color: canMerge ? scheme.primary : scheme.surfaceContainerHigh,
           shape: const CircleBorder(),
@@ -588,7 +663,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
     _exitSelect();
     hintSnack(
       context,
-      context.l10n.mergedInto(sectionDisplayName(context.l10n, into.name)),
+      context.l10n.mergedInto(promptSectionName(context.l10n, into)),
       icon: Icons.call_merge,
       actionLabel: context.l10n.undo,
       onAction: () => canvases.updatePrompts(
@@ -920,12 +995,12 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                                   child: PromptHeaderTarget(
                                     identifier: 'prompt-section-header-${s.id}',
                                     label: selecting
-                                        ? '选择分区'
+                                        ? context.l10n.selectSection
                                         : !collapsible
-                                        ? '分区提示词'
+                                        ? context.l10n.sectionPrompt
                                         : collapsed
-                                        ? '展开分区提示词'
-                                        : '收起分区提示词',
+                                        ? context.l10n.expandSectionPrompt
+                                        : context.l10n.collapseSectionPrompt,
                                     reorderIndex: index,
                                     onTap: selecting
                                         ? onToggle
@@ -948,7 +1023,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                                       identifier: 'prompt-section-name-${s.id}',
                                       identity: (canvasId, s.id),
                                       reorderIndex: index,
-                                      name: s.name,
+                                      name: promptSectionName(context.l10n, s),
                                       fallbackName: fallbackName,
                                       onSelect: selecting ? onToggle : null,
                                       labelMaxWidth: 120,
@@ -999,7 +1074,9 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                             sectionId: s.isMain ? null : s.id,
                           ),
                           IconButton(
-                            tooltip: s.enabled ? '停用分区' : '启用分区',
+                            tooltip: s.enabled
+                                ? context.l10n.disableSection
+                                : context.l10n.enableSection,
                             onPressed: () {
                               ref.read(editorSessionsProvider).flushPending();
                               notifier.updateSection(s.id, enabled: !s.enabled);
@@ -1013,7 +1090,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                             ),
                           ),
                           IconButton(
-                            tooltip: l10nNow.deleteSection,
+                            tooltip: context.l10n.deleteSection,
                             onPressed: () => _remove(context, ref),
                             icon: Icon(
                               Icons.delete_outline,
@@ -1117,7 +1194,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _NameChip(
-                  name: sectionDisplayName(context.l10n, s.name),
+                  name: promptSectionName(context.l10n, s),
                   enabled: on,
                   onTap: selecting
                       ? onToggle!
@@ -1172,7 +1249,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
   /// 点名字改名,同角色卡:留空 = 回到默认名。默认名存原文,框里显示译名。
   Future<void> _rename(BuildContext context, GenerateNotifier notifier) async {
     final l = context.l10n;
-    final shown = sectionDisplayName(l, section.name);
+    final shown = promptSectionName(l, section);
     final ctrl = TextEditingController(text: shown);
     final name = await showDialog<String>(
       context: context,
@@ -1220,9 +1297,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
     if (r == null) return;
     hintSnack(
       context,
-      context.l10n.deletedNamed(
-        sectionDisplayName(context.l10n, r.section.name),
-      ),
+      context.l10n.deletedNamed(promptSectionName(context.l10n, r.section)),
       icon: Icons.delete_outline,
       actionLabel: context.l10n.undo,
       onAction: () => canvases.updatePrompts(

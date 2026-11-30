@@ -134,50 +134,60 @@ const kThumbShortSide = 512;
 
 /// 保留原比例，短边至多 512、长边至多 1536，不放大、不裁切。
 /// 不透明图使用 JPEG，透明图使用 PNG；所有解码和渲染资源均在完成后释放。
-Future<({Uint8List bytes, bool jpeg})> makeThumb(Uint8List src) =>
-    withDecodedImage(src, (image) async {
-      final iw = image.width, ih = image.height;
+Future<({Uint8List bytes, bool jpeg})> makeThumb(Uint8List src) async {
+  final image = await _decodeThumbnail(src);
+  try {
+    final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (raw == null) throw StateError('缩略图像素读取失败');
+    final rgba = raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes);
+    if (!rgbaHasAlpha(rgba)) {
+      return (
+        bytes: await compute(_thumbJpg, (rgba, image.width, image.height)),
+        jpeg: true,
+      );
+    }
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (png == null) throw StateError('缩略图 PNG 编码失败');
+    return (
+      bytes: png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+      jpeg: false,
+    );
+  } finally {
+    image.dispose();
+  }
+}
+
+// Request the display-sized frame from the codec. This avoids uploading the
+// full original, painting a second surface and reading that surface back.
+Future<ui.Image> _decodeThumbnail(Uint8List src) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(src);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final width = descriptor.width, height = descriptor.height;
       final scale = math.min(
         1.0,
         math.min(
-          kThumbShortSide / math.min(iw, ih),
-          kThumbShortSide * 3 / math.max(iw, ih),
+          kThumbShortSide / math.min(width, height),
+          kThumbShortSide * 3 / math.max(width, height),
         ),
       );
-      final tw = math.max(1, (iw * scale).round());
-      final th = math.max(1, (ih * scale).round());
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      canvas.drawImageRect(
-        image,
-        ui.Rect.fromLTWH(0, 0, iw.toDouble(), ih.toDouble()),
-        ui.Rect.fromLTWH(0, 0, tw.toDouble(), th.toDouble()),
-        ui.Paint()..filterQuality = ui.FilterQuality.high,
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: math.max(1, (width * scale).round()),
+        targetHeight: math.max(1, (height * scale).round()),
       );
-      final picture = recorder.endRecording();
-      ui.Image? output;
       try {
-        output = await picture.toImage(tw, th);
-        final raw = await output.toByteData(format: ui.ImageByteFormat.rawRgba);
-        if (raw == null) throw StateError('缩略图像素读取失败');
-        final rgba = raw.buffer.asUint8List(
-          raw.offsetInBytes,
-          raw.lengthInBytes,
-        );
-        if (!rgbaHasAlpha(rgba)) {
-          return (bytes: await compute(_thumbJpg, (rgba, tw, th)), jpeg: true);
-        }
-        final png = await output.toByteData(format: ui.ImageByteFormat.png);
-        if (png == null) throw StateError('缩略图 PNG 编码失败');
-        return (
-          bytes: png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
-          jpeg: false,
-        );
+        return (await codec.getNextFrame()).image;
       } finally {
-        output?.dispose();
-        picture.dispose();
+        codec.dispose();
       }
-    });
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
+}
 
 Uint8List _thumbJpg((Uint8List, int, int) arg) {
   final (rgba, w, h) = arg;

@@ -605,7 +605,7 @@ class _CharacterSummary extends StatelessWidget {
           if (i > 0) Text(' · ', style: dim),
           Flexible(
             child: Text(
-              characterDisplayName(context.l10n, c.name),
+              promptCharacterName(context.l10n, c),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: c.enabled ? style : dim,

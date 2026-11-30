@@ -10,6 +10,7 @@ import '../../core/platform/desktop.dart';
 import '../../core/theme/theme_settings.dart';
 import 'widgets/settings_ui.dart';
 import '../inspiration/inspiration_page.dart';
+import '../inspiration/external/oc_sources.dart';
 import '../gallery/temporary_gallery_state.dart';
 
 class AppearancePage extends ConsumerWidget {
@@ -19,11 +20,19 @@ class AppearancePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ts = ref.watch(themeSettingsProvider);
     final desktop = ref.watch(desktopModeProvider);
+    final hasExternalLibraries =
+        desktop && ref.watch(ocSourcesProvider).value?.isNotEmpty == true;
     final notifier = ref.read(themeSettingsProvider.notifier);
     final galleryOptions = ref.watch(temporaryOptionsProvider);
     final gallerySettings = ref.read(temporaryOptionsProvider.notifier);
     return SettingsScaffold(
-      appBar: AppBar(title: Text(desktop ? '外观与体验' : '外观与触感')),
+      appBar: AppBar(
+        title: Text(
+          desktop
+              ? context.l10n.desktopAppearanceAndExperience
+              : context.l10n.appearanceHaptics,
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
         children: [
@@ -73,12 +82,15 @@ class AppearancePage extends ConsumerWidget {
           SettingsLabel(context.l10n.themeColor),
           const SettingsCard(
             children: [
-              Padding(padding: EdgeInsets.all(16), child: ThemeSwatches()),
+              Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: ThemeSwatches()),
+              ),
             ],
           ),
           const SizedBox(height: 16),
           if (desktop) ...[
-            const SettingsLabel('全局字体大小'),
+            SettingsLabel(context.l10n.globalTextSize),
             SettingsCard(
               children: [
                 Padding(
@@ -102,13 +114,15 @@ class AppearancePage extends ConsumerWidget {
                                 : () => notifier.patch(
                                     (x) => x.copyWith(textScale: 1),
                                   ),
-                            child: Text(l10nNow.resetSettings),
+                            child: Text(context.l10n.resetSettings),
                           ),
                         ],
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        l10nNow.desktopAdjustTextSizeThroughoutTheAppTheDefault,
+                        context
+                            .l10n
+                            .desktopAdjustTextSizeThroughoutTheAppTheDefault,
                         style: context.texts.bodySmall!.copyWith(
                           color: context.scheme.onSurfaceVariant,
                         ),
@@ -138,7 +152,7 @@ class AppearancePage extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            const SettingsLabel('页面对齐方式'),
+            SettingsLabel(context.l10n.pageAlignUi),
             SettingsCard(
               children: [
                 Padding(
@@ -147,7 +161,8 @@ class AppearancePage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        l10nNow
+                        context
+                            .l10n
                             .desktopSetTheHorizontalAlignmentOfTheProfileContent,
                         style: context.texts.bodySmall!.copyWith(
                           color: context.scheme.onSurfaceVariant,
@@ -158,12 +173,12 @@ class AppearancePage extends ConsumerWidget {
                         segments: [
                           ButtonSegment(
                             value: PageAlignment.center,
-                            label: Text(l10nNow.desktopCenter),
+                            label: Text(context.l10n.desktopCenter),
                             icon: Icon(Icons.align_horizontal_center),
                           ),
                           ButtonSegment(
                             value: PageAlignment.left,
-                            label: Text(l10nNow.desktopLeft),
+                            label: Text(context.l10n.desktopLeft),
                             icon: Icon(Icons.align_horizontal_left),
                           ),
                         ],
@@ -180,13 +195,17 @@ class AppearancePage extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
           ],
-          SettingsLabel(desktop ? '导航栏' : '底部导航'),
+          SettingsLabel(
+            desktop ? context.l10n.navBarUi : context.l10n.bottomNav,
+          ),
           SettingsCard(
             children: [
               _SwitchRow(
                 icon: Icons.auto_awesome,
-                title: l10nNow.showAssistant,
-                subtitle: desktop ? '关掉后顶部导航不再显示 AI 入口' : '关掉后底栏不再显示 AI 入口',
+                title: context.l10n.showAssistant,
+                subtitle: desktop
+                    ? context.l10n.hideAiTopHint
+                    : context.l10n.showAssistantSub,
                 value: ts.showAssistant,
                 onChanged: (v) =>
                     notifier.patch((x) => x.copyWith(showAssistant: v)),
@@ -194,9 +213,9 @@ class AppearancePage extends ConsumerWidget {
               if (desktop)
                 _SwitchRow(
                   icon: Icons.handyman_outlined,
-                  title: l10nNow.desktopShowToolbox,
+                  title: context.l10n.desktopShowToolbox,
                   subtitle:
-                      l10nNow.desktopShowToolboxInTheTopNavigationOrAccess,
+                      context.l10n.desktopShowToolboxInTheTopNavigationOrAccess,
                   value: ts.showTools,
                   onChanged: (v) =>
                       notifier.patch((x) => x.copyWith(showTools: v)),
@@ -210,10 +229,12 @@ class AppearancePage extends ConsumerWidget {
               _SwitchRow(
                 key: const ValueKey('appearance-collapse-prompts'),
                 icon: Icons.view_agenda_outlined,
-                title: desktop ? '提示词卡片折叠' : '紧凑角色卡',
+                title: desktop
+                    ? context.l10n.collapsePromptOption
+                    : context.l10n.compactCharCards,
                 subtitle: desktop
-                    ? '允许折叠主体、分区和角色提示词，关闭后卡片始终展开'
-                    : '收起头像预览，保留名称、位置与提示词',
+                    ? context.l10n.collapsePromptOptionHint
+                    : context.l10n.compactRolesHint,
                 value: desktop
                     ? ts.collapsiblePromptCards
                     : ts.compactCharCards,
@@ -221,6 +242,28 @@ class AppearancePage extends ConsumerWidget {
                   (x) => desktop
                       ? x.copyWith(collapsiblePromptCards: v)
                       : x.copyWith(compactCharCards: v),
+                ),
+              ),
+              if (desktop)
+                _SwitchRow(
+                  key: const ValueKey('appearance-quick-inspiration'),
+                  icon: Icons.grid_view,
+                  title: context.l10n.quickInspirationButton,
+                  subtitle: context.l10n.quickInspirationButtonHint,
+                  value: ts.showQuickInspiration,
+                  onChanged: (enabled) => notifier.patch(
+                    (settings) =>
+                        settings.copyWith(showQuickInspiration: enabled),
+                  ),
+                ),
+              _SwitchRow(
+                key: const ValueKey('appearance-fold-library-imports'),
+                icon: Icons.library_add_outlined,
+                title: context.l10n.foldLibraryImports,
+                subtitle: context.l10n.foldLibraryImportsHint,
+                value: ts.foldLibraryImports,
+                onChanged: (enabled) => notifier.patch(
+                  (settings) => settings.copyWith(foldLibraryImports: enabled),
                 ),
               ),
               if (desktop)
@@ -236,25 +279,45 @@ class AppearancePage extends ConsumerWidget {
                   ),
                 ),
               if (desktop)
-                for (final studio in [false, true])
+                for (final (key, title, hint, value, setValue) in [
+                  (
+                    'appearance-block-editor-placement',
+                    context.l10n.blockEditorPlacement,
+                    context.l10n.blockEditorPlacementHint,
+                    ts.blockEditorFixedToSide,
+                    (bool v) => notifier.patch(
+                      (s) => s.copyWith(blockEditorFixedToSide: v),
+                    ),
+                  ),
+                  (
+                    'appearance-completion-placement',
+                    context.l10n.completionPlacement,
+                    context.l10n.completionPlacementHint,
+                    ts.completionFixedToSide,
+                    (bool v) => notifier.patch(
+                      (s) => s.copyWith(completionFixedToSide: v),
+                    ),
+                  ),
+                  (
+                    'appearance-studio-completion-placement',
+                    context.l10n.studioCompletionPlacement,
+                    context.l10n.studioCompletionPlacementHint,
+                    ts.studioCompletionFixedToSide,
+                    (bool v) => notifier.patch(
+                      (s) => s.copyWith(studioCompletionFixedToSide: v),
+                    ),
+                  ),
+                ])
                   LayoutBuilder(
                     builder: (context, bounds) => _AppearanceRow(
                       icon: Icons.view_sidebar_outlined,
-                      title: studio
-                          ? context.l10n.studioCompletionPlacement
-                          : context.l10n.completionPlacement,
-                      subtitle: studio
-                          ? context.l10n.studioCompletionPlacementHint
-                          : context.l10n.completionPlacementHint,
+                      title: title,
+                      subtitle: hint,
                       controlBelow:
                           bounds.maxWidth <
                           440 * MediaQuery.textScalerOf(context).scale(14) / 14,
                       control: SegmentedButton<bool>(
-                        key: ValueKey(
-                          studio
-                              ? 'appearance-studio-completion-placement'
-                              : 'appearance-completion-placement',
-                        ),
+                        key: ValueKey(key),
                         showSelectedIcon: false,
                         segments: [
                           ButtonSegment(
@@ -266,18 +329,8 @@ class AppearancePage extends ConsumerWidget {
                             label: Text(context.l10n.completionSide),
                           ),
                         ],
-                        selected: {
-                          studio
-                              ? ts.studioCompletionFixedToSide
-                              : ts.completionFixedToSide,
-                        },
-                        onSelectionChanged: (v) => notifier.patch(
-                          (s) => studio
-                              ? s.copyWith(
-                                  studioCompletionFixedToSide: v.single,
-                                )
-                              : s.copyWith(completionFixedToSide: v.single),
-                        ),
+                        selected: {value},
+                        onSelectionChanged: (v) => setValue(v.single),
                       ),
                     ),
                   ),
@@ -416,27 +469,47 @@ class AppearancePage extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            const SettingsLabel('灵感'),
+            SettingsLabel(context.l10n.tabInspiration),
             SettingsCard(
               children: [
                 _SwitchRow(
                   key: const ValueKey('appearance-codex-hover-preview'),
                   icon: Icons.photo_outlined,
-                  title: l10nNow.desktopCodexHoverPreview,
-                  subtitle: l10nNow.desktopCodexImageHoverHint,
+                  title: context.l10n.desktopCodexHoverPreview,
+                  subtitle: context.l10n.desktopCodexImageHoverHint,
                   value: ts.codexHoverPreview,
                   onChanged: (value) => notifier.patch(
                     (settings) => settings.copyWith(codexHoverPreview: value),
                   ),
                 ),
-                _SwitchRow(
-                  key: const ValueKey('appearance-inspiration-row-snap'),
-                  icon: Icons.view_stream_outlined,
-                  title: context.l10n.inspirationRowSnap,
-                  subtitle: context.l10n.inspirationRowSnapHint,
-                  value: ts.inspirationRowSnap,
-                  onChanged: (value) => notifier.patch(
-                    (settings) => settings.copyWith(inspirationRowSnap: value),
+                LayoutBuilder(
+                  builder: (context, bounds) => _AppearanceRow(
+                    icon: Icons.view_stream_outlined,
+                    title: context.l10n.inspirationCategoryBar,
+                    subtitle: context.l10n.inspirationCategoryBarHint,
+                    controlBelow:
+                        bounds.maxWidth <
+                        560 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                    control: SegmentedButton<InspirationCategoryBarMode>(
+                      key: const ValueKey(
+                        'appearance-inspiration-category-bar',
+                      ),
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: InspirationCategoryBarMode.more,
+                          label: Text(context.l10n.categoryMoreMenu),
+                        ),
+                        ButtonSegment(
+                          value: InspirationCategoryBarMode.scroll,
+                          label: Text(context.l10n.categoryHorizontalScroll),
+                        ),
+                      ],
+                      selected: {ts.inspirationCategoryBar},
+                      onSelectionChanged: (v) => notifier.patch(
+                        (s) => s.copyWith(inspirationCategoryBar: v.single),
+                      ),
+                    ),
                   ),
                 ),
                 LayoutBuilder(
@@ -471,8 +544,16 @@ class AppearancePage extends ConsumerWidget {
                   child: ListTile(
                     key: const ValueKey('appearance-public-blocklist'),
                     leading: const Icon(Icons.block_outlined),
-                    title: Text(context.l10n.publicLibraryBlocklist),
-                    subtitle: Text(context.l10n.publicLibraryBlocklistHint),
+                    title: Text(
+                      hasExternalLibraries
+                          ? context.l10n.inspirationLibraryBlocklist
+                          : context.l10n.publicLibraryBlocklist,
+                    ),
+                    subtitle: Text(
+                      hasExternalLibraries
+                          ? context.l10n.inspirationLibraryBlocklistHint
+                          : context.l10n.publicLibraryBlocklistHint,
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () =>
                         Navigator.of(context, rootNavigator: true).push<void>(
@@ -487,12 +568,12 @@ class AppearancePage extends ConsumerWidget {
           ],
           if (!desktop) ...[
             const SizedBox(height: 16),
-            const SettingsLabel('触感'),
+            SettingsLabel(context.l10n.haptics),
             SettingsCard(
               children: [
                 _SwitchRow(
                   icon: Icons.vibration,
-                  title: l10nNow.hapticFeedback,
+                  title: context.l10n.hapticFeedback,
                   value: ts.haptics,
                   onChanged: (v) =>
                       notifier.patch((x) => x.copyWith(haptics: v)),
@@ -668,7 +749,6 @@ class _GalleryOptionRow<T extends Object> extends StatelessWidget {
       final segments = SegmentedButton<T>(
         showSelectedIcon: false,
         style: SegmentedButton.styleFrom(
-          side: BorderSide(color: scheme.outlineVariant, width: 1),
           selectedBackgroundColor: Color.alphaBlend(
             scheme.primary.withValues(alpha: .12),
             scheme.surfaceContainerLow,

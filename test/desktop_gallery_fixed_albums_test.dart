@@ -154,7 +154,7 @@ void main() {
         () => c.read(albumsProvider).albums.first.id == album,
       );
       await tester.pumpAndSettle();
-      final message = find.text('已将「另一本」移至第 2 位');
+      final message = find.text('已将「另一本」移至第 5 位');
       expect(message, findsOneWidget);
       final toast = tester.getRect(
         find.ancestor(of: message, matching: find.byType(InkWell)).first,
@@ -178,6 +178,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(message, findsNothing);
       expect(c.read(albumsProvider).albums.first.id, album);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'the built-in gallery cards can be dragged ahead of custom albums and undone',
+    (tester) async {
+      await mount(tester);
+      final original = c.read(albumsProvider).overviewOrder;
+      final gesture = await tester.startGesture(
+        tester.getCenter(key('desktop-library-card-$trashId')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(-24, 0));
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(key('desktop-library-card-$favoritesId')),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      await gesture.up();
+      await pumpUntil(
+        tester,
+        () => c.read(albumsProvider).overviewOrder.first == trashId,
+      );
+      await tester.pumpAndSettle();
+      expect(c.read(albumsProvider).overviewOrder, [
+        trashId,
+        favoritesId,
+        savedGalleryId,
+        album,
+      ]);
+      expect(c.read(gallerySaveTargetProvider).albumId, album);
+      await tester.tap(find.text('撤销'));
+      await pumpUntil(
+        tester,
+        () => c.read(albumsProvider).overviewOrder.first == favoritesId,
+      );
+      expect(c.read(albumsProvider).overviewOrder, original);
       await finish(tester);
     },
   );

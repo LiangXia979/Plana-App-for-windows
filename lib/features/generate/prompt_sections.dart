@@ -13,7 +13,7 @@ import '../editor/editor_models.dart'
         topLevelUnits,
         validPromptFoldLinks;
 import '../inspiration/tag_models.dart'
-    show TagCategory, TagEntry, foldTagEntry;
+    show TagCategory, TagEntry, entryPromptDraft;
 import 'models.dart';
 import 'prompt_import_binding.dart';
 
@@ -864,9 +864,7 @@ List<PromptSection> restoreSection(
   return normalizeSections(out);
 }
 
-/// 灵感库条目各自成一格,不折叠:名字取条目编号／名称,正负向原样
-/// 放进这一格。新格子一律接在最后,按加进来的先后往下排 —— 别按分类插到
-/// 主体前后,那样主体看着像在跳。
+/// 为每个条目新建同名分区，按导入顺序追加。正负两侧的草稿都遵循 [asBlocks]。
 ///
 /// 每次导入都建立独立分区,不按已有词或同名分区去重,也不修改旧分区的开关。
 /// 没分区时连主体一起建出来。
@@ -875,24 +873,25 @@ List<PromptSection> withEntrySections(
   String mainPrompt,
   Iterable<TagEntry> entries, {
   required String Function() newId,
+  bool asBlocks = true,
 }) {
   final rows = withMainRow(list, mainPrompt);
   final out = rows.isEmpty ? [const PromptSection.main()] : [...rows];
   for (final e in entries) {
     final rawPos = e.positive.trim(), rawNeg = e.negative.trim();
     if (rawPos.isEmpty && rawNeg.isEmpty) continue;
-    final folded = foldTagEntry(e);
-    final pos = outputOf(folded.positiveDraft),
-        neg = outputOf(folded.negativeDraft);
+    final draft = entryPromptDraft(e, asBlock: asBlocks);
+    final pos = outputOf(draft.positiveDraft),
+        neg = outputOf(draft.negativeDraft);
     final name = e.name.trim();
     final sec = PromptSection(
       id: newId(),
       name: name.isEmpty ? nextSectionName(out) : name,
       positive: pos,
-      positiveRaw: draftOf(folded.positiveDraft, pos),
+      positiveRaw: draftOf(draft.positiveDraft, pos),
       negative: neg,
-      negativeRaw: draftOf(folded.negativeDraft, neg),
-      foldLinks: folded.links,
+      negativeRaw: draftOf(draft.negativeDraft, neg),
+      foldLinks: draft.links,
       artist: e.category == TagCategory.artist,
       sources: [e.id],
     );

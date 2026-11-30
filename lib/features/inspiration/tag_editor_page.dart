@@ -501,7 +501,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     if (session == null) {
       hintSnack(
         context,
-        l10nNow.desktopPublishingRequiresBotAuthorization,
+        context.l10n.desktopPublishingRequiresBotAuthorization,
         icon: Icons.cloud_off_outlined,
       );
       return;
@@ -509,7 +509,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     if (!_slots.any((s) => s.filled)) {
       hintSnack(
         context,
-        l10nNow.desktopAddAPreviewImageBeforePublishing,
+        context.l10n.desktopAddAPreviewImageBeforePublishing,
         icon: Icons.image_not_supported_outlined,
       );
       setState(() => _open = 'preview');
@@ -574,7 +574,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       if (session == null) {
         _finishPublicSave(
           entry,
-          error: l10nNow.desktopSyncRequiresBotAuthorization,
+          error: context.l10n.desktopSyncRequiresBotAuthorization,
         );
         return;
       }
@@ -622,15 +622,15 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           : error.toString();
       hintSnack(
         context,
-        l10nNow.tagSavedLocallySyncFailed(reason),
+        context.l10n.tagSavedLocallySyncFailed(reason),
         icon: Icons.cloud_off_outlined,
       );
     } else {
       hintSnack(
         context,
         published
-            ? l10nNow.desktopPublishedToThePublicLibrary
-            : l10nNow.desktopSavedAndSynced,
+            ? context.l10n.desktopPublishedToThePublicLibrary
+            : context.l10n.desktopSavedAndSynced,
         icon: published ? Icons.public : Icons.cloud_done_outlined,
       );
     }
@@ -656,7 +656,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       Navigator.pop(context, entry);
       hintSnack(
         context,
-        l10nNow.desktopSavedAsALocalCopy,
+        context.l10n.desktopSavedAsALocalCopy,
         icon: Icons.file_copy_outlined,
       );
     });
@@ -666,7 +666,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     final edit = _edit!;
     final ok = await confirmDialog(
       context,
-      title: l10nNow.desktopUnpublishFromThePublicLibrary,
+      title: context.l10n.desktopUnpublishFromThePublicLibrary,
       message: '将从公共库撤回「${edit.name}」,本地保留一份可继续编辑的副本。',
       confirmLabel: '撤回',
     );
@@ -675,7 +675,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     if (session == null) {
       hintSnack(
         context,
-        l10nNow.desktopBotAuthorizationRequired,
+        context.l10n.desktopBotAuthorizationRequired,
         icon: Icons.cloud_off_outlined,
       );
       return;
@@ -704,7 +704,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       Navigator.pop(context);
       hintSnack(
         context,
-        l10nNow.desktopUnpublishedTheLocalCopyIsSaved,
+        context.l10n.desktopUnpublishedTheLocalCopyIsSaved,
         icon: Icons.undo,
       );
     });
@@ -725,7 +725,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
               color: context.scheme.primary,
             ),
             const SizedBox(width: 8),
-            Text(l10nNow.desktopTransferOwnership),
+            Text(context.l10n.desktopTransferOwnership),
           ],
         ),
         content: Column(
@@ -756,7 +756,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 isDense: true,
-                labelText: l10nNow.desktopNewOwnerIDQQNumber,
+                labelText: context.l10n.desktopNewOwnerIDQQNumber,
               ),
             ),
           ],
@@ -776,7 +776,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                 backgroundColor: context.scheme.error,
                 foregroundColor: context.scheme.onError,
               ),
-              child: Text(l10nNow.desktopConfirmTransfer),
+              child: Text(context.l10n.desktopConfirmTransfer),
             ),
           ),
         ],
@@ -788,7 +788,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     if (session == null) {
       hintSnack(
         context,
-        l10nNow.desktopBotAuthorizationRequired,
+        context.l10n.desktopBotAuthorizationRequired,
         icon: Icons.cloud_off_outlined,
       );
       return;
@@ -818,7 +818,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       Navigator.pop(context);
       hintSnack(
         context,
-        l10nNow.desktopOwnershipTransferred,
+        context.l10n.desktopOwnershipTransferred,
         icon: Icons.manage_accounts_outlined,
       );
     });
@@ -1089,7 +1089,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
             if (_slotCount > 1 && i != _cover)
               ListTile(
                 leading: const Icon(Icons.star_outline),
-                title: Text(l10nNow.setAsCover),
+                title: Text(context.l10n.setAsCover),
                 onTap: () {
                   Navigator.pop(sheet);
                   setState(() => _cover = i);
@@ -1179,7 +1179,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                       children: [
                         _section(
                           id: 'name',
-                          title: l10nNow.name,
+                          title: context.l10n.name,
                           required: true,
                           filled: _nameOk,
                           collapsedValue: _name.text.trim().isEmpty
@@ -1189,7 +1189,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                         ),
                         _section(
                           id: 'prompt',
-                          title: l10nNow.prompt,
+                          title: context.l10n.prompt,
                           required: true,
                           filled: _promptOk,
                           collapsedValue: _positive.text.trim().isEmpty
@@ -1200,10 +1200,12 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                         if (_hasPreview)
                           _section(
                             id: 'preview',
-                            title: l10nNow.previewImage,
+                            title: context.l10n.previewImage,
                             filled: _slots.any((s) => s.filled),
                             collapsedValue: _slots.any((s) => s.filled)
-                                ? '${_slots.where((s) => s.filled).length} 张'
+                                ? context.l10n.imagesN(
+                                    _slots.where((s) => s.filled).length,
+                                  )
                                 : null,
                             body: _previewBody(scheme),
                           ),
@@ -1211,7 +1213,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                         if (_category == TagCategory.artist)
                           _section(
                             id: 'models',
-                            title: l10nNow.applicableModels,
+                            title: context.l10n.applicableModels,
                             filled: _models.isNotEmpty,
                             collapsedValue: _models.isEmpty
                                 ? kGenericModelLabel
@@ -1223,13 +1225,13 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                         if (_category == TagCategory.artist)
                           _section(
                             id: 'recipe',
-                            title: l10nNow.recommendedParams,
+                            title: context.l10n.recommendedParams,
                             filled: _recipe != null,
                             body: _recipeBody(scheme),
                           ),
                         _section(
                           id: 'tags',
-                          title: l10nNow.tagLabel,
+                          title: context.l10n.tagLabel,
                           filled: _tags.isNotEmpty,
                           collapsedValue: _tags.isEmpty
                               ? null
@@ -1252,18 +1254,23 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
 
   Widget _desktopEditor(ColorScheme scheme) {
     final fields = <Widget>[
-      _desktopField('名称', _nameBody(scheme), invalid: !_nameOk, required: true),
       _desktopField(
-        '提示词',
+        context.l10n.name,
+        _nameBody(scheme),
+        invalid: !_nameOk,
+        required: true,
+      ),
+      _desktopField(
+        context.l10n.prompt,
         _promptBody(scheme),
         invalid: !_promptOk,
         required: true,
       ),
       if (_category == TagCategory.artist)
-        _desktopField('适用模型', _modelsBody(scheme)),
+        _desktopField(context.l10n.applicableModels, _modelsBody(scheme)),
       if (_category == TagCategory.artist)
-        _desktopField('推荐参数', _recipeBody(scheme)),
-      _desktopField('标签', _tagsBody(scheme)),
+        _desktopField(context.l10n.recommendedParams, _recipeBody(scheme)),
+      _desktopField(context.l10n.tagLabel, _tagsBody(scheme)),
       if (_isEdit) _managementRow(scheme),
     ];
     return Scaffold(
@@ -1375,7 +1382,9 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           children: [
             Flexible(
               child: Text(
-                _isEdit ? '编辑${_def.label}' : '新建${_def.label}',
+                _isEdit
+                    ? context.l10n.editInCategory(_def.label)
+                    : context.l10n.newInCategory(_def.label),
                 overflow: TextOverflow.ellipsis,
                 style: context.texts.titleMedium!.copyWith(
                   fontWeight: FontWeight.w800,
@@ -1472,7 +1481,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
-                l10nNow.desktopPublished,
+                context.l10n.desktopPublished,
                 style: context.texts.labelSmall!.copyWith(
                   color: scheme.onPrimaryContainer,
                   fontWeight: FontWeight.w700,
@@ -1486,7 +1495,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           ],
           if (widget.floating) ...[
             IconButton(
-              tooltip: l10nNow.desktopCloseEditor,
+              tooltip: context.l10n.desktopCloseEditor,
               icon: const Icon(Icons.close),
               onPressed: _busy || _generating
                   ? null
@@ -1511,7 +1520,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           Icon(Icons.error_outline, size: 16, color: scheme.onErrorContainer),
           const SizedBox(width: 8),
           Text(
-            l10nNow.desktopCompleteTheRequiredFieldsMarkedInRed,
+            context.l10n.desktopCompleteTheRequiredFieldsMarkedInRed,
             style: context.texts.bodySmall!.copyWith(
               color: scheme.onErrorContainer,
             ),
@@ -1595,7 +1604,10 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                               child: SizedBox(
                                 width: double.infinity,
                                 child: Text(
-                                  collapsedValue ?? (required ? '待填写' : '未设置'),
+                                  collapsedValue ??
+                                      (required
+                                          ? context.l10n.emptyRequired
+                                          : context.l10n.notSet),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.start,
@@ -1623,7 +1635,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                           borderRadius: BorderRadius.circular(7),
                         ),
                         child: Text(
-                          l10nNow.desktopRequired,
+                          context.l10n.desktopRequired,
                           style: context.texts.labelSmall!.copyWith(
                             color: scheme.onErrorContainer,
                             fontWeight: FontWeight.w700,
@@ -1768,30 +1780,31 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           controller: _name,
           readOnly: _locked,
           style: context.texts.bodyLarge!.copyWith(fontWeight: FontWeight.w700),
-          decoration: _fieldDeco('给${_def.label}起个名字').copyWith(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
-            suffixIcon: _category == TagCategory.artist && !_locked
-                ? Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: FilledButton.tonalIcon(
-                      onPressed: _suggestCode,
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      icon: const Icon(Icons.auto_awesome, size: 13),
-                      label: Text(l10nNow.numberLabel),
-                    ),
-                  )
-                : null,
-            suffixIconConstraints: const BoxConstraints(
-              minHeight: 32,
-              minWidth: 40,
-            ),
-          ),
+          decoration: _fieldDeco(context.l10n.nameInCategory(_def.label))
+              .copyWith(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                suffixIcon: _category == TagCategory.artist && !_locked
+                    ? Padding(
+                        padding: const EdgeInsets.only(right: 5),
+                        child: FilledButton.tonalIcon(
+                          onPressed: _suggestCode,
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          icon: const Icon(Icons.auto_awesome, size: 13),
+                          label: Text(context.l10n.numberLabel),
+                        ),
+                      )
+                    : null,
+                suffixIconConstraints: const BoxConstraints(
+                  minHeight: 32,
+                  minWidth: 40,
+                ),
+              ),
         ),
         if (widget.external && (_edit?.createdBy ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -1801,8 +1814,10 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           const SizedBox(height: 10),
           _foldHeader(
             open: _showAliases,
-            title: l10nNow.aliasLabel,
-            suffix: _aliases.isEmpty ? '(可选)' : '(已加 ${_aliases.length} 个)',
+            title: context.l10n.aliasLabel,
+            suffix: _aliases.isEmpty
+                ? context.l10n.optionalParen
+                : context.l10n.aliasesAdded(_aliases.length),
             onTap: () => setState(() => _showAliases = !_showAliases),
           ),
           ExpandBody(
@@ -1812,7 +1827,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
               child: _ChipPicker(
                 selected: _aliases,
                 locked: _locked,
-                placeholder: '输入别名…',
+                placeholder: context.l10n.enterAlias,
                 onAdd: (t) => setState(() => _aliases.add(t)),
                 onRemove: (t) => setState(() => _aliases.remove(t)),
               ),
@@ -1832,7 +1847,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           builder: (context, constraints) => Row(
             children: [
               Text(
-                l10nNow.positiveLabel,
+                context.l10n.positiveLabel,
                 style: context.texts.labelMedium!.copyWith(
                   color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
@@ -1854,7 +1869,11 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                         import.$2,
                       ),
               if (!_locked)
-                _miniAction(Icons.content_paste, '粘贴', () => _paste(_positive)),
+                _miniAction(
+                  Icons.content_paste,
+                  context.l10n.paste,
+                  () => _paste(_positive),
+                ),
             ],
           ),
         ),
@@ -1866,18 +1885,20 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           minLines: widget.floating ? 4 : 5,
           style: mono(context, size: 12.5).copyWith(height: 1.6),
           decoration: _fieldDeco(switch (_category) {
-            TagCategory.artist => '例如: wlop, rurudo',
-            TagCategory.character => '例如: 1girl, cat ears, white hair',
-            TagCategory.scene => '例如: cherry blossoms, garden, sunlight',
-            _ => '输入提示词…',
+            TagCategory.artist => context.l10n.exampleArtists,
+            TagCategory.character => context.l10n.exampleCharacter,
+            TagCategory.scene => context.l10n.exampleScene,
+            _ => context.l10n.enterPromptHint,
           }),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 10),
         _foldHeader(
           open: _showNegative,
-          title: l10nNow.negativePromptAlt,
-          suffix: _negative.text.trim().isEmpty ? '(可选)' : '',
+          title: context.l10n.negativePromptAlt,
+          suffix: _negative.text.trim().isEmpty
+              ? context.l10n.optionalParen
+              : '',
           onTap: () => setState(() => _showNegative = !_showNegative),
           actions: [
             if (_negative.text.trim().isNotEmpty)
@@ -1933,11 +1954,12 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       );
     }
     final hint = switch (_category) {
-      TagCategory.character => '建议竖图 832×1216,用于展示角色全身',
-      TagCategory.artist => '横图 1216×832 · 四格画风样例,首张为封面',
-      _ when _def.layout == TagCardLayout.portrait => '建议竖图 832×1216',
-      _ when _def.layout == TagCardLayout.landscape => '建议横图 1216×832',
-      _ => '建议方图 1024×1024,展示场景氛围',
+      TagCategory.character => context.l10n.ocPreviewHint,
+      TagCategory.artist => context.l10n.stylePreviewHint,
+      _ when _def.layout == TagCardLayout.portrait => context.l10n.portraitHint,
+      _ when _def.layout == TagCardLayout.landscape =>
+        context.l10n.landscapeHint,
+      _ => context.l10n.sceneSizeHint,
     };
     final single = _slotCount == 1;
     final content = Column(
@@ -2030,7 +2052,11 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                       icon: icons
                           ? const Icon(Icons.upload_outlined, size: 16)
                           : null,
-                      label: Text(l10nNow.upload, maxLines: 1, softWrap: false),
+                      label: Text(
+                        context.l10n.upload,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -2098,7 +2124,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     return desktop
         ? ImageDropRegion(
             key: const ValueKey('tag-preview-image-drop'),
-            label: l10nNow.desktopImportPreviewImage,
+            label: context.l10n.desktopImportPreviewImage,
             enabled: !_locked && !_busy && !_generating,
             multiple: !single,
             onDrop: (images, _) async {
@@ -2169,7 +2195,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    l10nNow.desktopCover,
+                    context.l10n.desktopCover,
                     style: context.texts.labelSmall!.copyWith(
                       color: scheme.onPrimary,
                       fontWeight: FontWeight.w800,
@@ -2216,7 +2242,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     return ref.watch(desktopModeProvider)
         ? ImageDropRegion(
             key: ValueKey('tag-preview-slot-drop-$i'),
-            label: l10nNow.desktopReplaceThisPreview,
+            label: context.l10n.desktopReplaceThisPreview,
             enabled: !_locked && !_busy && !_generating,
             onDrop: (images, _) async => _applyPickedImages(images, into: i),
             child: tile,
@@ -2256,7 +2282,9 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _models.isEmpty ? '一个都不选 = 通用,在所有模型下都会出现' : '已选 ${_models.length} 个',
+          _models.isEmpty
+              ? context.l10n.modelsNoneMeansAll
+              : context.l10n.selectedNCount(_models.length),
           style: context.texts.labelSmall!.copyWith(color: scheme.outline),
         ),
         const SizedBox(height: 10),
@@ -2339,7 +2367,11 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       onPressed: () =>
           setState(() => _recipe = recipeOf(ref.read(generateProvider).params)),
       icon: const Icon(Icons.download_outlined, size: 16),
-      label: Text(l10nNow.importToCreatePage, maxLines: 1, softWrap: false),
+      label: Text(
+        context.l10n.importToCreatePage,
+        maxLines: 1,
+        softWrap: false,
+      ),
     );
     if (r == null) {
       return Column(
@@ -2349,7 +2381,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              l10nNow.desktopOfferToApplyTheseSettingsWhenTheStyle,
+              context.l10n.desktopOfferToApplyTheseSettingsWhenTheStyle,
               style: context.texts.labelSmall!.copyWith(color: scheme.outline),
             ),
           ),
@@ -2402,7 +2434,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         Row(
           children: [
             Text(
-              '已选 ${_tags.length}',
+              context.l10n.selectedCount(_tags.length),
               style: context.texts.labelMedium!.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -2417,7 +2449,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
               if (!_tags.contains(t)) t,
           ],
           chipPrefix: '#',
-          placeholder: '新建标签…',
+          placeholder: context.l10n.newTagEllipsis,
           onAdd: (t) => setState(() => _tags.add(t)),
           onRemove: (t) => setState(() => _tags.remove(t)),
         ),
@@ -2441,12 +2473,12 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         OutlinedButton.icon(
           onPressed: _busy ? null : _unpublish,
           icon: const Icon(Icons.undo, size: 16),
-          label: Text(l10nNow.desktopUnpublish),
+          label: Text(context.l10n.desktopUnpublish),
         ),
         OutlinedButton.icon(
           onPressed: _busy ? null : _transfer,
           icon: const Icon(Icons.manage_accounts_outlined, size: 16),
-          label: Text(l10nNow.desktopTransfer),
+          label: Text(context.l10n.desktopTransfer),
         ),
       ],
       if (widget.external ||
@@ -2455,7 +2487,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         OutlinedButton.icon(
           onPressed: _busy ? null : _saveAsCopy,
           icon: const Icon(Icons.file_copy_outlined, size: 16),
-          label: Text(l10nNow.desktopSaveAsALocalCopy),
+          label: Text(context.l10n.desktopSaveAsALocalCopy),
         ),
       OutlinedButton.icon(
         onPressed: _busy || (widget.external && !hasLocalData)
@@ -2527,7 +2559,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         Expanded(
           child: _primaryBtn(
             icon: Icons.cloud_sync_outlined,
-            label: l10nNow.desktopSaveAndSync,
+            label: context.l10n.desktopSaveAndSync,
             onPressed: _negativeOnlyAllowed && !_positiveOk
                 ? null
                 : _syncPublic,
@@ -2744,7 +2776,7 @@ class _ChipPickerState extends State<_ChipPicker> {
                   )
                 : _chip(
                     scheme,
-                    label: l10nNow.newLabel,
+                    label: context.l10n.newLabel,
                     leading: Icons.add,
                     dashed: true,
                     onTap: () => setState(() => _creating = true),

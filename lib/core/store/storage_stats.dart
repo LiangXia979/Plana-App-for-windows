@@ -5,15 +5,22 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'cache_sweep.dart';
+import '../platform/windows_diagnostics.dart';
 import 'desktop_output_location.dart';
 
 /// 存储管理的目录扫描:各功能位置的占用与条目数。
 /// 纯文件系统视角,不碰业务 provider——扫描不加载任何库。
 class StorageCategory {
-  const StorageCategory({required this.key, required this.bytes, this.count});
+  const StorageCategory({
+    required this.key,
+    required this.bytes,
+    this.count,
+    this.cleanableBytes,
+  });
 
   final String key;
   final int bytes;
+  final int? cleanableBytes;
 
   /// 条目数(图库张数/blob 个数/编码条数…);不适用为 null。
   final int? count;
@@ -163,9 +170,31 @@ Future<StorageReport> scanStorage({
     documentRoots.add(docs);
   }
 
-  final report = await Isolate.run(
+  final disk = await Isolate.run(
     () => _scanRoots(sup, tempRoots, documentRoots, outputs, isWindows),
   );
+  var report = disk;
+  if (isWindows && Platform.isWindows) {
+    try {
+      final usage = await windowsDiagnostics.storageUsage();
+      // Runner diagnostics live under LocalAppData, outside the roaming support
+      // root and the individual temporary/output leaves counted above.
+      report = StorageReport(
+        totalBytes: disk.totalBytes + usage.total,
+        otherBytes: disk.otherBytes,
+        categories: [
+          ...disk.categories,
+          StorageCategory(
+            key: 'diagnostics',
+            bytes: usage.total,
+            cleanableBytes: usage.cleanable,
+          ),
+        ],
+      );
+    } on Exception {
+      /* Other categories remain available with an older runner. */
+    }
+  }
   lastStorageReport = report;
   return report;
 }

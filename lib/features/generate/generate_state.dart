@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
+import '../../core/theme/theme_settings.dart';
 import '../editor/editor_models.dart' show PromptFoldLink, draftOf, outputOf;
-import '../inspiration/tag_models.dart' show TagEntry, tagCategoryDef;
+import '../inspiration/tag_models.dart'
+    show TagEntry, entryPromptDraft, tagCategoryDef;
 import '../vibe_library/naiv4vibe_codec.dart' show kModelToEncodingKey;
 import 'agent_chars.dart';
 import 'canvas_state.dart';
@@ -15,6 +17,7 @@ import 'lora_triggers.dart' show removeLoraTriggersFromPrompt;
 import 'models.dart';
 import 'nai_request.dart' show naiModelId;
 import 'prompt_sections.dart';
+import 'prompt_presets.dart' show modelPresetMemoryProvider;
 
 final generateProvider = NotifierProvider<GenerateNotifier, GenerateState>(
   GenerateNotifier.new,
@@ -34,11 +37,18 @@ class GenerateNotifier extends Notifier<GenerateState> {
   GenerateState build() {
     // 启动水合 + 每次状态变更抄回当前画布、排队防抖落盘:重启回到原样工作台
     final ws = ref.watch(appStoresProvider).workspace;
+    final remembered = ref.read(modelPresetMemoryProvider);
     _idSeq = ws.idSeq;
     listenSelf((_, next) {
       ref.read(canvasWorkspaceProvider.notifier).record(next, idSeq: _idSeq);
     });
-    return _pauseMediumRefs(ws.initial ?? GenerateState.initial());
+    final fresh = GenerateState.initial();
+    return _pauseMediumRefs(
+      ws.initial ??
+          fresh.copyWith(
+            promptPresetId: remembered[fresh.params.model]?.activeId ?? 'none',
+          ),
+    );
   }
 
   /// 换上另一张画布的那组内容;张数、循环档、面板开合等全局设置原样不动。
@@ -121,34 +131,17 @@ class GenerateNotifier extends Notifier<GenerateState> {
     openPanel(Panel.characters);
   }
 
-  /// 追加若干张**已填好内容**的角色卡(法典多角色词条导入)。
-  ///
-  /// 超出上限的直接丢弃并返回**实际加进去的条数** —— 调用方据此告诉用户丢了
-  /// 几个。静默截断是不行的:词条里明明有 4 个角色,进来只剩 2 个而不吭声,
-  /// 用户只会以为是解析出了错。
+  /// Append prepared character prompts, returning the number that fit the model.
   int addCharactersFilled(
     List<({String name, String positive, String negative})> items,
-  ) {
-    if (items.isEmpty) return 0;
-    final room = maxCharactersOf(state.params.model) - state.characters.length;
-    if (room <= 0) return 0;
-    // 逐个挑位:每加一个都要把它自己算进「已占用」,否则整批全落同一格
-    final add = <CharacterPrompt>[];
-    for (final it in items.take(room)) {
-      add.add(
-        CharacterPrompt(
-          id: _newId(),
-          name: it.name,
-          positive: it.positive,
-          negative: it.negative,
-          position: _spawnPos([...state.characters, ...add]),
-        ),
-      );
-    }
-    state = state.copyWith(characters: [...state.characters, ...add]);
-    openPanel(Panel.characters);
-    return add.length;
-  }
+  ) => _appendCharacters(
+    items,
+    (item, slot) => slot.copyWith(
+      name: item.name,
+      positive: item.positive,
+      negative: item.negative,
+    ),
+  ).length;
 
   /// AI 助手整体**替换**角色列表(带名字与站位)。见 [buildAgentCharacters]。
   ///
@@ -259,9 +252,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
     if (base.isNotEmpty) openPanel(Panel.characters);
   }
 
-  /// 灵感页「加入角色」会带名追加(名字取自角色条目,
-  /// 头像取条目预览,[source] 是条目 id),尊重张数上限(按模型取,见
-  /// maxCharactersOf),超出静默截断(对齐 web availableSlots 语义)。返回实际加入条数。
+  /// Append named characters with their source and cover.
   int addNamedCharactersFrom(
     List<
       ({
@@ -273,28 +264,108 @@ class GenerateNotifier extends Notifier<GenerateState> {
       })
     >
     chars,
+  ) => _appendCharacters(
+    chars,
+    (item, slot) => slot.copyWith(
+      name: item.name.isEmpty ? slot.name : item.name,
+      positive: item.positive,
+      negative: item.negative,
+      avatar: item.avatar,
+      source: item.source,
+    ),
+  ).length;
+
+  /// Manual imports keep the complete positive and negative drafts in the same role.
+  List<CharacterPrompt> addEntryCharacters(
+    Iterable<TagEntry> entries, {
+    String? Function(TagEntry)? previewOf,
+    String? reuseEmptyId,
+  }) {
+    return _appendCharacters(
+      entries,
+      (entry, slot) => _fillCharacterEntry(slot, entry, previewOf?.call(entry)),
+      reuseEmptyId: reuseEmptyId,
+    );
+  }
+
+  CharacterPrompt _fillCharacterEntry(
+    CharacterPrompt slot,
+    TagEntry entry,
+    String? preview,
   ) {
+    final draft = entryPromptDraft(
+      entry,
+      asBlock: ref.read(themeSettingsProvider).foldLibraryImports,
+    );
+    final pos = outputOf(draft.positiveDraft),
+        neg = outputOf(draft.negativeDraft);
+    return slot.copyWith(
+      name: entry.name.trim().isEmpty ? slot.name : entry.name,
+      positive: pos,
+      negative: neg,
+      positiveRaw: draftOf(draft.positiveDraft, pos),
+      negativeRaw: draftOf(draft.negativeDraft, neg),
+      foldLinks: draft.links,
+      avatar: preview,
+      source: entry.id,
+    );
+  }
+
+  void replaceCharacterEntry(String id, TagEntry entry, String? preview) {
+    state = state.copyWith(
+      characters: [
+        for (final slot in state.characters)
+          if (slot.id == id)
+            _fillCharacterEntry(slot, entry, preview)
+          else
+            slot,
+      ],
+    );
+  }
+
+  List<CharacterPrompt> _appendCharacters<T>(
+    Iterable<T> items,
+    CharacterPrompt Function(T, CharacterPrompt) fill, {
+    String? reuseEmptyId,
+  }) {
+    final rows = [...state.characters];
     final cap = maxCharactersOf(state.params.model);
-    final base = [...state.characters];
-    var added = 0;
-    for (final c in chars) {
-      if (base.length >= cap) break;
-      base.add(
-        CharacterPrompt(
-          id: _newId(),
-          name: c.name.isNotEmpty ? c.name : '角色 ${base.length + 1}',
-          positive: c.positive,
-          negative: c.negative,
-          position: _spawnPos(base),
-          avatar: c.avatar,
-          source: c.source,
-        ),
-      );
-      added++;
+    var reuse = reuseEmptyId == null
+        ? -1
+        : rows.indexWhere(
+            (c) =>
+                c.id == reuseEmptyId &&
+                [
+                  c.positive,
+                  c.negative,
+                  c.positiveRaw,
+                  c.negativeRaw,
+                ].every((text) => text.trim().isEmpty),
+          );
+    final added = <CharacterPrompt>[];
+    for (final item in items) {
+      if (reuse < 0 && rows.length >= cap) break;
+      final slot = reuse >= 0
+          ? rows[reuse]
+          : CharacterPrompt(
+              id: _newId(),
+              name: '角色 ${rows.length + 1}',
+              position: _spawnPos(rows),
+            );
+      final character = fill(item, slot);
+      if (reuse >= 0) {
+        rows[reuse] = character;
+        reuse = -1;
+      } else {
+        rows.add(character);
+      }
+      added.add(character);
     }
-    if (added > 0) {
-      state = state.copyWith(characters: base);
-      openPanel(Panel.characters);
+    if (added.isNotEmpty) {
+      state = state.copyWith(
+        characters: rows,
+        openPanels: {...state.openPanels, Panel.characters},
+      );
     }
     return added;
   }
@@ -973,6 +1044,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
       state.prompt,
       named,
       newId: _newId,
+      asBlocks: ref.read(themeSettingsProvider).foldLibraryImports,
     );
     state = state.copyWith(sections: sections);
   }
@@ -1046,8 +1118,16 @@ class GenerateNotifier extends Notifier<GenerateState> {
   }
 
   // ---- 参数 ----
-  void applyParams(GenParams params) =>
-      state = _pauseMediumRefs(state.copyWith(params: params));
+  String? _presetOnModelChange(String model) => model == state.params.model
+      ? null
+      : ref.read(modelPresetMemoryProvider)[model]?.activeId ?? 'none';
+
+  void applyParams(GenParams params) => state = _pauseMediumRefs(
+    state.copyWith(
+      params: params,
+      promptPresetId: _presetOnModelChange(params.model),
+    ),
+  );
 
   /// 参数导入:按元数据回填生成参数(仅传入非空字段生效,copyWith 忽略 null)。
   /// 元数据导入落地。只传要改的字段,null = 保持不动。
@@ -1140,6 +1220,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
         .withLoraBaseOf(model)
         .copyWith(
           params: p,
+          promptPresetId: _presetOnModelChange(model),
           charRefs: p.isNaiMedium ? _charRefsDisabled() : null,
           // 5 → 4/4.5 槽位从 32 掉到 6,超出的尾巴就地停用(见 [_capEnabled])
           characters: _capEnabled(state.characters, model),

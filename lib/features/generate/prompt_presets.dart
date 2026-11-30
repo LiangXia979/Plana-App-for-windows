@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
+import '../../core/store/app_stores.dart';
+import '../../core/store/prefs_store.dart';
+import 'workspace_store.dart';
 import '../../core/store/atomic_file.dart' show writeStringAtomic;
 import '../../l10n/l10n.dart';
 import 'auto_text.dart' show userTextMarker;
@@ -11,10 +13,9 @@ import 'models.dart' show isNai5Model, GenerateState;
 import 'generate_state.dart';
 import 'canvas_state.dart';
 
-/// 提示词预设:生成时拼进正/负提示词,不占用输入框。
-/// 对齐 web `utils/storage.ts` 的 PromptPresetData + LeftSidebar 预设弹窗:
-/// 五档内置(legacy 两档 + V5 两档 + 无,不可改删)+ 自定义(可增删改),
-/// 库在画布间共用,用哪一档每张画布各存一份;内置档按 [PromptPreset.scope] 只在对应模型系列下出现。
+part 'official_prompt_presets.dart';
+
+/// A shared prompt template. Canvases store its effective ID for reproducible generation.
 class PromptPreset {
   const PromptPreset({
     required this.id,
@@ -155,6 +156,12 @@ const kDefaultPromptPresets = <PromptPreset>[
 /// 显示名:内置档按界面语言,自定义档原样。
 String presetDisplayName(AppLocalizations l, PromptPreset p) {
   if (!p.isDefault) return p.name == '未命名' ? l.untitled : p.name;
+  final choice = OfficialPromptChoice.parse(p.id);
+  if (choice != null) {
+    String tier(String key) =>
+        officialTierLabel(l, key, curated: choice.model == _curated45);
+    return '${tier(choice.positive)} + ${tier(choice.negative)}';
+  }
   return switch (p.id) {
     'heavy' => l.presetHeavy,
     'light' || 'v5-light' => l.presetLight,
@@ -202,7 +209,10 @@ final promptPresetsProvider =
 /// 这张画布实际用的档:记的那档后来被删了,按「无」算。
 String selectedPromptPresetId(GenerateState s, PromptPresetsState presets) {
   final id = s.promptPresetId;
-  return presets.presets.any((p) => p.id == id) ? id : 'none';
+  return OfficialPromptChoice.parse(id) != null ||
+          presets.presets.any((p) => p.id == id)
+      ? id
+      : 'none';
 }
 
 final activePromptPresetIdProvider = Provider<String>((ref) {
@@ -216,12 +226,11 @@ final activePromptPresetProvider = Provider<PromptPreset?>((ref) {
   final presets = ref.watch(promptPresetsProvider).value;
   if (presets == null) return null;
   final s = ref.watch(generateProvider);
-  final id = remapPromptPresetId(
+  return resolvePromptPreset(
     selectedPromptPresetId(s, presets),
     presets.presets,
     s.params.model,
   );
-  return presets.presets.where((p) => p.id == id).firstOrNull;
 });
 
 /// 持久化:support 目录 `prompt_presets.json`,只存自定义预设和顺序
@@ -229,17 +238,16 @@ final activePromptPresetProvider = Provider<PromptPreset?>((ref) {
 class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
   Future<void> _writes = Future.value();
 
-  Future<File> _file() async {
-    final dir = await getApplicationSupportDirectory();
-    return File('${dir.path}/prompt_presets.json');
-  }
+  File get _file => File(
+    '${ref.read(prefsStoreProvider).supportDirectory.path}/prompt_presets.json',
+  );
 
   @override
   Future<PromptPresetsState> build() async {
     var custom = const <PromptPreset>[];
     var order = const <String>[];
     try {
-      final f = await _file();
+      final f = _file;
       if (await f.exists()) {
         final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
         custom = [
@@ -257,7 +265,7 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
       for (final p in kDefaultPromptPresets) p.id: p,
     };
     for (final p in custom) {
-      byId.putIfAbsent(p.id, () => p);
+      if (!reservedPromptPresetId(p.id)) byId.putIfAbsent(p.id, () => p);
     }
     return PromptPresetsState(
       presets: orderPromptPresets(byId.values.toList(), order),
@@ -275,7 +283,7 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
       if (!requirePersistence) state = AsyncData(next);
       try {
         await writeStringAtomic(
-          await _file(),
+          _file,
           jsonEncode({
             'custom': [
               for (final p in next.presets)
@@ -295,23 +303,39 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     return write;
   }
 
-  /// 当前画布换成这一档。每张画布各存一份,别的画布不跟着变。
+  /// An explicit selection scopes the preference to the model that was visible at click time.
   Future<void> setActive(String id) async {
-    // 在 await 之前记下画布:等库读完时人可能已经切去别的画布了
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
-    final s = await future;
-    if (!s.presets.any((p) => p.id == id)) return;
-    ref
-        .read(canvasWorkspaceProvider.notifier)
-        .updatePrompts(canvasId, (p) => p.copyWith(promptPresetId: id));
+    final model = ref.read(generateProvider).params.model;
+    final library = state.value ?? await future;
+    if (!ref.mounted) return;
+    final choice = OfficialPromptChoice.parse(id);
+    final available = choice != null
+        ? choice.model == model
+        : library.presets.any((p) => p.id == id);
+    if (!available) return;
+    final persisted = ref
+        .read(modelPresetMemoryProvider.notifier)
+        .select(model, id);
+    if (ref.read(canvasWorkspaceProvider).activeId == canvasId) {
+      if (ref.read(generateProvider).params.model == model) {
+        ref.read(generateProvider.notifier).setPromptPreset(id);
+      }
+    } else {
+      ref
+          .read(canvasWorkspaceProvider.notifier)
+          .updatePrompts(
+            canvasId,
+            (p) => (p.sampling?.model ?? model) == model
+                ? p.copyWith(promptPresetId: id)
+                : p,
+          );
+    }
+    await persisted;
   }
 
-  /// 拖动排序(管理页长按拾起)。顺序不只管管理页 —— 高级设置那个下拉照它排,
-  /// 常用的档拖到前面去就少翻一屏。
-  ///
-  /// **内置档也能拖**:动的只是位置,正/负文本仍恒用内置的(见 [_write])。
-  ///
-  /// 索引按 `onReorderItem` 语义:[to] 已经按「移除 [from] 之后」调整过。
+  /// Keeps the original library indices so older saved orders still work.
+  /// The custom list translates its visible drag indices before calling this method.
   Future<void> reorder(int from, int to) => _write((s) {
     if (from == to) return s;
     if (from < 0 || from >= s.presets.length) return s;
@@ -331,8 +355,12 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     bool suffixPositive = false,
   }) => _write((s) {
     final now = DateTime.now().millisecondsSinceEpoch;
+    var sequence = now;
+    while (s.presets.any((p) => p.id == 'custom_$sequence')) {
+      sequence++;
+    }
     final p = PromptPreset(
-      id: 'custom_$now', // web addPromptPreset 同款 id 形态
+      id: 'custom_$sequence',
       name: name,
       positive: positive,
       negative: negative,
@@ -365,10 +393,24 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     return PromptPresetsState(presets: presets);
   });
 
-  /// 仅自定义可删;用着它的画布按「无」算(web handleDeletePreset 同款,见
-  /// [selectedPromptPresetId])。
   Future<void> remove(String id) => _write((s) {
-    if (s.presets.any((p) => p.id == id && p.isDefault)) return s;
+    if (!s.presets.any((p) => p.id == id && !p.isDefault)) return s;
+    ref.read(modelPresetMemoryProvider.notifier).forget(id);
+    final canvases = ref.read(canvasWorkspaceProvider);
+    for (final canvas in canvases.canvases) {
+      if (canvas.id == canvases.activeId) {
+        if (ref.read(generateProvider).promptPresetId == id) {
+          ref.read(generateProvider.notifier).setPromptPreset('none');
+        }
+      } else if (canvas.prompts.promptPresetId == id) {
+        ref
+            .read(canvasWorkspaceProvider.notifier)
+            .updatePrompts(
+              canvas.id,
+              (p) => p.copyWith(promptPresetId: 'none'),
+            );
+      }
+    }
     return PromptPresetsState(presets: [...s.presets.where((p) => p.id != id)]);
   });
 
@@ -386,7 +428,7 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
     final custom = [
       for (final p in incoming)
-        if (!kDefaultPromptPresets.any((d) => d.id == p.id)) p,
+        if (!reservedPromptPresetId(p.id)) p,
     ];
     await _write((s) {
       if (custom.isEmpty) return s;
@@ -437,6 +479,9 @@ String _rejoinTextBlock(String merged, String rest) {
   if (rest.isEmpty) return merged;
   final tail = rest.replaceFirst(RegExp(r'^[\s,]+'), '');
   if (merged.isEmpty) return tail;
+  if (RegExp(r'[,，]\s*$').hasMatch(merged)) {
+    return RegExp(r'\s$').hasMatch(merged) ? '$merged$tail' : '$merged $tail';
+  }
   return '$merged, $tail';
 }
 
@@ -477,6 +522,7 @@ String _rejoinTextBlock(String merged, String rest) {
 /// 自定义预设不在这张表里,恒 false —— 拿得到预设对象的调用方应直接看
 /// `preset.positive.isNotEmpty`,这个函数只是给拿不到对象的地方兜底。
 bool builtinPresetHasPositive(String id) =>
+    (OfficialPromptChoice.parse(id)?.preset.positive.isNotEmpty ?? false) ||
     kDefaultPromptPresets.any((p) => p.id == id && p.positive.isNotEmpty);
 
 // ==================== 预设 × 模型系列 ====================
@@ -490,7 +536,7 @@ List<PromptPreset> promptPresetsForModel(
   final want = isNai5Model(displayModel) ? 'v5' : 'legacy';
   return [
     for (final p in presets)
-      if (p.scope == null || p.scope == want) p,
+      if (!p.isDefault || p.scope == null || p.scope == want) p,
   ];
 }
 
@@ -509,6 +555,9 @@ String remapPromptPresetId(
   List<PromptPreset> presets,
   String displayModel,
 ) {
+  if (activeId.startsWith(_officialPrefix)) {
+    return OfficialPromptChoice.forModel(displayModel, activeId)?.id ?? 'none';
+  }
   final visible = promptPresetsForModel(presets, displayModel);
   if (visible.any((p) => p.id == activeId)) return activeId;
   final eq = _presetEquivalents[activeId];
@@ -554,6 +603,13 @@ int _hintNum(String? name) {
 
 /// 随生成一起发出的档位提示;自定义预设 / 未知 id 一律 none(0)。
 ({int qt, int ucPreset}) promptPresetTagHints(String presetId) {
+  final choice = OfficialPromptChoice.parse(presetId);
+  if (choice != null) {
+    final quality = choice.model == 'NAI 4.5 Full'
+        ? (choice.positive == 'light' ? 'standard' : null)
+        : choice.positive;
+    return (qt: _hintNum(quality), ucPreset: _hintNum(choice.negative));
+  }
   final src = _presetOfficialSource[presetId];
   return (qt: _hintNum(src?.quality), ucPreset: _hintNum(src?.uc));
 }
@@ -686,24 +742,47 @@ String get naiMediumNegativePrompt =>
   int? hintQt,
   int? hintUcPreset,
   bool naiMedium = false,
+  String? displayModel,
 }) {
   // 与 applyPromptPreset 对称:后缀是拼在 `text:` 之前的,剥的时候也只在那一段里剥
   final (posHead, posTextBlock) = _splitAtTextMarker(positive);
-  final hinted = naiMedium
-      ? {
-          for (final entry in _presetOfficialSource.entries)
-            if (hintQt != null && _hintNum(entry.value.quality) == hintQt)
-              entry.key,
-        }
-      : _presetIdsFromTagHints(hintQt, hintUcPreset);
+  final hinted = <String>{
+    ...(naiMedium
+        ? {
+            for (final entry in _presetOfficialSource.entries)
+              if (hintQt != null && _hintNum(entry.value.quality) == hintQt)
+                entry.key,
+          }
+        : _presetIdsFromTagHints(hintQt, hintUcPreset)),
+  };
   final fixedNegative = naiMedium ? _splitTags(naiMediumNegativePrompt) : null;
-  final eligible = naiMedium
-      ? promptPresetsForModel(presets, 'NAI 5.0 Full')
-      : presets;
+  final eligible = <String, PromptPreset>{};
+  final modelIds = <String>{};
+  if (!naiMedium &&
+      displayModel != null &&
+      presetModelLabels.containsKey(displayModel)) {
+    for (final pos in officialPositiveTiers(displayModel).keys) {
+      for (final neg in officialNegativeTiers(displayModel).keys) {
+        final p = OfficialPromptChoice(displayModel, pos, neg).preset;
+        final hints = promptPresetTagHints(p.id);
+        final matchesHint =
+            hints.qt == hintQt && hints.ucPreset == hintUcPreset;
+        // With only a short positive suffix as evidence, preserve hand-written tags.
+        if (neg == 'none' && !matchesHint) continue;
+        eligible[p.id] = p;
+        modelIds.add(p.id);
+        if (matchesHint) hinted.add(p.id);
+      }
+    }
+  }
+  for (final p
+      in naiMedium ? promptPresetsForModel(presets, 'NAI 5.0 Full') : presets) {
+    eligible.putIfAbsent(p.id, () => p);
+  }
 
   final candidates =
       [
-        for (final p in eligible)
+        for (final p in eligible.values)
           if (p.positive.isNotEmpty || (!naiMedium && p.negative.isNotEmpty))
             (
               preset: p,
@@ -714,7 +793,17 @@ String get naiMediumNegativePrompt =>
       ]..sort((a, b) {
         final ha = hinted.contains(a.preset.id) ? 1 : 0;
         final hb = hinted.contains(b.preset.id) ? 1 : 0;
-        return hb != ha ? hb - ha : b.weight - a.weight;
+        if (displayModel != null && !naiMedium) {
+          final bothA =
+              a.preset.positive.isNotEmpty && a.preset.negative.isNotEmpty;
+          final bothB =
+              b.preset.positive.isNotEmpty && b.preset.negative.isNotEmpty;
+          if (bothA != bothB) return bothA ? -1 : 1;
+        }
+        if (ha != hb) return hb - ha;
+        if (a.weight != b.weight) return b.weight - a.weight;
+        return (modelIds.contains(b.preset.id) ? 1 : 0) -
+            (modelIds.contains(a.preset.id) ? 1 : 0);
       });
 
   for (final c in candidates) {
@@ -739,7 +828,9 @@ String get naiMediumNegativePrompt =>
     if (restNeg == null) continue;
     return (
       preset: c.preset,
-      positive: _rejoinTextBlock(restPos, posTextBlock),
+      positive: wantPos.isEmpty
+          ? positive
+          : _rejoinTextBlock(restPos, posTextBlock),
       negative: restNeg,
     );
   }
@@ -780,13 +871,15 @@ String _ucKeyForModel(String modelId) {
 /// 预设 id → 它套用的官方负面档名。表外(自定义预设)一律 none:负面词是用户
 /// 自己写的,不该再宣称套了官方档。`v5-*` 是把「正面质量档 + 负面档」并成一条
 /// 预设后的内置 id,取值跟随其官方负面档。
-String _ucTierOf(String presetId) => switch (presetId) {
-  'heavy' || 'v5-standard' => 'heavy',
-  'light' || 'v5-light' => 'light',
-  'furryFocus' => 'furryFocus',
-  'humanFocus' => 'humanFocus',
-  _ => 'none',
-};
+String _ucTierOf(String presetId) =>
+    OfficialPromptChoice.parse(presetId)?.negative ??
+    switch (presetId) {
+      'heavy' || 'v5-standard' => 'heavy',
+      'light' || 'v5-light' => 'light',
+      'furryFocus' => 'furryFocus',
+      'humanFocus' => 'humanFocus',
+      _ => 'none',
+    };
 
 /// 线上 `ucPreset` 发的数字 = 该档在 [modelId] 负面档数组里的下标。
 ///

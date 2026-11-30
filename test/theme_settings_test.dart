@@ -2,8 +2,125 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:plana_app/core/theme/theme_settings.dart';
+import 'package:plana_app/core/theme/app_theme.dart';
 
 void main() {
+  test(
+    'category bar migrates the wheel preference and honors an explicit new choice',
+    () {
+      expect(
+        ThemeSettings.fromJson({
+          'inspirationRowSnap': true,
+        }).inspirationCategoryBar,
+        InspirationCategoryBarMode.scroll,
+      );
+      expect(
+        ThemeSettings.fromJson({
+          'inspirationRowSnap': false,
+        }).inspirationCategoryBar,
+        InspirationCategoryBarMode.more,
+      );
+      for (final mode in InspirationCategoryBarMode.values) {
+        final settings = const ThemeSettings().copyWith(
+          inspirationCategoryBar: mode,
+        );
+        expect(
+          ThemeSettings.fromJson({
+            ...settings.toJson(),
+            'inspirationRowSnap': true,
+          }),
+          settings,
+        );
+      }
+    },
+  );
+  test(
+    'each new pastel restores the right palette and floating foreground in both modes',
+    () {
+      for (final key in ['sakura', 'blush', 'peach', 'ice', 'amber']) {
+        final settings = ThemeSettings.fromJson({'seed': 'float:$key'});
+        final accent = settings.floatAccent!;
+        expect(accent.key, key);
+        final light = AppTheme.float(Brightness.light, accent).colorScheme;
+        final dark = AppTheme.float(Brightness.dark, accent).colorScheme;
+        expect(
+          (light.primary, light.onPrimary),
+          (accent.light, accent.onLight),
+        );
+        expect((dark.primary, dark.onPrimary), (accent.dark, accent.onDark));
+      }
+      for (final key in ['sakura', 'peach', 'lilac', 'ice', 'mint', 'latte']) {
+        final settings = ThemeSettings.fromJson({'seed': key});
+        expect(settings.float, false);
+        expect(settings.seed.key, key);
+      }
+    },
+  );
+  test('built-in color roles match their palette in both brightness modes', () {
+    for (final brightness in Brightness.values) {
+      final dark = brightness == Brightness.dark;
+      for (final seed in themeSeeds) {
+        final scheme =
+            (dark ? AppTheme.dark(seed.color) : AppTheme.light(seed.color))
+                .colorScheme;
+        final colors = dark ? seed.darkColors : seed.lightColors;
+        expect(
+          (
+            scheme.primary,
+            scheme.onPrimary,
+            scheme.surface,
+            scheme.surfaceContainerLow,
+          ),
+          (colors.primary, colors.onPrimary, colors.surface, colors.card),
+          reason: seed.key,
+        );
+        expect(
+          (
+            scheme.primaryContainer,
+            scheme.secondaryContainer,
+            scheme.onSecondaryContainer,
+          ),
+          (colors.container, colors.container, colors.onContainer),
+          reason: seed.key,
+        );
+      }
+      for (final accent in floatAccents) {
+        final scheme = AppTheme.float(brightness, accent).colorScheme;
+        final colors = dark ? accent.darkColors : accent.lightColors;
+        expect(
+          (
+            scheme.primary,
+            scheme.onPrimary,
+            scheme.primaryContainer,
+            scheme.onPrimaryContainer,
+            scheme.surface,
+            scheme.surfaceContainerLow,
+          ),
+          (
+            colors.primary,
+            colors.onPrimary,
+            colors.container,
+            colors.onContainer,
+            colors.surface,
+            colors.card,
+          ),
+          reason: accent.key,
+        );
+      }
+    }
+    for (final (key, swatch, light, dark) in [
+      ('rose', 0xFFD81B60, 0xFFB12054, 0xFFFFB1C7),
+      ('sakura', 0xFFF5A9C1, 0xFFA84467, 0xFFFFB5CD),
+      ('grey', 0xFF607D8B, 0xFF496370, 0xFFB1CBD8),
+      ('ice', 0xFF7EC8E3, 0xFF196883, 0xFF8FD6F0),
+    ]) {
+      final seed = themeSeeds.singleWhere((s) => s.key == key);
+      expect(seed.color.toARGB32(), swatch);
+      expect(AppTheme.light(seed.color).colorScheme.primary.toARGB32(), light);
+      expect(AppTheme.dark(seed.color).colorScheme.primary.toARGB32(), dark);
+    }
+  });
+
   test(
     'desktop album drag defaults to smooth and restores all three curves',
     () {

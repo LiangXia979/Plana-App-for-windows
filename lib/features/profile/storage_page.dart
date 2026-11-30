@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/remote_image.dart';
+import '../../core/platform/windows_diagnostics.dart';
 import '../../core/store/app_stores.dart';
 import '../../core/store/cache_sweep.dart';
 import '../../core/store/inpaint_history_cleanup.dart';
@@ -54,6 +55,7 @@ const _kGalleryKeys = ['gallery', 'blobs'];
 ///   不能为了少几行把它们捆成一键。
 const _cleanable = <_CatSpec>[
   _CatSpec(_kCacheKeys, Icons.cached),
+  _CatSpec(['diagnostics'], Icons.article_outlined),
   _CatSpec(['inpaintHistory'], Icons.layers_clear_outlined),
   _CatSpec(['vibeEnc'], Icons.bolt_outlined),
   _CatSpec(['models'], Icons.hd_outlined),
@@ -105,7 +107,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
     for (final k in keys) {
       sum += k == 'inpaintHistory'
           ? _inpaintHistory?.releasableBytes ?? 0
-          : rep?[k]?.bytes ?? 0;
+          : rep?[k]?.cleanableBytes ?? rep?[k]?.bytes ?? 0;
     }
     return sum;
   }
@@ -180,6 +182,25 @@ class _StoragePageState extends ConsumerState<StoragePage> {
   Future<void> _onAction(String key) async {
     final stores = ref.read(appStoresProvider);
     switch (key) {
+      case 'diagnostics':
+        final ok = await confirmDialog(
+          context,
+          title: context.l10n.cleanDiagnosticLogs,
+          message: context.l10n.cleanDiagnosticLogsBody,
+          confirmLabel: context.l10n.actClean,
+        );
+        if (!ok || !mounted) return;
+        var failed = 0;
+        await _run([key], () async {
+          failed =
+              (await ref
+                      .read(windowsDiagnosticsProvider)
+                      .storageUsage(clean: true))
+                  .failed;
+        });
+        if (failed > 0 && mounted) {
+          hintSnack(context, context.l10n.diagnosticCleanupPartial);
+        }
       case 'inpaintHistory':
         await _clearInpaintHistory();
       // 合并行「缓存文件」:四样一起清。全是免费重建的,不必确认。
@@ -353,25 +374,31 @@ class _StoragePageState extends ConsumerState<StoragePage> {
                   SettingsCard(
                     children: [
                       for (final spec in _cleanable)
-                        _CleanRow(
-                          spec: spec,
-                          bytes: _bytesOf(rep, spec.keys),
-                          busy: _busy == spec.id,
-                          enabled:
-                              _busy == null &&
-                              (spec.id != 'inpaintHistory' ||
-                                  (!generating && _inpaintHistory != null)),
-                          hasContent: spec.id == 'inpaintHistory'
-                              ? (_inpaintHistory?.count ?? 0) > 0
-                              : null,
-                          description: spec.id == 'inpaintHistory'
-                              ? _inpaintScanError ??
-                                    (generating
-                                        ? '生成或保存完成后可清理'
-                                        : '${_inpaintHistory?.count ?? 0} 条历史 · 仅显示可释放空间\n工作台及其他地方共用的数据会保留')
-                              : null,
-                          onAction: () => _onAction(spec.id),
-                        ),
+                        if (spec.id != 'diagnostics' ||
+                            rep['diagnostics'] != null)
+                          _CleanRow(
+                            spec: spec,
+                            bytes: _bytesOf(rep, spec.keys),
+                            busy: _busy == spec.id,
+                            enabled:
+                                _busy == null &&
+                                (spec.id != 'inpaintHistory' ||
+                                    (!generating && _inpaintHistory != null)),
+                            hasContent: spec.id == 'inpaintHistory'
+                                ? (_inpaintHistory?.count ?? 0) > 0
+                                : null,
+                            description: spec.id == 'diagnostics'
+                                ? context.l10n.diagnosticStorageHint(
+                                    fmtBytes(rep['diagnostics']!.bytes),
+                                  )
+                                : spec.id == 'inpaintHistory'
+                                ? _inpaintScanError ??
+                                      (generating
+                                          ? '生成或保存完成后可清理'
+                                          : '${_inpaintHistory?.count ?? 0} 条历史 · 仅显示可释放空间\n工作台及其他地方共用的数据会保留')
+                                : null,
+                            onAction: () => _onAction(spec.id),
+                          ),
                     ],
                   ),
                 ],
@@ -660,6 +687,7 @@ class _CleanRow extends StatelessWidget {
 
 String _catLabel(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
   'temp' => l.catCache,
+  'diagnostics' => l.diagnosticLogs,
   'inpaintHistory' =>
     l.localeName == 'en' ? 'Inpaint originals and masks' : '历史重绘原图与蒙版',
   'vibeEnc' => l.catVibeEnc,
@@ -672,7 +700,7 @@ String _catLabel(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
 };
 
 String _catAction(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
-  'temp' || 'inpaintHistory' => l.actClean,
+  'temp' || 'inpaintHistory' || 'diagnostics' => l.actClean,
   'models' => l.delete,
   _ => l.clear,
 };

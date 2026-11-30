@@ -6,6 +6,8 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "runtime_diagnostics.h"
+#include "diagnostic_storage.h"
+#include "recent_sessions.h"
 #include "utils.h"
 
 namespace {
@@ -59,7 +61,7 @@ bool FlutterWindow::OnCreate() {
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "plana/diagnostics",
           &flutter::StandardMethodCodec::GetInstance());
-  diagnostics_channel_->SetMethodCallHandler([](const auto& call, auto result) {
+  diagnostics_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     using Value = flutter::EncodableValue;
     if (call.method_name() == "status") {
       const auto directory = RuntimeLogDirectory();
@@ -69,7 +71,41 @@ bool FlutterWindow::OnCreate() {
       }
       result->Success(Value(flutter::EncodableMap{
           {Value("enabled"), Value(RuntimeDiagnosticsEnabled())},
+          {Value("dumpEnabled"), Value(CrashDumpsEnabled())},
+          {Value("recentEnabled"), Value(RecentSessionsEnabled())},
+          {Value("session"), Value(CurrentSessionId())},
           {Value("directory"), Value(Utf8FromUtf16(directory.c_str()))}}));
+    } else if (call.method_name() == "claimInterruptedSession") {
+      result->Success(Value(ClaimInterruptedSession()));
+    } else if (call.method_name() == "diagnosticStorage" || call.method_name() == "cleanDiagnosticStorage") {
+      const auto directory = RuntimeLogDirectory();
+      if (directory.empty()) { result->Error("profile-unavailable"); return; }
+      try {
+        const auto usage = ScanDiagnosticStorage(std::filesystem::path(directory).parent_path(),
+            call.method_name() == "cleanDiagnosticStorage");
+        result->Success(Value(flutter::EncodableMap{
+            {Value("total"), Value(usage.total)}, {Value("cleanable"), Value(usage.cleanable)},
+            {Value("failed"), Value(usage.failed)}}));
+      } catch (...) { result->Error("diagnostic-storage-unavailable"); }
+    } else if (call.method_name() == "setDumpEnabled") {
+      const auto* value = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      if (value && SetCrashDumpsEnabled(*value)) result->Success();
+      else result->Error("preference-write-failed");
+    } else if (call.method_name() == "previousSession") {
+      result->Success(Value(PreviousSessionId()));
+    } else if (call.method_name() == "previousSessions") {
+      flutter::EncodableList sessions;
+      for (const auto& id : PreviousSessions()) sessions.emplace_back(id);
+      result->Success(Value(sessions));
+    } else if (call.method_name() == "setRecentEnabled") {
+      const auto* value = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      if (value && SetRecentSessionsEnabled(*value)) {
+        const auto window = GetHandle();
+        if (*value) RecordWindowState(IsWindowVisible(window) != FALSE,
+            IsIconic(window) != FALSE, GetActiveWindow() == window);
+        result->Success();
+      }
+      else result->Error("preference-write-failed");
     } else if (call.method_name() == "setEnabled") {
       const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
       if (enabled && SetRuntimeDiagnosticsEnabled(*enabled)) {
@@ -162,6 +198,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_SHOWWINDOW || message == WM_SIZE || message == WM_ACTIVATE) {
+    RecordWindowState(message == WM_SHOWWINDOW ? wparam != 0 : IsWindowVisible(hwnd) != FALSE,
+        message == WM_SIZE ? wparam == SIZE_MINIMIZED : IsIconic(hwnd) != FALSE,
+        message == WM_ACTIVATE ? LOWORD(wparam) != WA_INACTIVE : GetActiveWindow() == hwnd);
+  }
   if (manual_view_) {
     if (message == WM_SIZE || message == WM_MOVE) manual_view_->Resize();
     if (message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE && manual_view_->Focus()) return 0;

@@ -1,3 +1,4 @@
+import '../../core/platform/diagnostic_operation.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -97,42 +98,54 @@ class VibeEncoder {
     required String model,
     required double infoExtracted,
   }) async {
-    final cache = await _ref.read(vibeCacheProvider.future);
-    final hit = await cache.get(imageHash, model, infoExtracted);
-    if (hit != null) return hit;
+    final diagnostic = DiagnosticOperation(DiagnosticKind.vibeEncode)
+      ..phase = DiagnosticPhase.cache;
+    try {
+      final cache = await _ref.read(vibeCacheProvider.future);
+      final hit = await cache.get(imageHash, model, infoExtracted);
+      if (hit != null) return hit;
 
-    final String enc;
-    if (_ref.read(authModeProvider).value == AuthMode.bot) {
-      final session = await _ref.read(botSessionProvider.future);
-      if (session == null) throw StateError('Bot 未授权,无法编码');
-      enc = await _ref
-          .read(backendClientProvider)
-          .encodeVibe(
-            sessionId: session.sessionId,
-            imageBase64: base64Encode(image),
-            informationExtracted: infoExtracted,
-            model: model,
-          );
-    } else {
-      // 主账号那把 —— 连它的接口地址一起,第三方的 key 得打自己那台机器。
-      final key = await _ref.read(primaryNaiKeyProvider.future);
-      if (key == null || key.token.isEmpty) {
-        throw StateError(l10nNow.noTokenCantEncode);
+      diagnostic.start(DiagnosticPhase.access);
+      final String enc;
+      if (_ref.read(authModeProvider).value == AuthMode.bot) {
+        final session = await _ref.read(botSessionProvider.future);
+        if (session == null) throw StateError('Bot 未授权,无法编码');
+        diagnostic.phase = DiagnosticPhase.request;
+        enc = await _ref
+            .read(backendClientProvider)
+            .encodeVibe(
+              sessionId: session.sessionId,
+              imageBase64: base64Encode(image),
+              informationExtracted: infoExtracted,
+              model: model,
+            );
+      } else {
+        // 主账号那把 —— 连它的接口地址一起,第三方的 key 得打自己那台机器。
+        final key = await _ref.read(primaryNaiKeyProvider.future);
+        if (key == null || key.token.isEmpty) {
+          throw StateError(l10nNow.noTokenCantEncode);
+        }
+        diagnostic.phase = DiagnosticPhase.request;
+        enc = await _ref
+            .read(naiClientProvider(key.endpoint))
+            .encodeVibe(
+              token: key.token,
+              imageBase64: base64Encode(image),
+              infoExtracted: infoExtracted,
+              model: model,
+            );
+        // 本机记账:直连现场编码扣 2 Anlas(缓存命中免费,不落账)
+        try {
+          _ref.read(appStoresProvider).ledger.recordOp('vibe', 2);
+        } catch (_) {}
       }
-      enc = await _ref
-          .read(naiClientProvider(key.endpoint))
-          .encodeVibe(
-            token: key.token,
-            imageBase64: base64Encode(image),
-            infoExtracted: infoExtracted,
-            model: model,
-          );
-      // 本机记账:直连现场编码扣 2 Anlas(缓存命中免费,不落账)
-      try {
-        _ref.read(appStoresProvider).ledger.recordOp('vibe', 2);
-      } catch (_) {}
+      diagnostic.phase = DiagnosticPhase.save;
+      await cache.put(imageHash, model, infoExtracted, enc);
+      diagnostic.end(DiagnosticOutcome.ok);
+      return enc;
+    } catch (error) {
+      diagnostic.fail(error);
+      rethrow;
     }
-    await cache.put(imageHash, model, infoExtracted, enc);
-    return enc;
   }
 }

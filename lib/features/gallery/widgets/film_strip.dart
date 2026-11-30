@@ -522,7 +522,7 @@ class _FilmStripState extends State<FilmStrip>
     _vacated.add('r:$id');
     widget.onDelete(id);
     if (mounted) {
-      hintSnack(context, l10nNow.deletedLabel, icon: Icons.delete_outline);
+      hintSnack(context, context.l10n.deletedLabel, icon: Icons.delete_outline);
     }
   }
 

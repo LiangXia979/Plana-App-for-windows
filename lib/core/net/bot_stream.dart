@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute;
 
 import '../util/log.dart';
+import '../platform/generation_trace.dart';
 import '../util/webp_to_png.dart';
 import 'backend_client.dart';
 import 'bot_socket.dart';
@@ -122,7 +123,11 @@ Future<List<Uint8List>> streamBotTask({
     try {
       return await compute(webpToPng, b);
     } catch (e) {
-      logi('[bot] $taskId WebP 本地还原失败,改取后端还原的 PNG: $e');
+      logi(
+        '[bot] $taskId WebP 本地还原失败,改取后端还原的 PNG: $e',
+        diagnosticEvent: 'bot-result-fallback-png',
+      );
+      GenerationTrace.current?.retry('result-as-png');
       return client.fetchResultImage('$url?fmt=png');
     }
   }
@@ -152,6 +157,10 @@ Future<List<Uint8List>> streamBotTask({
     fetching = true;
     if (pushed.length == urls.length &&
         Iterable<int>.generate(urls.length).every(pushed.containsKey)) {
+      GenerationTrace.current?.mark('result-source', {
+        'via': 'websocket',
+        'images': urls.length,
+      });
       await finish(
         [for (var i = 0; i < urls.length; i++) pushed[i]!],
         urls,
@@ -159,6 +168,10 @@ Future<List<Uint8List>> streamBotTask({
       );
       return;
     }
+    GenerationTrace.current?.mark('result-source', {
+      'via': 'download',
+      'images': urls.length,
+    });
     for (var attempt = 0; attempt < 2; attempt++) {
       if (completer.isCompleted) return;
       final List<Uint8List> raw;
@@ -168,7 +181,15 @@ Future<List<Uint8List>> streamBotTask({
         ]);
       } catch (e) {
         if (attempt == 0) {
-          logi('[bot] $taskId 取结果图失败,重试一次: $e');
+          GenerationTrace.current?.retry(
+            'result-download',
+            status: e is BackendException ? e.status : null,
+            delayMs: 1000,
+          );
+          logi(
+            '[bot] $taskId 取结果图失败,重试一次: $e',
+            diagnosticEvent: 'bot-result-retry',
+          );
           await Future<void>.delayed(const Duration(seconds: 1));
           continue;
         }
@@ -191,7 +212,7 @@ Future<List<Uint8List>> streamBotTask({
   void warn(String? msg) {
     if (warned || msg == null || msg.isEmpty) return;
     warned = true;
-    logi('[bot] $taskId warning: $msg');
+    logi('[bot] $taskId warning: $msg', diagnosticEvent: 'bot-task-warning');
     onWarning?.call(msg);
   }
 
@@ -202,6 +223,13 @@ Future<List<Uint8List>> streamBotTask({
   // 兜底,防回退放在它自己那边。
   // 预览帧是独立的二进制消息,到达时手里没有读数 —— 记住紧挨着它的那条
   // task_progress 的读数,配着一起回调。
+  final missingResult = <String>{};
+  void noteMissingResult(String source) {
+    if (!missingResult.add(source)) return;
+    GenerationTrace.current?.retry(source);
+    logi('[bot] $source', diagnosticEvent: source);
+  }
+
   var lastTotal = 0;
   var lastStage = '';
 
@@ -263,7 +291,7 @@ Future<List<Uint8List>> streamBotTask({
               unawaited(done(all));
             } else {
               // completed 但没带图:不能吞掉,否则会一直卡在最后一步等结果
-              logi('[bot] $taskId ws completed 无图,等轮询取结果');
+              noteMissingResult('bot-ws-completed-without-image');
             }
             break;
           case 'failed':
@@ -286,7 +314,8 @@ Future<List<Uint8List>> streamBotTask({
     base: baseUrl,
     sessionId: sessionId,
     taskId: taskId,
-    onJson: handle,
+    // A shared socket dispatches callbacks for simultaneous generation jobs.
+    onJson: Zone.current.bindUnaryCallback(handle),
     onBinary: handleBinary,
     onResult: (i, _, bytes) => pushed[i] = bytes,
   );
@@ -323,7 +352,7 @@ Future<List<Uint8List>> streamBotTask({
         if (t.urls.isNotEmpty) {
           await done(t.urls);
         } else {
-          logi('[bot] $taskId poll completed 但 result 无图');
+          noteMissingResult('bot-poll-completed-without-image');
         }
       } else if (t.failed) {
         fail(BackendException(t.error ?? '生成失败'));

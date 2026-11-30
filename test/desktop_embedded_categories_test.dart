@@ -13,6 +13,7 @@ import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/inspiration/external/oc_sources.dart';
+import 'package:plana_app/features/inspiration/external/oc_blocks.dart';
 import 'package:plana_app/features/editor/data/tag_translation_service.dart';
 import 'package:plana_app/features/inspiration/inspiration_page.dart';
 import 'package:plana_app/features/inspiration/public_tags.dart';
@@ -201,6 +202,24 @@ void main() {
       }
     });
   }
+
+  testWidgets(
+    'batch deletion describes local entries without a leading bullet',
+    (tester) => runSidebarTest(tester, () async {
+      await seedSidebar(tester);
+      await mount(tester, width: 1100, page: const InspirationPage());
+      for (final id in ['a0', 'a1']) {
+        await tester.tap(key('inspiration-select-$id'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('删除').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('将从本地删除 2 项。\n不可恢复。'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(c.read(tagLibraryProvider).requireValue.entries, hasLength(6));
+    }),
+  );
 
   for (final embedded in [true, false]) {
     testWidgets(
@@ -787,9 +806,19 @@ void main() {
         expect(imageCount('2 / 2'), findsOneWidget);
         await tester.tap(key('inspiration-detail-select'));
         await tester.pumpAndSettle();
+        if (embedded) {
+          c
+              .read(themeSettingsProvider.notifier)
+              .patch((s) => s.copyWith(foldLibraryImports: false));
+        }
         await tester.tap(find.text('加入角色'));
         await tester.pumpAndSettle();
         final character = c.read(generateProvider).characters.last;
+        expect(character.foldLinks.isEmpty, embedded);
+        expect(character.positiveRaw.isEmpty, embedded);
+        expect(character.negativeRaw.isEmpty, embedded);
+        expect(character.source, id);
+        expect(character.avatar, isNotEmpty);
         expect(character.positive, contains('green eyes'));
         expect(character.negative, contains('fog'));
         expect(character.name, 'Iris · Day');
@@ -838,6 +867,293 @@ void main() {
       expect(saved.entries.map((e) => e.id), [next.id, otherCopy.id]);
       expect(saved.externalTags, isEmpty);
     },
+  );
+
+  testWidgets(
+    'external block menu isolates sources, clears hidden selections and restores rules in settings',
+    (tester) => runSidebarTest(tester, () async {
+      final repo = c.read(ocRepositoryProvider);
+      final sources = (await tester.runAsync(() async {
+        final result = <OcSource>[];
+        for (final name in ['Library A', 'Library B']) {
+          final file = File('${temp.path}/$name.json');
+          await file.writeAsString(
+            jsonEncode({
+              'name': name,
+              'characters': [
+                {
+                  'id': 'one',
+                  'name': 'Iris',
+                  'author': 'Shared',
+                  'forms': [
+                    {
+                      'name': 'Day',
+                      'prompt': 'day iris',
+                      'images': [
+                        File(
+                          'examples/inspiration-previews/coastal-station.png',
+                        ).absolute.path,
+                      ],
+                    },
+                    {'name': 'Night', 'prompt': 'night iris'},
+                  ],
+                },
+                {
+                  'id': 'two',
+                  'name': 'Luna',
+                  'author': 'Shared',
+                  'prompt': 'luna',
+                  'images': [
+                    File(
+                      'examples/inspiration-previews/greenhouse.png',
+                    ).absolute.path,
+                  ],
+                },
+                {
+                  'id': 'three',
+                  'name': 'Sunny',
+                  'prompt': 'sunny',
+                  'images': [
+                    File(
+                      'examples/inspiration-previews/moonlit-waterfall.png',
+                    ).absolute.path,
+                  ],
+                },
+              ],
+            }),
+          );
+          result.add(await repo.connect(file.uri));
+        }
+        return result;
+      }))!;
+      final source = sources.first, other = sources.last;
+      final cards = (await tester.runAsync(
+        () => repo.referenceEntries(source),
+      ))!;
+      final otherCards = (await tester.runAsync(
+        () => repo.referenceEntries(other),
+      ))!;
+      Finder card(String id) => key('inspiration-card-$id');
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> rightClick(Finder f) async {
+        await tester.tap(
+          f,
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> waitFor(Finder f) =>
+          pumpUntil(tester, () => f.evaluate().isNotEmpty);
+      await mount(tester, width: 1100, page: const InspirationPage());
+      final tabA = key('inspiration-source-${source.id}'),
+          tabB = key('inspiration-source-${other.id}');
+      await waitFor(tabA);
+      await tap(tabA);
+      await waitFor(card(cards.last.id));
+      await rightClick(card(cards.last.id));
+      expect(find.text('屏蔽此角色'), findsOneWidget);
+      expect(find.text('屏蔽此作者'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tap(card(cards.first.id));
+      await tap(card(cards.last.id));
+      await rightClick(card(cards.first.id));
+      await captureDesktop(
+        tester,
+        capture,
+        'external-blocks-notices/block-menu',
+      );
+      await tap(find.text('屏蔽此角色'));
+      expect(card(cards.first.id), findsNothing);
+      expect(card(cards[1].id), findsNothing);
+      expect(
+        tester
+            .widget<InspirationEntryCard>(
+              find
+                  .ancestor(
+                    of: card(cards.last.id),
+                    matching: find.byType(InspirationEntryCard),
+                  )
+                  .first,
+            )
+            .selected,
+        isTrue,
+      );
+      await rightClick(card(cards[2].id));
+      await tap(find.text('屏蔽此作者'));
+      expect(card(cards[2].id), findsNothing);
+      await tap(tabB);
+      await waitFor(card(otherCards.first.id));
+      expect(card(otherCards[2].id), findsOneWidget);
+      expect(c.read(publicTagBlocksProvider), isEmpty);
+      await pumpUntilComplete(tester, stores.flushForExit());
+      c.invalidate(ocBlocksProvider);
+      expect(c.read(ocBlocksProvider)[source.id]!.authors, {'Shared'});
+
+      await mount(
+        tester,
+        width: 420,
+        page: const InspirationPage(
+          embedded: true,
+          key: ValueKey('oc-sidebar'),
+        ),
+      );
+      await tap(key('sidebar-remote-picker'));
+      await tap(key('sidebar-scope-4'));
+      await waitFor(card(otherCards.first.id));
+      expect(card(cards.first.id), findsNothing);
+      expect(card(cards[2].id), findsNothing);
+
+      await mount(tester, width: 1100, page: const AppearancePage());
+      Future<void> openBlocks() async {
+        final row = key('appearance-public-blocklist');
+        await tester.scrollUntilVisible(
+          row.hitTestable(),
+          360,
+          scrollable: find
+              .descendant(
+                of: find.byType(AppearancePage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tap(row);
+        await tap(key('oc-block-source-${source.id}'));
+      }
+
+      final iris = key('oc-block-card-one'), luna = key('oc-block-card-two');
+      await openBlocks();
+      expect(find.text('已屏蔽 2 项'), findsOneWidget);
+      expect(iris, findsOneWidget);
+      expect(luna, findsOneWidget);
+      await waitForArt(tester, find.byKey(capture), bundled: true);
+      await captureDesktop(
+        tester,
+        capture,
+        'blocklist-global-recovery/external',
+      );
+      tester.view.physicalSize = const Size(460, 850);
+      await tester.pumpAndSettle();
+      expect(key('blocklist-search').hitTestable(), findsOneWidget);
+      expect(key('blocklist-confirm').hitTestable(), findsOneWidget);
+      tester.view.physicalSize = const Size(1100, 850);
+      await tester.pumpAndSettle();
+      await tap(iris);
+      expect(find.text('已屏蔽 1 项'), findsOneWidget);
+      await tap(key('blocklist-cancel'));
+      expect(c.read(ocBlocksProvider)[source.id]!.characters, contains('one'));
+      await openBlocks();
+      await tap(iris);
+      await tap(key('oc-block-source-${other.id}'));
+      await tester.enterText(key('blocklist-search'), 'two');
+      await tester.pumpAndSettle();
+      expect(iris, findsNothing);
+      await tap(luna);
+      expect(find.text('已屏蔽 2 项'), findsOneWidget);
+      await tap(key('blocklist-confirm'));
+      await pumpUntil(
+        tester,
+        () => key('blocklist-confirm').evaluate().isEmpty,
+      );
+      final edited = c.read(ocBlocksProvider);
+      expect(
+        edited[source.id]!.hides(source.catalog.characters.first),
+        isFalse,
+      );
+      expect(edited[source.id]!.hides(source.catalog.characters[1]), isTrue);
+      expect(edited[other.id]!.hides(other.catalog.characters[1]), isTrue);
+      await openBlocks();
+      await tap(key('blocklist-clear'));
+      await tap(key('blocklist-cancel'));
+      expect(c.read(ocBlocksProvider), hasLength(2));
+      await openBlocks();
+      await tap(key('blocklist-clear'));
+      expect(find.text('已屏蔽 0 项'), findsOneWidget);
+      await tap(key('blocklist-confirm'));
+      await pumpUntil(
+        tester,
+        () => key('blocklist-confirm').evaluate().isEmpty,
+      );
+      expect(c.read(ocBlocksProvider), isEmpty);
+      await mount(tester, width: 1100, page: const InspirationPage());
+      await tap(tabA);
+      await waitFor(card(cards.first.id));
+      expect(card(cards[2].id), findsOneWidget);
+      await rightClick(card(cards[2].id));
+      await tap(find.text('屏蔽此作者'));
+      await pumpUntilComplete(
+        tester,
+        repo.remove(source),
+        reason: 'Remove the external library and its two local settings',
+      );
+      expect(c.read(ocBlocksProvider), isEmpty);
+      final again = await pumpUntilComplete(
+        tester,
+        repo.connect(source.location),
+      );
+      expect(again.id, source.id);
+      expect(c.read(ocBlocksProvider)[again.id], isNull);
+    }),
+  );
+
+  testWidgets(
+    'public card menus block one entry or its author within the current category',
+    (tester) => runSidebarTest(tester, () async {
+      for (final cat in [TagCategory.character, TagCategory.artist]) {
+        for (var i = 0; i < 3; i++) {
+          publicEntries.add(
+            TagEntry(
+              id: 'pub_$i',
+              publicId: '$i',
+              category: cat,
+              name: 'Public $i',
+              createdBy: i < 2 ? 'author' : null,
+            ),
+          );
+        }
+      }
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> menu(int i) async {
+        await tester.tap(
+          key('inspiration-card-pub_$i'),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await mount(tester, width: 1100, page: const InspirationPage());
+      await tap(key('inspiration-scope-public'));
+      await menu(2);
+      expect(find.text('屏蔽此作者'), findsNothing);
+      await tap(find.text('屏蔽此角色'));
+      expect(key('inspiration-card-pub_2'), findsNothing);
+      await menu(0);
+      await tap(find.text('屏蔽此作者'));
+      expect(key('inspiration-card-pub_1'), findsNothing);
+      expect(
+        c.read(publicTagBlocksProvider)[TagCategory.character]!.authors.keys,
+        contains('author'),
+      );
+      await tap(key('inspiration-category-artist'));
+      await tap(key('inspiration-scope-public'));
+      await menu(0);
+      await tap(find.text('屏蔽此画风'));
+      expect(key('inspiration-card-pub_0'), findsNothing);
+      expect(key('inspiration-card-pub_1'), findsOneWidget);
+      expect(c.read(publicTagBlocksProvider)[TagCategory.artist]!.items, {'0'});
+    }),
   );
 
   testWidgets(
@@ -896,14 +1212,16 @@ void main() {
         tester.widget<InspirationEntryCard>(key('pub_0')).selected,
         isTrue,
       );
+      expect(find.text('已屏蔽'), findsOneWidget);
+      expect(eye, findsNothing);
+      await tap(key('inspiration-select-pub_0'));
       expect(eye, findsOneWidget);
       await tap(eye);
       expect(eye, findsNothing);
       expect(
         tester.widget<InspirationEntryCard>(key('pub_0')).selected,
-        isTrue,
+        isFalse,
       );
-      await tap(key('inspiration-select-pub_0'));
       await tap(key('block-author-author'));
       expect(
         tester.widget<InspirationEntryCard>(key('pub_0')).selected,
@@ -933,7 +1251,7 @@ void main() {
       );
       await tap(key('inspiration-select-pub_0'));
       await waitForArt(tester, find.byKey(capture), bundled: true);
-      await captureDesktop(tester, capture, 'inspiration-public-blocklist');
+      await captureDesktop(tester, capture, 'blocklist-global-recovery/public');
       await tester.tap(key('blocklist-confirm'));
       await pumpUntil(
         tester,
@@ -1057,14 +1375,12 @@ void main() {
           tester.getCenter(key('inspiration-select-a0')).dx,
           lessThan(tester.getCenter(key('inspiration-star-a0')).dx),
         );
-        expect(
-          tester.getCenter(key('inspiration-menu-a0')).dy,
-          greaterThan(tester.getCenter(key('inspiration-star-a0')).dy),
-        );
+        expect(key('inspiration-menu-a0'), findsNothing);
         final labels = tester.widget<Text>(key('inspiration-tags-a0'));
-        expect(labels.data, '粉发 · 洛丽塔裙 · …');
+        expect(labels.data, '粉发 · 洛丽塔裙 · 蝴蝶结');
+        expect(labels.maxLines, 1);
         expect(labels.overflow, TextOverflow.ellipsis);
-        expect(key('inspiration-tags-a5'), findsNothing);
+        expect(find.text('无标签'), findsNothing);
         expect(find.text('1girl, pink hair, ribbon'), findsNothing);
         expect(find.text('灵感图册'), findsNothing);
         await waitForArt(tester, find.byKey(sidebarCapture));
@@ -1074,7 +1390,11 @@ void main() {
           'sidebar-inspiration-$name',
         );
 
-        await tester.tap(key('inspiration-menu-a0'));
+        await tester.tap(
+          key('inspiration-card-a0'),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
         await tester.pumpAndSettle();
         final menu = find.byType(PopupMenuItem<InspirationEntryAction>);
         expect(menu, findsNWidgets(3));
@@ -1212,7 +1532,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('inspiration-card-a0'), findsOneWidget);
       expect(key('inspiration-card-a2'), findsNothing);
-      await tester.tap(key('inspiration-menu-a0'));
+      await tester.tap(
+        key('inspiration-card-a0'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(PopupMenuItem<InspirationEntryAction>, '编辑'),
@@ -1265,7 +1589,7 @@ void main() {
   );
 
   testWidgets(
-    'style, scene and text cards copy their actual prompts from the anchored menu',
+    'style, scene and text cards copy their actual prompts from the right-click menu',
     (tester) => runSidebarTest(tester, () async {
       String? copied;
       binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -1310,7 +1634,11 @@ void main() {
         final labels = tester.widget<Text>(key('inspiration-tags-${cat.name}'));
         expect(labels.data, startsWith('柔光'));
         expect(labels.overflow, TextOverflow.ellipsis);
-        await tester.tap(key('inspiration-menu-${cat.name}'));
+        await tester.tap(
+          key('inspiration-card-${cat.name}'),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
         await tester.pumpAndSettle();
         await tester.tap(
           find.widgetWithText(PopupMenuItem<InspirationEntryAction>, '复制提示词'),
@@ -1439,9 +1767,10 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).last, '服装');
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('无图'));
         await tester.tap(find.text('无图'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('创建'));
+        await tester.tap(find.text('创建类别'));
         await pumpUntil(
           tester,
           () => c.read(tagLibraryProvider).value!.customDefs.isNotEmpty,

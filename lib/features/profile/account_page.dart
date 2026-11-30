@@ -70,9 +70,9 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   Future<void> _revokeBot() async {
     final ok = await confirmDialog(
       context,
-      title: l10nNow.desktopDisconnectBotAuthorization,
-      message: l10nNow.desktopTheSessionWillBeRemovedFromThisDevice,
-      confirmLabel: '解除',
+      title: context.l10n.desktopDisconnectBotAuthorization,
+      message: context.l10n.desktopTheSessionWillBeRemovedFromThisDevice,
+      confirmLabel: context.l10n.revokeUi,
     );
     if (!ok) return;
     await ref.read(botSessionProvider.notifier).clear();
@@ -80,7 +80,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     Haptics.medium();
     hintSnack(
       context,
-      l10nNow.desktopAuthorizationRemoved,
+      context.l10n.desktopAuthorizationRemoved,
       icon: Icons.check_circle_outline,
     );
   }
@@ -96,7 +96,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final compSource = ref.watch(effectiveCompletionSourceProvider);
 
     return SettingsScaffold(
-      appBar: AppBar(title: Text(l10nNow.accountAccess)),
+      appBar: AppBar(title: Text(context.l10n.accountAccess)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
         children: [
@@ -162,13 +162,13 @@ class _ApiKeysEntry extends StatelessWidget {
           contentPadding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
           leading: Icon(Icons.key_outlined, color: scheme.onSurfaceVariant),
           title: Text(
-            l10nNow.desktopAPIKeys,
+            context.l10n.desktopAPIKeys,
             style: context.texts.bodyMedium!.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
           subtitle: Text(
-            l10nNow.desktopGenerateWithYourNovelAIClientAndPayFrom,
+            context.l10n.desktopGenerateWithYourNovelAIClientAndPayFrom,
             style: context.texts.labelSmall!.copyWith(color: scheme.outline),
           ),
           trailing: Icon(Icons.chevron_right, color: scheme.outline),
@@ -232,15 +232,18 @@ class _TokenCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                _StatusChip(saved: on.isNotEmpty, onLabel: '${on.length} 账号'),
+                _StatusChip(
+                  saved: on.isNotEmpty,
+                  onLabel: context.l10n.accountsCount(on.length),
+                ),
               ],
             ),
             const SizedBox(height: 12),
             if (on.isEmpty)
               Text(
                 keys.isEmpty
-                    ? '直连生成需要你自己的 NovelAI 令牌,仅加密存储在本机'
-                    : '存了 ${keys.length} 把,但一把都没参与生成',
+                    ? context.l10n.tokenNeededHint
+                    : context.l10n.tokensNoneJoined(keys.length),
                 style: context.texts.labelSmall!.copyWith(
                   color: keys.isEmpty ? scheme.outline : scheme.error,
                 ),
@@ -293,7 +296,7 @@ class _TokenCard extends StatelessWidget {
                 OutlinedButton.icon(
                   onPressed: onManage,
                   icon: const Icon(Icons.tune, size: 17),
-                  label: Text(l10nNow.manageTokens),
+                  label: Text(context.l10n.manageTokens),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 40),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -546,7 +549,7 @@ class _RouteCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              l10nNow.genMethod,
+              context.l10n.genMethod,
               style: context.texts.labelMedium!.copyWith(
                 color: scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w700,
@@ -559,12 +562,12 @@ class _RouteCard extends StatelessWidget {
                 segments: [
                   ButtonSegment(
                     value: AuthMode.token,
-                    label: Text(l10nNow.desktopDirectToken),
+                    label: Text(context.l10n.desktopDirectToken),
                     icon: Icon(Icons.vpn_key, size: 16),
                   ),
                   ButtonSegment(
                     value: AuthMode.bot,
-                    label: Text(l10nNow.useBotAccount),
+                    label: Text(context.l10n.useBotAccount),
                     icon: Icon(Icons.smart_toy_outlined, size: 16),
                   ),
                 ],
@@ -578,11 +581,11 @@ class _RouteCard extends StatelessWidget {
             Text(
               missing
                   ? (mode == AuthMode.token
-                        ? '尚未保存 Token,当前无法生成'
-                        : '尚未授权 Bot,当前无法生成')
+                        ? context.l10n.tokenMissing
+                        : context.l10n.noBotHint)
                   : (mode == AuthMode.token
-                        ? '使用你的 NovelAI 账户生成图片'
-                        : '使用 Bot 账户生成图片,需按月结算费用'),
+                        ? context.l10n.useOwnAccount
+                        : context.l10n.useBotGeneration),
               style: context.texts.labelSmall!.copyWith(
                 color: missing ? scheme.error : scheme.outline,
               ),
@@ -616,7 +619,7 @@ class _CompletionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              l10nNow.desktopTagCompletion,
+              context.l10n.desktopTagCompletion,
               style: context.texts.labelMedium!.copyWith(
                 color: scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w700,
@@ -631,12 +634,12 @@ class _CompletionCard extends StatelessWidget {
                   // 无会话只是少了画师串/OC 两组(私有数据,fail-soft 返空)。
                   ButtonSegment(
                     value: CompletionSource.enhanced,
-                    label: Text(l10nNow.desktopEnhancedCompletion),
+                    label: Text(context.l10n.desktopEnhancedCompletion),
                     icon: Icon(Icons.auto_awesome, size: 16),
                   ),
                   ButtonSegment(
                     value: CompletionSource.danbooru,
-                    label: Text(l10nNow.desktopOfflineTagLibrary),
+                    label: Text(context.l10n.desktopOfflineTagLibrary),
                     icon: Icon(Icons.storage, size: 16),
                   ),
                 ],
@@ -690,25 +693,33 @@ class _BotCard extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  l10nNow.botAuth,
+                  context.l10n.botAuth,
                   style: context.texts.labelMedium!.copyWith(
                     color: scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const Spacer(),
-                _StatusChip(saved: authorized, onLabel: '已授权', offLabel: '未授权'),
+                _StatusChip(
+                  saved: authorized,
+                  onLabel: context.l10n.desktopAuthorized,
+                  offLabel: context.l10n.botUnauthorizedUi,
+                ),
               ],
             ),
             const SizedBox(height: 14),
             if (authorized) ...[
-              _row(context, '账号', s.botUserId ?? '—'),
-              const SizedBox(height: 8),
-              _row(context, '有效期至', _fmtExpiry(s.expiresAtMs)),
+              _row(context, context.l10n.desktopAccount, s.botUserId ?? '—'),
               const SizedBox(height: 8),
               _row(
                 context,
-                '后端',
+                context.l10n.expiresOnUi,
+                _fmtExpiry(s.expiresAtMs),
+              ),
+              const SizedBox(height: 8),
+              _row(
+                context,
+                context.l10n.backendUi,
                 backendUrl.isEmpty ? '—' : backendUrl,
                 isMono: true,
               ),
@@ -718,14 +729,14 @@ class _BotCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: onAuthorize,
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: Text(l10nNow.desktopReauthorize),
+                    label: Text(context.l10n.desktopReauthorize),
                   ),
                   const Spacer(),
                   TextButton.icon(
                     onPressed: onRevoke,
                     icon: Icon(Icons.link_off, size: 18, color: scheme.error),
                     label: Text(
-                      l10nNow.desktopDisconnect,
+                      context.l10n.desktopDisconnect,
                       style: TextStyle(color: scheme.error),
                     ),
                   ),
@@ -735,7 +746,7 @@ class _BotCard extends StatelessWidget {
               FilledButton.icon(
                 onPressed: onAuthorize,
                 icon: const Icon(Icons.smart_toy_outlined, size: 18),
-                label: Text(l10nNow.desktopAuthorize),
+                label: Text(context.l10n.desktopAuthorize),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(46),
                   shape: RoundedRectangleBorder(

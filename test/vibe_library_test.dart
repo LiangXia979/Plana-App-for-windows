@@ -86,6 +86,38 @@ void main() {
     expect((idx['entries'] as List).single['id'], 'v1');
   });
 
+  test('连续改默认参数、名称和标签后立即导出可得到全部修改', () async {
+    writeVibeFile();
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    final entry = (await c.read(vibeLibraryProvider.future)).single;
+    final lib = c.read(vibeLibraryProvider.notifier);
+    final writes = [
+      lib.updateMeta(entry.id, defaultStrength: .37),
+      lib.toggleTag(entry.id, kVibeFavoriteTag),
+      lib.updateMeta(entry.id, name: '暮色温室', defaultInfoExtracted: .81),
+      lib.addTagToAll([entry.id], '临时标签'),
+      lib.renameTag('临时标签', '自然光'),
+      lib.toggleTag(entry.id, '其它'),
+      lib.removeTag('其它'),
+      lib.toggleTag(entry.id, kVibeFavoriteTag),
+    ];
+    final file = jsonDecode(await lib.exportText(entry));
+    await Future.wait(writes);
+    expect(file['name'], '暮色温室');
+    expect(file['tags'], ['自然光']);
+    expect(file['importInfo']['strength'], .37);
+    expect(file['importInfo']['information_extracted'], .81);
+    final reopened = ProviderContainer();
+    addTearDown(reopened.dispose);
+    final latest = (await reopened.read(vibeLibraryProvider.future)).single;
+    expect(latest.name, '暮色温室');
+    expect(latest.tags, ['自然光']);
+    expect(latest.defaultStrength, .37);
+    expect(latest.defaultInfoExtracted, .81);
+    expect(latest.sizeBytes, await lib.fileOf(latest).length());
+  });
+
   test('连着几次写索引:排队落盘,最后一份完整且是最新的', () async {
     writeVibeFile();
     final c = ProviderContainer();

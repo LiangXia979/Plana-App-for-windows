@@ -29,6 +29,9 @@ import '../desktop/desktop_profile_page.dart';
 import '../desktop/desktop_tools_page.dart';
 import '../gallery/gallery_page.dart';
 import '../gallery/gallery_state.dart';
+import '../gallery/temporary_gallery_actions.dart' show TemporaryRecoveryBanner;
+import '../gallery/temporary_gallery_state.dart'
+    show temporaryRecoveryScanProvider;
 import '../gallery/albums/album_models.dart';
 import '../gallery/albums/album_state.dart';
 import '../generate/generate_page.dart';
@@ -42,6 +45,12 @@ import '../profile/profile_page.dart';
 import '../update/update_service.dart';
 import '../update/update_sheet.dart' show showUpdateSheet;
 import 'shell_state.dart';
+import '../../core/platform/session_history.dart';
+import '../../core/platform/windows_diagnostics.dart';
+import '../../core/platform/windows_incident_report.dart';
+import '../../core/ui/recovery_notice_bar.dart';
+import '../profile/widgets/diagnostic_settings.dart'
+    show exportDiagnosticSession;
 import '../../l10n/l10n.dart';
 
 /// 全局骨架:5 tab 底部导航(AI 那格可藏)+ PageView 切页。
@@ -61,17 +70,11 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   late final PageController _pc;
 
-  static const _pages = [
-    GeneratePage(),
-    GalleryPage(),
-    AssistantPage(),
-    InspirationPage(),
-    ProfilePage(),
-  ];
-
   final _toolsKey = GlobalKey(debugLabel: 'Shared desktop tools');
   final _desktopVisited = <int>{kTabCreate};
 
+  WindowsIncidentReport? _interruptedReport;
+  bool _checkingIncident = false;
   Timer? _updateTimer;
   late final ValueNotifier<String?> _saveError;
 
@@ -106,6 +109,28 @@ class _AppShellState extends ConsumerState<AppShell> {
       },
     );
     _scheduleAutoCheck();
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      _checkingIncident = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _offerIncidentReport(),
+      );
+    }
+  }
+
+  Future<void> _offerIncidentReport() async {
+    if (!mounted) return;
+    final service = ref.read(windowsDiagnosticsProvider);
+    WindowsIncidentReport? report;
+    try {
+      report = await service.claimInterruptedSession();
+    } on Exception {
+      // A missing native channel still allows temporary gallery recovery.
+    }
+    if (!mounted) return;
+    setState(() {
+      _checkingIncident = false;
+      _interruptedReport = report;
+    });
   }
 
   /// 出图失败提示正在等状态刷新,这期间不弹新事故提示。
@@ -276,6 +301,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final index = ref.watch(shellIndexProvider);
     final desktop = ref.watch(desktopModeProvider);
+    if (desktop) SessionHistory.current?.observeBuiltTab(shellTabName(index));
     // 导航入口可配置，页面的逻辑下标保持固定：
     // 移动端仍为五页，桌面工具箱追加为第六页，跨页跳转继续使用 kTab*。
     // 只在画底栏和读回点击时做一次映射 —— 把下标也跟着挪的话,
@@ -286,6 +312,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final showTools =
         desktop && ref.watch(themeSettingsProvider.select((t) => t.showTools));
     if (desktop) {
+      ref.watch(temporaryRecoveryScanProvider);
       _desktopVisited.add(index);
       if (_toolsKey.currentState != null) _desktopVisited.add(kTabTools);
       if (!showTools && index == kTabTools) _desktopVisited.add(kTabProfile);
@@ -404,6 +431,35 @@ class _AppShellState extends ConsumerState<AppShell> {
       ref.read(gallerySavedNoticeProvider.notifier).clear();
     });
 
+    final report = _interruptedReport;
+    // The recovery index can finish reading before the Windows session check.
+    // Keep the slot empty until we know which notice comes first.
+    final incidentNotice = report == null
+        ? (_checkingIncident ? const SizedBox.shrink() : null)
+        : RecoveryNoticeBar(
+            key: const ValueKey('interrupted-session-notice'),
+            warning: true,
+            icon: Icons.error_outline,
+            message: context.l10n.interruptedSessionNotice,
+            onDismiss: () => setState(() => _interruptedReport = null),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  setState(() => _interruptedReport = null);
+                  unawaited(
+                    exportDiagnosticSession(
+                      context,
+                      ref,
+                      ref.read(windowsDiagnosticsProvider),
+                      report,
+                    ),
+                  );
+                },
+                child: Text(context.l10n.exportIncidentReport),
+              ),
+            ],
+          );
+
     if (desktop) {
       // Keep visited panes mounted so the tool navigator can move between the
       // navigation and settings in the same frame, including its detail routes.
@@ -411,7 +467,13 @@ class _AppShellState extends ConsumerState<AppShell> {
         Column(
           children: [
             DesktopGuideEntry(active: index == kTabCreate),
-            const Expanded(child: DesktopWorkspace()),
+            Expanded(
+              child: DesktopWorkspace(
+                incidentNotice: index == kTabCreate
+                    ? incidentNotice
+                    : const SizedBox.shrink(),
+              ),
+            ),
           ],
         ),
         const DesktopGalleryPage(),
@@ -529,6 +591,8 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
             const Divider(height: 1),
+            if (index != kTabCreate)
+              incidentNotice ?? const TemporaryRecoveryBanner(),
             Expanded(
               child: IndexedStack(
                 index: index,
@@ -558,14 +622,31 @@ class _AppShellState extends ConsumerState<AppShell> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: PageView(
-          controller: _pc,
-          // 只让程序 animateToPage 驱动;用户横滑一律不吃
-          physics: const NeverScrollableScrollPhysics(),
-          // **不接 onPageChanged**:页面只会跟着索引走,而 animateToPage 途经的
-          // 每一页都会上报一次。写回索引的话,创作 → 灵感会在半路把索引拨成 AI 页
-          // —— 没做过引导的弹出引导;底栏藏了 AI 的,被上面那段拽回创作页。
-          children: _pages,
+        child: Column(
+          children: [
+            if (index != kTabGallery && incidentNotice != null) incidentNotice,
+            Expanded(
+              child: PageView(
+                controller: _pc,
+                // 只让程序 animateToPage 驱动;用户横滑一律不吃
+                physics: const NeverScrollableScrollPhysics(),
+                // **不接 onPageChanged**:页面只会跟着索引走,而 animateToPage 途经的
+                // 每一页都会上报一次。写回索引的话,创作 → 灵感会在半路把索引拨成 AI 页
+                // —— 没做过引导的弹出引导;底栏藏了 AI 的,被上面那段拽回创作页。
+                children: [
+                  const GeneratePage(),
+                  GalleryPage(
+                    incidentNotice: index == kTabGallery
+                        ? incidentNotice
+                        : null,
+                  ),
+                  const AssistantPage(),
+                  const InspirationPage(),
+                  const ProfilePage(),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: NavigationBar(

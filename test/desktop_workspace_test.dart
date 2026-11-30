@@ -779,14 +779,21 @@ void main() {
     final rect = tester.getRect(key('desktop-tag-popover'));
     expect(rect.left, greaterThanOrEqualTo(8));
     expect(rect.right, lessThanOrEqualTo(872));
-    expect(rect.top, closeTo(flow.chipAnchor(1)!.bottom + 8, .01));
+    void expectAtSelectedChip(Rect panel) {
+      final chip = flow.chipAnchor(1)!;
+      expect(panel.height, lessThanOrEqualTo(40));
+      expect(
+        (panel.bottom - chip.top + 6).abs() < .1 ||
+            (panel.top - chip.bottom - 6).abs() < .1,
+        isTrue,
+      );
+    }
+
+    expectAtSelectedChip(rect);
     await screenshot(tester, 'floating-tags-compact');
     tester.view.physicalSize = const Size(1440, 900);
     await tester.pumpAndSettle();
-    expect(
-      tester.getRect(key('desktop-tag-popover')).top,
-      closeTo(flow.chipAnchor(1)!.bottom + 8, .01),
-    );
+    expectAtSelectedChip(tester.getRect(key('desktop-tag-popover')));
     expect(tester.widget<ChipFlowView>(find.byType(ChipFlowView)).selection, {
       0,
       1,

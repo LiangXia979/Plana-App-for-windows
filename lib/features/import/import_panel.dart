@@ -445,6 +445,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       presets,
       _preparedPositive(m),
       _prep(m.negativePrompt),
+      displayModel: _importModel ?? ref.read(generateProvider).params.model,
       hintQt: m.tagHintQt,
       hintUcPreset: m.tagHintUcPreset,
       naiMedium: naiSourceIsV5Medium(m.source),
@@ -970,17 +971,15 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
             final target =
                 (_useModel ? _importModel : null) ??
                 ref.read(generateProvider).params.model;
-            unawaited(
-              ref
-                  .read(promptPresetsProvider.notifier)
-                  .setActive(
-                    remapPromptPresetId(hit.preset.id, presets, target),
-                  ),
-            );
+            ref
+                .read(generateProvider.notifier)
+                .setPromptPreset(
+                  remapPromptPresetId(hit.preset.id, presets, target),
+                );
           }
-          msgs.add('预设 ${hit.preset.name}');
+          msgs.add('预设 ${presetDisplayName(context.l10n, hit.preset)}');
         } else {
-          msgs.add('剥掉 ${hit.preset.name}');
+          msgs.add('剥掉 ${presetDisplayName(context.l10n, hit.preset)}');
         }
       }
     }
@@ -2324,7 +2323,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     final note = hit == null
         ? context.l10n.presetNeedPrompt
         : _presetImport
-        ? '以上文本会从提示词里剥掉,档位切成「${hit.preset.name}」。'
+        ? '以上文本会从提示词里剥掉,档位切成「${presetDisplayName(context.l10n, hit.preset)}」。'
         : '以上文本会从提示词里剥掉,档位保持你现在选的那一档。';
     if (desktop) {
       final preset = hit?.preset;
@@ -2332,7 +2331,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
         scheme,
         title: preset == null
             ? l10nNow.promptPresets
-            : '${l10nNow.promptPresets} · ${preset.name}',
+            : '${l10nNow.promptPresets} · ${presetDisplayName(context.l10n, preset)}',
         selectionLabel: l10nNow.promptPresets,
         selected: on,
         toggle: toggle,

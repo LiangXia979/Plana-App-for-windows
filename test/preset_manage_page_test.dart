@@ -116,6 +116,10 @@ void main() {
   tearDown(() => FilePicker.platform = originalPicker);
 
   Future<void> mount(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1024, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final stores = AppStores.ephemeral();
     stores.workspace.initial = GenerateState.initial().copyWith(
       promptPresetId: 'c',
@@ -280,7 +284,21 @@ void main() {
     'mouse movement reorders immediately without activating or editing',
     (tester) async {
       await mount(tester);
-      final first = tester.getRect(find.byKey(const ValueKey('a')));
+      final card = find.byKey(const ValueKey('prompt-preset-card-a'));
+      final first = tester.getRect(card);
+      final indicator = find.descendant(
+        of: card,
+        matching: find.byIcon(Icons.radio_button_off),
+      );
+      expect(find.byIcon(Icons.drag_indicator), findsNothing);
+      expect(
+        tester.getRect(indicator).left - first.left,
+        lessThanOrEqualTo(16),
+      );
+      expect(
+        tester.getRect(find.text('Alpha')).left,
+        tester.getRect(find.text('+ a')).left,
+      );
       final last = tester.getRect(find.byKey(const ValueKey('c')));
       final pointer = await tester.startGesture(
         first.center,

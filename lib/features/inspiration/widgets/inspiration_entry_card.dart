@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../../core/net/remote_image.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/l10n.dart';
+import '../../desktop/library_controls.dart';
 import '../../generate/widgets/reference_image_preview.dart';
 import '../tag_models.dart';
 import 'prompt_chips.dart';
@@ -317,6 +319,70 @@ class _InspirationPromptDialogState extends State<InspirationPromptDialog> {
   }
 }
 
+Future<void> showInspirationCardMenu(
+  BuildContext context,
+  Offset position, {
+  ValueChanged<InspirationEntryAction>? onMenu,
+  VoidCallback? onBlockCharacter,
+  VoidCallback? onBlockAuthor,
+  String? blockEntryLabel,
+}) async {
+  final l = context.l10n;
+  PopupMenuItem<InspirationEntryAction> item(
+    IconData icon,
+    String label, {
+    InspirationEntryAction? action,
+    VoidCallback? onTap,
+  }) => PopupMenuItem(
+    value: action,
+    onTap: onTap == null
+        ? null
+        : () {
+            if (context.mounted) onTap();
+          },
+    height: 40,
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: context.scheme.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Flexible(child: Text(label)),
+      ],
+    ),
+  );
+  final overlay =
+      Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+  final point = overlay.globalToLocal(position);
+  final chosen = await showMenu<InspirationEntryAction>(
+    context: context,
+    position: RelativeRect.fromSize(point & Size.zero, overlay.size),
+    items: [
+      if (onMenu != null) ...[
+        item(Icons.edit_outlined, l.edit, action: InspirationEntryAction.edit),
+        item(
+          Icons.copy_outlined,
+          l.copyPrompt,
+          action: InspirationEntryAction.copy,
+        ),
+        item(
+          Icons.visibility_outlined,
+          l.viewPrompt,
+          action: InspirationEntryAction.view,
+        ),
+      ],
+      if (onMenu != null && onBlockCharacter != null) const PopupMenuDivider(),
+      if (onBlockCharacter != null)
+        item(
+          Icons.person_off_outlined,
+          blockEntryLabel ?? l.blockOcCharacter,
+          onTap: onBlockCharacter,
+        ),
+      if (onBlockAuthor != null)
+        item(Icons.block_outlined, l.blockOcAuthor, onTap: onBlockAuthor),
+    ],
+  );
+  if (context.mounted && chosen != null) onMenu?.call(chosen);
+}
+
 class InspirationEntryCard extends StatelessWidget {
   const InspirationEntryCard({
     super.key,
@@ -327,9 +393,14 @@ class InspirationEntryCard extends StatelessWidget {
     required this.masked,
     required this.onSelect,
     this.onFavorite,
+    this.selectionNumber,
+    this.showFavoriteBadge = false,
+    this.blocklist = false,
     this.onReveal,
     this.providerDecorator,
     this.onMenu,
+    this.onBlockCharacter,
+    this.onBlockAuthor,
   });
   final TagEntry entry;
   final String? preview;
@@ -337,88 +408,62 @@ class InspirationEntryCard extends StatelessWidget {
   final bool selected, masked;
   final VoidCallback onSelect;
   final VoidCallback? onFavorite, onReveal;
+  final VoidCallback? onBlockCharacter, onBlockAuthor;
+  final int? selectionNumber;
+  final bool showFavoriteBadge;
+  final bool blocklist;
   final RemoteImageProviderDecorator? providerDecorator;
   final ValueChanged<InspirationEntryAction>? onMenu;
 
   static double extent(
     TagCategoryDef category,
     double width,
-    TextScaler scale,
-  ) {
+    TextScaler scale, {
+    bool blocklist = false,
+  }) {
     final aspect = category.hasPreview
         ? math.max(kInspirationPortraitCardAspect, category.previewAspect)
         : 1.5;
     return math.max(category.hasPreview ? 56.0 : 98.0, width / aspect) +
-        25 +
-        scale.scale(32);
-  }
-
-  List<PopupMenuEntry<InspirationEntryAction>> _menuItems(
-    BuildContext context,
-  ) {
-    final scheme = context.scheme;
-    final actions = [
-      (InspirationEntryAction.edit, Icons.edit_outlined, context.l10n.edit),
-      (
-        InspirationEntryAction.copy,
-        Icons.copy_outlined,
-        context.l10n.copyPrompt,
-      ),
-      (
-        InspirationEntryAction.view,
-        Icons.visibility_outlined,
-        context.l10n.viewPrompt,
-      ),
-    ];
-    return [
-      for (final (action, icon, label) in actions)
-        PopupMenuItem(
-          value: action,
-          height: 40,
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 10),
-              Text(label),
-            ],
-          ),
-        ),
-    ];
-  }
-
-  Future<void> _openMenuAt(BuildContext context, Offset position) async {
-    final overlay =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final point = overlay.globalToLocal(position);
-    final action = await showMenu<InspirationEntryAction>(
-      context: context,
-      position: RelativeRect.fromSize(point & Size.zero, overlay.size),
-      items: _menuItems(context),
-    );
-    if (context.mounted && action != null) onMenu?.call(action);
+        (blocklist ? 16 + scale.scale(20) : 25 + scale.scale(32));
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final tags = entry.tags;
-    final previewTags = [...tags.take(2), if (tags.length > 2) '…'].join(' · ');
-    return Material(
+    final blocked = blocklist && selected;
+    final art = tagCategoryDef(entry.category).hasPreview
+        ? TagCardPreview(
+            name: entry.name,
+            url: preview,
+            mosaic: masked,
+            alignment: entry.category == TagCategory.character
+                ? Alignment.topCenter
+                : Alignment.center,
+            decodeWidth: width,
+            providerDecorator: providerDecorator,
+          )
+        : TagTextPreview(
+            text: entry.positive,
+            padding: const EdgeInsets.fromLTRB(10, 37, 10, 6),
+          );
+    return LibraryCardSurface(
       key: ValueKey('inspiration-card-${entry.id}'),
-      color: scheme.surfaceContainerLowest,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: selected ? scheme.primary : scheme.outlineVariant,
-          width: selected ? 2 : 1,
-        ),
-      ),
+      selected: selected,
       child: InkWell(
         onTap: onSelect,
         onSecondaryTapDown: onMenu == null
             ? null
-            : (details) => _openMenuAt(context, details.globalPosition),
+            : (details) => showInspirationCardMenu(
+                context,
+                details.globalPosition,
+                onMenu: onMenu,
+                onBlockCharacter: onBlockCharacter,
+                onBlockAuthor: onBlockAuthor,
+                blockEntryLabel: entry.category == TagCategory.artist
+                    ? context.l10n.blockPublicStyle
+                    : null,
+              ),
         onLongPress: onMenu == null
             ? null
             : () => onMenu!(InspirationEntryAction.view),
@@ -429,23 +474,41 @@ class InspirationEntryCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (tagCategoryDef(entry.category).hasPreview)
-                    TagCardPreview(
-                      name: entry.name,
-                      url: preview,
-                      mosaic: masked,
-                      alignment: entry.category == TagCategory.character
-                          ? Alignment.topCenter
-                          : Alignment.center,
-                      decodeWidth: width,
-                      providerDecorator: providerDecorator,
-                    )
-                  else
-                    TagTextPreview(
-                      text: entry.positive,
-                      padding: const EdgeInsets.fromLTRB(10, 37, 10, 6),
+                  if (blocked) ...[
+                    ClipRect(
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: 7,
+                          sigmaY: 7,
+                          tileMode: TileMode.clamp,
+                        ),
+                        child: art,
+                      ),
                     ),
-                  if (masked)
+                    ColoredBox(color: scheme.surface.withValues(alpha: .55)),
+                    Center(
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: scheme.surfaceContainerLowest,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            context.l10n.blocklistBlocked,
+                            style: context.texts.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else
+                    art,
+                  if (masked && !blocked)
                     Center(
                       child: Tooltip(
                         message: context.l10n.desktopClickToShowOriginal,
@@ -468,7 +531,9 @@ class InspirationEntryCard extends StatelessWidget {
                       checked: selected,
                       child: IconButton(
                         key: ValueKey('inspiration-select-${entry.id}'),
-                        tooltip: selected
+                        tooltip: blocklist
+                            ? entry.name
+                            : selected
                             ? context.l10n.clearSelection
                             : context.l10n.sidebarPickEntry,
                         onPressed: onSelect,
@@ -478,29 +543,9 @@ class InspirationEntryCard extends StatelessWidget {
                           padding: EdgeInsets.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        icon: Container(
-                          width: 22,
-                          height: 22,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: selected
-                                ? scheme.primary
-                                : scheme.scrim.withValues(alpha: .30),
-                            border: Border.all(
-                              color: scheme.surfaceContainerLowest.withValues(
-                                alpha: .9,
-                              ),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: selected
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  size: 16,
-                                  color: scheme.onPrimary,
-                                )
-                              : null,
+                        icon: LibrarySelectionMark(
+                          selected: selected,
+                          number: selectionNumber,
                         ),
                       ),
                     ),
@@ -533,79 +578,113 @@ class InspirationEntryCard extends StatelessWidget {
                           size: 18,
                         ),
                       ),
+                    )
+                  else if (showFavoriteBadge && entry.isFavorite)
+                    Positioned(
+                      top: 7,
+                      right: 7,
+                      child: Tooltip(
+                        message: context.l10n.favorites,
+                        child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: scheme.surfaceContainerLowest,
+                          child: Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: scheme.primary,
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(9, 6, 7, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.texts.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: tags.isEmpty
-                            ? const SizedBox.shrink()
-                            : Tooltip(
-                                message: tags.join(' · '),
-                                child: Text(
-                                  previewTags,
-                                  key: ValueKey('inspiration-tags-${entry.id}'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.texts.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
+            ColoredBox(
+              color: selectionNumber != null || blocked
+                  ? scheme.primary.withValues(alpha: .07)
+                  : Colors.transparent,
+              child: blocklist
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
-                      if (onMenu != null)
-                        PopupMenuButton<InspirationEntryAction>(
-                          key: ValueKey('inspiration-menu-${entry.id}'),
-                          tooltip: context.l10n.sidebarEntryMenu,
-                          position: PopupMenuPosition.under,
-                          onSelected: onMenu,
-                          itemBuilder: _menuItems,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (width >= 100)
-                                  Text(
-                                    context.l10n.sidebarEntryMenu,
-                                    style: context.texts.labelSmall?.copyWith(
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                Icon(
-                                  Icons.expand_more,
-                                  size: 15,
-                                  color: scheme.primary,
-                                ),
-                              ],
-                            ),
-                          ),
+                      child: Text(
+                        entry.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                    ],
-                  ),
-                ],
-              ),
+                      ),
+                    )
+                  : InspirationCardCaption(
+                      name: entry.name,
+                      tags: entry.tags,
+                      entryId: entry.id,
+                    ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Every cover ends at the same height, including entries without tags.
+class InspirationCardCaption extends StatelessWidget {
+  const InspirationCardCaption({
+    super.key,
+    required this.name,
+    this.tags = const [],
+    this.entryId,
+  });
+  final String name;
+  final List<String> tags;
+  final String? entryId;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleStyle = context.texts.titleSmall!.copyWith(
+      fontWeight: FontWeight.w700,
+    );
+    final tagStyle = context.texts.labelSmall!.copyWith(
+      color: context.scheme.onSurfaceVariant,
+    );
+    final label = tags.join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(9, 6, 7, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle,
+            strutStyle: StrutStyle.fromTextStyle(
+              titleStyle,
+              forceStrutHeight: true,
+            ),
+          ),
+          Tooltip(
+            message: label,
+            child: Text(
+              label.isEmpty ? ' ' : label,
+              key: entryId == null
+                  ? null
+                  : ValueKey('inspiration-tags-$entryId'),
+              semanticsLabel: label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tagStyle,
+              strutStyle: StrutStyle.fromTextStyle(
+                tagStyle,
+                forceStrutHeight: true,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

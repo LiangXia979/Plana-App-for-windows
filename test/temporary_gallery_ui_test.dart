@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
@@ -20,6 +21,7 @@ import 'package:plana_app/features/gallery/temporary_gallery_state.dart';
 import 'package:plana_app/features/profile/appearance_page.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'support/desktop_capture.dart';
 import 'support/pump_until.dart';
 
@@ -96,6 +98,108 @@ void main() {
     );
   }
 
+  final recoveryBar = find.byKey(const ValueKey('temporary-recovery-notice'));
+
+  Future<void> restorePreviousCanvases(WidgetTester t) async {
+    await generate(t, 1);
+    await generate(t, 2, canvas: 'other', name: '其他');
+    await pumpUntilComplete(t, stores.temporaryGallery.abandon());
+    c.read(temporaryOptionsProvider.notifier).choose('canvas1', true);
+    await mount(
+      t,
+      const GalleryPage(desktop: true, libraryControl: DesktopLibraryButton()),
+    );
+    await pumpUntil(t, () => recoveryBar.evaluate().isNotEmpty);
+    expect(stores.temporaryGallery.recoveryNoticeCount, 2);
+  }
+
+  testWidgets(
+    'recovery stays after failed, cancelled or partial exports and closes after a complete ZIP',
+    (t) async {
+      await restorePreviousCanvases(t);
+      final store = stores.temporaryGallery;
+      final pack = find.descendant(
+        of: recoveryBar,
+        matching: find.text('打包 ZIP'),
+      );
+      final directory = c.read(desktopSaveDirectoryProvider.notifier);
+      final root = stores.prefs.supportDirectory;
+      await pumpUntilComplete(
+        t,
+        directory.select('${root.path}/missing-output'),
+      );
+      await t.tap(pack);
+      await pumpUntil(
+        t,
+        () => find.textContaining('单独保存文件夹不存在').evaluate().isNotEmpty,
+      );
+      expect(pack, findsOneWidget);
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
+
+      final output = (await t.runAsync(
+        () => root.createTemp('recovery-zip-'),
+      ))!;
+      await pumpUntilComplete(t, directory.select(output.path));
+      final gate = Completer<void>();
+      final waiting = store.withFiles(() => gate.future);
+      await t.tap(pack);
+      await pumpUntil(t, () => find.text('取消打包').evaluate().isNotEmpty);
+      await t.tap(find.text('取消打包'));
+      gate.complete();
+      await pumpUntilComplete(t, waiting);
+      await pumpUntil(t, () => find.text('正在打包 ZIP').evaluate().isEmpty);
+      expect(store.recoveryNoticeCount, 2);
+      expect(output.listSync().whereType<File>(), isEmpty);
+      final footer = find.byKey(const ValueKey('temporary-film-zip'));
+      await t.tap(footer);
+      int zipCount() => output
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.zip'))
+          .length;
+      await pumpUntil(
+        t,
+        () => zipCount() == 1 && find.text('正在打包 ZIP').evaluate().isEmpty,
+      );
+      expect(
+        pack,
+        findsOneWidget,
+        reason: 'The second canvas was outside this ZIP',
+      );
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
+      await t.tap(pack);
+      await pumpUntil(t, () => recoveryBar.evaluate().isEmpty);
+      expect(zipCount(), 3);
+      expect(store.recoveredImages('canvas1'), hasLength(1));
+      expect(store.recoveredImages('other'), hasLength(1));
+      expect(footer, findsOneWidget);
+      await finish(t);
+    },
+  );
+  testWidgets(
+    'closing the temporary recovery notice keeps originals and survives switching libraries',
+    (t) async {
+      await restorePreviousCanvases(t);
+      final store = stores.temporaryGallery;
+      final image = store.recoveredImages('canvas1').single;
+      await t.tap(
+        find.descendant(of: recoveryBar, matching: find.byIcon(Icons.close)),
+      );
+      await t.pumpAndSettle();
+      final options = c.read(temporaryOptionsProvider.notifier);
+      options.choose('canvas1', false);
+      await t.pumpAndSettle();
+      options.choose('canvas1', true);
+      await t.pumpAndSettle();
+      expect(recoveryBar, findsNothing);
+      expect(store.recoveredImages('other'), hasLength(1));
+      expect((await t.runAsync(() => stores.gallery.readImage(image.id))), png);
+      expect(find.byKey(ValueKey('history-thumb-${image.id}')), findsOneWidget);
+      await finish(t);
+    },
+  );
   testWidgets(
     'temporary batch selects across the initial history limit and scopes files to the source canvas',
     (t) async {
@@ -133,13 +237,38 @@ void main() {
       );
       Future<void> pick() async {
         final menu = key('temporary-batch-menu');
-        await pumpUntil(t, () => t.widget<PopupMenuButton<bool>>(menu).enabled);
+        await pumpUntil(
+          t,
+          () => t.widget<OutlinedButton>(menu).onPressed != null,
+        );
         await t.tap(menu);
         await t.pumpAndSettle();
         await t.tap(find.text('多选挑图批量处理…'));
         await t.pumpAndSettle();
       }
 
+      final trigger = key('temporary-batch-menu'),
+          wholeZip = key('temporary-film-zip');
+      expect(t.getRect(wholeZip).right, lessThan(t.getRect(trigger).left));
+      expect(
+        t
+            .widgetList<Text>(
+              find.descendant(of: trigger, matching: find.byType(Text)),
+            )
+            .map((label) => label.data),
+        ['批量处理'],
+      );
+      await t.tap(trigger);
+      await t.pumpAndSettle();
+      final panel = t.getRect(key('desktop-popover'));
+      expect(panel.bottom, lessThan(t.getRect(trigger).top));
+      expect(panel.left, closeTo(t.getRect(trigger).left, 1));
+      expect(find.text('临时图库批量操作 · 当前画布 3 张'), findsOneWidget);
+      expect(find.text('2 张未收录'), findsOneWidget);
+      await captureDesktop(t, capture, 'temporary-batch-popover');
+      await t.tapAt(const Offset(4, 4));
+      await t.pumpAndSettle();
+      expect(key('temporary-batch-bar'), findsNothing);
       await pick();
       expect(find.text('已选 2 / 3 张'), findsOneWidget);
       final displayed = stores.temporaryGallery.selected('canvas1');
@@ -211,6 +340,15 @@ void main() {
         ),
         isFalse,
       );
+      await t.tap(trigger);
+      await t.pumpAndSettle();
+      expect(find.text('0 张未收录'), findsOneWidget);
+      final all = find
+          .ancestor(of: find.text('0 张未收录'), matching: find.byType(InkWell))
+          .first;
+      expect(t.widget<InkWell>(all).onTap, isNull);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
       await pick();
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
@@ -339,6 +477,28 @@ void main() {
         find.descendant(of: saved, matching: find.byType(Switch)),
         findsOneWidget,
       );
+      await Scrollable.ensureVisible(t.element(saved), alignment: .14);
+      await t.pumpAndSettle();
+      final curve = find.byKey(const ValueKey('gallery-drag-feel'));
+      await t.ensureVisible(curve);
+      final curveButton = t.widget<SegmentedButton<GalleryDragFeel>>(curve);
+      for (final label in ['保留最近', '每次询问', '自定义']) {
+        final options = find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate((w) => w is SegmentedButton),
+        );
+        final group = t.widget<SegmentedButton>(options.first);
+        expect(
+          group.style?.side?.resolve({}),
+          curveButton.style?.side?.resolve({}),
+          reason: label,
+        );
+        expect(
+          group.style?.side?.resolve({WidgetState.selected}),
+          curveButton.style?.side?.resolve({WidgetState.selected}),
+          reason: label,
+        );
+      }
       await Scrollable.ensureVisible(t.element(saved), alignment: .14);
       await t.pumpAndSettle();
       await captureDesktop(t, capture, 'temporary-gallery-settings');

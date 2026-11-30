@@ -124,4 +124,22 @@ class PublicTagBlocks extends Notifier<Map<TagCategory, PublicTagRule>> {
           }),
         );
   }
+
+  Future<void> blockEntry(TagEntry entry) {
+    final cat = entry.category;
+    final rule = state[cat] ?? const PublicTagRule();
+    return save({
+      ...state,
+      cat: rule.selectItems([entry], true),
+    });
+  }
+
+  Future<void> blockAuthor(
+    TagCategory cat,
+    String author,
+    Iterable<TagEntry> catalog,
+  ) {
+    final rule = state[cat] ?? const PublicTagRule();
+    return save({...state, cat: rule.selectAuthor(author, catalog, true)});
+  }
 }

@@ -18,6 +18,8 @@
 /// 之后就能直接接上。
 library;
 
+import '../platform/diagnostic_operation.dart';
+import '../net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpClient;
@@ -199,105 +201,127 @@ Stream<AgentEvent> streamAgentPrompt({
           })
           ..bodyBytes = utf8.encode(jsonEncode(body));
 
-    final http.StreamedResponse resp;
-    try {
-      resp = await client.send(req).timeout(idleTimeout);
-    } on TimeoutException {
-      throw BackendException('等了 ${idleTimeout.inSeconds} 秒没等到回复,可能是上游堵了');
-    } on BackendException {
-      rethrow;
-    } catch (_) {
-      throw BackendException('无法连接后端,请检查地址与网络');
-    }
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      // 错误响应是普通 JSON(FastAPI 的 {"detail": ...}),不是事件流。
-      final body = await resp.stream.bytesToString();
-      var detail = '请求失败(${resp.statusCode})';
+    final diagnostic = DiagnosticOperation(
+      DiagnosticKind.assistantLegacy,
+      route: diagnosticRouteFor(req.url),
+    );
+    yield* diagnostic.trackStream<AgentEvent>(() async* {
+      final http.StreamedResponse resp;
       try {
-        final j = jsonDecode(body);
-        if (j is Map && j['detail'] is String) detail = j['detail'] as String;
-      } catch (_) {}
-      throw BackendException(detail, status: resp.statusCode);
-    }
+        resp = await client.send(req).timeout(idleTimeout);
+      } on TimeoutException catch (error) {
+        diagnostic.fail(error);
+        throw BackendException('等了 ${idleTimeout.inSeconds} 秒没等到回复,可能是上游堵了');
+      } on BackendException {
+        rethrow;
+      } catch (error) {
+        diagnostic.fail(error);
+        throw BackendException('无法连接后端,请检查地址与网络');
+      }
 
-    // 一帧 = 若干行 + 一个空行。`event:` 定类型,`data:` 装 JSON。
-    var event = '';
-    final data = StringBuffer();
+      diagnostic.headers(resp.statusCode);
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        // 错误响应是普通 JSON(FastAPI 的 {"detail": ...}),不是事件流。
+        final body = await resp.stream.bytesToString();
+        var detail = '请求失败(${resp.statusCode})';
+        try {
+          final j = jsonDecode(body);
+          if (j is Map && j['detail'] is String) detail = j['detail'] as String;
+        } catch (_) {}
+        throw BackendException(detail, status: resp.statusCode);
+      }
 
-    final lines = resp.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .timeout(
-          idleTimeout,
-          onTimeout: (sink) => sink.addError(
-            BackendException('等了 ${idleTimeout.inSeconds} 秒没等到回复,可能是上游堵了'),
-          ),
-        );
+      // 一帧 = 若干行 + 一个空行。`event:` 定类型,`data:` 装 JSON。
+      var event = '';
+      final data = StringBuffer();
 
-    await for (final line in lines) {
-      if (line.isNotEmpty) {
-        if (line.startsWith('event:')) {
-          event = line.substring(6).trim();
-        } else if (line.startsWith('data:')) {
-          // 同一帧的多条 data 行按 SSE 规范用换行拼接(服务端目前只发一条)。
-          if (data.isNotEmpty) data.write('\n');
-          data.write(line.substring(5).trim());
+      final lines = resp.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(
+            idleTimeout,
+            onTimeout: (sink) {
+              diagnostic.end(DiagnosticOutcome.timeout);
+              sink.addError(
+                BackendException('等了 ${idleTimeout.inSeconds} 秒没等到回复,可能是上游堵了'),
+              );
+            },
+          );
+
+      await for (final line in lines) {
+        if (line.isNotEmpty) {
+          if (line.startsWith('event:')) {
+            event = line.substring(6).trim();
+          } else if (line.startsWith('data:')) {
+            // 同一帧的多条 data 行按 SSE 规范用换行拼接(服务端目前只发一条)。
+            if (data.isNotEmpty) data.write('\n');
+            data.write(line.substring(5).trim());
+          }
+          continue;
         }
-        continue;
+
+        // 空行 = 帧结束。
+        final raw = data.toString();
+        final name = event;
+        event = '';
+        data.clear();
+        if (name.isEmpty) continue;
+
+        diagnostic.firstEvent();
+        Object? payload;
+        try {
+          payload = jsonDecode(raw);
+        } catch (_) {
+          diagnostic.malformedFrames++;
+          payload = null;
+        }
+        onEvent?.call(name, payload ?? raw);
+        final map = payload is Map<String, dynamic>
+            ? payload
+            : const <String, dynamic>{};
+
+        switch (name) {
+          case 'tool_call':
+            yield AgentToolCall(
+              map['name']?.toString() ?? '',
+              map['arguments'] is Map<String, dynamic>
+                  ? map['arguments'] as Map<String, dynamic>
+                  : const {},
+            );
+          case 'tool_result':
+            yield AgentToolResult(
+              map['name']?.toString() ?? '',
+              map['summary']?.toString() ?? '',
+            );
+          case 'degraded':
+            yield const AgentDegraded();
+          case 'error':
+            diagnostic.end(DiagnosticOutcome.remoteError);
+            throw BackendException(
+              map['message']?.toString().trim().isNotEmpty == true
+                  ? map['message'].toString().trim()
+                  : 'AI 这轮没跑起来',
+            );
+          case 'final':
+            final result = AgentDone(
+              decodeFinal?.call(map) ??
+                  AgentResult.fromJson(map, recoverBlocks: recoverBlocks),
+            );
+            diagnostic.end(
+              payload is Map
+                  ? DiagnosticOutcome.ok
+                  : DiagnosticOutcome.malformed,
+            );
+            yield result;
+            return; // final 之后服务端就关流了,不必再等
+        }
       }
 
-      // 空行 = 帧结束。
-      final raw = data.toString();
-      final name = event;
-      event = '';
-      data.clear();
-      if (name.isEmpty) continue;
-
-      Object? payload;
-      try {
-        payload = jsonDecode(raw);
-      } catch (_) {
-        payload = null;
-      }
-      onEvent?.call(name, payload ?? raw);
-      final map = payload is Map<String, dynamic>
-          ? payload
-          : const <String, dynamic>{};
-
-      switch (name) {
-        case 'tool_call':
-          yield AgentToolCall(
-            map['name']?.toString() ?? '',
-            map['arguments'] is Map<String, dynamic>
-                ? map['arguments'] as Map<String, dynamic>
-                : const {},
-          );
-        case 'tool_result':
-          yield AgentToolResult(
-            map['name']?.toString() ?? '',
-            map['summary']?.toString() ?? '',
-          );
-        case 'degraded':
-          yield const AgentDegraded();
-        case 'error':
-          throw BackendException(
-            map['message']?.toString().trim().isNotEmpty == true
-                ? map['message'].toString().trim()
-                : 'AI 这轮没跑起来',
-          );
-        case 'final':
-          yield AgentDone(
-            decodeFinal?.call(map) ??
-                AgentResult.fromJson(map, recoverBlocks: recoverBlocks),
-          );
-          return; // final 之后服务端就关流了,不必再等
-      }
-    }
-
-    // 流自己结束却没给过 final:服务端中途断了。当失败处理,不能让调用方
-    // 以为「跑完了但什么都没改」—— 那会把一次失败伪装成一次闲聊。
-    throw BackendException('AI 这轮没跑完就断了,再试一次');
+      // 流自己结束却没给过 final:服务端中途断了。当失败处理,不能让调用方
+      // 以为「跑完了但什么都没改」—— 那会把一次失败伪装成一次闲聊。
+      diagnostic.end(DiagnosticOutcome.interrupted);
+      throw BackendException('AI 这轮没跑完就断了,再试一次');
+    });
   } finally {
     client.close();
   }

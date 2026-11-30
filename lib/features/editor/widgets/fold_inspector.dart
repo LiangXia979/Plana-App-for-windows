@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../inspiration/tag_library.dart';
 import '../../inspiration/tag_models.dart';
-import '../data/suggestions.dart';
 import '../data/tag_completion.dart';
 import '../editor_models.dart';
 import '../editor_settings.dart';
@@ -210,10 +209,10 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
 
   Widget _memberPanel(Tok tok, EditorSettings settings) => TagPanel(
     key: const ValueKey('fold-member-actions'),
-    strip: widget.sidebar ? DesktopTagStrip.member : null,
+    member: widget.sidebar,
+    showMenuButton: !widget.sidebar,
     tapGroupId: widget.tapGroupId,
     tok: tok,
-    count: countOf(tok.name),
     related: _related,
     weightStep: settings.weightStep,
     onWrap: (up) =>
@@ -265,20 +264,6 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
     );
     final mult = tokens.isEmpty || mixed ? 1.0 : tokens.first.effMult;
     final disabled = allFoldMembersDisabled(tokens);
-    final blockTok = Tok(
-      segStart: 0,
-      segEnd: _name.length,
-      coreStart: 0,
-      coreEnd: _name.length,
-      innerStart: 0,
-      innerEnd: _name.length,
-      nameStart: 0,
-      nameEnd: _name.length,
-      braceLevel: 0,
-      numMult: mult,
-      disabled: disabled,
-      name: '#$_name',
-    );
     void whole(String Function(String, int, int) edit) {
       if (tokens.isEmpty) return;
       _change(
@@ -326,6 +311,9 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
             yieldToControlDrag: true,
             tapGroupId: widget.tapGroupId,
             visible: _selected != null && !_cursorDragging,
+            placement: DesktopPopoverPlacement.token,
+            panelWidth: 270,
+            scrollPanel: false,
             anchor: () => _fieldKey.currentState?.selectionAnchor(),
             anchorRevision: _anchorRevision,
             onDismiss: () => setState(() => _selected = null),
@@ -334,20 +322,6 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
                 : _memberPanel(_selected!, settings),
             child: field,
           );
-    final footer = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 8),
-        Text(
-          l10nNow.desktopClickTextToEditItTheControlsBelow,
-          style: context.texts.labelSmall!.copyWith(
-            color: context.scheme.outline,
-          ),
-        ),
-        const Divider(),
-      ],
-    );
     return Focus(
       onKeyEvent: (_, event) {
         if (event is KeyDownEvent &&
@@ -361,70 +335,23 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
         }
         return KeyEventResult.ignored;
       },
-      child: widget.sidebar
-          ? _sidebarPanel(
-              context,
-              state,
-              link,
-              tokens,
-              settings,
-              field,
-              sides,
-              mult: mult,
-              mixed: mixed,
-              disabled: disabled,
-              whole: whole,
-            )
-          : TagPanel(
-              key: const ValueKey('fold-inspector'),
-              tok: blockTok,
-              titleSpan: foldLabelSpan(
-                _name,
-                foldIconsOf(state.foldLinks)[_name],
-                hash: true,
-              ),
-              count: null,
-              related: const [],
-              showWiki: false,
-              copyText: _controller.text,
-              content: content,
-              contentHeader: Align(
-                alignment: Alignment.centerRight,
-                child: sides,
-              ),
-              contentFooter: footer,
-              constrainContent: true,
-              expandContent: widget.fullscreen,
-              temporaryInspiration: link?.temporaryCategory != null,
-              onFullscreen: widget.fullscreen ? null : _openFullscreen,
-              onEditInspiration: widget.onEditInspiration == null
-                  ? null
-                  : () {
-                      final name = _name;
-                      if (widget.fullscreen) widget.onClose();
-                      widget.onEditInspiration!(name);
-                    },
-              mixedWeight: mixed,
-              weightStep: settings.weightStep,
-              onWrap: (up) => whole(
-                (text, first, last) => batchWrap(text, first, last, up: up),
-              ),
-              onSetMult: (mult) => whole(
-                (text, first, last) => batchSetMult(text, first, last, mult),
-              ),
-              onClear: () => whole(batchClearWeight),
-              onToggleDisabled: () => whole(
-                (text, first, last) =>
-                    batchSetDisabled(text, first, last, !disabled),
-              ),
-              onDelete: widget.onDelete,
-              onClose: widget.onClose,
-              onAddRelated: (_) {},
-            ),
+      child: _blockPanel(
+        context,
+        state,
+        link,
+        tokens,
+        settings,
+        content,
+        sides,
+        mult: mult,
+        mixed: mixed,
+        disabled: disabled,
+        whole: whole,
+      ),
     );
   }
 
-  Widget _sidebarPanel(
+  Widget _blockPanel(
     BuildContext context,
     EditorState state,
     PromptFoldLink? link,
@@ -512,13 +439,17 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
                       label: link?.temporaryCategory != null
                           ? l10n.saveSelectionAsInspiration
                           : l10n.editInspirationBlock,
-                      onPressed: () => edit(_name),
+                      onPressed: () {
+                        if (widget.fullscreen) widget.onClose();
+                        edit(_name);
+                      },
                     ),
-                  DesktopTagAction(
-                    icon: Icons.open_in_full,
-                    label: l10n.desktopOpenFullScreenPromptEditor,
-                    onPressed: _openFullscreen,
-                  ),
+                  if (!widget.fullscreen)
+                    DesktopTagAction(
+                      icon: Icons.open_in_full,
+                      label: l10n.desktopOpenFullScreenPromptEditor,
+                      onPressed: _openFullscreen,
+                    ),
                   DesktopTagAction(
                     icon: Icons.content_copy,
                     label: l10n.copy,
@@ -602,27 +533,30 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
               ),
               const Divider(height: 1),
               Flexible(
+                fit: widget.fullscreen ? FlexFit.tight : FlexFit.loose,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                   child: field,
                 ),
               ),
-              const Divider(height: 1),
-              SizedBox(
-                height: 38 * MediaQuery.textScalerOf(context).scale(14) / 14,
-                child: action == null
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            l10n.selectBlockTag,
-                            style: context.texts.bodySmall,
+              if (widget.sidebar) ...[
+                const Divider(height: 1),
+                SizedBox(
+                  height: 38 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                  child: action == null
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              l10n.selectBlockTag,
+                              style: context.texts.bodySmall,
+                            ),
                           ),
-                        ),
-                      )
-                    : _memberPanel(action, settings),
-              ),
+                        )
+                      : _memberPanel(action, settings),
+                ),
+              ],
               const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -636,7 +570,16 @@ class _FoldInspectorState extends ConsumerState<FoldInspector> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       spacing: 4,
-                      children: wholeButtons,
+                      children: [
+                        ...wholeButtons,
+                        if (!widget.sidebar)
+                          DesktopTagAction(
+                            icon: Icons.delete_outline,
+                            label: l10n.delete,
+                            color: scheme.error,
+                            onPressed: widget.onDelete,
+                          ),
+                      ],
                     ),
                   ),
                 ),

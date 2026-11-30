@@ -8,6 +8,10 @@ import 'package:http/testing.dart';
 import 'package:plana_app/core/net/nai_chat_compat.dart';
 import 'package:plana_app/core/net/nai_client.dart';
 import 'package:plana_app/core/net/nai_endpoint.dart';
+import 'package:plana_app/core/platform/generation_trace.dart';
+import 'package:plana_app/core/platform/session_history.dart';
+
+enum _Result { done }
 
 Map<String, dynamic> _body({
   String action = 'generate',
@@ -351,13 +355,48 @@ void main() {
     expect(client.streams, isFalse);
     await expectLater(client.subscription('tok'), throwsA(isA<NaiException>()));
 
+    final dir = Directory.systemTemp.createTempSync('plana-chat-trace-');
+    const id = '134371441230000000-643';
+    SessionHistory.current = SessionHistory(dir, id);
+    addTearDown(() {
+      SessionHistory.current = null;
+      dir.deleteSync(recursive: true);
+    });
     await HttpOverrides.runWithHttpOverrides(() async {
-      final frames = await client
-          .generateImageStream(token: 'tok', body: _body())
-          .toList();
-      expect(frames.single.isFinal, isTrue);
-      expect(frames.single.bytes, png);
-      expect(_content(got!)['prompt'], '1girl');
+      await GenerationTrace.run(() async {
+        final frames = await client
+            .generateImageStream(
+              token: 'tok',
+              body: _body(
+                action: 'img2img',
+                extra: {
+                  'image': 'private-img-canary',
+                  'director_reference_images': ['private-ref-canary'],
+                },
+              ),
+            )
+            .toList();
+        expect(frames.single.isFinal, isTrue);
+        expect(frames.single.bytes, png);
+        expect(_content(got!)['prompt'], '1girl');
+        return _Result.done;
+      });
+      final log = File('${dir.path}/$id.events').readAsStringSync();
+      final events = const LineSplitter()
+          .convert(log)
+          .map((s) => jsonDecode(s) as Map);
+      final sent = events.singleWhere(
+        (e) => e['event'] == 'generation-request',
+      );
+      expect(
+        (sent['transport'], sent['img2img'], sent['references']),
+        ('chat', true, 1),
+      );
+      expect(
+        events.singleWhere((e) => e['event'] == 'generation-response')['http'],
+        200,
+      );
+      expect(log, isNot(contains('private-')));
 
       await expectLater(
         client.generateImage(

@@ -1,3 +1,5 @@
+import '../../l10n/l10n.dart';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -79,7 +81,9 @@ class _ExpandEdgeInputState extends State<ExpandEdgeInput> {
       child: IconButton(
         key: ValueKey('expand-${widget.side}-${up ? 'increase' : 'decrease'}'),
         padding: EdgeInsets.zero,
-        tooltip: '${widget.label}${up ? '增加' : '减少'} 64 像素',
+        tooltip: up
+            ? context.l10n.expandEdgeMore(widget.label)
+            : context.l10n.expandEdgeLess(widget.label),
         onPressed: () => _step(up ? 1 : -1),
         icon: Icon(
           up ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,

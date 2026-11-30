@@ -79,7 +79,7 @@ class PromptFullscreenButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return IconButton(
-      tooltip: l10nNow.desktopOpenFullScreenPromptEditor,
+      tooltip: context.l10n.desktopOpenFullScreenPromptEditor,
       icon: const Icon(Icons.open_in_full, size: 16),
       constraints: const BoxConstraints.tightFor(width: 26, height: 32),
       padding: EdgeInsets.zero,

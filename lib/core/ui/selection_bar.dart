@@ -23,6 +23,7 @@ class SelectionBar extends StatelessWidget {
     this.actions = const [],
     this.destructive,
     this.safeArea = true,
+    this.floatingCount,
   });
 
   /// 展开条件。一般是「选中数 > 0」,但页面若有「退出即丢弃」的语义,
@@ -45,9 +46,21 @@ class SelectionBar extends StatelessWidget {
   /// 独立路由页要自己垫底部安全区;shell 内的 tab 页由导航栏兜着,传 false。
   final bool safeArea;
 
+  final int? floatingCount;
+
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    if (floatingCount case final n?) {
+      return visible
+          ? LibrarySelectionDock(
+              count: n,
+              onClear: onClear,
+              primary: primary,
+              actions: [...actions, ?destructive],
+            )
+          : const SizedBox.shrink();
+    }
     final firstRow = actions.isNotEmpty || destructive != null;
     Widget content = Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -100,6 +113,67 @@ class SelectionBar extends StatelessWidget {
   }
 }
 
+/// An intrinsic-width action bar. Wrap keeps every action reachable in a narrow window.
+class LibrarySelectionDock extends StatelessWidget {
+  const LibrarySelectionDock({
+    super.key,
+    required this.count,
+    required this.onClear,
+    required this.primary,
+    this.actions = const [],
+  });
+
+  final int count;
+  final VoidCallback? onClear;
+  final Widget primary;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: Material(
+          elevation: 5,
+          shadowColor: theme.colorScheme.shadow.withValues(alpha: .24),
+          color: theme.colorScheme.surfaceContainerLowest,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  context.l10n.selectedItems(count),
+                  style: theme.textTheme.labelLarge,
+                ),
+                const SizedBox(height: 16, child: VerticalDivider(width: 10)),
+                OutlinedButton(
+                  onPressed: onClear,
+                  child: Text(context.l10n.clearSelection),
+                ),
+                ...actions,
+                primary,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 底栏两个大按钮的统一高度与圆角。
 const double kSelectionActionHeight = 48;
 const double kSelectionActionRadius = 24;
@@ -119,12 +193,14 @@ class SelectionPill extends StatelessWidget {
     required this.icon,
     required this.label,
     this.color,
+    this.rounded = false,
     this.onTap,
   });
 
   final IconData icon;
   final String label;
   final Color? color;
+  final bool rounded;
   final VoidCallback? onTap;
 
   @override
@@ -134,10 +210,13 @@ class SelectionPill extends StatelessWidget {
     final fg = (color ?? scheme.onSurfaceVariant).withValues(
       alpha: enabled ? 1 : .45,
     );
+    final radius = BorderRadius.circular(rounded ? 24 : 11);
     return Material(
-      color: Colors.transparent,
+      color: rounded && color != null
+          ? color!.withValues(alpha: .06)
+          : Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: radius,
         side: BorderSide(
           color: color != null
               ? color!.withValues(alpha: .5)
@@ -145,7 +224,7 @@ class SelectionPill extends StatelessWidget {
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: radius,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),

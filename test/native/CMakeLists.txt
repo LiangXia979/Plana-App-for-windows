@@ -16,7 +16,8 @@ target_compile_options(clipboard_test PRIVATE /W4 /WX /EHsc /utf-8)
 target_link_libraries(clipboard_test PRIVATE user32 comctl32 shell32)
 add_test(NAME clipboard_test COMMAND clipboard_test)
 
-add_executable(diagnostics_test diagnostics_test.cpp ../../windows/runner/runtime_diagnostics.cpp)
+add_executable(diagnostics_test diagnostics_test.cpp ../../windows/runner/runtime_diagnostics.cpp
+  ../../windows/runner/recent_sessions.cpp ../../windows/runner/diagnostic_storage.cpp)
 target_include_directories(diagnostics_test PRIVATE ../../windows/runner)
 target_compile_features(diagnostics_test PRIVATE cxx_std_17)
 target_compile_definitions(diagnostics_test PRIVATE UNICODE _UNICODE NOMINMAX)

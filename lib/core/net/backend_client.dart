@@ -1,5 +1,7 @@
+import '../util/runtime_diagnostics.dart' show DiagnosticHttpError;
 import '../util/canonical_number.dart';
 import 'dart:async';
+import '../platform/generation_trace.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -15,9 +17,10 @@ import 'backend_http.dart';
 import 'nai_client.dart' show NaiUsage, parseNaiUsage;
 
 /// 后端请求失败(网络/非 2xx/格式)。`message` 为可直接展示的人类可读文案。
-class BackendException implements Exception {
+class BackendException implements DiagnosticHttpError {
   BackendException(this.message, {this.status});
   final String message;
+  @override
   final int? status;
 
   @override
@@ -1744,17 +1747,21 @@ class BackendClient {
   Future<Map<String, dynamic>> _handle(
     Future<http.Response> Function() send, {
     Duration? timeout,
+    GenerationTrace? generation,
   }) async {
     if (baseUrl.isEmpty) throw BackendException('未配置后端地址');
     final http.Response resp;
     try {
       resp = await send().timeout(timeout ?? _timeout);
     } on TimeoutException {
+      generation?.mark('network-error', {'reason': 'timeout'});
       throw BackendException('连接后端超时,请检查地址与网络');
     } catch (_) {
+      generation?.mark('network-error', {'reason': 'connection'});
       throw BackendException('无法连接后端,请检查地址与网络');
     }
 
+    generation?.response(resp.statusCode);
     // 大响应(整条 vibe、灵感库备份)在后台解析
     if (resp.statusCode >= 200 &&
         resp.statusCode < 300 &&
@@ -1797,8 +1804,11 @@ class BackendClient {
     if (payload.length > 512 * 1024) {
       logi('[net] POST $path body=${payload.length >> 10}KB');
     }
+    final generation = path == '/bot/generate' ? GenerationTrace.current : null;
+    generation?.botRequest(body?['params'], 'bot-json');
     return _handle(
       () => _http.post(_u(path), headers: _headers(bearer), body: payload),
+      generation: generation,
       timeout: _sendTimeout(payload.length, timeout),
     );
   }
@@ -1888,8 +1898,13 @@ class BackendClient {
       ),
     );
     if (size > 512 * 1024) logi('[net] POST $path multipart=${size >> 10}KB');
+    final generation = path == '/bot/generate/multipart'
+        ? GenerationTrace.current
+        : null;
+    generation?.botRequest(body['params'], 'bot-multipart');
     return _handle(
       () async => http.Response.fromStream(await _http.send(req)),
+      generation: generation,
       timeout: _sendTimeout(size, null),
     );
   }
@@ -1982,8 +1997,15 @@ class BackendClient {
             );
           } on BackendException catch (e) {
             if (e.status != 404 && e.status != 405) rethrow;
+            GenerationTrace.current?.retry(
+              'multipart-to-json',
+              status: e.status,
+            );
             _noMultipart.add(baseUrl);
-            logi('[net] 后端没有分片提交入口,改回 JSON');
+            logi(
+              '[net] 后端没有分片提交入口,改回 JSON',
+              diagnosticEvent: 'bot-submit-fallback-json',
+            );
           }
         }
       }
@@ -1996,7 +2018,11 @@ class BackendClient {
       j = await submit();
     } on BackendException catch (e) {
       if (clientRequestId == null || e.status != null) rethrow;
-      logi('[net] 提交出图没拿到响应,带同一个幂等键重发: ${e.message}');
+      GenerationTrace.current?.retry('submission-no-response');
+      logi(
+        '[net] 提交出图没拿到响应,带同一个幂等键重发: ${e.message}',
+        diagnosticEvent: 'bot-submit-idempotent-retry',
+      );
       j = await submit();
     }
     final i2i = params['img2img'];
@@ -2034,10 +2060,15 @@ class BackendClient {
           .get(Uri.parse('$baseUrl$url'))
           .timeout(const Duration(seconds: 60));
     } on TimeoutException {
+      GenerationTrace.current?.mark('result-download', {'reason': 'timeout'});
       throw BackendException('取结果图超时,请检查网络');
     } catch (_) {
+      GenerationTrace.current?.mark('result-download', {
+        'reason': 'connection',
+      });
       throw BackendException('取结果图失败,请检查网络');
     }
+    GenerationTrace.current?.mark('result-download', {'http': resp.statusCode});
     if (resp.statusCode == 404) {
       throw BackendException('结果已过期(服务端只保留 10 分钟)');
     }

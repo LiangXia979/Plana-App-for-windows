@@ -422,7 +422,7 @@ class _PositionDialogState extends ConsumerState<_PositionDialog> {
               ),
               const SizedBox(width: 6),
               Text(
-                characterDisplayName(context.l10n, c.name),
+                promptCharacterName(context.l10n, c),
                 style: context.texts.labelMedium!.copyWith(
                   fontWeight: FontWeight.w600,
                   color: active

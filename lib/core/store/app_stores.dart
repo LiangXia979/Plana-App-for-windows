@@ -1,3 +1,4 @@
+import '../platform/diagnostic_operation.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -10,6 +11,7 @@ import '../../features/gallery/gallery_store.dart';
 import '../../features/gallery/temporary_gallery.dart';
 import '../../features/gallery/albums/album_store.dart';
 import '../../features/generate/workspace_store.dart';
+import '../../features/generate/prompt_presets.dart' show ModelPresetMemory;
 import '../../features/generate/canvas_history.dart';
 import '../../features/lora/lora_stacks.dart';
 import '../../features/stats/key_ledger.dart';
@@ -128,17 +130,26 @@ class AppStores {
     } else {
       try {
         root = await getApplicationSupportDirectory();
-      } catch (_) {
+      } catch (error) {
+        DiagnosticOperation(
+          DiagnosticKind.storeStartup,
+        ).end(DiagnosticOutcome.temporaryStorage, error: error);
         root = Directory.systemTemp; // 拿不到目录的极端兜底:本次会话内存态可用
       }
     }
     // 先恢复，避免把 rename 失败留下的有效图片/设置误判为空档。
     try {
-      await recoverPendingWrites(
+      final recovered = await recoverPendingWrites(
         root,
         exclude: TemporaryGallery.directoryIn(root),
       );
-    } on FileSystemException {
+      if (recovered > 0) {
+        DiagnosticOperation(
+          DiagnosticKind.storeStartup,
+        ).end(DiagnosticOutcome.recoveredWrites, count: recovered);
+      }
+    } on FileSystemException catch (error) {
+      DiagnosticOperation(DiagnosticKind.storeStartup).fail(error);
       /* 保留恢复文件 */
     }
     // 远端图缓存目录:ImageProvider 拿不到 ref,只能挂静态量,这里是唯一
@@ -178,6 +189,7 @@ class AppStores {
       assistant.load(),
       transCache.load(),
     ]);
+    await ModelPresetMemory.initialize(prefs, workspace);
     await albums.load(
       liveImages: {
         for (final r in gallery.initialResults) r.id,

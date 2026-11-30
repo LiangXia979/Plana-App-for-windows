@@ -7,7 +7,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/theme_settings.dart';
-import '../gallery/albums/album_models.dart';
 
 /// The grid owns the gesture so the source card can scroll outside the viewport.
 /// Slot hit testing uses layout geometry, independently of the moving cards.
@@ -92,7 +91,7 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
     }
   }
 
-  bool _movable(String? id) => id != null && !isFixedGallery(id);
+  bool _movable(String? id) => id != null;
 
   void _start(Offset global) {
     if (_dropping || _working != null) return;
@@ -189,14 +188,8 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
       _cancel();
       return;
     }
-    final before = widget.ids
-        .whereType<String>()
-        .where((s) => !isFixedGallery(s))
-        .toList();
-    final after = _working!
-        .whereType<String>()
-        .where((s) => !isFixedGallery(s))
-        .toList();
+    final before = widget.ids.whereType<String>().toList();
+    final after = _working!.whereType<String>().toList();
     _edge.stop();
     _dropStart = _ghost.value;
     setState(() => _dropping = true);
@@ -234,10 +227,7 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
       LogicalKeyboardKey.arrowDown: _columns,
     }[event.logicalKey];
     if (delta == null) return KeyEventResult.ignored;
-    final before = widget.ids
-        .whereType<String>()
-        .where((id) => !isFixedGallery(id))
-        .toList();
+    final before = widget.ids.whereType<String>().toList();
     final from = before.indexOf(_hover!);
     if (from < 0) return KeyEventResult.ignored;
     final to = (from + delta).clamp(0, before.length - 1);

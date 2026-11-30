@@ -27,6 +27,9 @@ class Suggestion {
   /// 实际插入 prompt 的载荷(为空则用 [text])。画师=artist_string、OC=tag_group;
   /// 作品**不用**这个字段(默认插作品 tag 本身),随机角色见 [randomPick]。
   final String? insertText;
+  bool get isLibraryEntry =>
+      insertText?.isNotEmpty == true &&
+      (kind == SuggestionKind.artist || kind == SuggestionKind.oc);
 
   /// 「翻译为英文」自然语言行:选中时才把 [text](中文)整句翻成英文再替换。
   final bool natural;

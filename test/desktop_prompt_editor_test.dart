@@ -302,12 +302,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(BatchPanel), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: key('desktop-tag-popover'),
-          matching: find.byIcon(Icons.close),
-        ),
-      );
+      expect(panel().height, lessThanOrEqualTo(40));
+      expect(key('tag-save-inspiration'), findsOneWidget);
+      await captureDesktop(tester, capture, 'creation-multiselect-strip');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(key('desktop-tag-popover'), findsNothing);
       text.controller!.selection = const TextSelection.collapsed(offset: 8);
@@ -319,6 +317,32 @@ void main() {
       expect(key('desktop-tag-popover'), findsNothing);
       await finish(tester);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'right-clicking a compact selection keeps the extra actions scoped to the selected tags',
+    (tester) async {
+      gen.setPrompts(positive: 'alpha, beta, gamma');
+      await mount(tester);
+      final field = tester.widget<TextField>(input('desktop-prompt'));
+      await tester.tap(input('desktop-prompt'));
+      field.controller!.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 11,
+      );
+      await tester.pumpAndSettle();
+      await tester.tapAt(
+        tester.getCenter(key('tag-reset-weight')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('提取为新分区'), findsOneWidget);
+      await tester.tap(find.text('{ }'));
+      await tester.pumpAndSettle();
+      expect(gen.state.prompt, '{alpha, beta}, gamma');
+      await finish(tester);
     },
   );
 
@@ -375,8 +399,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BatchPanel), findsOneWidget);
       final rect = tester.getRect(key('desktop-tag-popover'));
-      expect(rect.left, closeTo(flow.chipAnchor(1)!.left, .01));
-      expect(rect.top, closeTo(flow.chipAnchor(1)!.bottom + 8, .01));
+      final chip = flow.chipAnchor(1)!;
+      final host = tester.getRect(key('desktop-prompt-tags'));
+      expect(
+        rect.center.dx,
+        closeTo(
+          chip.center.dx.clamp(
+            host.left + 4 + rect.width / 2,
+            host.right - 4 - rect.width / 2,
+          ),
+          1,
+        ),
+      );
+      expect(rect.height, lessThanOrEqualTo(40));
+      expect(rect.overlaps(chip), isFalse);
+      expect(key('tag-save-inspiration'), findsOneWidget);
       expect(tester.getSize(key('desktop-prompt-tags')).height, before);
       await tester.tap(
         find.descendant(

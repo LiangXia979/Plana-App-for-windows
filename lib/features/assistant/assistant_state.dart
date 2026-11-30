@@ -17,7 +17,10 @@ import 'dart:convert';
 import 'dart:math' show max;
 import 'package:http/http.dart' as http;
 import '../../core/util/image_ops.dart' show decodeImageSize, ensurePng;
+import '../../core/platform/session_history.dart';
+import '../../core/platform/generation_trace.dart';
 import '../../core/util/prompt_block.dart';
+import '../../core/theme/theme_settings.dart';
 import '../../l10n/l10n.dart';
 import '../gallery/albums/album_state.dart' show gallerySaveTargetProvider;
 import '../editor/data/tag_completion.dart' show tagCompletionProvider;
@@ -56,6 +59,7 @@ import '../inspiration/public_tags.dart'
 import '../inspiration/character_library_cover.dart';
 import '../inspiration/public_tag_blocks.dart';
 import '../inspiration/external/oc_sources.dart';
+import '../inspiration/external/oc_blocks.dart';
 import 'runtime/reference_library.dart';
 import '../editor/editor_models.dart' show outputOf, parseFolds, pickEditorText;
 import '../editor/editor_state.dart' show editorSessionsProvider;
@@ -274,6 +278,7 @@ GenerateState proposalSendState(
   required String Function() newId,
   List<CharacterLibrarySource?> characterSources = const [],
   bool allowEditNegative = false,
+  bool foldLibraryImports = true,
   PromptImportBinding binding = const PromptImportBinding(),
   void Function(PromptImportBinding)? onBinding,
 }) {
@@ -290,7 +295,10 @@ GenerateState proposalSendState(
     model: canvas.params.model,
     newId: newId,
   );
-  final globals = r.blocks
+  final blocks = r.libraryBlocksOnly && !foldLibraryImports
+      ? const <PromptBlock>[]
+      : r.blocks;
+  final globals = blocks
       .where((b) => b.character == -1 && (allowEditNegative || !b.negative))
       .toList();
   final firstSubject = r.blocks
@@ -324,7 +332,7 @@ GenerateState proposalSendState(
     characters: [
       for (final (index, character) in decorateProposalCharacters(
         built.chars,
-        r.blocks,
+        blocks,
         newId,
       ).indexed)
         if (characterSources.elementAtOrNull(index) case final source?)
@@ -526,6 +534,7 @@ DrawProposal proposalWithArtistNegatives(
   }
   return DrawProposal(
     section: r.section,
+    libraryBlocksOnly: r.libraryBlocksOnly,
     positive: r.positive,
     negative: negative,
     clearNegative: r.clearNegative && negative.isEmpty,
@@ -1270,13 +1279,18 @@ class AssistantNotifier extends Notifier<AssistantState> {
         String? query, {
         bool search = false,
       }) async {
+        final externalBlocks = repository == null
+            ? const <String, OcBlockRule>{}
+            : ref.read(ocBlocksProvider);
         final refs = AssistantReferences(
           TagCategory.character,
           local,
           publicOcs,
           blocks[TagCategory.character] ?? const PublicTagRule(),
           order: active,
-          strictScope: strictScope,
+          strictScope:
+              strictScope ||
+              externalSources.any((s) => externalBlocks.containsKey(s.id)),
           external: repository == null
               ? const {}
               : await externalOcReferences(
@@ -1284,6 +1298,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
                   externalSources,
                   query: query,
                   search: search,
+                  blocks: externalBlocks,
                 ),
         );
         for (final e in refs.entries) {
@@ -2008,6 +2023,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     final stripped = r.hasDraw
         ? DrawProposal(
             section: r.section,
+            libraryBlocksOnly: !useBlocks,
             positive: stripArtistMarkers(r.positive),
             negative: r.specifiedNegative || r.negative.isNotEmpty
                 ? r.negative
@@ -2129,9 +2145,11 @@ class AssistantNotifier extends Notifier<AssistantState> {
   void _autoAfterDraw(String msgId, String canvasId) {
     if (ref.read(canvasWorkspaceProvider).find(canvasId) == null) return;
     final settings = assistantSettingsOf(ref);
-    if (settings.autoImport) applyProposal(msgId, canvasId: canvasId);
+    if (settings.autoImport) {
+      applyProposal(msgId, canvasId: canvasId, automatic: true);
+    }
     if (settings.autoGenerate) {
-      unawaited(generateFrom(msgId, canvasId: canvasId));
+      unawaited(generateFrom(msgId, canvasId: canvasId, automatic: true));
     }
   }
 
@@ -2140,7 +2158,11 @@ class AssistantNotifier extends Notifier<AssistantState> {
   ///
   /// 显示成纯文本的那种提议([AssistantMsg.promptAsText])不出图。界面上本来就没有
   /// 按钮,这里再挡一道:以后加的入口也都得从这儿过。
-  Future<void> generateFrom(String msgId, {String? canvasId}) async {
+  Future<void> generateFrom(
+    String msgId, {
+    String? canvasId,
+    bool automatic = false,
+  }) async {
     final msg = _msg(msgId);
     if (msg?.imageGen case final spec?) {
       if (_busy || msg!.imageModel == null) return;
@@ -2185,20 +2207,39 @@ class AssistantNotifier extends Notifier<AssistantState> {
     // 控制器不回传 id,而这条链路一路 await 到入库才返回,所以这么比是准的。
     final before = ref.read(galleryProvider).results.firstOrNull?.id;
     final GenOutcome ok;
+    final history = SessionHistory.current;
+    final targetId = canvasId ?? ref.read(canvasWorkspaceProvider).activeId;
+    final op = history?.beginAssistant('assistant-generate', automatic, {
+      ..._referenceState(targetId),
+      'sent': generationReferenceCounts(sent),
+    });
+    var outcome = 'error';
     try {
-      ok = await ref
-          .read(generationProvider.notifier)
-          .generate(
-            using: sent,
-            stay:
-                inline ||
-                (canvasId != null &&
-                    canvasId != ref.read(canvasWorkspaceProvider).activeId),
-            // 只有内联显示才跟单:不然页面已经切去图库看进度了,
-            // 对话里再画一条进度条是重复。
-            onJob: inline ? (jobId) => _trackJob(msgId, jobId) : null,
-          );
+      ok = await GenerationTrace.fromAssistant(
+        op,
+        () => ref
+            .read(generationProvider.notifier)
+            .generate(
+              using: sent,
+              stay:
+                  inline ||
+                  (canvasId != null &&
+                      canvasId != ref.read(canvasWorkspaceProvider).activeId),
+              // 只有内联显示才跟单:不然页面已经切去图库看进度了,
+              // 对话里再画一条进度条是重复。
+              onJob: inline ? (jobId) => _trackJob(msgId, jobId) : null,
+            ),
+      );
+      outcome = ok.name;
     } finally {
+      if (op != null && ref.mounted) {
+        history!.finishAssistant(
+          op,
+          'assistant-generate',
+          outcome,
+          _referenceState(targetId),
+        );
+      }
       _trackJob(msgId, null);
     }
     if (!ref.mounted || !inline || ok != GenOutcome.ok) return;
@@ -2320,6 +2361,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
             r,
             settings.importTo,
             characterSources: msg.characterSources,
+            foldLibraryImports: ref
+                .read(themeSettingsProvider)
+                .foldLibraryImports,
             binding: _binding(targetId),
             allowEditNegative: settings.allowEditNegative,
             newId: () => 'preview${seq++}',
@@ -2329,12 +2373,50 @@ class AssistantNotifier extends Notifier<AssistantState> {
     return stripHiddenModules(sent, mods);
   }
 
-  /// 手动「导入」和「自动写入创作页」共用的提交入口。
-  ///
-  /// 幂等:已经导入且没撤销过就直接返回 true。撤销之后可以再导入一次。
-  ///
-  /// 整份替换 AI 的提示词与角色；参考图等共享资源保留，撤销恢复原画布。
-  bool applyProposal(String msgId, {String? canvasId}) {
+  Map<String, Object> _referenceState(String targetId) {
+    final workspace = ref.read(canvasWorkspaceProvider);
+    final target = workspace.find(targetId);
+    if (target == null) return {'canvas': 'closed'};
+    final current = ref.read(generateProvider);
+    final active = workspace.activeId == targetId;
+    final modules =
+        ref.read(genModulesProvider).value ?? const GenModuleSettings();
+    return {
+      'canvas': active ? 'active' : 'background',
+      ...generationReferenceCounts(
+        active ? current : target.prompts.applyTo(current),
+      ),
+      'referenceModule': modules.isEnabled(GenModule.charRef),
+      'img2imgModule': modules.isEnabled(GenModule.img2img),
+    };
+  }
+
+  /// 手动和自动导入共用此入口。已经导入且未撤销时直接返回 true。
+  /// 仅替换提示词和角色，保留共享参考资源，撤销时恢复原画布。
+  bool applyProposal(String msgId, {String? canvasId, bool automatic = false}) {
+    final history = SessionHistory.current;
+    if (history == null) return _applyProposal(msgId, canvasId: canvasId);
+    final target = canvasId ?? ref.read(canvasWorkspaceProvider).activeId;
+    final op = history.beginAssistant('assistant-import', automatic, {
+      'destination': assistantSettingsOf(ref).importTo.name,
+      ..._referenceState(target),
+    });
+    var result = 'error';
+    try {
+      final applied = _applyProposal(msgId, canvasId: canvasId);
+      result = applied ? 'applied' : 'skipped';
+      return applied;
+    } finally {
+      history.finishAssistant(
+        op,
+        'assistant-import',
+        result,
+        _referenceState(target),
+      );
+    }
+  }
+
+  bool _applyProposal(String msgId, {String? canvasId}) {
     final i = state.msgs.indexWhere((m) => m.id == msgId);
     if (i < 0) return false;
     final msg = state.msgs[i];
@@ -2365,6 +2447,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
       r,
       settings.importTo,
       characterSources: msg.characterSources,
+      foldLibraryImports: ref.read(themeSettingsProvider).foldLibraryImports,
       allowEditNegative: settings.allowEditNegative,
       binding: binding,
       onBinding: (value) => nextBinding = value,

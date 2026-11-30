@@ -2,6 +2,7 @@ import '../../core/store/blob_store.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import '../../core/platform/session_history.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -103,8 +104,23 @@ class CanvasHistoryStore {
       File('${_dir.path}/${Uri.encodeComponent(canvasId)}.json');
 
   /// 新的在前。
-  Future<List<CanvasHistoryEntry>> load(String canvasId) =>
-      _enqueue(() => _load(canvasId));
+  Future<List<CanvasHistoryEntry>> load(String canvasId) async {
+    final history = SessionHistory.current;
+    final clock = history == null ? null : (Stopwatch()..start());
+    List<CanvasHistoryEntry>? entries;
+    try {
+      final loaded = await _enqueue(() => _load(canvasId));
+      entries = loaded;
+      return loaded;
+    } finally {
+      history?.finishTiming(
+        GalleryTiming.canvasHistory,
+        clock!.elapsed,
+        entries?.length ?? 0,
+        outcome: entries == null ? 'failed' : 'ok',
+      );
+    }
+  }
 
   Future<List<CanvasHistoryEntry>> _load(String canvasId) async {
     final cached = _cache[canvasId];

@@ -9,6 +9,1305 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get vaultSetupPassword => 'Backup passphrase (at least 12 characters)';
+
+  @override
+  String get vaultSetupRepeat => 'Confirm passphrase';
+
+  @override
+  String get vaultSetupTitle => 'Set up encrypted backup';
+
+  @override
+  String get vaultFirstSetup => 'New vault';
+
+  @override
+  String get vaultSetupSubtitle => 'Choose a passphrase for your cloud vault';
+
+  @override
+  String get vaultFirstTitle => 'You can start without a recovery file';
+
+  @override
+  String get vaultFirstBody =>
+      'The next step generates a recovery code and lets you save an offline recovery file. Keep both in case you forget your passphrase or lose the cloud key file.';
+
+  @override
+  String get vaultSetupAction => 'Create recovery code';
+
+  @override
+  String get vaultMissingBadge => 'Missing key';
+
+  @override
+  String get vaultMissingSubtitle =>
+      'The cloud vault could not be unlocked automatically';
+
+  @override
+  String get vaultMissingTitle => 'Cloud key file missing (evault.json)';
+
+  @override
+  String get vaultMissingBody =>
+      'Choose the offline recovery file you saved and enter its recovery code to regain access to your existing backups.';
+
+  @override
+  String get vaultNoFile => 'Don’t have the recovery file handy?';
+
+  @override
+  String get vaultContinueCompatible => 'Continue in compatible mode';
+
+  @override
+  String get vaultRecoverTitle => 'Recover offline and reset passphrase';
+
+  @override
+  String get vaultRecoverSubtitle =>
+      'Verify the recovery file and choose a new passphrase for your existing backups';
+
+  @override
+  String get vaultRecoveryStep => 'Open your recovery file and enter its code';
+
+  @override
+  String get vaultNewPassStep => 'Choose a new vault passphrase';
+
+  @override
+  String get vaultRecoveryFileHint =>
+      'Choose your exported plana-recovery-*.json';
+
+  @override
+  String get vaultCodeHint =>
+      'Enter the 40 hexadecimal characters. Hyphens are optional.';
+
+  @override
+  String get vaultPasswordHint => 'Enter a memorable passphrase';
+
+  @override
+  String get vaultRepeatHint => 'Enter the same passphrase again';
+
+  @override
+  String get vaultMatch => 'Passphrases match';
+
+  @override
+  String get vaultMismatch => 'Passphrases differ';
+
+  @override
+  String get vaultResetAction => 'Recover and reset';
+
+  @override
+  String get backupChooseSections => 'Select content to sync';
+
+  @override
+  String backupSelection(int count, int total) {
+    return '$count of $total selected';
+  }
+
+  @override
+  String backupApproximate(String size) {
+    return 'about $size';
+  }
+
+  @override
+  String get backupSelectOne => 'Select at least one item';
+
+  @override
+  String get backupPlanaUploadHint =>
+      'Upload the selected categories to Plana Cloud in the background';
+
+  @override
+  String get backupPlanaRestoreHint =>
+      'Merge data from Plana Cloud with this device by ID';
+
+  @override
+  String get backupDriveUploadHint =>
+      'Compare local and cloud changes and upload new or changed content';
+
+  @override
+  String get backupDriveRestoreHint =>
+      'Restore the latest Google Drive backup to this computer';
+
+  @override
+  String get backupReplaceSubtitle =>
+      'Replace the selected Google Drive categories with this computer’s records';
+
+  @override
+  String get backupMergeTitle => 'How two-way merge works';
+
+  @override
+  String get backupReplaceWarning => 'Overwrite cloud data';
+
+  @override
+  String get backupCloudOnlyRemoved => 'Cloud-only items will be removed';
+
+  @override
+  String get backupWillReplace => 'Local data will replace the cloud list';
+
+  @override
+  String get backupStartAction => 'Start backup';
+
+  @override
+  String get backupRestoreAction => 'Start restore';
+
+  @override
+  String get backupReplaceAction => 'Overwrite cloud data';
+
+  @override
+  String get vaultImportCompatible => 'Import a compatible backup';
+
+  @override
+  String get vaultImportHint =>
+      'Merge your older phone backup into this device. Then use Back up to Google Drive to add it to the encrypted vault.';
+
+  @override
+  String get vaultTitle => 'Encrypted backups';
+
+  @override
+  String get vaultOff => 'Compatible mode';
+
+  @override
+  String get vaultOn => 'Encryption on';
+
+  @override
+  String get vaultIntro =>
+      'Encrypt inspirations, previews and Vibes. Older phones use compatible backups. Each mode keeps its own history.';
+
+  @override
+  String get vaultCreate => 'Create encrypted vault';
+
+  @override
+  String get vaultUnlock => 'Unlock vault';
+
+  @override
+  String get vaultPassword => 'Backup passphrase';
+
+  @override
+  String get vaultNewPassword => 'New passphrase (at least 12 characters)';
+
+  @override
+  String get vaultRepeat => 'Confirm new passphrase';
+
+  @override
+  String get vaultPassHint =>
+      'Use at least 12 characters and enter the same passphrase twice.';
+
+  @override
+  String get vaultCode => 'Recovery code';
+
+  @override
+  String get vaultKeepCode =>
+      'Keep this code somewhere safe offline. Save the recovery file as well to restore your backup if the cloud key file is lost.';
+
+  @override
+  String get vaultSaveRecovery => 'Save recovery file';
+
+  @override
+  String get vaultSavedRecovery => 'Recovery file saved';
+
+  @override
+  String get vaultSavedCode => 'I have saved the recovery code';
+
+  @override
+  String get vaultEnable => 'Enable encrypted backups';
+
+  @override
+  String get vaultSwitch => 'Switch to compatible mode';
+
+  @override
+  String get vaultSwitchHint =>
+      'Your next backup will be written to the compatible history in plaintext. Existing encrypted backups are kept.';
+
+  @override
+  String get vaultChange => 'Change passphrase';
+
+  @override
+  String get vaultChangeHint =>
+      'Verify with the current passphrase or recovery code, then set a new passphrase. Your files stay in place.';
+
+  @override
+  String get vaultRecover => 'Use offline recovery file';
+
+  @override
+  String get vaultChooseFile => 'Choose offline recovery file';
+
+  @override
+  String get vaultRepairHint =>
+      'Choose this vault’s recovery file, enter its recovery code and set a new passphrase for the existing backups.';
+
+  @override
+  String get vaultDeviceHint =>
+      'This device remembers the key in system secure storage.';
+
+  @override
+  String get vaultUnlockFailed =>
+      'Verification failed. Check the passphrase, recovery code or backup file integrity.';
+
+  @override
+  String get vaultLockedHint => 'Open Encrypted backups to unlock this device.';
+
+  @override
+  String get vaultMissing =>
+      'The cloud key file is missing. Use this vault’s offline recovery file.';
+
+  @override
+  String get vaultAmbiguous =>
+      'Several key files were found. Use the matching recovery file to select the vault.';
+
+  @override
+  String get vaultWrong =>
+      'The recovery file or key does not match a vault in this account.';
+
+  @override
+  String get vaultInvalid =>
+      'The encrypted file failed its format, integrity or version check. Verify the file and try again.';
+
+  @override
+  String get quickInspirationButton => 'Quick inspiration picker buttons';
+
+  @override
+  String get quickInspirationButtonHint =>
+      'Show a library button beside the main and character prompts.';
+
+  @override
+  String get removeCurrentImage => 'Remove current image';
+
+  @override
+  String get selectInspiration => 'Choose inspiration';
+
+  @override
+  String get selectCharacter => 'Choose a character';
+
+  @override
+  String get replaceCharacter => 'Replace character';
+
+  @override
+  String replaceFromInspiration(String name) {
+    return 'Replace this character’s prompts with those from “$name”?';
+  }
+
+  @override
+  String get quickAvatarHint =>
+      'Click to preview, right-click to replace the character';
+
+  @override
+  String get promptTabPositive => 'Prompt';
+
+  @override
+  String get promptTabNegative => 'Exclude';
+
+  @override
+  String get enterPromptHint => 'Enter a prompt…';
+
+  @override
+  String get expandPrompt => 'Expand prompt';
+
+  @override
+  String get collapsePrompt => 'Collapse prompt';
+
+  @override
+  String get tapExpandPrompt => 'Click to expand and edit the prompt…';
+
+  @override
+  String get selectSection => 'Select section';
+
+  @override
+  String get sectionPrompt => 'Section prompt';
+
+  @override
+  String get expandSectionPrompt => 'Expand section prompt';
+
+  @override
+  String get collapseSectionPrompt => 'Collapse section prompt';
+
+  @override
+  String get disableSection => 'Disable section';
+
+  @override
+  String get enableSection => 'Enable section';
+
+  @override
+  String get expandCharacterPrompt => 'Expand character prompt';
+
+  @override
+  String get collapseCharacterPrompt => 'Collapse character prompt';
+
+  @override
+  String get avatarUnavailable => 'Could not load the character image';
+
+  @override
+  String get chooseSaveFolder => 'Choose a save folder';
+
+  @override
+  String get continueProcessing => 'Continue editing';
+
+  @override
+  String get useImageAsInput => 'Use the current image for image-to-image';
+
+  @override
+  String get noImg2img => 'This model does not support image-to-image';
+
+  @override
+  String get loadingImageUi => 'Loading';
+
+  @override
+  String get baseImageAction => 'Use as base image';
+
+  @override
+  String get saveArtworkUi => 'Save artwork';
+
+  @override
+  String get allTimeUi => 'All time';
+
+  @override
+  String get noGroupUi => 'Ungrouped';
+
+  @override
+  String get groupUi => 'Group';
+
+  @override
+  String get backToGalleryList => 'Back to galleries';
+
+  @override
+  String get autoByDate => 'By date';
+
+  @override
+  String get viewEveryImage => 'View all images';
+
+  @override
+  String get browseSaveHere => 'Browse and save here';
+
+  @override
+  String get selectedDateUi => 'Selected date';
+
+  @override
+  String get pleaseChoose => 'Select…';
+
+  @override
+  String get roundBrushUi => 'Round brush';
+
+  @override
+  String get squareBrushUi => 'Square brush';
+
+  @override
+  String get rectSelectUi => 'Rectangle selection';
+
+  @override
+  String get edgeTopUi => 'Top';
+
+  @override
+  String get edgeBottomUi => 'Bottom';
+
+  @override
+  String get edgeLeftUi => 'Left';
+
+  @override
+  String get edgeRightUi => 'Right';
+
+  @override
+  String get edgeInteger => 'Enter a non-negative integer';
+
+  @override
+  String get edgeHelp =>
+      'Each edge rounds up to 64 pixels. Added areas are masked automatically. Reopen to extend further.';
+
+  @override
+  String get globalTextSize => 'App text size';
+
+  @override
+  String get pageAlignUi => 'Page alignment';
+
+  @override
+  String get navBarUi => 'Navigation bar';
+
+  @override
+  String get hideAiTopHint =>
+      'Turn off to hide AI Assistant from the top navigation.';
+
+  @override
+  String get collapsePromptOption => 'Collapsible prompt cards';
+
+  @override
+  String get collapsePromptOptionHint =>
+      'Allow the main, section and character prompt cards to collapse.';
+
+  @override
+  String get compactRolesHint =>
+      'Hide portraits and show names, positions and prompts.';
+
+  @override
+  String get botUnauthorizedUi => 'Not authorized';
+
+  @override
+  String get expiresOnUi => 'Expires on';
+
+  @override
+  String get backendUi => 'Backend';
+
+  @override
+  String get revokeUi => 'Disconnect';
+
+  @override
+  String get noBotHint => 'Authorize a Bot account to start generating.';
+
+  @override
+  String get useBotGeneration =>
+      'Generate with your Bot account. Usage is billed monthly.';
+
+  @override
+  String get relayUiTitle => 'NovelAI cloud relay';
+
+  @override
+  String get relayUiHint =>
+      'If a direct connection to NovelAI fails and you have no local proxy, use Plana’s Cloudflare relay. Your account token and request pass through the relay. You can usually leave this off when using a local proxy such as Clash or generating with a Bot account.';
+
+  @override
+  String get relayActiveUi =>
+      'Connected to the NovelAI API via the Cloudflare relay.';
+
+  @override
+  String get systemProxyUi => 'Using the system proxy.';
+
+  @override
+  String get directActiveUi =>
+      'Connected directly. The in-app proxy and cloud relay are off.';
+
+  @override
+  String get rulesSettingsTab => 'Sources and rules';
+
+  @override
+  String get chatReadingUi => 'Reading and replies';
+
+  @override
+  String get chatTextSizeHint => 'Text size for chat messages';
+
+  @override
+  String get saveInlineHint =>
+      'Generated images are also saved to the gallery.';
+
+  @override
+  String get sidebarImagesUi => 'Sidebar image buttons';
+
+  @override
+  String get sidebarFilesHint =>
+      'Show a file picker in the Create sidebar. You can choose multiple files.';
+
+  @override
+  String get sidebarHistHint =>
+      'Show an image history button in the Create sidebar.';
+
+  @override
+  String get sidebarPasteHint =>
+      'Show a paste image button in the Create sidebar.';
+
+  @override
+  String get ocReferenceUi => 'Character references';
+
+  @override
+  String get chatMemoryUi => 'Conversation memory';
+
+  @override
+  String get promptResultUi => 'Prompt results';
+
+  @override
+  String get promptTextOnlyHint =>
+      'Display prompts as text only. Import and image generation are skipped.';
+
+  @override
+  String get autoActionsUi => 'Automatic actions';
+
+  @override
+  String get autoWriteHint => 'Write generated prompts to the Create page.';
+
+  @override
+  String get autoDrawHint =>
+      'Generate an image as soon as the prompt is ready.';
+
+  @override
+  String get referenceDataUi => 'Reference material';
+
+  @override
+  String get creationRulesUi => 'Creation rules';
+
+  @override
+  String get recordUi => 'Logs';
+
+  @override
+  String get saveChatLogHint =>
+      'Save requests and replies from this conversation.';
+
+  @override
+  String get allowAiNegative => 'Allow AI to edit the negative prompt';
+
+  @override
+  String get allowAiNegativeHint =>
+      'Use the AI’s global negative prompt for imports and direct generation.';
+
+  @override
+  String get importDestHint =>
+      'Manual imports and automatic writes use the same destination.';
+
+  @override
+  String get closeTempChat => 'Close temporary chat';
+
+  @override
+  String get sendShortcutUi => 'Enter to send · Shift + Enter for a new line';
+
+  @override
+  String get preparingImages => 'Preparing images…';
+
+  @override
+  String get emptyHistoryFilter => 'No matching conversations';
+
+  @override
+  String get historyEmptyHint => 'No conversations yet. New chats appear here.';
+
+  @override
+  String get unpinUi => 'Unpin';
+
+  @override
+  String get pinUi => 'Pin';
+
+  @override
+  String get emptyRequired => 'Required';
+
+  @override
+  String get optionalParen => '(optional)';
+
+  @override
+  String get exampleCharacter => 'e.g. 1girl, cat ears, white hair';
+
+  @override
+  String get exampleScene => 'e.g. cherry blossoms, garden, sunlight';
+
+  @override
+  String get ocPreviewHint =>
+      'Use a portrait image (832×1216) to show the full character.';
+
+  @override
+  String get stylePreviewHint => '1216×832 · 4 previews (first is the cover)';
+
+  @override
+  String get portraitHint => 'Suggested portrait size: 832×1216';
+
+  @override
+  String get landscapeHint => 'Suggested landscape size: 1216×832';
+
+  @override
+  String get sceneSizeHint =>
+      'Use a square image (1024×1024) to show the mood of the scene.';
+
+  @override
+  String get linkBotHint =>
+      'Authorize a Bot account to use the public library.';
+
+  @override
+  String get publicUnavailable => 'Could not load the public library';
+
+  @override
+  String get emptyPublic => 'The public library is empty';
+
+  @override
+  String noneInCategory(String category) {
+    return 'No entries in $category yet';
+  }
+
+  @override
+  String noCategoryMatches(String category) {
+    return 'No matches in $category';
+  }
+
+  @override
+  String newInCategory(String category) {
+    return 'New entry in $category';
+  }
+
+  @override
+  String editInCategory(String category) {
+    return 'Edit entry in $category';
+  }
+
+  @override
+  String nameInCategory(String category) {
+    return 'Name ($category)';
+  }
+
+  @override
+  String sortModeTip(String mode) {
+    return 'Sort: $mode';
+  }
+
+  @override
+  String aliasesAdded(int n) {
+    return '($n added)';
+  }
+
+  @override
+  String movePickedUi(int n) {
+    return 'Move ($n)';
+  }
+
+  @override
+  String copyPickedUi(int n) {
+    return 'Copy ($n)';
+  }
+
+  @override
+  String pasteImageShortcut(String shortcut) {
+    return 'Paste image from clipboard ($shortcut)';
+  }
+
+  @override
+  String imageSizeUi(int width, int height) {
+    return 'Size $width×$height';
+  }
+
+  @override
+  String perImagePrice(String price) {
+    return '$price/image';
+  }
+
+  @override
+  String totalImagePrice(String price, String total) {
+    return '$price · $total total';
+  }
+
+  @override
+  String get expandHistoryUi => 'Expand history';
+
+  @override
+  String historyCountUi(int n) {
+    return 'History · $n';
+  }
+
+  @override
+  String historyPartUi(int n, int total) {
+    return 'History · $n / $total';
+  }
+
+  @override
+  String expandEdgeMore(String edge) {
+    return 'Extend $edge by 64 pixels';
+  }
+
+  @override
+  String expandEdgeLess(String edge) {
+    return 'Reduce $edge by 64 pixels';
+  }
+
+  @override
+  String get aiSectionTarget => 'AI section';
+
+  @override
+  String get appendMainTarget => 'Append to main prompt';
+
+  @override
+  String get bothLibrariesUi => 'Local and public libraries';
+
+  @override
+  String get unusedLibrariesHint => 'Do not use inspiration library entries.';
+
+  @override
+  String get localLibraryHint => 'Use your own entries and favorites.';
+
+  @override
+  String get bothLibrariesHint =>
+      'Use entries from the local and public libraries.';
+
+  @override
+  String get desktopDragPhotoHint =>
+      'Hold for 0.2 seconds to select multiple images. Right-click an image to preview, reuse settings, save or delete.';
+
+  @override
+  String get mobilePhotoHint =>
+      'Hold an image to preview, import, save or delete it.';
+
+  @override
+  String emptyCategoryNew(String category) {
+    return 'No entries in $category. Use + to add one.';
+  }
+
+  @override
+  String localCategoryTitle(String category) {
+    return 'My $category';
+  }
+
+  @override
+  String publicCategoryTitle(String category) {
+    return 'Public $category';
+  }
+
+  @override
+  String favoriteCategoryTitle(String category) {
+    return 'Favorite $category';
+  }
+
+  @override
+  String visibleEntriesCount(int n) {
+    return '$n entries';
+  }
+
+  @override
+  String visibleCharCount(int n) {
+    return '$n characters';
+  }
+
+  @override
+  String localProxyAddress(String address) {
+    return 'Local proxy: $address';
+  }
+
+  @override
+  String saveFolderStatus(String folder) {
+    return 'Save to: $folder';
+  }
+
+  @override
+  String get clickFolderHint => 'Click to change folder';
+
+  @override
+  String get chooseAssetName => 'Choose artwork save folder';
+
+  @override
+  String selectionMetaReadFail(String error) {
+    return 'Could not read image: $error';
+  }
+
+  @override
+  String historyImageReadFail(String error) {
+    return 'Could not read image from history: $error';
+  }
+
+  @override
+  String readMetaFail(String error) {
+    return 'Could not read metadata: $error';
+  }
+
+  @override
+  String get chooseIncidentSession => 'Choose a session to export';
+
+  @override
+  String assistantImageLimit(int n) {
+    return 'Attach up to $n images per message';
+  }
+
+  @override
+  String assistantImageNumber(int n) {
+    return 'Image $n';
+  }
+
+  @override
+  String assistantAttachedCount(int n) {
+    return '$n images attached';
+  }
+
+  @override
+  String assistantImageName(int n, String name) {
+    return 'Image $n: $name';
+  }
+
+  @override
+  String assistantAttachmentTitle(int n, int total) {
+    return 'Attachment $n / $total';
+  }
+
+  @override
+  String removeNamedImage(String label) {
+    return 'Remove $label';
+  }
+
+  @override
+  String get chooseImageUpdate =>
+      'This version cannot open the file picker. Update the app and try again.';
+
+  @override
+  String get chooseImageRetry => 'Could not open the image picker. Try again.';
+
+  @override
+  String get clipboardImageFailed =>
+      'Could not read the image from the clipboard';
+
+  @override
+  String get editAskLaterHint =>
+      'Saving regenerates the answer and replaces the following conversation. Content already imported into Create is kept.';
+
+  @override
+  String get editAskHint => 'Saving generates a new answer to this question.';
+
+  @override
+  String get editAnswerHint =>
+      'Future messages in this conversation use the edited reply.';
+
+  @override
+  String get editAskLabel => 'Question';
+
+  @override
+  String get editAnswerLabel => 'Reply';
+
+  @override
+  String get saveAndAnswer => 'Save and regenerate';
+
+  @override
+  String get proxyOcrLength =>
+      'The text is too long. Capture just the proxy port settings.';
+
+  @override
+  String get proxyImageAddress => 'Address in screenshot or text';
+
+  @override
+  String get proxyHostPort => 'Host and port';
+
+  @override
+  String get proxyLocalMixed => 'Local HTTP / Mixed port';
+
+  @override
+  String get proxyMaxScreenshot =>
+      'Use one proxy settings screenshot up to 32 MB.';
+
+  @override
+  String get proxyNoOcr =>
+      'Screenshot recognition is unavailable on this platform. Paste a proxy address instead.';
+
+  @override
+  String get proxyCropScreenshot =>
+      'Screenshot too large. Capture just the port settings and try again.';
+
+  @override
+  String get proxyOcrBusy => 'Recognition in progress. Try again shortly.';
+
+  @override
+  String get proxyOcrUnavailable =>
+      'Windows text recognition is unavailable. Check your OCR language pack or paste the address as text.';
+
+  @override
+  String get proxyOcrFailed =>
+      'Could not recognize the screenshot. Take another or paste the address.';
+
+  @override
+  String get proxyClipReadFailed =>
+      'Could not read the clipboard. Copy the screenshot again.';
+
+  @override
+  String get proxyOneScreenshot =>
+      'Copy one proxy settings screenshot at a time.';
+
+  @override
+  String get proxyImageTooLarge => 'Screenshot must be 32 MB or smaller.';
+
+  @override
+  String get proxyHttpAddress =>
+      'Enter http://host:port using the HTTP or Mixed port in Clash.';
+
+  @override
+  String get proxyInvalidPort =>
+      'Enter a host and a port from 1 to 65535. Omit paths and credentials.';
+
+  @override
+  String get proxyAuthRequired =>
+      'This proxy requires authentication. Use a local HTTP or Mixed port that accepts connections without credentials.';
+
+  @override
+  String proxyProbeResponse(int status) {
+    return 'The target responded through the proxy (HTTP $status). This test only checks connectivity.';
+  }
+
+  @override
+  String get proxyProbeTimeout =>
+      'Connection timed out. Check that Clash is running and its port and node are available.';
+
+  @override
+  String get proxyProbeOffline =>
+      'Could not connect. Check whether Clash is running and the HTTP or Mixed address and port are correct.';
+
+  @override
+  String get proxyProbeTls =>
+      'Secure connection failed. Check the node and certificate. Certificate validation is enabled.';
+
+  @override
+  String get proxyProbeFailed =>
+      'Could not establish a proxy connection. Check the HTTP or Mixed port, node, and authentication settings.';
+
+  @override
+  String get codexCreatedSection => 'Imported into a new section';
+
+  @override
+  String codexOverflowCharacters(int count) {
+    return '$count more exceed the limit';
+  }
+
+  @override
+  String get clipboardCopyUi => 'Copy to clipboard';
+
+  @override
+  String organizedImagesUi(int count) {
+    return 'Organized $count images';
+  }
+
+  @override
+  String get phoneAlbumUi => 'Device photos';
+
+  @override
+  String get superSourceLimit =>
+      'Super-resolution supports source images up to 3,145,728 pixels';
+
+  @override
+  String superCostFolder(int cost) {
+    return 'Fixed 2× · $cost points · saves to the selected gallery';
+  }
+
+  @override
+  String get cannotEnlargeUi => 'This image cannot be upscaled';
+
+  @override
+  String get noMagnificationUi => 'No available scale';
+
+  @override
+  String seedAppliedUi(String seed) {
+    return 'Applied seed $seed';
+  }
+
+  @override
+  String seedAppliedCopiedUi(String seed) {
+    return 'Applied and copied seed $seed';
+  }
+
+  @override
+  String get proxyToggleUnsaved =>
+      'The switch took effect for this session but could not be saved. Check your disk and try again.';
+
+  @override
+  String get proxyOptionsSaved =>
+      'Saved and applied. New requests use these settings. Active tasks and connections continue.';
+
+  @override
+  String get proxyOptionsUnsaved =>
+      'Applied for this session, but could not save the changes. Check your disk and save again.';
+
+  @override
+  String get proxyAddressNotFound =>
+      'No HTTP or Mixed proxy address was found. Capture the port settings or paste the full address.';
+
+  @override
+  String proxyAddressFilled(String address) {
+    return 'Filled in $address. Check it, then choose Save and apply.';
+  }
+
+  @override
+  String get proxyReadAgain =>
+      'Could not read the proxy. Copy the screenshot or address and try again.';
+
+  @override
+  String get proxyClipboardEmpty =>
+      'Copy a proxy settings screenshot or an address to the clipboard first.';
+
+  @override
+  String get proxyTestIncomplete =>
+      'The test did not finish. Check the proxy address and try again.';
+
+  @override
+  String get proxyPasteLabel => 'Detect from clipboard';
+
+  @override
+  String get proxySaveApply => 'Save and apply';
+
+  @override
+  String get proxyTestBusy => 'Testing…';
+
+  @override
+  String get proxyTestButton => 'Test proxy';
+
+  @override
+  String get proxyNameManual => 'Display name set manually';
+
+  @override
+  String get proxyNameGeneric =>
+      'Proxy app not recognized. Using a generic name.';
+
+  @override
+  String proxyNameDetected(String name) {
+    return 'Detected $name';
+  }
+
+  @override
+  String get relayContinuousTitle => 'Continuous generation';
+
+  @override
+  String relayContinuousCharge(String price) {
+    return 'Each image costs $price. Generation continues until stopped.';
+  }
+
+  @override
+  String relayPricesShared(String v5, String earlier) {
+    return 'Per image · V5 $v5 · V4.5 and earlier $earlier';
+  }
+
+  @override
+  String relayPricesSeparate(String v5, String v45, String earlier) {
+    return 'Per image · V5 $v5 · V4.5 $v45 · Earlier $earlier';
+  }
+
+  @override
+  String get artworkFolder => 'Artwork folder';
+
+  @override
+  String get openingFolder => 'Opening…';
+
+  @override
+  String autoSavePath(String path) {
+    return 'Auto-save: $path';
+  }
+
+  @override
+  String cannotOpenArtFolder(String path) {
+    return 'Could not open the artwork folder. Check the path: $path';
+  }
+
+  @override
+  String get promptTokenPriceQuery => 'Checking price…';
+
+  @override
+  String get noQuote => 'Price unavailable';
+
+  @override
+  String get relayUnavailableUi => 'Relay unavailable';
+
+  @override
+  String get relayDisabledUi => 'Relay disabled';
+
+  @override
+  String get metaChooseImage => 'Choose an image to process';
+
+  @override
+  String get metaInFolder => 'Choose input folder';
+
+  @override
+  String get metaOutFolder => 'Choose output folder';
+
+  @override
+  String metaFolderError(String error) {
+    return 'Could not choose folder: $error';
+  }
+
+  @override
+  String metaReadFolderError(String error) {
+    return 'Could not read input folder: $error';
+  }
+
+  @override
+  String get metaStripping => 'Removing metadata…';
+
+  @override
+  String get metaWriting => 'Writing metadata…';
+
+  @override
+  String get metaOneExported => 'Exported one image';
+
+  @override
+  String metaExportFailed(String error) {
+    return 'Export failed: $error';
+  }
+
+  @override
+  String get metaPreparing => 'Preparing…';
+
+  @override
+  String metaFailed(String error) {
+    return 'Processing failed: $error';
+  }
+
+  @override
+  String get metaCopyPath =>
+      'Copy the output path and open it in File Explorer.';
+
+  @override
+  String metaOpenFolderError(String error) {
+    return 'Could not open folder: $error';
+  }
+
+  @override
+  String get metaReadImage => 'Read image metadata';
+
+  @override
+  String get metaAddBatch => 'Add to batch';
+
+  @override
+  String get metaCurrentImage => 'Current image';
+
+  @override
+  String get metaNoImage => 'No image selected · PNG / JPEG / WebP';
+
+  @override
+  String get metaPreviewHint => 'Choose an image to preview it.';
+
+  @override
+  String get metaNoParams =>
+      'No generation settings found. You can enter new values.';
+
+  @override
+  String metaReadSource(String source) {
+    return 'Loaded generation settings from $source.';
+  }
+
+  @override
+  String get metaGuidance => 'Guidance';
+
+  @override
+  String get metaNoise => 'Noise strength';
+
+  @override
+  String get metaInputFolder => 'Input folder';
+
+  @override
+  String get metaOutputFolder => 'Output folder';
+
+  @override
+  String get metaFolderHint => 'Choose or paste a folder path';
+
+  @override
+  String get metaDefaultFolder => 'Leave empty to use the input folder';
+
+  @override
+  String get metaSaveLocation => 'Choose save location';
+
+  @override
+  String get metaInputImages => 'Input images';
+
+  @override
+  String get metaOutputDir => 'Output directory';
+
+  @override
+  String get metaProcessMode => 'Operation';
+
+  @override
+  String get metaStripHint => 'Remove generation settings and hidden metadata.';
+
+  @override
+  String get metaWriteHint =>
+      'Write the settings from Single image to the selected images.';
+
+  @override
+  String get metaPreviewEmpty =>
+      'Choose an input folder or images from history to preview them here.';
+
+  @override
+  String get metaPreviewNoFiles =>
+      'No images found. Check the path and refresh. Subfolders are excluded.';
+
+  @override
+  String get metaResults => 'Results';
+
+  @override
+  String get metaCancelling => 'Finishing the current image before cancelling…';
+
+  @override
+  String metaDestination(String folder) {
+    return 'Output path: $folder';
+  }
+
+  @override
+  String get metaChooseFolderFirst => 'Choose a folder first';
+
+  @override
+  String get metaStartBatch => 'Start batch';
+
+  @override
+  String metaBatchSelected(int total, int n) {
+    return 'Preview · $total images · $n selected';
+  }
+
+  @override
+  String metaSavedAt(String folder) {
+    return 'Saved to: $folder';
+  }
+
+  @override
+  String metaFailureDetails(int n) {
+    return 'Error details ($n)';
+  }
+
+  @override
+  String metaExportCount(int n) {
+    return 'Exported $n images';
+  }
+
+  @override
+  String metaFailures(int n) {
+    return '$n failed';
+  }
+
+  @override
+  String get weightSdPrompt => 'SD prompt';
+
+  @override
+  String get weightNaiPrompt => 'NAI prompt';
+
+  @override
+  String get weightSdResult => 'SD result';
+
+  @override
+  String get weightNaiResult => 'NAI result';
+
+  @override
+  String get weightMacShortcut => '⌘Enter to convert';
+
+  @override
+  String get weightWinShortcut => 'Ctrl+Enter to convert';
+
+  @override
+  String get editAsText => 'Switch to text editing';
+
+  @override
+  String get editAsTags => 'Switch to tag view';
+
+  @override
+  String get routeDirect => 'Direct: Plana → NovelAI';
+
+  @override
+  String get routeEnvironment => 'System proxy';
+
+  @override
+  String get routeCloudflare => 'Cloudflare relay';
+
+  @override
+  String get recentSessionHistory => 'Keep a brief session history';
+
+  @override
+  String get recentSessionHistoryHint =>
+      'Keep navigation, generation, window state and slow gallery operations locally for support.';
+
+  @override
+  String get exportIncidentReport => 'Export diagnostic report';
+
+  @override
+  String get exportIncidentReportHint =>
+      'Save a ZIP of this run or one of the last four ended sessions, including available actions and environment details from that session.';
+
+  @override
+  String get noPreviousSession => 'No session is available to export.';
+
+  @override
+  String get currentDiagnosticSession => 'Current run';
+
+  @override
+  String get incompleteDiagnosticSession => 'Incomplete exit';
+
+  @override
+  String get endedDiagnosticSession => 'Ended session';
+
+  @override
+  String get incidentDumpTitle => 'Include the process memory dump?';
+
+  @override
+  String get incidentDumpHint =>
+      'A memory dump is available for this incident. It may contain prompts, images or credentials. A text report is suitable for routine feedback.';
+
+  @override
+  String get incidentWithDump => 'Include memory dump';
+
+  @override
+  String get incidentTextOnly => 'Export text only';
+
+  @override
+  String get incidentExported => 'Diagnostic report saved';
+
+  @override
+  String get incidentExportFailed =>
+      'Could not save the report. Check the destination and try again.';
+
+  @override
   String get updateReleaseNotes => 'What’s new';
 
   @override
@@ -940,6 +2239,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get externalOcImages => 'Form images';
+
+  @override
+  String get inspirationLibraryBlocklist => 'Inspiration library blocklist';
+
+  @override
+  String blocklistCount(int n) {
+    return 'Blocked items: $n';
+  }
+
+  @override
+  String get blocklistBlocked => 'Blocked';
+
+  @override
+  String get ocBlocklistHint =>
+      'External OC library · Select characters to hide';
+
+  @override
+  String get blocklistUnavailable => 'No longer in the catalog';
+
+  @override
+  String get blocklistUncredited => 'Uncredited';
+
+  @override
+  String get deletePublishedBody =>
+      'The public entry and its local copy will be permanently deleted.';
+
+  @override
+  String get deleteFavoriteCopyTitle => 'Remove favorite?';
+
+  @override
+  String deleteFavoriteCopyBody(String name) {
+    return 'The local copy of “$name” will be removed. The public original will be kept.';
+  }
+
+  @override
+  String deletePublishedNLine(int n) {
+    return 'Published entries to remove from the public and local libraries: $n.';
+  }
+
+  @override
+  String deleteFavoritesNLine(int n) {
+    return 'Local copies of favorites to remove: $n. The public originals will be kept.';
+  }
+
+  @override
+  String get inspirationLibraryBlocklistHint =>
+      'Block public authors or entries, or block characters and authors in a specific external library.';
+
+  @override
+  String get blockOcCharacter => 'Block this character';
+
+  @override
+  String driveCounts(int local, int cloud) {
+    return 'On device $local · In Drive $cloud';
+  }
+
+  @override
+  String get driveSmartBackup => 'Merge and back up';
+
+  @override
+  String get driveMergeHint =>
+      'New items from both devices are kept. New or updated cloud items are imported here. If both devices edited the same item, the desktop version wins.';
+
+  @override
+  String get driveReplaceTitle =>
+      'Replace selected cloud data with this device';
+
+  @override
+  String get driveReplaceHint =>
+      'The next snapshot will use only this computer’s content for the selected sections. Cloud-only items will be removed from those sections.';
+
+  @override
+  String get driveSyncChanged =>
+      'The library changed during backup. Please retry.';
+
+  @override
+  String get driveSyncInvalid =>
+      'A backup file is missing or could not be verified. Check the files and retry.';
+
+  @override
+  String get blockPublicStyle => 'Block this style';
+
+  @override
+  String get blockOcAuthor => 'Block this author';
 
   @override
   String get publicLibraryBlocklist => 'Public library blocklist';
@@ -1994,13 +3377,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show weight and actions when the cursor is on a tag';
 
   @override
-  String get compactTagBar => 'Compact Tag Bar';
-
-  @override
-  String get compactTagBarDesc =>
-      'A single row with just weight and delete, leaving room for more text';
-
-  @override
   String get weightStep => 'Weight Step';
 
   @override
@@ -2651,6 +4027,76 @@ class AppLocalizationsEn extends AppLocalizations {
   String get colorLightBlue => 'Light Blue';
 
   @override
+  String get inspirationCategoryBar => 'Inspiration category bar';
+
+  @override
+  String get inspirationCategoryBarHint =>
+      'When categories don’t fit, use the More menu or scroll sideways with the wheel and arrows.';
+
+  @override
+  String get categoryMoreMenu => 'More menu';
+
+  @override
+  String get categoryHorizontalScroll => 'Horizontal scroll';
+
+  @override
+  String get categoryScrollBack => 'Scroll to earlier categories';
+
+  @override
+  String get categoryScrollForward => 'Scroll to later categories';
+
+  @override
+  String get floatingPalette => 'Floating card themes';
+
+  @override
+  String get materialPalette => 'Material seed colors';
+
+  @override
+  String get colorSakura => 'Sakura pink';
+
+  @override
+  String get colorBlush => 'Blush pink';
+
+  @override
+  String get colorPeachApricot => 'Peach apricot';
+
+  @override
+  String get colorPeachPink => 'Peach pink';
+
+  @override
+  String get colorIceCyan => 'Icy cyan';
+
+  @override
+  String get colorIceBlue => 'Misty blue';
+
+  @override
+  String get colorCreamGold => 'Cream gold';
+
+  @override
+  String get colorLilac => 'Pale lilac';
+
+  @override
+  String get colorMint => 'Mint green';
+
+  @override
+  String get colorLatte => 'Apricot latte';
+
+  @override
+  String get colorSeedRed => 'Red';
+
+  @override
+  String get colorSeedPlum => 'Plum';
+
+  @override
+  String get colorSeedIndigo => 'Indigo';
+
+  @override
+  String get colorSeedBrown => 'Brown';
+
+  @override
+  String get colorSeedGrey => 'Grey';
+
+  @override
   String get colorTeal => 'Teal';
 
   @override
@@ -2824,6 +4270,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appTagline => 'A mobile client for NovelAI';
+
+  @override
+  String get desktopAppTagline => 'A desktop client for NovelAI';
+
+  @override
+  String get quickPickerHint =>
+      'Click or drag to select in order. Right-click to view prompts.';
+
+  @override
+  String get quickPickerWheelHint =>
+      'Hold Shift and scroll to browse selected entries';
+
+  @override
+  String get quickPickerCodexHint => 'Choose from your favorite Codex entries';
 
   @override
   String legaleseBody(String app) {
@@ -4814,7 +6274,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String localOnlyNLine(int n) {
-    return '· $n local: deleted locally only';
+    return 'Local entries to remove: $n.';
   }
 
   @override
@@ -5136,6 +6596,74 @@ class AppLocalizationsEn extends AppLocalizations {
   String get categoryName => 'Category name';
 
   @override
+  String get manageInspirationCategories => 'Manage inspiration categories';
+
+  @override
+  String get categoryManageHint =>
+      'Drag or use the arrows to reorder tabs. Click a category to edit it.';
+
+  @override
+  String categoryManagerCount(int total, int removable) {
+    return '$total categories · $removable removable';
+  }
+
+  @override
+  String get categoryMoveUp => 'Move up';
+
+  @override
+  String get categoryMoveDown => 'Move down';
+
+  @override
+  String get categoryEditHint =>
+      'Choose a name, icon and cover shape for this category.';
+
+  @override
+  String get categoryNameHint => 'Category name (e.g. Outfits or Lighting)';
+
+  @override
+  String categoryIconCount(int count) {
+    return '$count built-in icons';
+  }
+
+  @override
+  String get categoryCoverRatio => 'Card cover ratio';
+
+  @override
+  String get categoryRatioHint => 'Cover shape for cards in this category';
+
+  @override
+  String get categoryTextOnly => 'Text only';
+
+  @override
+  String get categoryBackToManager => 'Back to categories';
+
+  @override
+  String get categoryCreateAction => 'Create category';
+
+  @override
+  String temporaryBatchCanvas(int count) {
+    return 'Temporary gallery · $count images on this canvas';
+  }
+
+  @override
+  String temporaryBatchMoveTo(String name) {
+    return 'File all in “$name”';
+  }
+
+  @override
+  String temporaryUnfiledCount(int count) {
+    return '$count unfiled';
+  }
+
+  @override
+  String get temporaryBatchMoveHint =>
+      'Keep these images in the standard gallery after you exit.';
+
+  @override
+  String get temporaryBatchPickHint =>
+      'Select images to file in an album or export as a ZIP.';
+
+  @override
   String get icon => 'Icon';
 
   @override
@@ -5149,7 +6677,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String addLibN(int n) {
-    return 'Add ($n)';
+    return 'Add to Create ($n)';
   }
 
   @override
@@ -8541,9 +10069,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sidebarNextEntry => 'Next item';
 
   @override
-  String get inspirationRowSnap => 'Snap inspiration categories to rows';
-
-  @override
   String get temporaryInspirationBlocks => 'Temporary inspiration blocks';
 
   @override
@@ -8557,6 +10082,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editInspirationBlock => 'Edit inspiration';
+
+  @override
+  String get blockEditorPlacement => 'Block editor position';
+
+  @override
+  String get blockEditorPlacementHint =>
+      'Open a named block near the selection or beside the prompt sidebar.';
 
   @override
   String get completionPlacement => 'Prompt completion position';
@@ -8610,6 +10142,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairedPromptBlock => 'Paired prompts';
 
   @override
+  String get vibeOriginalPreview => 'Original image';
+
+  @override
+  String get vibePreviewFull => 'Show full image';
+
+  @override
+  String get vibePreviewFill => 'Fill preview';
+
+  @override
+  String get vibeDetailStrength => 'Default strength';
+
+  @override
+  String get vibeDetailExtracted => 'Default information extracted';
+
+  @override
+  String get vibeEncodeOnGenerate => 'Not encoded (encoded on generation)';
+
+  @override
+  String get vibeRemoveFromPanel => 'Remove from generation';
+
+  @override
+  String get materialLibrarySamples => 'Examples';
+
+  @override
+  String get materialLibraryMyAssets => 'My assets';
+
+  @override
+  String get materialLibraryLocalFolder => 'Local folder';
+
+  @override
+  String get publicVibeSearchHint => 'Search public Vibes…';
+
+  @override
+  String get publicVibeSelectHint =>
+      'Select public Vibes, then confirm to download and add them to the canvas.';
+
+  @override
+  String get libraryCollectLocally => 'Save to local library';
+
+  @override
+  String get foldLibraryImports => 'Group imported prompts into blocks';
+
+  @override
+  String get foldLibraryImportsHint =>
+      'Group library prompts imported from Inspiration, external libraries, the Codex, and basic AI Assistant presets. Turn off to edit individual tags. Semantic presets still create named blocks.';
+
+  @override
   String get foldAfterInspirationSave => 'Merge into a block after saving';
 
   @override
@@ -8619,10 +10198,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get savedWithoutFolding =>
       'Saved to Inspiration. The selection changed or shares a weight with another block, so the prompt was kept.';
-
-  @override
-  String get inspirationRowSnapHint =>
-      'Scroll the category bar in Inspiration to move one full row at a time.';
 
   @override
   String sidebarLocalEntries(int n) {
@@ -8807,6 +10382,82 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proxyCollapseDetails => 'Collapse proxy details';
+
+  @override
+  String get modelPresetMemory => 'Selections are saved per model';
+
+  @override
+  String get modelPresetOfficial => 'Official presets';
+
+  @override
+  String get modelPresetCustom => 'Custom';
+
+  @override
+  String get modelPresetNew => 'New custom preset';
+
+  @override
+  String get modelPresetNone => 'No preset';
+
+  @override
+  String get modelPresetOff => 'None';
+
+  @override
+  String get modelPresetEnabled => 'Active';
+
+  @override
+  String get modelPresetUsingCustom => 'Using custom preset';
+
+  @override
+  String get modelPresetIdle => 'Off (no added tags)';
+
+  @override
+  String get modelPresetOriginal => 'The original canvas prompts will be used.';
+
+  @override
+  String get modelPresetQuality => 'Quality tags';
+
+  @override
+  String get modelPresetNegative => 'Negative preset';
+
+  @override
+  String get modelPresetView => 'View full text';
+
+  @override
+  String get modelPresetCopy => 'Save as custom';
+
+  @override
+  String get modelPresetShared => 'My custom presets (shared across models)';
+
+  @override
+  String get modelPresetImportSort =>
+      'Drop JSON to import. Drag cards to reorder.';
+
+  @override
+  String get modelPresetEmpty => 'No custom presets yet';
+
+  @override
+  String get modelPresetBound => 'Linked';
+
+  @override
+  String get modelPresetTemporary => 'On this canvas';
+
+  @override
+  String modelPresetReset(String model) {
+    return 'Clear $model';
+  }
+
+  @override
+  String get modelPresetMedium =>
+      'Medium uses the fixed Heavy negative preset during generation.';
+
+  @override
+  String get modelPresetHuman => 'Human Focus';
+
+  @override
+  String get modelPresetFurry => 'Furry Focus';
+
+  @override
+  String get modelPresetQualityTier => 'Quality';
 
   @override
   String get promptPresetDesktopImportHint =>
@@ -9709,7 +11360,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guideTempTipBody =>
-      'Open the arrow beside ZIP in a temporary gallery to select images for a standard gallery or a ZIP.';
+      'Open Batch processing in a temporary gallery to select images for a standard gallery or a ZIP.';
 
   @override
   String get guideToolsTip => 'Compare images and inspect metadata';
@@ -9731,4 +11382,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guideNewTempShort => 'new canvases default to temporary';
+
+  @override
+  String get captureCrashDumps => 'Keep native crash dumps';
+
+  @override
+  String get captureCrashDumpsHint =>
+      'Keep a small memory dump locally after a Windows crash. Choose whether to include it when exporting a report.';
+
+  @override
+  String get interruptedSessionNotice =>
+      'A previous session ended unexpectedly. Export its diagnostic report?';
+
+  @override
+  String get cleanDiagnosticLogs => 'Clear diagnostic history';
+
+  @override
+  String get cleanDiagnosticLogsBody =>
+      'Delete diagnostic history, detailed logs and crash dumps from ended sessions. Export any report you need first. Open windows will continue recording.';
+
+  @override
+  String diagnosticStorageHint(String size) {
+    return '$size total. The size on the right can be freed from ended sessions.';
+  }
+
+  @override
+  String get diagnosticCleanupPartial =>
+      'Some diagnostic files could not be removed. Try again later.';
 }

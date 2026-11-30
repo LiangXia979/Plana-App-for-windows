@@ -9,6 +9,8 @@
 library;
 
 import 'dart:async';
+import '../platform/diagnostic_operation.dart';
+import '../net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
@@ -64,34 +66,50 @@ Future<String> naiLoginWithKey(
   String base = '',
   bool proxy = false,
 }) async {
+  final uri = Uri.parse('${naiBaseOf(base, proxy: proxy)}/user/login');
+  final diagnostic = DiagnosticOperation(
+    DiagnosticKind.accountLogin,
+    route: diagnosticRouteFor(uri),
+  )..phase = DiagnosticPhase.request;
   final http.Response resp;
   try {
     resp = await http
         .post(
-          Uri.parse('${naiBaseOf(base, proxy: proxy)}/user/login'),
+          uri,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'key': accessKey}),
         )
         .timeout(const Duration(seconds: 30));
   } catch (e) {
+    diagnostic.fail(e);
     throw NaiException(l10nNow.networkError('$e'));
   }
-  if (resp.statusCode == 401) {
-    throw NaiException(l10nNow.wrongCredentials, status: 401);
-  }
-  // 成功是 201 Created(创建会话),判 2xx 而不是 ==200(实测踩过)。
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
-    throw NaiException(
-      l10nNow.loginHttpFailed(resp.statusCode),
-      status: resp.statusCode,
-    );
+    diagnostic.fail(NaiException('', status: resp.statusCode));
   }
-  final data = jsonDecode(resp.body);
-  final token = data is Map ? data['accessToken'] : null;
-  if (token is! String || token.isEmpty) {
-    throw NaiException(l10nNow.loginNoToken);
+  diagnostic.phase = DiagnosticPhase.decode;
+  try {
+    if (resp.statusCode == 401) {
+      throw NaiException(l10nNow.wrongCredentials, status: 401);
+    }
+    // 成功是 201 Created(创建会话),判 2xx 而不是 ==200(实测踩过)。
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw NaiException(
+        l10nNow.loginHttpFailed(resp.statusCode),
+        status: resp.statusCode,
+      );
+    }
+    final data = jsonDecode(resp.body);
+    final token = data is Map ? data['accessToken'] : null;
+    if (token is! String || token.isEmpty) {
+      throw NaiException(l10nNow.loginNoToken);
+    }
+    diagnostic.end(DiagnosticOutcome.ok, status: resp.statusCode);
+    return token;
+  } catch (error) {
+    diagnostic.fail(error);
+    rethrow;
   }
-  return token;
 }
 
 /// 登录要依次尝试的邮箱形态:小写 → 原始输入 → 首字母大写(去重保序)。
