@@ -34,7 +34,7 @@ class ManualSession : public std::enable_shared_from_this<ManualSession> {
   }
 
   void Open(const std::filesystem::path& profile,
-            const std::filesystem::path& media, bool dark) {
+            const std::filesystem::path& media, bool dark, bool extended) {
     // WebView2 otherwise shares a parent with the Flutter surface. Windows
     // can place that surface above the renderer even after put_IsVisible.
     host_ = CreateWindowExW(0, L"STATIC", L"Plana Manual",
@@ -49,12 +49,12 @@ class ManualSession : public std::enable_shared_from_this<ManualSession> {
     const auto hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, profile.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-            [weak, media, dark](HRESULT status, ICoreWebView2Environment* env) -> HRESULT {
+            [weak, media, dark, extended](HRESULT status, ICoreWebView2Environment* env) -> HRESULT {
               if (const auto self = weak.lock()) {
                 if (FAILED(status) || !env) {
                   self->Fail("WebView2 Runtime", status);
                 } else {
-                  self->CreateController(env, media, dark);
+                  self->CreateController(env, media, dark, extended);
                 }
               }
               return S_OK;
@@ -93,18 +93,18 @@ class ManualSession : public std::enable_shared_from_this<ManualSession> {
   }
 
   void CreateController(ICoreWebView2Environment* env,
-                        const std::filesystem::path& media, bool dark) {
+                        const std::filesystem::path& media, bool dark, bool extended) {
     const auto weak = weak_from_this();
     const auto hr = env->CreateCoreWebView2Controller(host_,
         Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-            [weak, media, dark](HRESULT status, ICoreWebView2Controller* controller) -> HRESULT {
+            [weak, media, dark, extended](HRESULT status, ICoreWebView2Controller* controller) -> HRESULT {
               if (const auto self = weak.lock()) {
                 if (FAILED(status) || !controller) {
                   self->Fail("WebView2 controller", status);
                 } else {
                   self->controller_ = controller;
                   self->Resize();
-                  const auto configured = self->Navigate(media, dark);
+                  const auto configured = self->Navigate(media, dark, extended);
                   if (FAILED(configured)) self->Fail("Manual content", configured);
                 }
               }
@@ -113,7 +113,7 @@ class ManualSession : public std::enable_shared_from_this<ManualSession> {
     if (FAILED(hr)) Fail("WebView2 controller", hr);
   }
 
-  HRESULT Navigate(const std::filesystem::path& media, bool dark) {
+  HRESULT Navigate(const std::filesystem::path& media, bool dark, bool extended) {
     HRESULT hr = controller_->get_CoreWebView2(&web_);
     if (FAILED(hr)) return hr;
     controller_->put_IsVisible(FALSE);
@@ -206,7 +206,10 @@ class ManualSession : public std::enable_shared_from_this<ManualSession> {
           return S_OK;
         }).Get(), &token);
     if (FAILED(hr)) return hr;
-    return web_->Navigate(dark ? L"https://manual.plana.invalid/index.html?theme=dark" : kPage);
+    std::wstring url(kPage);
+    url += dark ? L"?theme=dark" : L"?theme=light";
+    if (extended) url += L"&extended=1";
+    return web_->Navigate(url.c_str());
   }
 
   void Request(std::string message) {
@@ -249,19 +252,20 @@ ManualView::ManualView(HWND window, HWND flutter_view, flutter::BinaryMessenger*
       result->Success();
     } else if (call.method_name() == "open") {
       const auto args = call.arguments() ? std::get_if<flutter::EncodableList>(call.arguments()) : nullptr;
-      if (!args || args->size() != 3) {
+      if (!args || args->size() != 4) {
         result->Error("invalid_arguments");
         return;
       }
       const auto profile = std::get_if<std::string>(&args->at(0));
       const auto media = std::get_if<std::string>(&args->at(1));
       const auto dark = std::get_if<bool>(&args->at(2));
-      if (!profile || !media || !dark) {
+      const auto extended = std::get_if<bool>(&args->at(3));
+      if (!profile || !media || !dark || !extended) {
         result->Error("invalid_arguments");
         return;
       }
       session_ = std::make_shared<ManualSession>(window_, channel_.get(), std::move(result));
-      session_->Open(std::filesystem::u8path(*profile), std::filesystem::u8path(*media), *dark);
+      session_->Open(std::filesystem::u8path(*profile), std::filesystem::u8path(*media), *dark, *extended);
     } else {
       result->NotImplemented();
     }

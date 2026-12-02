@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/bot_session_store.dart';
 import '../../core/net/backend_config.dart';
+import '../../l10n/l10n.dart';
 import 'preset_rules.dart';
 import 'agent_model.dart' show assistantEndpointProvider;
 import 'subscription/plan_runtime.dart' show PlanEndpoint, planDrawingRules;
@@ -23,11 +24,14 @@ import 'subscription/plan_runtime.dart' show PlanEndpoint, planDrawingRules;
 /// 顺序就是弹层里的顺序。`normal` 就是「无」:什么都不加。
 enum AssistantMode { normal, comic, natural }
 
-String assistantModeLabel(AssistantMode m) => switch (m) {
-  AssistantMode.normal => '无',
-  AssistantMode.comic => '漫画模式',
-  AssistantMode.natural => '仅自然语言',
-};
+String assistantModeLabel(AssistantMode m, [AppLocalizations? strings]) {
+  final l = strings ?? l10nNow;
+  return switch (m) {
+    AssistantMode.normal => l.modeNone,
+    AssistantMode.comic => l.modeComic,
+    AssistantMode.natural => l.modeNatural,
+  };
+}
 
 /// 预设里对应那一段的 when。「无」没有段。
 String? assistantModeWhen(AssistantMode m) => switch (m) {

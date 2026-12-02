@@ -1,4 +1,5 @@
 #include "flutter_window.h"
+#include "exit_observer.h"
 
 #include <optional>
 #include <set>
@@ -100,6 +101,7 @@ bool FlutterWindow::OnCreate() {
     } else if (call.method_name() == "setRecentEnabled") {
       const auto* value = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
       if (value && SetRecentSessionsEnabled(*value)) {
+        EnsureExitObserver();
         const auto window = GetHandle();
         if (*value) RecordWindowState(IsWindowVisible(window) != FALSE,
             IsIconic(window) != FALSE, GetActiveWindow() == window);
@@ -109,6 +111,7 @@ bool FlutterWindow::OnCreate() {
     } else if (call.method_name() == "setEnabled") {
       const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
       if (enabled && SetRuntimeDiagnosticsEnabled(*enabled)) {
+        EnsureExitObserver();
         result->Success();
       } else {
         result->Error("preference-write-failed");
@@ -174,7 +177,6 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  RecordRuntimeEvent("window-destroy");
   manual_view_.reset();
   image_clipboard_.reset();
   paste_channel_.reset();
@@ -208,6 +210,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE && manual_view_->Focus()) return 0;
   }
   if (message == WM_CLOSE) RecordRuntimeEvent("window-close-request");
+  if (message == WM_DESTROY) RecordRuntimeEvent("window-destroy");
+  if (message == WM_QUERYENDSESSION) RecordRuntimeEvent("system-session-end-request");
+  if (message == WM_ENDSESSION) {
+    RecordRuntimeEvent(wparam ? "system-session-ending" : "system-session-end-cancelled");
+  }
   if (proxy_assist_channel_ && proxy_assist_channel_->HandleMessage(message, wparam)) return 0;
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

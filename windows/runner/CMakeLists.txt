@@ -18,6 +18,7 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "runtime_diagnostics.cpp"
   "recent_sessions.cpp"
+  "exit_observer.cpp"
   "diagnostic_storage.cpp"
   "utils.cpp"
   "win32_window.cpp"

@@ -35,6 +35,44 @@ void main() {
     'build/clipboard-native/Release/diagnostics_test.exe',
   ).absolute;
   test(
+    'native observer exports the OS exit code even without runner-exit',
+    () async {
+      final profile = Directory('${root.path}/observer')..createSync();
+      final child = await Process.run(fixture.path, [
+        'observed-exit',
+        profile.path,
+      ]);
+      expect(child.exitCode, 73);
+      final session = (child.stdout as String).trim();
+      expect(SessionHistory.validId.hasMatch(session), isTrue);
+      final record = File('${profile.path}/recent-sessions/$session.exit');
+      final deadline = Stopwatch()..start();
+      while ((!record.existsSync() || record.lengthSync() == 0) &&
+          deadline.elapsed < const Duration(seconds: 10)) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      final report = WindowsIncidentReport(
+        Directory('${profile.path}/logs'),
+        session,
+      );
+      final zip = File('${root.path}/observed.zip');
+      await report.export(zip, includeDump: false);
+      final archive = ZipDecoder().decodeBytes(
+        zip.readAsBytesSync(),
+        verify: true,
+      );
+      final summary = jsonDecode(
+        utf8.decode(archive.findFile('report.json')!.content),
+      );
+      expect(summary['exit'], 'incomplete');
+      expect(summary['processExitCode'], '0x00000049');
+      expect(summary['exitObserverStatus'], 'exit-recorded');
+      expect(DateTime.parse(summary['processExitUtc']).isUtc, isTrue);
+    },
+    skip: !Platform.isWindows || !fixture.existsSync(),
+  );
+
+  test(
     'exports a running native journal while its Windows writer keeps the file open',
     () async {
       final profile = Directory('${root.path}/live-native')..createSync();
@@ -112,6 +150,7 @@ void main() {
       );
       expect(summary['exit'], 'incomplete');
       expect(summary['lastRunnerEvent'], contains('first-frame'));
+      expect(summary['exitObserverStatus'], 'no-record');
       expect(summary['nativeFaultRecorded'], false);
       final windows = const LineSplitter().convert(
         utf8.decode(zip.findFile('window.log')!.content),
@@ -224,7 +263,17 @@ void main() {
   testWidgets('only the requested tab actually built in a frame completes', (
     tester,
   ) async {
-    history.requestTab('gallery');
+    history = SessionHistory.current = SessionHistory(sessions, id);
+    await tester.pumpWidget(
+      Builder(
+        builder: (_) {
+          history.observeBuiltTab('create');
+          return const SizedBox();
+        },
+      ),
+    );
+    history.pointerTab('create', 'gallery');
+    history.requestTab('gallery', from: 'create');
     history.observeBuiltTab('gallery');
     history.requestTab('create');
     await tester.pumpWidget(
@@ -236,10 +285,25 @@ void main() {
       ),
     );
     final file = File('${sessions.path}/$id.events');
-    final events = file.readAsLinesSync().map((e) => jsonDecode(e) as Map);
+    final events = file
+        .readAsLinesSync()
+        .map((e) => jsonDecode(e) as Map)
+        .toList();
+    expect(events.map((e) => e['event']), [
+      'tab-initial',
+      'tab-build',
+      'tab-frame',
+      'tab-pointer',
+      'tab-request',
+      'tab-build',
+      'tab-superseded',
+      'tab-request',
+      'tab-build',
+      'tab-frame',
+    ]);
     expect(
-      events.where((e) => e['event'] == 'tab-frame').single['tab'],
-      'create',
+      events.where((e) => e['event'] == 'tab-frame').map((e) => e['tab']),
+      ['create', 'create'],
     );
     expect(
       events.last['op'],
@@ -255,6 +319,7 @@ void main() {
       final archived = File('${root.path}/archived.zip');
       history.recordEnvironment({'proxyEnabled': false});
       history.milestone('before-export');
+      await history.recordHeartbeat();
       final pending = live.export(
         target,
         includeDump: true,
@@ -270,6 +335,7 @@ void main() {
       final info = jsonDecode(content(zip, 'report.json'));
       expect(info['exit'], 'running');
       expect(info['windowsApplicationErrors']['status'], 'live-session');
+      expect(DateTime.tryParse(info['lastResponsiveUtc']), isNotNull);
       expect(info['capturedUtc'], isNotNull);
       expect(info['dumpIncluded'], false);
       expect(zip.findFile('private/process.dmp'), isNull);
@@ -339,6 +405,72 @@ void main() {
       });
       expect(file.readAsStringSync(), isNot(contains('generation-unwanted')));
       expect(file.readAsStringSync(), isNot(contains('generation-end')));
+    },
+  );
+
+  test(
+    'a report keeps the last complete Dart event distinct from an observed exit',
+    () {
+      File('${sessions.path}/$id.events').writeAsStringSync(
+        jsonEncode({
+          'at': '2026-12-02T15:32:42.289365Z',
+          'event': 'boot-stores-ready',
+        }),
+      );
+      final dartLog = '${logs.path}/dart-10-417-0-s$id.log';
+      File(dartLog).writeAsStringSync('{partial');
+      File('$dartLog.1').writeAsStringSync(
+        jsonEncode({
+          'at': '2026-12-02T15:32:43.265882Z',
+          'event': 'external-oc',
+          'detail': 'free-form-canary',
+        }),
+      );
+      File('${logs.path}/dart-9-417-0-s$id.log').writeAsStringSync(
+        jsonEncode({
+          'at': '2026-12-02T15:32:41.950728Z',
+          'event': 'session-start',
+        }),
+      );
+      final journal = File('${sessions.path}/$id.run');
+      journal.writeAsStringSync(
+        '2026-12-02T15:32:41.250Z exit-observer-start-failed error=5\r\n',
+        mode: FileMode.append,
+      );
+      final target = File('${root.path}/report.zip');
+      Archive read() {
+        report.writeArchive(target, {'status': 'no-match'}, includeDump: false);
+        return ZipDecoder().decodeBytes(target.readAsBytesSync(), verify: true);
+      }
+
+      String content(Archive z, String name) =>
+          utf8.decode(z.findFile(name)!.content);
+      var zip = read();
+      final structured = content(zip, 'report.json');
+      final info = jsonDecode(structured);
+      expect(info['lastAction']['event'], 'boot-stores-ready');
+      expect(info['lastDartEvent'], {
+        'at': '2026-12-02T15:32:43.265882Z',
+        'event': 'external-oc',
+      });
+      expect(info['exitObserverStatus'], 'start-failed');
+      expect(info['exitObserverError'], 5);
+      expect(info.containsKey('processExitCode'), isFalse);
+      expect(structured, isNot(contains('free-form-canary')));
+      final summary = content(zip, 'summary.txt');
+      expect(summary, contains('external-oc'));
+      expect(summary, contains('Windows 错误码 5'));
+      expect(summary, contains('退出原因未知'));
+      expect(summary, isNot(contains('free-form-canary')));
+      journal.writeAsStringSync(
+        '2026-12-02T15:32:41.750Z exit-observer-started error=0\r\n',
+        mode: FileMode.append,
+      );
+      zip = read();
+      final retried = jsonDecode(content(zip, 'report.json'));
+      expect(retried['exitObserverStatus'], 'started');
+      expect(retried.containsKey('exitObserverError'), isFalse);
+      expect(content(zip, 'summary.txt'), contains('缺少本次进程退出码'));
     },
   );
 
@@ -419,7 +551,7 @@ void main() {
       String event(int tick, int pid, String name) =>
           '''
 <Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
-<System><TimeCreated SystemTime="2026-11-28T00:00:00Z"/></System><EventData>
+<System><Provider Name="Application Error"/><EventID>1000</EventID><TimeCreated SystemTime="2026-11-28T00:00:00Z"/></System><EventData>
 <Data Name="AppName">$name</Data><Data Name="ProcessId">0x${pid.toRadixString(16)}</Data>
 <Data Name="ProcessCreationTime">0x${tick.toRadixString(16)}</Data>
 <Data Name="AppPath">C:/private-canary/name</Data><Data Name="ModuleName">flutter_windows.dll</Data>
@@ -432,6 +564,57 @@ void main() {
       );
       expect((result['events'] as List).single['offset'], '00003a9fa');
       expect(jsonEncode(result), isNot(contains('private-canary')));
+    },
+  );
+
+  test(
+    'hangs match the launching process and WER joins only by verified report id',
+    () {
+      const id = '12345678-1234-1234-1234-123456789abc';
+      String event(int number, String provider, String data) =>
+          '<Event><System><Provider Name="$provider"/><EventID>$number</EventID></System><EventData>$data</EventData></Event>';
+      String field(String key, String value) =>
+          '<Data Name="$key">$value</Data>';
+      const exe = 'plana_app_for_windows.exe';
+      final name = field('AppName', exe);
+      final wer = event(
+        1001,
+        'Windows Error Reporting',
+        field('P1', exe) +
+            field('ReportId', id) +
+            field('P8', 'private-canary'),
+      );
+      final hang = event(
+        1002,
+        'Application Hang',
+        name +
+            field('ProcessId', '1a1') +
+            field('StartTime', '16') +
+            field('ReportId', '{$id}'),
+      );
+      final other = event(
+        1002,
+        'Application Hang',
+        name +
+            field('ProcessId', '417') +
+            field('StartTime', '17') +
+            field('ReportId', id),
+      );
+      final result = WindowsIncidentReport.matchWindowsEvents(
+        '<Events>$wer$other$hang</Events>',
+        22,
+        417,
+      );
+      expect((result['events'] as List).map((e) => e['eventId']), [1002, 1001]);
+      expect(jsonEncode(result), isNot(contains('private-canary')));
+      expect(
+        WindowsIncidentReport.matchWindowsEvents(
+          '<Events>$wer$other</Events>',
+          22,
+          417,
+        )['status'],
+        'no-match',
+      );
     },
   );
 }

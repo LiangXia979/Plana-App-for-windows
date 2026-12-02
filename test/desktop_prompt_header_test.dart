@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
@@ -9,6 +10,7 @@ import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/widgets/prompt_card.dart';
+import 'package:plana_app/l10n/l10n.dart';
 
 import 'support/character_avatar_fixture.dart';
 import 'support/pump_until.dart';
@@ -33,6 +35,7 @@ void main() {
     }
     return rect.centerRight - const Offset(18, 0);
   }
+
   bool inList(String id) => find
       .ancestor(of: header(id), matching: find.byType(ReorderableListView))
       .evaluate()
@@ -133,6 +136,73 @@ void main() {
     await tester.pumpAndSettle();
     await gesture.removePointer();
   }
+
+  desktopTest(
+    'disabled English section headers keep editable names at narrow widths',
+    (tester) async {
+      for (final id in ['main', 's1']) {
+        gen().updateSection(id, enabled: false);
+      }
+      fixture.container
+          .read(canvasWorkspaceProvider.notifier)
+          .togglePromptCard('section/s1');
+      final card = Builder(
+        builder: (context) => Localizations.override(
+          context: context,
+          locale: const Locale('en'),
+          delegates: AppLocalizations.localizationsDelegates,
+          child: const PromptCard(),
+        ),
+      );
+      for (final (width, scale) in [(300.0, 1.0), (244.0, 1.3)]) {
+        await fixture.mount(tester, child: card, width: width, scale: scale);
+        for (final (id, label) in [('main', 'Main'), ('s1', '分区一')]) {
+          final title = find.descendant(
+            of: name(id),
+            matching: find.text(label),
+          );
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(of: title, matching: find.byType(RichText)),
+          );
+          expect(text.didExceedMaxLines, isFalse);
+          expect(text.size.width, greaterThan(0));
+          final badge = find.descendant(
+            of: key('sec$id'),
+            matching: find.text('Disabled'),
+          );
+          expect(badge, findsOneWidget);
+          expect(
+            tester.getRect(title).overlaps(tester.getRect(badge)),
+            isFalse,
+          );
+          if (width == 244) {
+            expect(
+              tester.getRect(badge).top,
+              greaterThanOrEqualTo(tester.getRect(title).bottom),
+            );
+          }
+          expect(key('prompt-fullscreen-$id').hitTestable(), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(name('s1'));
+      await tester.pumpAndSettle();
+      expect(nameInput('s1'), findsOneWidget);
+      await tester.enterText(nameInput('s1'), 'Lighting');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(state().sections.firstWhere((s) => s.id == 's1').name, 'Lighting');
+      await tester.tap(
+        find.descendant(
+          of: key('secs1'),
+          matching: find.byTooltip('Enable section'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(state().sections.firstWhere((s) => s.id == 's1').enabled, isTrue);
+      await finish(tester);
+    },
+  );
 
   for (final standalone in [false, true]) {
     desktopTest(

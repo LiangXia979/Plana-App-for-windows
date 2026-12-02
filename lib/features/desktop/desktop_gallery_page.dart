@@ -109,7 +109,7 @@ class DesktopLibraryButton extends ConsumerWidget {
     final selection = ref.watch(desktopLibraryProvider);
     final temporary = ref.watch(temporaryCanvasProvider) != null;
     final browseHint =
-        '快速浏览与批量导出 · ${desktopLibraryLabel(selection, ref.watch(albumsProvider))}';
+        '${context.l10n.desktopQuickBrowseAndBatchExport} · ${desktopLibraryLabel(selection, ref.watch(albumsProvider), context.l10n)}';
     final libraryIcon = Icon(
       temporary
           ? Icons.hourglass_empty

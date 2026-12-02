@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../../core/auth/extended_access.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,14 +25,21 @@ class LibraryScopePicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sources = ref.watch(ocSourcesProvider).value ?? const <OcSource>[];
     final ids = sources.map((s) => s.id);
-    final order = selection.available(ids);
+    final extended = ref.watch(extendedAccessProvider);
+    final fullOrder = selection.available(ids);
+    final order = fullOrder
+        .where((id) => extended || id != LibrarySelection.public)
+        .toList();
     final l = context.l10n;
     final labels = {
       LibrarySelection.local: l.localLibrary,
       LibrarySelection.public: l.publicLibrary,
       for (final s in sources) s.id: s.label,
     };
-    final active = selection.active(ids, botAuthorized: botAuthorized);
+    final active = selection.active(
+      ids,
+      botAuthorized: extended && botAuthorized,
+    );
     return DesktopSettingsMenu(
       id: 'assistant-library-dropdown',
       label: l.libraryScope,
@@ -59,7 +67,16 @@ class LibraryScopePicker extends ConsumerWidget {
               if (selection.paused) return;
               final next = [...order];
               next.insert(to, next.removeAt(from));
-              onChanged(selection.withOrder(next));
+              var visible = 0;
+              onChanged(
+                selection.withOrder([
+                  for (final id in fullOrder)
+                    if (!extended && id == LibrarySelection.public)
+                      id
+                    else
+                      next[visible++],
+                ]),
+              );
             },
             itemBuilder: (context, index) {
               final id = order[index];

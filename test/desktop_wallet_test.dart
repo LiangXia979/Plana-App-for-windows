@@ -19,6 +19,8 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
+import 'package:plana_app/features/generate/cost.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/widgets/anlas_panel.dart';
 import 'package:plana_app/features/generate/widgets/bottom_action_bar.dart';
@@ -68,6 +70,7 @@ class _Generate extends GenerateNotifier {
 }
 
 class _Anlas extends AnlasNotifier {
+  void clearSubscription() => state = const AsyncData(null);
   @override
   Future<NaiSubscription?> build() async => (
     anlas: 9800,
@@ -201,6 +204,7 @@ void main() {
     Widget page, {
     Size size = const Size(760, 850),
     bool dark = false,
+    Locale locale = const Locale('zh'),
     double scale = 1,
   }) async {
     tester.view.physicalSize = size;
@@ -212,6 +216,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: locale,
+          supportedLocales: kSupportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: theme.copyWith(
             platform: TargetPlatform.windows,
             textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
@@ -471,78 +478,120 @@ void main() {
       await finish(tester);
     },
   );
-  testWidgets(
-    'Bot 4.5 zero price and server overrides are separate from V5 and key costs',
-    (tester) async {
-      Future<void> show(String model) async {
-        await mount(
-          tester,
-          Scaffold(
-            body: Center(child: GenerationCostPill(cost: 28, model: model)),
-          ),
-        );
-        await tester.pumpAndSettle();
-      }
-
-      backend.quota = NaiQuota.fromJson({
-        'shared_pool': false,
-        'relay_enabled': true,
-        'relay_price': .08,
-      });
-      await show('NAI 4.5 Full');
-      expect(find.text('免费'), findsOneWidget);
-      await show('NAI 5.0 Full');
-      expect(find.text('¥0.08/张'), findsOneWidget);
-      backend.quota = NaiQuota.fromJson({
-        'shared_pool': false,
-        'relay_enabled': true,
-        'relay_price_legacy': .003,
-      });
-      container.invalidate(naiQuotaProvider);
-      await show('NAI 4.5 Curated');
-      expect(find.text('¥0.003/张'), findsOneWidget);
-      backend.quota = NaiQuota.fromJson({
-        'shared_pool': false,
-        'relay_enabled': true,
-        'relay_price_legacy': 0,
-      });
-      container.invalidate(naiQuotaProvider);
-      await show('NAI 4.5 Curated');
-      expect(find.text('免费'), findsOneWidget);
+  test(
+    'Bot estimates use Opus when subscription data is unavailable',
+    () async {
+      await container.read(authModeProvider.future);
+      await container.read(anlasProvider.future);
+      (container.read(anlasProvider.notifier) as _Anlas).clearSubscription();
+      expect(container.read(generationOpusProvider), isTrue);
       await container.read(authModeProvider.notifier).set(AuthMode.token);
-      await tester.pumpAndSettle();
-      expect(find.text('28'), findsOneWidget);
-      await finish(tester);
+      expect(container.read(generationOpusProvider), isFalse);
     },
   );
+
+  testWidgets('Bot badges keep Anlas independent of the relay tariff', (
+    tester,
+  ) async {
+    Future<void> show(String model, int points) async {
+      await mount(
+        tester,
+        Scaffold(
+          body: Center(
+            child: GenerationCostPill(cost: points, model: model),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(points == 0 ? '免费' : '$points'), findsOneWidget);
+      expect(find.textContaining('¥'), findsNothing);
+    }
+
+    backend.quota = const NaiQuota(
+      sharedPool: false,
+      relayEnabled: true,
+      relayPrice: .08,
+      relayPriceLegacy: 0,
+    );
+    await show('NAI 5.0 Full', 0);
+    await show('NAI 5.0 Full', 5);
+    await show('NAI 4.5 Full', 28);
+    await container.read(naiQuotaProvider.notifier).setRelay(false);
+    await show('NAI 5.0 Curated', 5);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Tooltip && (w.message ?? '').contains('中转未启用'),
+      ),
+      findsOneWidget,
+    );
+    await container.read(authModeProvider.notifier).set(AuthMode.token);
+    await show('NAI 5.0 Full', 0);
+    expect(find.byType(Tooltip), findsNothing);
+    await show('NAI 4.5 Full', 28);
+    await finish(tester);
+  });
+
   testWidgets(
-    'relay pricing never appears as free Anlas and leaves direct costs unchanged',
+    'Bot create and loop quote points and still confirm continuous relay charges',
     (tester) async {
       backend.quota = const NaiQuota(
         sharedPool: false,
         relayEnabled: true,
         relayPrice: .08,
-        relayPriceLegacy: .04,
       );
+      final gen = container.read(generateProvider.notifier);
       await mount(
         tester,
-        const Scaffold(body: Center(child: GenerationCostPill(cost: 0))),
+        const Scaffold(
+          body: Center(
+            child: SizedBox(width: 310, child: BottomActionBar(desktop: true)),
+          ),
+        ),
+        locale: const Locale('en'),
       );
-      await tester.pumpAndSettle();
-      expect(find.text('¥0.08/张'), findsOneWidget);
-      expect(find.text('免费'), findsNothing);
-      await container.read(naiQuotaProvider.notifier).setRelay(false);
-      await tester.pumpAndSettle();
-      expect(find.text('中转未启用'), findsOneWidget);
-      await container.read(authModeProvider.notifier).set(AuthMode.token);
-      await tester.pumpAndSettle();
-      expect(find.text('免费'), findsOneWidget);
-      await mount(
-        tester,
-        const Scaffold(body: Center(child: GenerationCostPill(cost: 28))),
+      final l = lookupAppLocalizations(const Locale('en'));
+      final button = find.byType(GenerationCostPill);
+      expect(
+        find.descendant(of: button, matching: find.text(l.free)),
+        findsOneWidget,
       );
+      final generate = find.text(l.generate);
+      expect(
+        tester.renderObject<RenderParagraph>(generate).didExceedMaxLines,
+        isFalse,
+      );
+      await screenshot(tester, 'bot-generate-en');
+      gen.applyParams(
+        container.read(generateProvider).params.copyWith(steps: 40),
+      );
+      gen.setLoop(LoopCount.x4);
       await tester.pumpAndSettle();
-      expect(find.text('28'), findsOneWidget);
+      final cost = estimateCost(container.read(generateProvider), isOpus: true);
+      expect(cost, greaterThan(0));
+      expect(
+        find.descendant(of: button, matching: find.text('$cost')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.autorenew));
+      await tester.pumpAndSettle();
+      expect(find.text(l.costPerImageTotal(cost, cost * 4)), findsOneWidget);
+      gen.applyParams(
+        container.read(generateProvider).params.copyWith(steps: 28),
+      );
+      gen.setLoop(LoopCount.infinite);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(l.free),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('¥'), findsNothing);
+      await tester.tap(find.text(l.startLoop('∞')));
+      await tester.pumpAndSettle();
+      expect(find.text(l.relayContinuousTitle), findsOneWidget);
+      expect(find.text(l.relayContinuousCharge('¥0.08')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await finish(tester);
     },

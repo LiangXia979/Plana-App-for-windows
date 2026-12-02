@@ -8,6 +8,7 @@
 // Read the profile preference before the Flutter engine starts.
 bool InitializeRuntimeDiagnostics(
     const char* version, const std::wstring& profile_override = {});
+std::wstring DefaultDiagnosticsProfile();
 std::wstring RuntimeLogDirectory();
 bool RuntimeDiagnosticsEnabled();
 bool CrashDumpsEnabled();

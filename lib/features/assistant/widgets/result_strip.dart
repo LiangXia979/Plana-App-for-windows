@@ -107,22 +107,29 @@ class _ResultStripState extends ConsumerState<ResultStrip>
             padding: const EdgeInsets.only(top: 8),
             child: Row(
               children: [
-                Icon(Icons.auto_awesome, size: 14, color: scheme.outline),
-                const SizedBox(width: 6),
-                Text(
-                  context.l10n.generatedNTags(tags),
-                  style: context.texts.labelMedium!.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Icon(Icons.auto_awesome, size: 14, color: scheme.outline),
+                      Text(
+                        context.l10n.generatedNTags(tags),
+                        style: context.texts.labelMedium!.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      DiffCount(
+                        added: diff.added.length,
+                        removed: diff.removed.length,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 9),
-                DiffCount(
-                  added: diff.added.length,
-                  removed: diff.removed.length,
-                ),
-                const Spacer(),
+                const SizedBox(width: 5),
                 _openButton(context, scheme, () {
                   if (widget.inlineDetails) {
                     setState(() => _expanded = !_expanded);

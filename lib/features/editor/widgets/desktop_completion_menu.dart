@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,14 +10,23 @@ import '../data/suggestions.dart';
 import '../data/tag_completion.dart';
 import 'completion_bar.dart' show suggestionGlyph;
 
-const _categories = <SuggestionKind?, String>{
-  null: '全部',
-  SuggestionKind.artist: '画风',
-  SuggestionKind.oc: 'OC',
-  SuggestionKind.character: '角色',
-  SuggestionKind.work: '作品',
-  SuggestionKind.tag: '标签',
-};
+const _categories = [
+  SuggestionKind.artist,
+  SuggestionKind.oc,
+  SuggestionKind.character,
+  SuggestionKind.work,
+  SuggestionKind.tag,
+];
+
+String _categoryLabel(AppLocalizations l, SuggestionKind? kind) =>
+    switch (kind) {
+      null => l.all,
+      SuggestionKind.artist => l.catStyle,
+      SuggestionKind.oc => 'OC',
+      SuggestionKind.character => l.catCharacter,
+      SuggestionKind.work => l.kindWork,
+      SuggestionKind.tag => l.kindTag,
+    };
 
 class DesktopCompletionMenu extends ConsumerStatefulWidget {
   const DesktopCompletionMenu({
@@ -51,7 +61,7 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
       widget.result.flat.where((s) => !s.natural).toList();
   List<SuggestionKind?> get _tabs => [
     null,
-    for (final kind in _categories.keys.whereType<SuggestionKind>())
+    for (final kind in _categories)
       if (_all.any((s) => s.kind == kind)) kind,
   ];
   List<Suggestion> get _visible {
@@ -182,9 +192,9 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
           keepOpen: true,
         );
       } else {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(const SnackBar(content: Text('暂时没有可抽取的角色')));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(context.l10n.createNoCharacterToPick)),
+        );
       }
     } finally {
       if (mounted) setState(() => _rolling = null);
@@ -198,14 +208,18 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
     if (widget.loading || widget.translating) {
       return Padding(
         padding: const EdgeInsets.all(12),
-        child: Text(widget.translating ? '翻译中…' : '查询中…'),
+        child: Text(
+          widget.translating
+              ? context.l10n.translating
+              : context.l10n.querying(widget.query),
+        ),
       );
     }
     final all = _all, items = _visible;
     if (items.isEmpty) {
       final choices = [
-        'AI 翻译「${widget.query}」为英文提示词标签并插入',
-        '直接将「${widget.query}」作为原文词条插入',
+        context.l10n.createTranslateSuggestion(widget.query),
+        context.l10n.createInsertSuggestion(widget.query),
       ];
       return SingleChildScrollView(
         child: Column(
@@ -233,7 +247,7 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                '↑↓ 选择    Enter 插入    Esc 关闭',
+                context.l10n.createSuggestKeysEmpty,
                 style: text.labelSmall,
               ),
             ),
@@ -288,13 +302,13 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
                     Text(heat, style: text.labelSmall),
                   if (s.kind == SuggestionKind.work && online)
                     IconButton(
-                      tooltip: '从作品随机抽取角色',
+                      tooltip: context.l10n.createRandomCharacter,
                       onPressed: _rolling == null ? () => _roll(s) : null,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.casino_outlined, size: 16),
                     ),
                   IconButton(
-                    tooltip: '连续插入',
+                    tooltip: context.l10n.createKeepInserting,
                     onPressed: () => widget.onPick(s, keepOpen: true),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.add, size: 16),
@@ -356,7 +370,7 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
                                   _index = 0;
                                 }),
                                 child: Text(
-                                  '${_categories[kind]} ${kind == null ? all.length : all.where((v) => v.kind == kind).length}',
+                                  '${_categoryLabel(context.l10n, kind)} ${kind == null ? all.length : all.where((v) => v.kind == kind).length}',
                                 ),
                               ),
                           ],
@@ -369,7 +383,11 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
                         _index = 0;
                       }),
                       icon: const Icon(Icons.sort, size: 16),
-                      label: Text(_byHeat ? '按热度' : '按字母'),
+                      label: Text(
+                        _byHeat
+                            ? context.l10n.createSortByPopularity
+                            : context.l10n.createSortAlphabetically,
+                      ),
                     ),
                   ],
                 ),
@@ -413,7 +431,7 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '↑↓ 选择    Enter 替换    Shift+Enter 连插    Tab 切分类    Esc 关闭',
+                      context.l10n.createSuggestKeys,
                       style: text.labelSmall,
                     ),
                   ),
@@ -491,7 +509,10 @@ class _SuggestionPreview extends ConsumerWidget {
             ),
           Text(s.text, style: theme.textTheme.titleSmall),
           Text(
-            [_categories[s.kind]!, if (s.source != null) s.source!].join(' · '),
+            [
+              _categoryLabel(context.l10n, s.kind),
+              if (s.source != null) s.source!,
+            ].join(' · '),
             style: theme.textTheme.labelSmall,
           ),
           if (body != null && body.isNotEmpty)

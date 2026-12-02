@@ -525,30 +525,20 @@ class _StatusStrip extends StatelessWidget {
     final scheme = context.scheme;
     final tier = classifyPixels(width, height);
     final (label, color) = switch (tier) {
-      PixelTier.free => ('免费', scheme.tertiary),
-      PixelTier.paid => ('付费', scheme.primary),
-      PixelTier.over => ('超限', scheme.error),
+      PixelTier.free => (context.l10n.free, scheme.tertiary),
+      PixelTier.paid => (context.l10n.createSizePaid, scheme.primary),
+      PixelTier.over => (context.l10n.createSizeOverLimit, scheme.error),
     };
-    return Row(
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
       children: [
         Text(
-          '${megapixels(width, height).toStringAsFixed(2)} MP',
-          style: mono(
-            context,
-            size: 12.5,
-          ).copyWith(color: scheme.onSurfaceVariant),
+          '${megapixels(width, height).toStringAsFixed(2)} MP · ${formatAspectRatio(width, height)}',
+          style: mono(context, size: 12.5, color: scheme.onSurfaceVariant),
         ),
-        const SizedBox(width: 8),
-        Text('·', style: TextStyle(color: scheme.outline)),
-        const SizedBox(width: 8),
-        Text(
-          formatAspectRatio(width, height),
-          style: mono(
-            context,
-            size: 12.5,
-          ).copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const Spacer(),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: BoxDecoration(
@@ -857,8 +847,8 @@ class _PresetCard extends StatelessWidget {
                     Text(
                       _sizeLabel(context.l10n, preset.name),
                       textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: onRemove == null ? null : 2,
+                      overflow: onRemove == null ? null : TextOverflow.ellipsis,
                       style: context.texts.bodySmall!.copyWith(
                         fontWeight: FontWeight.w600,
                         color: selected

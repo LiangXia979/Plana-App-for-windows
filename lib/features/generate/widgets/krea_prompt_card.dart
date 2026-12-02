@@ -165,7 +165,9 @@ class _KreaPromptCardState extends ConsumerState<KreaPromptCard> {
               children: [
                 Expanded(
                   child: Text(
-                    replaced ? '已替换正向提示词' : '整理结果',
+                    replaced
+                        ? context.l10n.createPositiveReplaced
+                        : context.l10n.createOrganizedPrompt,
                     style: context.texts.labelSmall!.copyWith(
                       color: scheme.outline,
                     ),

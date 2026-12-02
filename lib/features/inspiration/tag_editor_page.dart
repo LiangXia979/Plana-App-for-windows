@@ -1,4 +1,5 @@
 import '../../l10n/l10n.dart';
+import '../../core/auth/extended_access.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -868,7 +869,8 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
 
   Future<void> _delete() async {
     final edit = _edit!;
-    final isCreated = edit.origin == TagOrigin.created;
+    final isCreated =
+        ref.read(extendedAccessProvider) && edit.origin == TagOrigin.created;
     final ok = await confirmDialog(
       context,
       title: context.l10n.deleteNamedQ(edit.name),
@@ -2469,7 +2471,9 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         (library.externalTags.containsKey(_entryId) ||
             library.externalCopies(_entryId).isNotEmpty);
     final buttons = <Widget>[
-      if (!widget.external && origin == TagOrigin.created) ...[
+      if (ref.watch(extendedAccessProvider) &&
+          !widget.external &&
+          origin == TagOrigin.created) ...[
         OutlinedButton.icon(
           onPressed: _busy ? null : _unpublish,
           icon: const Icon(Icons.undo, size: 16),
@@ -2517,7 +2521,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     final origin = _edit?.origin;
     final List<Widget> children;
     if (!_isEdit) {
-      children = _def.hasPublic
+      children = ref.watch(extendedAccessProvider) && _def.hasPublic
           ? [
               Expanded(
                 child: OutlinedButton(
@@ -2546,7 +2550,9 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                 ),
               ),
             ];
-    } else if (!widget.external && origin == TagOrigin.created) {
+    } else if (ref.watch(extendedAccessProvider) &&
+        !widget.external &&
+        origin == TagOrigin.created) {
       children = [
         Expanded(
           child: OutlinedButton(
@@ -2566,7 +2572,8 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           ),
         ),
       ];
-    } else if (!widget.external &&
+    } else if (ref.watch(extendedAccessProvider) &&
+        !widget.external &&
         _def.hasPublic &&
         origin == TagOrigin.local) {
       // 本地条目也该有发布的路。以前编辑态只有 created 给两个按钮,本地条目

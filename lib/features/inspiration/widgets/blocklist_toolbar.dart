@@ -10,6 +10,7 @@ import 'sidebar_inspiration.dart' show ScopeScrollStrip;
 class BlocklistToolbar extends StatelessWidget {
   const BlocklistToolbar({
     super.key,
+    this.publicAvailable = true,
     required this.sources,
     required this.source,
     required this.category,
@@ -20,6 +21,7 @@ class BlocklistToolbar extends StatelessWidget {
     required this.onSearch,
   });
 
+  final bool publicAvailable;
   final List<OcSource> sources;
   final OcSource? source;
   final TagCategory category;
@@ -70,7 +72,7 @@ class BlocklistToolbar extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              tab(null, l.publicLibrary),
+              if (publicAvailable) tab(null, l.publicLibrary),
               for (final library in sources) tab(library.id, library.label),
             ],
           ),

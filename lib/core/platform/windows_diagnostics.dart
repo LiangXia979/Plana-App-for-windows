@@ -26,6 +26,7 @@ class WindowsDiagnostics extends ChangeNotifier {
   bool _recentEnabled = false;
   String? _session;
   SessionHistory? _history;
+  Timer? _heartbeat;
   bool get enabled => _enabled;
   bool get recentEnabled => _recentEnabled;
   bool get busy => _busy;
@@ -57,10 +58,16 @@ class WindowsDiagnostics extends ChangeNotifier {
       journal.semanticsChanged,
     );
     journal.semanticsChanged();
+    unawaited(journal.recordHeartbeat());
+    _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(journal.recordHeartbeat());
+    });
     unawaited(journal.identify(Platform.resolvedExecutable));
   }
 
   void _stopHistory() {
+    _heartbeat?.cancel();
+    _heartbeat = null;
     final history = _history;
     if (history == null) return;
     WidgetsBinding.instance.removeSemanticsEnabledListener(

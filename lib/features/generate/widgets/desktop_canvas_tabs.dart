@@ -614,7 +614,7 @@ class _CanvasTab extends StatelessWidget {
                         ? const Icon(Icons.close, size: 16)
                         : IconButton(
                             key: closeKey,
-                            tooltip: '关闭画布「$name」',
+                            tooltip: context.l10n.createCloseCanvas(name),
                             padding: EdgeInsets.zero,
                             style: IconButton.styleFrom(
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,

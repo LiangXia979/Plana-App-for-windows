@@ -512,7 +512,7 @@ void main() {
             .set(customModelKey(ep.id, ep.model));
       });
       await mount(tester, realAssistant: true);
-      Finder chip(String name) => find.widgetWithText(FilterChip, '思考 $name');
+      Finder chip(String name) => find.widgetWithText(FilterChip, name);
       await tester.ensureVisible(chip('自动'));
       await tester.tap(chip('自动'));
       await tester.pumpAndSettle();

@@ -5,7 +5,6 @@ import '../../core/theme/app_theme.dart';
 import '../../l10n/l10n.dart';
 import '../gallery/albums/album_state.dart';
 import '../gallery/albums/album_ui.dart' show AlbumCoverImage, showAlbumName;
-import '../gallery/albums/album_models.dart';
 import 'desktop_album_menu.dart';
 import '../gallery/temporary_gallery.dart';
 import '../gallery/temporary_gallery_state.dart';
@@ -86,7 +85,7 @@ class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
         ),
       (
         id: '',
-        name: allPhotosName,
+        name: albums.name(null, context.l10n),
         detail: context.l10n.viewEveryImage,
         scope: null,
       ),
@@ -230,7 +229,7 @@ class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
                               Text(
                                 widget.browseOnly
                                     ? context.l10n.totalImagesN(count)
-                                    : '$count 张 · ${entry.detail}',
+                                    : '${context.l10n.desktopImageCount(count)} · ${entry.detail}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 11),

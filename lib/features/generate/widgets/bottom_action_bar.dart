@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/net/anlas_provider.dart';
-import '../bot_image_price.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/param_input.dart';
 import '../../../core/util/haptics.dart';
@@ -18,10 +17,13 @@ import '../models.dart'
 import '../vibe_encoder.dart';
 import '../../import/import_panel.dart';
 import 'advanced_sheet.dart';
+import 'generation_cost_pill.dart';
 import 'common.dart' show hintSnack;
 import 'desktop_generation_actions.dart';
 import 'loop_sheet.dart';
 import 'resolution_sheet.dart';
+
+export 'generation_cost_pill.dart' show CostPill, GenerationCostPill;
 
 /// 吸底栏上方那一处浮动控件,现在是**谁开着**。
 ///
@@ -110,7 +112,7 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
     final pool = ref.watch(generationProvider);
     final loop = ref.watch(loopStatusProvider);
 
-    final isOpus = ref.watch(anlasProvider).asData?.value?.isOpus ?? false;
+    final isOpus = ref.watch(generationOpusProvider);
     // V5 额度见底后免费尺寸转扣 Anlas,那时「免费」得变回真实点数(见 provider)
     final v5Charged = ref.watch(v5ChargedProvider);
     // 成本按实际会发送的内容估:隐藏模块的数据不发也不计
@@ -122,20 +124,8 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
     // (见 _lastVibeFee),避免费用在参数连改时来回跳。
     final fee = ref.watch(vibeEncodeFeeProvider(vibeEncodeFeeKey(sent))).value;
     if (fee != null) _lastVibeFee = fee;
-    // 带遮罩(重绘)走另一条公式:像素按**发送尺寸**算、再按强度折算。
-    // 用生成那条公式会把重绘的价钱报高 —— 重绘发的常常只是一小块裁切区。
-    final job = sent.inpaint;
     final totalCost =
-        (job != null
-            ? estimateInpaintCost(
-                sent,
-                isOpus: isOpus,
-                sendW: sent.params.width,
-                sendH: sent.params.height,
-                strength: job.strength,
-                v5Charged: v5Charged,
-              )
-            : estimateCost(sent, isOpus: isOpus, v5Charged: v5Charged)) +
+        estimateCost(sent, isOpus: isOpus, v5Charged: v5Charged) +
         (fee ?? _lastVibeFee);
     // 按**会发出去**的那份参数判(见 sentParamsProvider)
     final batchable = sent.params.batchable;
@@ -192,16 +182,19 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
                           tooltip:
                               p.isNaiMedium &&
                                   item.$1 == GenerationSettingTarget.steps
-                              ? 'Medium 步数固定为 ${p.activeSteps}'
+                              ? context.l10n.stepsFixed('Medium', p.activeSteps)
                               : item.$1 == GenerationSettingTarget.seed
-                              ? '清空种子，改为每次随机'
+                              ? context.l10n.createRandomSeedHint
                               : null,
                           onTap:
                               p.isNaiMedium &&
                                   item.$1 == GenerationSettingTarget.steps
                               ? () => hintSnack(
                                   context,
-                                  'Medium 步数固定为 ${p.activeSteps}',
+                                  context.l10n.stepsFixed(
+                                    'Medium',
+                                    p.activeSteps,
+                                  ),
                                 )
                               : item.$1 == GenerationSettingTarget.seed
                               ? () => ref
@@ -417,7 +410,7 @@ class _DesktopReadout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: tooltip ?? '$label：$value · 点击设置',
+    message: tooltip ?? context.l10n.createTapToSet(label, value),
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -509,50 +502,45 @@ class _GenerateButton extends StatelessWidget {
             Expanded(
               child: InkWell(
                 onTap: onGenerate,
-                // 费用数字变长(编码费叠加后可到三位数)时这一行会顶破按钮 ——
-                // 实测快速改 IE 会看到溢出围栏。两段文本都收进 Flexible +
-                // 省略号,宁可挤扁不越界。
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // 池子里已经有任务 → 换成加号:这一下是「再加一条」,
-                    // 不是「开始生成」,图标得说清楚。
-                    Icon(
-                      busy ? Icons.add_rounded : Icons.auto_awesome,
-                      size: busy ? 22 : 20,
-                      color: scheme.onPrimary,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        context.l10n.generate,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.texts.titleMedium!.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      // 宽度滑过去而不是跳。胶囊自己按「两位数」定了最小宽,
-                      // 免费与一位数都在这个宽度里,平时根本不动;三位数以上
-                      // 才撑开,那一下由这层补成一段过渡 —— 不然「生成」两个字
-                      // 会跟着横向弹一格。
-                      child: AnimatedSize(
-                        duration: Motion.fast,
-                        curve: Motion.standard,
-                        child: AnimatedSwitcher(
-                          duration: Motion.fast,
-                          child: GenerationCostPill(
-                            key: ValueKey(cost),
-                            cost: cost,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            busy ? Icons.add_rounded : Icons.auto_awesome,
+                            size: busy ? 22 : 20,
+                            color: scheme.onPrimary,
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          Text(
+                            context.l10n.generate,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: context.texts.titleMedium!.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          AnimatedSize(
+                            duration: Motion.fast,
+                            curve: Motion.standard,
+                            child: AnimatedSwitcher(
+                              duration: Motion.fast,
+                              child: GenerationCostPill(
+                                key: ValueKey(cost),
+                                cost: cost,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -631,172 +619,6 @@ class _GenerateButton extends StatelessWidget {
   }
 }
 
-/// 主按钮内的成本胶囊。
-///
-/// 「Anlas」这个词砍掉换成顶栏同款点数图标(重绘 CTA 早就这么做了,见
-/// inpaint_overlay):按钮内部现在还要分一段给停止区,最长的那个词首先该让位,
-/// 四位数也不必再靠省略号救。免费档保留中文 —— 一个图标表达不了「不要钱」。
-///
-/// 要扣点时整颗胶囊换成 tertiaryContainer 的浅粉,免费档留中性半透明。
-/// 原先两档共用同一身皮,压在 primary 按钮上就是一块和底色同族的灰,
-/// 「这一单要不要花钱」得盯着字读;现在扫一眼颜色就知道。
-///
-/// 粉色特意借 tertiaryContainer 那一对而不是自己定一支:角色的计数徽章、
-/// 灵感页的「随机」徽章用的就是它([CountBadge] 同款),app 里的浅粉只此一种,
-/// 换主题色时也跟着它们一起走,不会某天变成两种粉。
-///
-/// **公开只为可测**:这颗胶囊的不变量(免费与两位数等宽、两档等高、不撑满
-/// 按钮)全是布局层面的,analyze 一条都查不出来,历史上连着栽过三次。
-/// 直接 pump 它比经由整页去凑一个免费/收费状态可靠得多,见 widget_test。
-class GenerationCostPill extends ConsumerWidget {
-  const GenerationCostPill({super.key, required this.cost, this.model});
-  final int cost;
-  final String? model;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final requestedModel =
-        model ??
-        ref.watch<String>(generateProvider.select((s) => s.params.model));
-    final quote = ref.watch(botImagePriceProvider(requestedModel));
-    if (quote == null) return CostPill(cost: cost);
-    if (quote.free) return const CostPill(cost: 0);
-    return Tooltip(
-      message:
-          quote.statusLabel(context.l10n) ??
-          context.l10n.desktopTheRelayChargesPerImageCheckWalletTransactions,
-      child: CostPill(cost: 0, relayLabel: quote.label(context.l10n)),
-    );
-  }
-}
-
-class CostPill extends StatelessWidget {
-  const CostPill({super.key, required this.cost, this.relayLabel});
-
-  final int cost;
-  final String? relayLabel;
-
-  static const _icon = 12.0;
-  static const _gap = 3.0;
-  static const _padH = 8.0;
-  static const _padV = 3.0;
-
-  /// 内容行的固定高。**别让它跟着文字走** —— 两档字号不同(11 / 12),各自的
-  /// 自然行高会让胶囊在免费时高一点点;而把行高锁成 1 换来的是另一头的毛病:
-  /// 行盒正好等于字号,胶囊就紧紧贴着字,比原来还矮一截。
-  ///
-  /// 所以行高照锁(两档等高),上下的余量由这个盒子给:12 的图标摆在 14 里,
-  /// 各留 1;连同 [_padV] 一共 20 的胶囊,和左边「生成」那行字的分量对得上。
-  static const _contentH = 14.0;
-
-  /// 点数那档的字号。免费档要大一号 —— 见 [_freeSize]。
-  static const _numSize = 11.0;
-
-  /// 免费档的字号。两个方块字按 1em 走,11 号只有 22 宽,比点数那行整整窄
-  /// 一截,两档轮流出现时看着就是大小不一。放到 12(= 24 宽)才和点数那行
-  /// 的分量对得上。
-  static const _freeSize = 12.0;
-
-  /// 撑宽度的隐形替身:恒按「图标 + 间隔 + 两位数字」占位,画不出来但照样参与
-  /// 布局(alpha 为 0 的 Opacity 只跳过绘制,语义也一并排除)。
-  ///
-  /// 为什么不写一个 minWidth 常数了:那得自己算「两位数字有多宽」,而数字宽度
-  /// 是**字体的事**。先前按 Roboto 的 0.57em 估了 43.5,真机上的中文字体数字
-  /// 比这宽一点点,于是两位数那档刚好越过下限、免费那档还卡在下限上 —— 差的
-  /// 就是那零点几像素,表现为切到免费时左边「生成」两个字往左挪一格。
-  /// 让替身去量,谁的字体都不用猜。
-  Widget _ghost(TextStyle style) => Opacity(
-    opacity: 0,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.toll, size: _icon),
-        const SizedBox(width: _gap),
-        Text('00', maxLines: 1, softWrap: false, style: style),
-      ],
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    final paid = cost > 0 || relayLabel != null;
-    // 底色换了,字色得跟着换到配套的那支 —— onPrimary 是给按钮底色配的,
-    // 压在浅粉上会在浅色主题下变成浅字压浅底。
-    final fg = paid ? scheme.onTertiaryContainer : scheme.onPrimary;
-    // height 1 = 行盒正好等于字号,两档(11 / 12)于是一样高;上下的呼吸留给
-    // [_contentH] 那个盒子,不靠行高撑 —— 靠行高撑的话两档又会差回去。
-    final style = TextStyle(
-      fontSize: paid ? _numSize : _freeSize,
-      height: 1,
-      fontWeight: FontWeight.w700,
-      color: fg,
-    );
-    // ⚠ 居中靠 Stack / Row 自己做,**不要**给这个 Container 加 alignment、
-    // 也不要在里面套 Center:两者都会包出一个 Align,而 Align 在有界约束下
-    // 直接取 constraints.biggest —— 胶囊会从「生成」一路撑到按钮右缘。
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: _padH, vertical: _padV),
-      decoration: BoxDecoration(
-        color: paid
-            ? scheme.tertiaryContainer
-            : scheme.onPrimary.withValues(alpha: .16),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: SizedBox(
-        height: _contentH,
-        // Stack 取最宽的那个孩子(loose fit 不会撑满约束),于是替身成了宽度
-        // 的下限:免费、一位数都躲在它后面,三位数以上才把它顶出去 —— 那是
-        // 少数情况,由外面的 AnimatedSize 滑过去。
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            _ghost(style.copyWith(fontSize: _numSize)),
-            // 免费档也走 Row(而不是一个光秃秃的 Text):高度与竖向居中就此
-            // 两档同源,换一档不会连带着换一套对齐方式。
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: relayLabel != null
-                  ? [
-                      Flexible(
-                        child: Text(
-                          relayLabel!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style,
-                        ),
-                      ),
-                    ]
-                  : !paid
-                  ? [
-                      Text(
-                        context.l10n.free,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: style,
-                      ),
-                    ]
-                  : [
-                      Icon(Icons.toll, size: _icon, color: fg),
-                      const SizedBox(width: _gap),
-                      Flexible(
-                        child: Text(
-                          '$cost',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          softWrap: false,
-                          style: style,
-                        ),
-                      ),
-                    ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// 步数读数按钮:点开/收起浮动滑杆。拖动中显示草稿值(全局参数松手才变),
 /// 所以按钮上的数字和滑杆上的始终一致。
 class _StepsChip extends ConsumerWidget {
@@ -821,7 +643,8 @@ class _StepsChip extends ConsumerWidget {
       // 拖动时逐帧换数,再叠淡入淡出只会糊成一团
       animateValue: !open,
       onTap: fixed
-          ? () => hintSnack(context, 'Medium 步数固定为 $committed')
+          ? () =>
+                hintSnack(context, context.l10n.stepsFixed('Medium', committed))
           : () => ref
                 .read(floatingPillProvider.notifier)
                 .toggle(FloatingPill.steps),

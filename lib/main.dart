@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/app_info.dart';
 import 'core/auth/auth_mode.dart';
+import 'core/auth/extended_access.dart';
 import 'core/net/network_proxy.dart';
 import 'core/platform/desktop.dart';
 import 'core/platform/windows_diagnostics.dart';
@@ -68,10 +69,13 @@ Future<void> _startApplication() async {
   SessionHistory.current?.milestone('boot-stores-ready');
   await tagDbReady;
   final themeInit = loadThemeSettings(stores.prefs);
+  final extendedAccess =
+      !Platform.isWindows || await loadWindowsExtendedAccess(stores.prefs);
   runApp(
     ProviderScope(
       overrides: [
         appStoresProvider.overrideWithValue(stores),
+        initialExtendedAccessProvider.overrideWithValue(extendedAccess),
         networkProxyRuntimeProvider.overrideWithValue(networkProxy),
         themeInitProvider.overrideWithValue(themeInit),
         localTagDbProvider.overrideWithValue(tagDb),

@@ -1,4 +1,5 @@
 import '../../core/ui/settings_scaffold.dart';
+import '../../core/auth/extended_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -93,6 +94,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final mode = ref.watch(authModeProvider).value ?? AuthMode.token;
     final session = ref.watch(botSessionProvider).value;
     final backendUrl = ref.watch(backendBaseProvider).value ?? '';
+    final extended = ref.watch(extendedAccessProvider);
     final compSource = ref.watch(effectiveCompletionSourceProvider);
 
     return SettingsScaffold(
@@ -103,27 +105,31 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           const SettingsPageHeader(),
           // 两者不是二选一:Token 与 Bot 授权各自独立配置,都可以同时存在。
           // 顶部这张只决定「付费操作走哪条路」,不再决定下面显示哪张卡。
-          _RouteCard(
-            mode: mode,
-            onSelect: _selectMode,
-            tokenReady: hasSaved,
-            botReady: session != null,
-          ),
-          const SizedBox(height: 12),
+          if (extended) ...[
+            _RouteCard(
+              mode: mode,
+              onSelect: _selectMode,
+              tokenReady: hasSaved,
+              botReady: session != null && !session.expired,
+            ),
+            const SizedBox(height: 12),
+          ],
           _TokenCard(
             keys: keys,
             onPrimary: _makePrimary,
             onManage: _openTokens,
           ),
           const SizedBox(height: 12),
-          _BotCard(
-            session: session,
-            backendUrl: backendUrl,
-            onAuthorize: _openBotAuth,
-            onRevoke: _revokeBot,
-          ),
-          const SizedBox(height: 12),
-          if (session != null) ...[
+          if (extended) ...[
+            _BotCard(
+              session: session,
+              backendUrl: backendUrl,
+              onAuthorize: _openBotAuth,
+              onRevoke: _revokeBot,
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (extended && session != null) ...[
             _ApiKeysEntry(
               onTap: () => Navigator.of(
                 context,
@@ -701,9 +707,11 @@ class _BotCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 _StatusChip(
-                  saved: authorized,
+                  saved: authorized && !s.expired,
                   onLabel: context.l10n.desktopAuthorized,
-                  offLabel: context.l10n.botUnauthorizedUi,
+                  offLabel: s?.expired == true
+                      ? context.l10n.diagnosticExpired
+                      : context.l10n.botUnauthorizedUi,
                 ),
               ],
             ),

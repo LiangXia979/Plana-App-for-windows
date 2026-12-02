@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -24,7 +25,9 @@ class PromptHeaderTarget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget target = Tooltip(
-      message: reorderIndex == null ? label : '$label · 按住拖动排序',
+      message: reorderIndex == null
+          ? label
+          : context.l10n.createDragLabel(label),
       child: Semantics(
         button: onTap != null,
         label: label,

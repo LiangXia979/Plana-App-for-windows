@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/auth/extended_access.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1011,6 +1012,12 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    ref.listen(extendedAccessProvider, (_, enabled) {
+      if (!enabled && _desktopSource == 2) {
+        _exitPublicMulti();
+        _selectDesktopSource(0);
+      }
+    });
     final all = ref.watch(vibeLibraryProvider).value;
     final vibes = ref.watch(generateProvider).vibes;
     final checked = all == null ? const <VibeEntry>[] : _checkedEntries(all);
@@ -1186,7 +1193,8 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
           for (final (index, label) in [
             (0, context.l10n.importedWith('${all?.length ?? 0}')),
             (1, context.l10n.materialLibraryLocalFolder),
-            (2, context.l10n.publicLibrary),
+            if (ref.watch(extendedAccessProvider))
+              (2, context.l10n.publicLibrary),
             (3, context.l10n.materialLibrarySamples),
           ])
             TextButton(
@@ -1227,11 +1235,12 @@ class _VibeLibraryPageState extends ConsumerState<VibeLibraryPage>
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: context.l10n.desktopCloudBackup,
-            onPressed: () => showVibeBackupSheet(context),
-            icon: const Icon(Icons.cloud_outlined, size: 20),
-          ),
+          if (ref.watch(extendedAccessProvider))
+            IconButton(
+              tooltip: context.l10n.desktopCloudBackup,
+              onPressed: () => showVibeBackupSheet(context),
+              icon: const Icon(Icons.cloud_outlined, size: 20),
+            ),
           OutlinedButton.icon(
             onPressed: _busy ? null : _importFiles,
             icon: const Icon(Icons.file_open_outlined, size: 18),

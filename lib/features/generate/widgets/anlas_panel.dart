@@ -101,7 +101,9 @@ class AnlasChip extends ConsumerWidget {
     final bar = meter != null && !percent;
 
     final status = TopBarStatus(
-      tooltip: bot && !legacy ? '钱包余额' : '点数与额度',
+      tooltip: bot && !legacy
+          ? context.l10n.createWalletBalance
+          : context.l10n.anlasAndQuota,
       // 顶栏只报**合计**:常驻在那儿,一眼要的是「还剩多少」。
       // 「订阅额+已购额」的拆分留给弹层里的 Anlas 那行 —— 想分清
       // 哪截月底会重置的人,本来就会点进去看。
@@ -376,10 +378,10 @@ class _AnlasSheetState extends ConsumerState<_AnlasSheet> {
                 children: [
                   Text(
                     !bot || legacy
-                        ? '点数与额度'
+                        ? context.l10n.anlasAndQuota
                         : relay
-                        ? '钱包与中转'
-                        : '钱包与额度',
+                        ? context.l10n.createWalletRelay
+                        : context.l10n.createWalletQuota,
                     style: context.texts.titleMedium!.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -422,11 +424,15 @@ class _AnlasSheetState extends ConsumerState<_AnlasSheet> {
             if (bot) ...[
               _row(
                 context,
-                legacy ? '原账单' : '钱包余额',
                 legacy
-                    ? '查看账单'
+                    ? context.l10n.createLegacyBilling
+                    : context.l10n.createWalletBalance,
+                legacy
+                    ? context.l10n.createViewBill
                     : wallet == null
-                    ? (walletAsync!.hasError ? '暂未取得' : '—')
+                    ? (walletAsync!.hasError
+                          ? context.l10n.createUnavailable
+                          : '—')
                     : fmtFen(wallet.balanceFen, sign: false),
                 valueColor: (wallet?.owing ?? false) ? scheme.error : null,
                 onTap: () {
@@ -447,13 +453,15 @@ class _AnlasSheetState extends ConsumerState<_AnlasSheet> {
             _row(
               context,
               context.l10n.subscriptionTier,
-              bot ? 'Bot 授权' : (sub == null ? '—' : naiTierName(sub.tier)),
+              bot
+                  ? context.l10n.botAuth
+                  : (sub == null ? '—' : naiTierName(sub.tier)),
             ),
             _divider(context),
             if (relay)
               _row(
                 context,
-                '点数余额',
+                context.l10n.createPointBalance,
                 wallet?.pointsTenths == null
                     ? '—'
                     : _fmtPct(wallet!.pointsTenths! / 10),
@@ -472,13 +480,17 @@ class _AnlasSheetState extends ConsumerState<_AnlasSheet> {
               _divider(context),
               _row(
                 context,
-                '回充速率',
-                quota == null ? '—' : '${_fmtPct(quota.refillPerDay)} 张 / 天',
+                context.l10n.refillRate,
+                quota == null
+                    ? '—'
+                    : context.l10n.createImagesPerDay(
+                        _fmtPct(quota.refillPerDay),
+                      ),
               ),
               _divider(context),
               _row(
                 context,
-                '全平台额度',
+                context.l10n.createPlatformQuota,
                 usage == null ? '—' : '${_fmtPct(usage.totalPct)}%',
               ),
             ] else if (usage != null) ...[
@@ -566,7 +578,7 @@ class _MyQuotaCard extends StatelessWidget {
               if (extra > 0) ...[
                 const SizedBox(width: 6),
                 Text(
-                  '+$extra 赠',
+                  context.l10n.createQuotaBonus(extra.toString()),
                   style: context.texts.labelSmall!.copyWith(
                     color: scheme.tertiary,
                     fontWeight: FontWeight.w700,
@@ -612,18 +624,19 @@ class _MyQuotaCard extends StatelessWidget {
             noAccess
                 // 「其它模型照常」是这句里最要紧的一半:没有它,用户会以为
                 // 整个 bot 线都用不了了。
-                ? 'V5 额度只发给上线前用过 bot 出图的老用户,可找管理员开通;'
-                      '其它模型不受影响'
+                ? context.l10n.createV5QuotaHelp
                 : q.freeMode
                 // 免额度窗口开着时额度照显示但不扣 —— 不说明的话用户不会去用,
                 // 这机制就白做了
-                ? '当前无限制额度,暂不扣减'
+                ? context.l10n.createQuotaUnlimited
                 : q.isAdmin
-                ? '管理员不受额度限制'
+                ? context.l10n.createQuotaAdmin
                 : bal >= q.limit
-                ? '已回满'
-                : '每天回 ${_fmtPct(q.refillPerDay)} 张 · '
-                      '约 ${_fmtHours(_hoursToFull(q))}回满',
+                ? context.l10n.quotaFull
+                : context.l10n.createRefillTime(
+                    _fmtPct(q.refillPerDay),
+                    _fmtHours(_hoursToFull(q)),
+                  ),
             style: context.texts.bodySmall!.copyWith(
               color: noAccess ? scheme.onSurfaceVariant : scheme.outline,
               fontWeight: FontWeight.w600,
@@ -738,9 +751,9 @@ double _hoursToFull(NaiQuota q) {
 /// 小时数 → 人话。不足 1 小时报分钟,免得永远显示「约 0 小时」。
 String _fmtHours(double h) {
   if (h <= 0) return '';
-  if (h < 1) return '${max(1, (h * 60).round())} 分钟';
-  if (h < 24) return '${_fmtPct(h)} 小时';
-  return '${_fmtPct(h / 24)} 天';
+  if (h < 1) return l10nNow.createDurationMinutes(max(1, (h * 60).round()));
+  if (h < 24) return l10nNow.createDurationHours(_fmtPct(h));
+  return l10nNow.createDurationDays(_fmtPct(h / 24));
 }
 
 /// 额度卡:大号百分比 + 电池条 + 折算张数。弹层里唯一带底色的一块 ——

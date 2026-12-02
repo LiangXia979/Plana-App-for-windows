@@ -84,6 +84,15 @@ bool webpHasAlpha(Uint8List b) {
   return w > 0 && h > 0 ? (w, h) : null;
 }
 
+Uint8List _extendedHeader((int, int) size, int flags) {
+  final header = Uint8List(10)..[0] = flags;
+  for (var n = 0; n < 3; n++) {
+    header[4 + n] = (size.$1 - 1) >> (8 * n);
+    header[7 + n] = (size.$2 - 1) >> (8 * n);
+  }
+  return header;
+}
+
 /// Update EXIF without changing the WebP bitstream or dropping other RIFF chunks.
 Uint8List editWebpExif(Uint8List bytes, void Function(img.ExifData) edit) {
   final size = webpSizeOf(bytes);
@@ -96,13 +105,10 @@ Uint8List editWebpExif(Uint8List bytes, void Function(img.ExifData) edit) {
     if (body.length.isOdd) chunks.addByte(0);
   }
   if (String.fromCharCodes(bytes, 12, 16) != 'VP8X') {
-    final header = Uint8List(10);
-    header[0] = 0x08 | (webpHasAlpha(bytes) ? 0x10 : 0);
-    for (var n = 0; n < 3; n++) {
-      header[4+n] = (size.$1 - 1) >> (8*n);
-      header[7+n] = (size.$2 - 1) >> (8*n);
-    }
-    chunk('VP8X', header);
+    chunk(
+      'VP8X',
+      _extendedHeader(size, 0x08 | (webpHasAlpha(bytes) ? 0x10 : 0)),
+    );
   }
   var exif = img.ExifData();
   for (final (id, offset, length) in _riffChunks(bytes)) {
@@ -133,14 +139,18 @@ Uint8List editWebpExif(Uint8List bytes, void Function(img.ExifData) edit) {
 /// 跳过不认识的块;还原成 PNG 时随 [readWebpText] 一起写回文字块。
 const _appTextChunk = 'PLTX';
 
-/// 加一个 [_appTextChunk](同关键字的旧块先去掉)。只对扩展格式(VP8X)动手,
-/// 简单格式按规范只能有一个图像块,原样返回。
+/// Replace one application text chunk, promoting simple WebP to extended format when needed.
 Uint8List withWebpText(Uint8List webp, String key, String text) {
-  if (!isWebp(webp) || webp.length < 16 || String.fromCharCodes(webp, 12, 16) != 'VP8X') {
-    return webp;
-  }
+  final size = webpSizeOf(webp);
+  if (size == null) return webp;
   final kb = latin1.encode(key);
   final out = BytesBuilder(copy: false)..add(Uint8List.sublistView(webp, 0, 12));
+  if (String.fromCharCodes(webp, 12, 16) != 'VP8X') {
+    out
+      ..add(ascii.encode('VP8X'))
+      ..add(const [10, 0, 0, 0])
+      ..add(_extendedHeader(size, webpHasAlpha(webp) ? 0x10 : 0));
+  }
   for (final (id, start, n) in _riffChunks(webp)) {
     final body = Uint8List.sublistView(webp, start, start + n);
     if (id == _appTextChunk) {

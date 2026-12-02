@@ -11,6 +11,9 @@ import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/storage_lifecycle.dart';
 import 'package:plana_app/features/desktop/desktop_gallery_page.dart';
+import 'package:plana_app/features/desktop/desktop_library_state.dart';
+import 'package:plana_app/features/gallery/albums/album_state.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/gallery_page.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
@@ -52,7 +55,11 @@ void main() {
     );
   }
 
-  Future<void> mount(WidgetTester t, Widget home) async {
+  Future<void> mount(
+    WidgetTester t,
+    Widget home, {
+    Locale locale = const Locale('zh'),
+  }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1500, 950);
     addTearDown(t.view.resetPhysicalSize);
@@ -65,6 +72,9 @@ void main() {
           key: capture,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: kSupportedLocales,
             theme: theme.copyWith(
               textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
               visualDensity: VisualDensity.compact,
@@ -200,6 +210,54 @@ void main() {
       await finish(t);
     },
   );
+  for (final locale in [const Locale('en'), const Locale('ja')]) {
+    testWidgets('temporary batch uses the localized destination in $locale', (
+      t,
+    ) async {
+      final l = lookupAppLocalizations(locale);
+      c.read(temporaryOptionsProvider.notifier).choose('canvas1', true);
+      c.read(desktopLibraryProvider.notifier).choose(null);
+      await generate(t, 1);
+      await mount(
+        t,
+        const GalleryPage(
+          desktop: true,
+          libraryControl: DesktopLibraryButton(),
+        ),
+        locale: locale,
+      );
+      final menu = find.byKey(const ValueKey('temporary-batch-menu'));
+      await pumpUntil(
+        t,
+        () =>
+            menu.evaluate().isNotEmpty &&
+            t.widget<OutlinedButton>(menu).onPressed != null,
+      );
+      await t.tap(menu);
+      await t.pumpAndSettle();
+      expect(
+        find.text(l.temporaryBatchMoveTo(l.desktopAllImages)),
+        findsOneWidget,
+      );
+      expect(find.text(l.temporaryBatchCanvas(1)), findsOneWidget);
+      if (locale.languageCode == 'en') {
+        expect(find.textContaining('1 image on this canvas'), findsOneWidget);
+        expect(find.textContaining('All Images'), findsOneWidget);
+      }
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      final id = await t.runAsync(
+        () => c.read(albumsProvider.notifier).create('猫猫精选'),
+      );
+      c.read(desktopLibraryProvider.notifier).choose(id!);
+      await t.pumpAndSettle();
+      await t.tap(menu);
+      await t.pumpAndSettle();
+      expect(find.text(l.temporaryBatchMoveTo('猫猫精选')), findsOneWidget);
+      await finish(t);
+    });
+  }
+
   testWidgets(
     'temporary batch selects across the initial history limit and scopes files to the source canvas',
     (t) async {

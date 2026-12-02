@@ -515,7 +515,9 @@ class GenerateNotifier extends Notifier<GenerateState> {
 
   // ---- 角色参考 ----
   GenerateState _pauseMediumRefs(GenerateState next) {
-    if (!next.params.isNaiMedium || next.enabledCharRefs == 0) return next;
+    if (!next.params.isNaiMedium || !next.charRefs.any((r) => r.enabled)) {
+      return next;
+    }
     return next.copyWith(
       charRefs: [
         for (final item in next.charRefs)
@@ -533,6 +535,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
     required String name,
     String? imageHash,
   }) {
+    if (state.preciseRefsPausedByInpaint) return '';
     final id = _newId();
     state = state.copyWith(
       params: _refParams,
@@ -576,6 +579,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
   }
 
   void setCharRefEnabled(String id, bool enabled) {
+    if (enabled && state.preciseRefsPausedByInpaint) return;
     if (!state.charRefs.any((item) => item.id == id)) return;
     state = state.copyWith(
       params: enabled ? _refParams : null,

@@ -231,7 +231,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
       if (ref.mounted) {
         ref
             .read(genNoticeProvider.notifier)
-            .show('作品文件已保存，图库标记暂未写入磁盘，请检查可用空间。');
+            .show(l10nNow.galleryMarkDisk);
       }
     }
   }
@@ -265,7 +265,9 @@ class GalleryNotifier extends Notifier<GalleryState> {
               final removed = await stores.gallery.deleteResultFilesVerified([
                 id,
               ]);
-              if (!removed.contains(id)) throw StateError('暂时无法取消收藏，请重试');
+              if (!removed.contains(id)) {
+                throw StateError(l10nNow.galleryUnfavoriteError);
+              }
               _removeResults([id]);
               await stores.gallery.flushIndex();
               return true;
@@ -286,7 +288,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
           final bytes = await stores.gallery.readImage(id);
           if (bytes == null ||
               (existing == null && entry.hasInput && input == null)) {
-            throw StateError('无法读取临时原图或生成参数');
+            throw StateError(l10nNow.galleryTempSourceMissing);
           }
           permanent = permanent.withContent(bytes, input);
           if (existing == null) await stores.gallery.persistResult(permanent);
@@ -459,7 +461,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
     }
     if (retryResult != null &&
         !state.results.any((image) => image.id == retryResult.id)) {
-      throw StateError('待保存的图片已被移除');
+      throw StateError(l10nNow.imageWasDeleted);
     }
     final r =
         retryResult ??
@@ -536,7 +538,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
         if (ref.mounted && state.results.any((e) => e.id == r.id)) {
           ref
               .read(genNoticeProvider.notifier)
-              .show('图片已保存在应用内，但导出到作品文件夹失败；可从图库重新导出。');
+              .show(l10nNow.galleryAutoExportFailed);
         }
       }
     }
@@ -557,12 +559,12 @@ class GalleryNotifier extends Notifier<GalleryState> {
         targets.contains(sourceAlbum) ||
         !targets.every(data.exists) ||
         !data.exists(sourceAlbum)) {
-      throw StateError('请选择有效的其他图库');
+      throw StateError(l10nNow.chooseDifferentAlbums);
     }
     final sources = state.results
         .where((r) => ids.contains(r.id) && data.contains(sourceAlbum, r.id))
         .toList();
-    if (sources.isEmpty) throw StateError('所选图片已不存在，请重新选择');
+    if (sources.isEmpty) throw StateError(l10nNow.gallerySelectionMissing);
     final revision = _clearRevision;
     final copies = <ResultImage>[];
     final destinations = <String, String>{};
@@ -573,11 +575,11 @@ class GalleryNotifier extends Notifier<GalleryState> {
     try {
       await stores.gallery.idle;
       for (final source in sources) {
-        if (!stillValid()) throw StateError('来源图片已变化，请重新复制');
+        if (!stillValid()) throw StateError(l10nNow.galleryCopyChanged);
         final bytes = source.bytes ?? await stores.gallery.readImage(source.id);
         final input = source.input ?? await stores.gallery.readInput(source.id);
         if (bytes == null || (source.hasInput && input == null)) {
-          throw StateError('无法读取图片或生成参数，已停止复制');
+          throw StateError(l10nNow.galleryCopyReadFailed);
         }
         for (final target in targets) {
           final copy = ResultImage(
@@ -605,7 +607,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
           }
         }
       }
-      if (!stillValid()) throw StateError('来源图片已变化，请重新复制');
+      if (!stillValid()) throw StateError(l10nNow.galleryCopyChanged);
       state = state.copyWith(results: [...copies.reversed, ...state.results]);
       _persistIndex();
       await stores.gallery.flushIndex();
@@ -707,7 +709,9 @@ class GalleryNotifier extends Notifier<GalleryState> {
       });
     } catch (_) {
       if (ref.mounted) {
-        ref.read(genNoticeProvider.notifier).show('回收站更改尚未保存，图片仍保留，请检查磁盘后重试');
+        ref
+            .read(genNoticeProvider.notifier)
+            .show(l10nNow.galleryTrashSaveFailed);
       }
       return {};
     }
@@ -764,7 +768,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
     final store = ref.read(appStoresProvider).gallery;
     for (final t in back) {
       if (!await store.imageFileForPreview(t.image.id).exists()) {
-        throw StateError('原图不存在，无法恢复；可以重试彻底删除以完成清理');
+        throw StateError(l10nNow.galleryRestoreMissing);
       }
     }
     if (!ref.mounted) return 0;
@@ -794,7 +798,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
         ];
         if (images.isEmpty) return <String>{};
         if (ref.read(appStoresProvider).albums.readOnly) {
-          throw StateError('图库数据需要恢复，暂时不能彻底删除');
+          throw StateError(l10nNow.galleryReadOnly);
         }
         final deleted = await _deleteFiles(images);
         if (!ref.mounted) return deleted;
@@ -825,7 +829,9 @@ class GalleryNotifier extends Notifier<GalleryState> {
       await purgeTrash(ids, expiredAt: when);
     } catch (_) {
       if (ref.mounted) {
-        ref.read(genNoticeProvider.notifier).show('过期图片清理尚未完成，请稍后重试');
+        ref
+            .read(genNoticeProvider.notifier)
+            .show(l10nNow.galleryExpiredPending);
       }
     }
   }
@@ -944,7 +950,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
   /// 清理历史重绘输入，保留成品并使已打开的参数面板立即重新读取。
   Future<InpaintHistoryCleanupResult> clearInpaintHistory() async {
     bool canClear() => ref.mounted && !ref.read(generationProvider).busy;
-    if (!canClear()) throw StateError('正在生成或保存图片，请完成后再清理');
+    if (!canClear()) throw StateError(l10nNow.galleryCleanupBusy);
     final result = await InpaintHistoryCleanup.forStores(
       ref.read(appStoresProvider),
     ).clear(canClear: canClear);
@@ -979,7 +985,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
     if (!ref.mounted) return;
     await purgeTrash(state.trash.map((t) => t.image.id).toList());
     if (!ref.mounted || state.results.isNotEmpty || state.trash.isNotEmpty) {
-      throw StateError('部分图片或作品文件未能删除，请稍后重试');
+      throw StateError(l10nNow.galleryDeleteFilesRemain);
     }
     ref.read(gallerySearchProvider.notifier).clear();
     await albums.clearAll();

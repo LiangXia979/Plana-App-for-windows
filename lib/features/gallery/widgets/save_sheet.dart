@@ -121,7 +121,7 @@ class _SaveSheetState extends ConsumerState<_SaveSheet> {
         var directory = ref.read(desktopSaveDirectoryProvider);
         if (directory == null) {
           directory = await FilePicker.platform.getDirectoryPath(
-            dialogTitle: '选择作品保存文件夹',
+            dialogTitle: context.l10n.chooseAssetName,
           );
           if (!mounted || directory == null) return;
           await ref
@@ -140,7 +140,7 @@ class _SaveSheetState extends ConsumerState<_SaveSheet> {
         if (!mounted) return;
         hintSnack(
           context,
-          '已保存到 ${file.path}',
+          context.l10n.savedToNamed(file.path),
           icon: Icons.check_circle_outline,
         );
         Navigator.of(context).pop();
@@ -317,7 +317,9 @@ class _SaveSheetState extends ConsumerState<_SaveSheet> {
                       _set(_s.copyWith(quality: v.roundToDouble() / 100)),
                 ),
                 Text(
-                  desktop ? 'JPG 不保留生成参数' : 'JPG 不保留生成参数；保存时保留生成日期',
+                  desktop
+                      ? context.l10n.jpgNoParams
+                      : context.l10n.galleryJpgDate,
                   style: context.texts.labelSmall!.copyWith(
                     color: scheme.outline,
                   ),
@@ -337,9 +339,11 @@ class _SaveSheetState extends ConsumerState<_SaveSheet> {
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           title: Text(switch (m) {
-                            SaveMeta.original => '保留原始元数据',
+                            SaveMeta.original => context.l10n.keepOriginalMeta,
                             SaveMeta.clean =>
-                              desktop ? '清除生成信息' : '清除生成信息（保留生成日期）',
+                              desktop
+                                  ? context.l10n.clearGenInfo
+                                  : context.l10n.galleryStripKeepDate,
                             SaveMeta.custom =>
                               desktop
                                   ? context.l10n.customMetadata

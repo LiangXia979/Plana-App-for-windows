@@ -500,7 +500,7 @@ class ChipFlowViewState extends State<ChipFlowView>
                       ),
                     ),
                 if (_dragIndices!.length > 8)
-                  Text('共 ${_dragIndices!.length} 项'),
+                  Text(context.l10n.itemsCount(_dragIndices!.length)),
               ],
             ),
           ),

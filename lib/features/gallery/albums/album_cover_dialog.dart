@@ -34,7 +34,7 @@ Future<void> showAlbumCoverDialog(
   final container = ProviderScope.containerOf(context, listen: false);
   final albums = container.read(albumsProvider);
   if (!albums.exists(albumId)) {
-    albumError(context, StateError('图库已被删除'));
+    albumError(context, StateError(context.l10n.galleryDeleted));
     return;
   }
   final images = container.read(galleryProvider).results;
@@ -140,7 +140,9 @@ Future<void> showAlbumCoverDialog(
       final picked = await showHistoryImagePicker(
         context,
         allowedIds: allowedIds,
-        title: source == _CoverSource.current ? '从这个图库里选择' : '从历史里选择',
+        title: source == _CoverSource.current
+            ? context.l10n.desktopChooseFromThisGallery
+            : context.l10n.desktopChooseFromHistoryLabel,
       );
       if (picked == null || picked.isEmpty || !context.mounted) return;
       final image = picked.first;
@@ -148,7 +150,10 @@ Future<void> showAlbumCoverDialog(
       bytes =
           image.bytes ??
           await container.read(appStoresProvider).gallery.readImage(image.id);
-      if (bytes == null) throw StateError('这张图片暂时无法读取，请重新选择');
+      if (!context.mounted) return;
+      if (bytes == null) {
+        throw StateError(context.l10n.desktopCouldNotReadTheImageSelectItAgain);
+      }
     }
     if (!context.mounted) return;
     final png = await showDialog<Uint8List>(
@@ -196,7 +201,7 @@ class _AlbumCoverCropDialogState extends State<_AlbumCoverCropDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '无法制作封面，请换一张图片重试';
+          _error = context.l10n.galleryCoverError;
         });
       }
     }
@@ -258,7 +263,9 @@ class _AlbumCoverCropDialogState extends State<_AlbumCoverCropDialog> {
         FilledButton(
           key: const ValueKey('album-cover-save'),
           onPressed: _busy ? null : _save,
-          child: Text(_busy ? '保存中…' : '使用此封面'),
+          child: Text(
+            _busy ? context.l10n.savingEllipsis : context.l10n.galleryUseCover,
+          ),
         ),
       ],
     ),

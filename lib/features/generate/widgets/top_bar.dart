@@ -1,4 +1,5 @@
 import '../../../l10n/l10n.dart';
+import '../../../core/auth/extended_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -60,7 +61,8 @@ class GenerateTopBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(generateProvider);
-    final rentalActive = ref.watch(gpuRentalProvider).active;
+    final extended = ref.watch(extendedAccessProvider);
+    final rentalActive = extended && ref.watch(gpuRentalProvider).active;
     final scheme = context.scheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
@@ -138,7 +140,8 @@ class GenerateTopBar extends ConsumerWidget {
                   // 单独取出来再判:写成 `isModal || rental.active` 会因为短路
                   // 让 NAI 之外的路径**不订阅** gpuRentalProvider —— 那样冷启动时
                   // 没人把它建起来,也就不会去问「我上次那台还在不在跑」。
-                  if (m.isModalModel(state.params.model) || rentalActive)
+                  if (extended &&
+                      (m.isModalModel(state.params.model) || rentalActive))
                     const RentalSourceChip(height: 42)
                   else
                     // 余额 / NAI 5 额度(点开是「点数与额度」弹层)
@@ -212,7 +215,8 @@ class GenerateTopBar extends ConsumerWidget {
 
   Widget _mobileBar(BuildContext context, WidgetRef ref) {
     final model = ref.watch(generateProvider.select((s) => s.params.model));
-    final rentalActive = ref.watch(gpuRentalProvider).active;
+    final extended = ref.watch(extendedAccessProvider);
+    final rentalActive = extended && ref.watch(gpuRentalProvider).active;
     final scheme = context.scheme;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final extra = (textScale - 1).clamp(0.0, double.infinity);
@@ -231,10 +235,10 @@ class GenerateTopBar extends ConsumerWidget {
             Flexible(
               flex: 5,
               child: Tooltip(
-                message: '切换模型：$model',
+                message: context.l10n.switchModelTooltip(model),
                 child: Semantics(
                   button: true,
-                  label: '切换模型，当前 $model',
+                  label: context.l10n.switchModelSemantics(model),
                   child: Material(
                     color: Colors.transparent,
                     borderRadius: BorderRadius.circular(12),
@@ -281,7 +285,7 @@ class GenerateTopBar extends ConsumerWidget {
               child: SizedBox(
                 height: rowHeight,
                 // 持续订阅实例状态，NAI 下也显示仍在计费的算力。
-                child: m.isModalModel(model) || rentalActive
+                child: extended && (m.isModalModel(model) || rentalActive)
                     ? const RentalSourceChip(compact: true)
                     : AnlasChip(
                         compact: true,
@@ -433,14 +437,10 @@ class _ModelSheetState extends State<_ModelSheet>
     return ListTile(
       onTap: () => Navigator.pop(context, model),
       title: Text(model, style: context.texts.bodyMedium),
-      // 副标题恒单行:文案本身已按一行裁,但系统字号调大/窄屏仍会折行 ——
-      // 折了这张表就一页两套行高,ellipsis 兜住。
       subtitle: desc == null
           ? null
           : Text(
               desc,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: context.texts.bodySmall!.copyWith(
                 color: context.scheme.onSurfaceVariant,
               ),
@@ -471,6 +471,7 @@ class _AuthModeChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = context.scheme;
+    if (!ref.watch(extendedAccessProvider)) return const SizedBox.shrink();
     final mode = ref.watch(authModeProvider).value ?? AuthMode.token;
     final bot = mode == AuthMode.bot;
     // 会话还在读盘时按「没有」办:只影响能不能换去 Bot,读完自己会重建
@@ -518,8 +519,12 @@ class _AuthModeChip extends ConsumerWidget {
           ref.read(authModeProvider.notifier).set(v);
         },
         itemBuilder: (_) => [
-          item(AuthMode.token, Icons.vpn_key, '直连 Token'),
-          item(AuthMode.bot, Icons.smart_toy_outlined, 'Bot 账户'),
+          item(AuthMode.token, Icons.vpn_key, context.l10n.desktopDirectToken),
+          item(
+            AuthMode.bot,
+            Icons.smart_toy_outlined,
+            context.l10n.createBotAccount,
+          ),
         ],
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
@@ -535,7 +540,9 @@ class _AuthModeChip extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  bot ? 'Bot 账户' : '直连 Token',
+                  bot
+                      ? context.l10n.createBotAccount
+                      : context.l10n.desktopDirectToken,
                   style: context.texts.labelMedium!.copyWith(
                     color: fg,
                     fontWeight: FontWeight.w600,
@@ -598,8 +605,6 @@ class _DesktopModelDropdown extends ConsumerWidget {
                 if (description != null)
                   Text(
                     description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10,
                       color: context.scheme.onSurfaceVariant,
@@ -612,7 +617,8 @@ class _DesktopModelDropdown extends ConsumerWidget {
       );
     }
 
-    final bot = ref.watch(authModeProvider).value == AuthMode.bot;
+    final extended = ref.watch(extendedAccessProvider);
+    final bot = extended && ref.watch(authModeProvider).value == AuthMode.bot;
     return MenuAnchor(
       key: const ValueKey('desktop-model-dropdown'),
       style: MenuStyle(
@@ -623,23 +629,25 @@ class _DesktopModelDropdown extends ConsumerWidget {
         ),
       ),
       menuChildren: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
-            children: [
-              Text(
-                l10nNow.genMethod,
-                style: context.texts.labelMedium!.copyWith(
-                  color: context.scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+        if (extended) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                Text(
+                  l10nNow.genMethod,
+                  style: context.texts.labelMedium!.copyWith(
+                    color: context.scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              const _AuthModeChip(),
-            ],
+                const Spacer(),
+                const _AuthModeChip(),
+              ],
+            ),
           ),
-        ),
-        const Divider(height: 8),
+          const Divider(height: 8),
+        ],
         for (final group in [
           m.GenProvider.nai,
           if (bot) ...[m.GenProvider.anima, m.GenProvider.krea],
@@ -706,5 +714,11 @@ String? _modelDescription(AppLocalizations l, String model) => switch (model) {
   'NAI 4.5 Curated' => l.descNai45Curated,
   'NAI 4.0 Full' => l.descNai4Full,
   'NAI 4.0 Curated' => l.descNai4Curated,
-  _ => m.modelDescriptions[model],
+  'Anima Turbo' => l.createAnimaTurbo,
+  'Anima Aesthetic' => l.createAnimaAesthetic,
+  'Anima Base' => l.createAnimaBase,
+  'Anima 2.9B Beta' => l.createAnimaBeta,
+  'Krea 2 Turbo' => l.createKreaTurbo,
+  'Krea 2 Raw' => l.createKreaRaw,
+  _ => null,
 };

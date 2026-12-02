@@ -41,6 +41,7 @@ import 'package:plana_app/features/assistant/subscription/plan_runtime.dart';
 import 'package:plana_app/features/assistant/widgets/plan_accounts_dialog.dart';
 import 'package:plana_app/l10n/app_localizations.dart';
 import 'support/desktop_capture.dart';
+import 'support/pump_until.dart';
 
 String b64(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
 
@@ -337,6 +338,69 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(
+    'workspace labels distinguish registrations with the same email',
+    (tester) async {
+      const email = 'same@example.test';
+      FlutterSecureStorage.setMockInitialValues({
+        _PickerStore.recordKey: jsonEncode({
+          'active': 'reg002',
+          'profiles': {
+            for (final id in ['reg001', 'reg002'])
+              id: {
+                'email': email,
+                'label': '$email · $id',
+                'grant': {},
+                'selected': [],
+              },
+          },
+        }),
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [planStoreProvider.overrideWithValue(store)],
+          child: const MaterialApp(home: Scaffold(body: PlanAccountsPanel())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = find.byKey(const ValueKey('plan-account-reg001'));
+      final second = find.byKey(const ValueKey('plan-account-reg002'));
+      Finder inRow(Finder row, String text) =>
+          find.descendant(of: row, matching: find.text(text));
+      expect(find.text(email), findsNWidgets(2));
+      expect(find.text('工作区类型和订阅等级待标注'), findsNWidgets(2));
+      Future<void> edit() async {
+        await tester.tap(
+          find.descendant(of: first, matching: find.byTooltip('编辑工作区')),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await edit();
+      await tester.enterText(find.byType(TextFormField).first, 'Studio');
+      await tester.tap(find.byType(DropdownButtonFormField<PlanWorkspaceType>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('团队工作区').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).last, 'Business');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      final notes = inRow(first, '本机标注 · 团队工作区 · Business');
+      await pumpUntil(tester, () => notes.evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(inRow(first, email), findsOneWidget);
+      expect(inRow(first, 'Studio'), findsOneWidget);
+      expect(inRow(second, '工作区类型和订阅等级待标注'), findsOneWidget);
+      expect(inRow(second, '当前生效'), findsOneWidget);
+      await edit();
+      await tester.enterText(find.byType(TextFormField).last, 'Pro');
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(notes, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'hub, quick switch and assistant dropdown share a staged subscription catalog picker',
     (tester) async {
       final picker = _PickerStore(store.storage, store.oauth);
@@ -508,6 +572,14 @@ void main() {
       expect(saved.profiles.length, 2);
       expect(saved.activeId, 'team');
       expect(saved.profiles.first.label, isNot(saved.profiles.last.label));
+      expect(saved.active!.workspaceType, PlanWorkspaceType.unspecified);
+      await store.updateDetails(
+        'personal',
+        label: '',
+        workspaceType: PlanWorkspaceType.personal,
+        planTier: ' Plus ',
+      );
+      expect((await store.accounts()).active!.planTier, isEmpty);
       await expectLater(
         store.access('personal'),
         throwsA(isA<PlanAuthException>()),
@@ -532,6 +604,22 @@ void main() {
         store.access('personal'),
         throwsA(isA<PlanAuthException>()),
       );
+      issuer.deny = false;
+      await store.signIn(id: 'personal');
+      final restored = (await store.accounts()).active!;
+      expect(restored.workspaceType, PlanWorkspaceType.personal);
+      expect(restored.planTier, 'Plus');
+      expect(restored.displayLabel, restored.email);
+      await store.updateDetails(
+        'personal',
+        label: 'Home',
+        workspaceType: PlanWorkspaceType.unspecified,
+        planTier: '',
+      );
+      final cleared = (await store.accounts()).active!;
+      expect(cleared.label, 'Home');
+      expect(cleared.planTier, isEmpty);
+      expect(cleared.workspaceType, PlanWorkspaceType.unspecified);
     },
   );
   test(

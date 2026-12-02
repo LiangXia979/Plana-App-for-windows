@@ -1,3 +1,4 @@
+import '../../l10n/l10n.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -77,8 +78,8 @@ class RentalSpec {
   /// 显存摆第一位 —— 三档之间真正会影响出图的差别就是它(4090 24G / 5090 32G),
   /// 核数内存是跟着卡走的附属项。
   String get detail => [
-    if (vramGb > 0) '$vramGb GB 显存',
-    '$cpu 核',
+    if (vramGb > 0) l10nNow.createVram(vramGb),
+    l10nNow.createCpuCores(cpu),
     '$memoryGb GB',
     '$diskGb GB SSD',
   ].join(' · ');
@@ -175,7 +176,8 @@ const kRateFallback = 2.7;
 const kBootHintFallback = 40;
 const kFirstImageHintFallback = 25;
 
-String idleLabel(int s) => s == 0 ? '不自动关' : '${s ~/ 60} 分钟';
+String idleLabel(int s) =>
+    s == 0 ? l10nNow.createNoAutoStop : l10nNow.createDurationMinutes(s ~/ 60);
 
 /// 与服务端 `Rental.state` 对齐(none / creating / ready / ending / failed)。
 enum RentalStatus { none, creating, ready, ending, failed }
@@ -700,7 +702,9 @@ class GpuRentalNotifier extends Notifier<RentalState> {
           // 而用户刚刚明明按了开机。
           state = next.copyWith(
             status: RentalStatus.failed,
-            note: state.note.isEmpty ? '开机失败,实例已自动销毁' : state.note,
+            note: state.note.isEmpty
+                ? l10nNow.createFailedDestroyed
+                : state.note,
           );
         } else {
           state = next;
@@ -765,7 +769,8 @@ class GpuRentalNotifier extends Notifier<RentalState> {
         // 服务端明说没下成单(名额满 / 参数不对):那边什么都没建,一分不收。
         // ⚠ 加开失败**不能**把状态判成 failed —— 在跑的那几台还好好的,
         //   整卡切成失败页等于把关机入口也一起藏了。
-        final msg = j['message'] as String? ?? '开机失败';
+        final msg =
+            j['message'] as String? ?? l10nNow.createInstanceStartFailed;
         state = addMore
             ? state.copyWith(busy: false, error: msg)
             : state.copyWith(

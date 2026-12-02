@@ -49,53 +49,81 @@ class WindowsIncidentReport {
     int creation,
     int pid,
   ) {
+    const executable = 'plana_app_for_windows.exe';
     final matches = <Map<String, Object?>>[];
+    final confirmedIds = <String>{};
+    final wer = <({String id, Map<String, Object?> evidence})>[];
+    final guid = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
+    final hex = RegExp(r'^(?:0x)?[a-f0-9]{1,16}$', caseSensitive: false);
     for (final event in XmlDocument.parse(xml).findAllElements('Event')) {
+      final system = event.getElement('System');
+      final id = int.tryParse(system?.getElement('EventID')?.innerText ?? '');
+      final provider = system?.getElement('Provider')?.getAttribute('Name');
       final fields = {
         for (final node in event.findAllElements('Data'))
-          node.getAttribute('Name'): node.innerText,
+          node.getAttribute('Name'): node.innerText.trim(),
       };
-      final name = fields['AppName']?.toLowerCase();
-      final rawPid = fields['ProcessId']?.toLowerCase() ?? '';
-      final ft = fields['ProcessCreationTime']?.toLowerCase().replaceFirst(
-        RegExp('^0x'),
-        '',
-      );
-      if (name != 'plana_app_for_windows.exe' ||
-          int.tryParse(rawPid) != pid ||
-          ft == null ||
-          int.tryParse(ft, radix: 16) != creation) {
+      final at = DateTime.tryParse(
+        system?.getElement('TimeCreated')?.getAttribute('SystemTime') ?? '',
+      )?.toUtc().toIso8601String();
+      final reportId =
+          (fields['ReportId'] ?? fields['IntegratorReportId'] ?? '')
+              .toLowerCase()
+              .replaceAll(RegExp(r'^\{|\}$'), '');
+      final hasId =
+          guid.hasMatch(reportId) &&
+          reportId != '00000000-0000-0000-0000-000000000000';
+      if (id == 1001 && provider == 'Windows Error Reporting') {
+        if (hasId && fields['P1']?.toLowerCase() == executable) {
+          wer.add((id: reportId, evidence: {'eventId': id, 'at': at}));
+        }
         continue;
       }
-      final module = fields['ModuleName'] ?? '';
-      String? hex(String key) {
-        final value = fields[key] ?? '';
-        return RegExp(
-              r'^(?:0x)?[a-f\d]{1,16}$',
-              caseSensitive: false,
-            ).hasMatch(value)
-            ? value
-            : null;
+      if (!(id == 1000 && provider == 'Application Error' ||
+          id == 1002 && provider == 'Application Hang')) {
+        continue;
       }
+      if (fields['AppName']?.toLowerCase() != executable) continue;
 
-      final at = event
-          .findAllElements('TimeCreated')
-          .firstOrNull
-          ?.getAttribute('SystemTime');
+      final rawPid = (fields['ProcessId'] ?? '').toLowerCase();
+      final started =
+          (fields['ProcessCreationTime'] ?? fields['StartTime'] ?? '')
+              .toLowerCase()
+              .replaceFirst(RegExp('^0x'), '');
+      if ((int.tryParse(rawPid) != pid &&
+              int.tryParse(rawPid.replaceFirst(RegExp('^0x'), ''), radix: 16) !=
+                  pid) ||
+          int.tryParse(started, radix: 16) != creation) {
+        continue;
+      }
+      if (hasId) confirmedIds.add(reportId);
+      final module = fields['ModuleName'] ?? '';
       matches.add({
-        'eventId': 1000,
-        'at': DateTime.tryParse(at ?? '')?.toUtc().toIso8601String(),
-        'module':
-            RegExp(
-              r'^[a-z\d._-]+\.(dll|exe)$',
-              caseSensitive: false,
-            ).hasMatch(module)
-            ? module
-            : 'unknown',
-        'exceptionCode': hex('ExceptionCode'),
-        'offset': hex('FaultingOffset'),
+        'eventId': id,
+        'at': at,
+        if (id == 1000) ...{
+          'module':
+              RegExp(
+                r'^[a-z\d._-]+\.(dll|exe)$',
+                caseSensitive: false,
+              ).hasMatch(module)
+              ? module
+              : 'unknown',
+          for (final (key, field) in const [
+            ('exceptionCode', 'ExceptionCode'),
+            ('offset', 'FaultingOffset'),
+          ])
+            key: hex.hasMatch(fields[field] ?? '') ? fields[field] : null,
+        },
       });
     }
+    // WER often has no target PID or creation time. The provider's own PID
+    // belongs to the reporter. Join only through an already verified report.
+    matches.addAll(
+      wer
+          .where((item) => confirmedIds.contains(item.id))
+          .map((item) => item.evidence),
+    );
     return {
       'status': matches.isEmpty ? 'no-match' : 'matched',
       'events': matches,
@@ -109,9 +137,10 @@ class WindowsIncidentReport {
       if (system == null) return {'status': 'unavailable'};
       final since = start.toIso8601String().substring(0, 23);
       final filter =
-          "*[System[Provider[@Name='Application Error'] and EventID=1000 and "
+          "*[System[(EventID=1000 or EventID=1002 or EventID=1001) and "
           "TimeCreated[@SystemTime>='${since}Z']] and "
-          "EventData[Data[@Name='AppName']='plana_app_for_windows.exe']]";
+          "EventData[Data[@Name='AppName']='plana_app_for_windows.exe' or "
+          "Data[@Name='P1']='plana_app_for_windows.exe']]";
       query = await Process.start(p.join(system, 'System32', 'wevtutil.exe'), [
         'qe',
         'Application',
@@ -166,6 +195,8 @@ class WindowsIncidentReport {
       'events.1',
       'events',
       'environment',
+      'heartbeat',
+      'exit',
       'window.1',
       'window',
     ]) {
@@ -225,6 +256,35 @@ class WindowsIncidentReport {
     includeDump: includeDump && !isCurrent,
   );
 
+  // The brief journal and the detailed Dart logs cover different events. Only
+  // promote the event name and timestamp. Free-form details stay in their log.
+  static Map<String, String>? _lastDartEvent(Map<String, String> snapshot) {
+    DateTime? latest;
+    Map<String, String>? result;
+    final eventName = RegExp(r'^[a-z][a-z0-9-]{0,63}$');
+    for (final file in snapshot.entries) {
+      if (!file.key.startsWith('details/dart-')) continue;
+      for (final line in const LineSplitter().convert(file.value).reversed) {
+        try {
+          if (jsonDecode(line) case {'at': String at, 'event': String event}) {
+            final time = DateTime.tryParse(at);
+            if (time == null || !time.isUtc || !eventName.hasMatch(event)) {
+              continue;
+            }
+            if (latest == null || time.isAfter(latest)) {
+              latest = time;
+              result = {'at': time.toIso8601String(), 'event': event};
+            }
+            break;
+          }
+        } on FormatException {
+          // The process may have stopped while writing the final line.
+        }
+      }
+    }
+    return result;
+  }
+
   void _writeArchive(
     File destination,
     Map<String, Object?> system,
@@ -269,6 +329,31 @@ class WindowsIncidentReport {
               (e['event'] as String? ?? '').endsWith('-end'),
         )
         .lastOrNull;
+    final observed = RegExp(
+      r'^(\S+Z) (0x[0-9A-F]{8})$',
+    ).firstMatch(snapshot['exit']?.trim() ?? '');
+    final exitedAt = DateTime.tryParse(observed?.group(1) ?? '')?.toUtc();
+    final exitCode = exitedAt == null ? null : observed?.group(2);
+    final observer = RegExp(
+      r'^\S+Z exit-observer-(started|start-failed) error=(\d+)\r?$',
+      multiLine: true,
+    ).allMatches(runnerText).lastOrNull;
+    final observerStatus = exitCode != null
+        ? 'exit-recorded'
+        : (observer?.group(1) ?? 'no-record');
+    final observerError = observerStatus == 'start-failed'
+        ? int.tryParse(observer!.group(2)!)
+        : null;
+    final lastDart = _lastDartEvent(snapshot);
+    final lastNavigation = events
+        .where((e) => (e['event'] as String? ?? '').startsWith('tab-'))
+        .lastOrNull;
+    final lastRendered = events
+        .where((e) => e['event'] == 'tab-frame')
+        .lastOrNull;
+    final lastResponsive = DateTime.tryParse(
+      snapshot['heartbeat']?.trim() ?? '',
+    )?.toUtc().toIso8601String();
     final generationEvents = events
         .where((e) => (e['event'] as String? ?? '').startsWith('generation-'))
         .toList();
@@ -306,13 +391,21 @@ class WindowsIncidentReport {
           'pid': processId,
           'exit': exit,
           'capturedUtc': ?capturedUtc,
+          'processExitUtc': ?exitedAt?.toIso8601String(),
+          'processExitCode': ?exitCode,
+          'exitObserverStatus': observerStatus,
+          'exitObserverError': ?observerError,
           'briefHistoryAvailable': snapshot.containsKey('run'),
           'lastWindowState': lastWindow,
           'lastGeneration': latest,
           'recentDiagnosticFindings': recentProblems,
           'nativeFaultRecorded': hasNativeFault,
           'lastRunnerEvent': lastRunnerEvent,
+          'lastDartEvent': ?lastDart,
           'lastAction': events.lastOrNull,
+          'lastNavigation': lastNavigation,
+          'lastRenderedTab': lastRendered,
+          'lastResponsiveUtc': lastResponsive,
           'lastCompletedAction': completed,
           'windowsApplicationErrors': system,
           'dumpIncluded': includeDump,
@@ -327,9 +420,22 @@ class WindowsIncidentReport {
             '开始时间 ${start.toIso8601String()}',
             if (capturedUtc != null) '导出现场时间 $capturedUtc',
             runnerText.split('\n').first.trim(),
-            '最后记录 ${jsonEncode(events.lastOrNull)}',
+            '最后简要记录 ${jsonEncode(events.lastOrNull)}',
+            if (lastDart != null)
+              '最后 Dart 日志 ${lastDart['at']} ${lastDart['event']}（详见 details）',
             '最后原生记录 ${lastRunnerEvent ?? "无"}',
+            if (exitCode != null)
+              'Windows 进程退出 ${exitedAt!.toIso8601String()} · $exitCode'
+            else if (observerStatus == 'start-failed')
+              '退出监测进程启动失败，Windows 错误码 $observerError'
+            else if (exit == 'incomplete')
+              observerStatus == 'started'
+                  ? '退出监测进程已启动，缺少本次进程退出码。'
+                  : '该会话没有退出监测记录。',
             '最后完成的操作 ${jsonEncode(completed)}',
+            if (lastNavigation != null) '最近导航阶段 ${jsonEncode(lastNavigation)}',
+            if (lastRendered != null) '最近完成绘制的页面 ${lastRendered['tab']}',
+            if (lastResponsive != null) '界面线程最近一次响应 $lastResponsive（每 15 秒采样）',
             if (lastWindow != null) '最后窗口状态 $lastWindow',
             if (latest.isNotEmpty) ...[
               '最近一次有记录的生图操作 #$latestOp',
@@ -339,7 +445,7 @@ class WindowsIncidentReport {
               '最近的故障和恢复记录',
               ...recentProblems.map(jsonEncode),
             ],
-            'Windows 应用程序错误（事件 1000） ${system['status']}',
+            'Windows 应用错误、无响应与错误报告（1000 / 1002 / 1001） ${system['status']}',
             if (exit == 'incomplete')
               evidence ? '已找到该进程的异常记录，详见报告。' : '退出原因未知。',
             if (!snapshot.containsKey('identity')) '该会话尚无 Dart 启动指纹。',

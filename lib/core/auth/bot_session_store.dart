@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'secure_storage.dart';
+import 'extended_access.dart';
 
 /// Bot 授权得到的后端会话。`sessionId` 本体即后端 `Authorization: Bearer` 令牌。
 /// 7 天滑动过期,由 `/api/bot/auth/validate` 回传 `expiresAtMs` 同步。
@@ -31,8 +32,6 @@ class BotSession {
   );
 }
 
-const _botSessionKey = 'bot_session';
-
 final botSessionProvider =
     AsyncNotifierProvider<BotSessionNotifier, BotSession?>(
       BotSessionNotifier.new,
@@ -43,8 +42,9 @@ class BotSessionNotifier extends AsyncNotifier<BotSession?> {
 
   @override
   Future<BotSession?> build() async {
+    if (!ref.watch(extendedAccessProvider)) return null;
     try {
-      final raw = await _storage.read(key: _botSessionKey);
+      final raw = await _storage.read(key: storedBotSessionKey);
       if (raw == null || raw.isEmpty) return null;
       return BotSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
@@ -53,12 +53,15 @@ class BotSessionNotifier extends AsyncNotifier<BotSession?> {
   }
 
   Future<void> save(BotSession session) async {
+    if (!ref.read(extendedAccessProvider)) return;
     try {
       await _storage.write(
-        key: _botSessionKey,
+        key: storedBotSessionKey,
         value: jsonEncode(session.toJson()),
       );
-      state = AsyncData(session);
+      if (ref.mounted && ref.read(extendedAccessProvider)) {
+        state = AsyncData(session);
+      }
     } catch (e, st) {
       state = AsyncError(e, st);
     }
@@ -79,7 +82,7 @@ class BotSessionNotifier extends AsyncNotifier<BotSession?> {
 
   Future<void> clear() async {
     try {
-      await _storage.delete(key: _botSessionKey);
+      await _storage.delete(key: storedBotSessionKey);
     } catch (_) {}
     state = const AsyncData(null);
   }

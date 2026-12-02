@@ -1,4 +1,5 @@
 import '../../core/ui/settings_scaffold.dart';
+import '../../core/auth/extended_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/store/ui_prefs.dart';
@@ -34,7 +35,8 @@ class StatsPage extends ConsumerStatefulWidget {
 const double _kChartH = 46;
 
 class _StatsPageState extends ConsumerState<StatsPage> {
-  late bool _bot;
+  late bool _selectedBot;
+  bool get _bot => _selectedBot && ref.read(extendedAccessProvider);
 
   /// 时间范围。**与平台页共用一份记忆** —— 两页问的是同一件事:
   /// 我习惯看多长时间。
@@ -47,7 +49,9 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   void initState() {
     super.initState();
     // 默认跟当前接入方式;下拉可随时切看另一套
-    _bot = ref.read(authModeProvider).value != AuthMode.token;
+    _selectedBot =
+        ref.read(extendedAccessProvider) &&
+        ref.read(authModeProvider).value != AuthMode.token;
   }
 
   void _push(Widget page) => Navigator.of(context).push(sharedAxisRoute(page));
@@ -69,13 +73,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       appBar: AppBar(
         title: Text(context.l10n.stats),
         actions: [
-          _ModePill(
-            bot: _bot,
-            onChanged: (v) => setState(() {
-              _bot = v;
-              _picked = null;
-            }),
-          ),
+          if (ref.watch(extendedAccessProvider))
+            _ModePill(
+              bot: _bot,
+              onChanged: (v) => setState(() {
+                _selectedBot = v;
+                _picked = null;
+              }),
+            ),
           const SizedBox(width: 14),
         ],
       ),
@@ -91,7 +96,10 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           if (_bot && session == null) {
             children.add(
               StatsCard(
-                child: Text(l10nNow.desktopAuthorizeABotAccountInProfileUnderAccountsLabel),
+                child: Text(
+                  l10nNow
+                      .desktopAuthorizeABotAccountInProfileUnderAccountsLabel,
+                ),
               ),
             );
           } else {

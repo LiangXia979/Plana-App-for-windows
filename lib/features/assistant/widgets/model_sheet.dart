@@ -17,6 +17,7 @@
 library;
 
 import 'dart:async';
+import '../../../core/auth/extended_access.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,10 +43,12 @@ class AssistantModelDropdown extends ConsumerStatefulWidget {
   const AssistantModelDropdown({
     super.key,
     this.compact = false,
+    this.imageIconOnly = false,
     this.onManage,
   });
 
   final bool compact;
+  final bool imageIconOnly;
   final ValueChanged<String>? onManage;
 
   @override
@@ -158,7 +161,12 @@ class _AssistantModelDropdownState
         if (authorized ||
             (models.value?.free.isNotEmpty ?? false) ||
             hostedImages.isNotEmpty) ...[
-          settingSection(context, context.l10n.planaBackend),
+          settingSection(
+            context,
+            ref.watch(extendedAccessProvider)
+                ? context.l10n.planaBackend
+                : context.l10n.freeModels,
+          ),
           ...switch (models) {
             AsyncData(:final value) when value.choices.isNotEmpty => [
               for (final c in authorized ? value.choices : value.free)
@@ -305,7 +313,13 @@ class _AssistantModelDropdownState
             ),
             if (imageChoiceKeyOf(current?.key ?? '') != null) ...[
               const SizedBox(width: 6),
-              AssistantTag(context.l10n.imageModelField),
+              if (widget.imageIconOnly)
+                Tooltip(
+                  message: context.l10n.imageModelField,
+                  child: const Icon(Icons.image_outlined, size: 16),
+                )
+              else
+                AssistantTag(context.l10n.imageModelField),
             ],
             const SizedBox(width: 6),
             const Icon(Icons.expand_more, size: 16),

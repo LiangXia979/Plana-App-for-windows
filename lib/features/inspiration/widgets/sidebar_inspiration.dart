@@ -69,8 +69,8 @@ class SidebarLibraryScope extends StatelessWidget {
       ...sources,
       if (sources.isNotEmpty) context.l10n.allExternalLibraries,
     ];
-    final index = remoteIndex.clamp(1, remoteLabels.length);
     Widget remote() {
+      final index = remoteIndex.clamp(publicAvailable ? 1 : 2, remoteLabels.length);
       final label = remoteLabels[index - 1];
       final compact = index == 1 ? label : compactLibraryLabel(label);
       final selected = publicSelected || sourceIndex >= 0;
@@ -136,6 +136,7 @@ class SidebarLibraryScope extends StatelessWidget {
                 onSelected: onScope,
                 itemBuilder: (_) => [
                   for (final (i, name) in remoteLabels.indexed)
+                    if (i != 0 || publicAvailable)
                     CheckedPopupMenuItem<int>(
                       key: ValueKey('sidebar-scope-${i + 1}'),
                       value: i + 1,

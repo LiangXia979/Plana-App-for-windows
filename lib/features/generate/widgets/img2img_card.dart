@@ -48,7 +48,7 @@ Future<void> setImg2ImgFromImage(
   if (before.width != base.w || before.height != base.h) {
     hintSnack(
       context,
-      '分辨率已按底图调整为 ${base.w}×${base.h}',
+      context.l10n.createImageSizeAdjusted(base.w, base.h),
       icon: Icons.aspect_ratio,
     );
   }
@@ -93,7 +93,12 @@ class _Img2ImgCardState extends ConsumerState<Img2ImgCard> {
           .read(shellIndexProvider.notifier)
           .select(ref.read(desktopModeProvider) ? kTabCreate : kTabGallery);
     } catch (error) {
-      if (mounted) hintSnack(context, '重绘底图载入失败：$error');
+      if (mounted) {
+        hintSnack(
+          context,
+          context.l10n.galleryBaseLoadFailed(error.toString()),
+        );
+      }
     } finally {
       _openingEditor = false;
     }

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/auth/auth_mode.dart';
+import 'package:plana_app/core/auth/extended_access.dart';
 import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/auth/nai_keys.dart';
 import 'package:plana_app/core/auth/token_store.dart';
@@ -64,6 +65,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),
+        initialExtendedAccessProvider.overrideWithValue(true),
         genSettingsProvider.overrideWith(_GuideSettings.new),
       ],
     );
@@ -199,6 +201,24 @@ void main() {
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   }
+
+  testWidgets('direct Windows setup goes straight from generation to saving', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => container.read(extendedAccessProvider.notifier).setEnabled(false),
+    );
+    await mount(tester);
+    expect(find.text('第 1 步，共 5 步 · 欢迎'), findsOneWidget);
+    await access(tester);
+    expect(find.textContaining('Bot'), findsNothing);
+    await tap(tester, key('skip'));
+    expect(find.text('第 4 步，共 5 步 · 保存与图库'), findsOneWidget);
+    await tap(tester, key('next'));
+    expect(find.text('第 5 步，共 5 步 · 完成与速查'), findsOneWidget);
+    expect(find.textContaining('Bot'), findsNothing);
+    await finish(tester);
+  });
 
   for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
     testWidgets(

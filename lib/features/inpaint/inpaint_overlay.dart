@@ -1388,7 +1388,9 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
         before.params.width != width || before.params.height != height;
     hintSnack(
       context,
-      resized ? '分辨率已按重绘底图调整为 $width×$height' : '已存入重绘',
+      resized
+          ? context.l10n.createImageSizeAdjusted(width, height)
+          : context.l10n.createSavedInpaint,
       icon: resized ? Icons.aspect_ratio : Icons.brush,
       actionLabel: context.l10n.undo,
       onAction: () => canvases.undoWrite(before, canvasId),
@@ -1720,7 +1722,11 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
         );
       } catch (e) {
         if (mounted) {
-          hintSnack(context, '无法保存框选: $e', icon: Icons.error_outline);
+          hintSnack(
+            context,
+            context.l10n.createInpaintSaveError(e.toString()),
+            icon: Icons.error_outline,
+          );
         }
       } finally {
         if (mounted) setState(() => _firing = false);

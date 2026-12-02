@@ -9,6 +9,13 @@ import '../../../core/store/atomic_file.dart';
 const manualImageTypes = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif'];
 const manualVideoTypes = ['mp4', 'm4v', 'webm'];
 
+// These illustrations ship with the reader and stay available in edited pages.
+const _bundledImages = {
+  'guide-assistant-edit.png',
+  'guide-inpaint-mask.gif',
+  'guide-metadata-export.png',
+};
+
 /// Shipped articles are read-only. Each locally saved page is an independent
 /// override, so adding a new bundled chapter never discards an author's work.
 class ManualLibrary {
@@ -105,7 +112,9 @@ class ManualLibrary {
               ),
         'image' || 'video' =>
           b['file'] is String &&
-              _mediaName.hasMatch(b['file']) &&
+              (_mediaName.hasMatch(b['file']) ||
+                  (b['type'] == 'image' &&
+                      _bundledImages.contains(b['file']))) &&
               (b['type'] == 'image' ? manualImageTypes : manualVideoTypes)
                   .contains(p.extension(b['file']).substring(1)) &&
               b['caption'] is String,
@@ -135,6 +144,7 @@ class ManualLibrary {
       for (final block in page['blocks'] as List) {
         if (block['type'] == 'image' || block['type'] == 'video') {
           final name = block['file'] as String;
+          if (_bundledImages.contains(name)) continue;
           if (!await File(p.join(media.path, name)).exists()) {
             throw const FormatException('找不到已插入的素材，请重新选择文件。');
           }

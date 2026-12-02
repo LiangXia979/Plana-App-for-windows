@@ -30,10 +30,20 @@ PlanChoice? planChoiceOf(String key) {
   return (client: '', model: '');
 }
 
+enum PlanWorkspaceType { unspecified, personal, team }
+
+String _shortId(String id) => id.length > 6 ? id.substring(id.length - 6) : id;
+String _defaultLabel(String id, String email) =>
+    '${email.isEmpty ? 'ChatGPT' : email} · ${_shortId(id)}';
+
 class PlanProfile {
   PlanProfile._(this.id, Map data)
     : email = data['email'] as String,
       label = data['label'] as String,
+      workspaceType =
+          PlanWorkspaceType.values.asNameMap()[data['localWorkspaceType']] ??
+          PlanWorkspaceType.unspecified,
+      planTier = data['localPlanTier'] as String? ?? '',
       connected = data['grant'] != null,
       models = Map<String, String>.from(data['models'] as Map? ?? {}),
       selected = (data['selected'] as List? ?? const [])
@@ -45,6 +55,8 @@ class PlanProfile {
             e.key as String: (e.value as List).whereType<String>().toSet(),
       };
   final String id, email, label;
+  final PlanWorkspaceType workspaceType;
+  final String planTier;
   final bool connected;
   final Map<String, String> models;
   final Map<String, Set<String>> reasoning;
@@ -53,8 +65,10 @@ class PlanProfile {
     for (final e in models.entries)
       if (selected.contains(e.key)) e.key: e.value,
   };
-  String get shortId => id.length > 6 ? id.substring(id.length - 6) : id;
-  String get displayLabel => label == '$email · $shortId' ? email : label;
+  String get shortId => _shortId(id);
+  String get displayLabel => label == _defaultLabel(id, email)
+      ? (email.isEmpty ? 'ChatGPT' : email)
+      : label;
 }
 
 class PlanAccounts {
@@ -233,9 +247,6 @@ class PlanStore {
         if (old != null && old['subject'] != login.identity.subject) {
           throw const PlanAuthException('工作区身份不一致');
         }
-        final shortId = login.clientId.length > 6
-            ? login.clientId.substring(login.clientId.length - 6)
-            : login.clientId;
         profiles[login.clientId] = {
           ...?old,
           if (old == null) 'selected': <String>[],
@@ -243,7 +254,7 @@ class PlanStore {
           'email': login.identity.email,
           'label':
               old?['label'] ??
-              '${login.identity.email.isEmpty ? 'ChatGPT' : login.identity.email} · $shortId',
+              _defaultLabel(login.clientId, login.identity.email),
           'grant': login.grant.toJson(),
         };
         if (data['active'] != login.clientId) {
@@ -267,9 +278,22 @@ class PlanStore {
     data['active'] = id;
     await _save(data);
   });
-  Future<void> rename(String id, String label) => _locked((data) async {
-    if (label.trim().isEmpty || data['profiles'][id] == null) return;
-    data['profiles'][id]['label'] = label.trim();
+  Future<void> updateDetails(
+    String id, {
+    required String label,
+    required PlanWorkspaceType workspaceType,
+    required String planTier,
+  }) => _locked((data) async {
+    final profile = data['profiles'][id] as Map?;
+    if (profile == null) return;
+    final name = label.trim();
+    final email = profile['email'] as String;
+    profile['label'] =
+        name.isEmpty || name == email || (email.isEmpty && name == 'ChatGPT')
+        ? _defaultLabel(id, email)
+        : name;
+    profile['localWorkspaceType'] = workspaceType.name;
+    profile['localPlanTier'] = planTier.trim();
     await _save(data);
   });
 

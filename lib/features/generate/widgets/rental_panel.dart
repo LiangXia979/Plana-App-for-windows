@@ -50,12 +50,15 @@ class RentalSourceChip extends ConsumerWidget {
     // 标题行装不下长句:只留最要紧的那一段(跑了多久 / 花了多少),
     // 完整状态在点开的弹层里
     final String value = switch (s.status) {
-      RentalStatus.creating => '启动中',
+      RentalStatus.creating => context.l10n.createInstanceStarting,
       RentalStatus.ready =>
         '${fmtUptime(s.elapsedAt(now))} · ${fmtYuan(s.priceAt(now))}',
-      RentalStatus.ending => '关机中',
-      RentalStatus.failed => '开机失败',
-      RentalStatus.none => rented ? '独享 · 未启动' : '免费共享',
+      RentalStatus.ending => context.l10n.createInstanceStopping,
+      RentalStatus.failed => context.l10n.createInstanceStartFailed,
+      RentalStatus.none =>
+        rented
+            ? context.l10n.createDedicatedStopped
+            : context.l10n.createFreeShared,
     };
     // 在跑的时候**只有那个点是彩的**,底色和字都照常。
     // 这枚胶囊常驻顶栏,底色一染就成了长期挂在那儿的装饰色块,喧宾夺主;
@@ -70,15 +73,18 @@ class RentalSourceChip extends ConsumerWidget {
         value: s.status == RentalStatus.ready
             ? fmtUptime(s.elapsedAt(now))
             : switch (s.status) {
-                RentalStatus.none => rented ? '未启动' : '免费共享',
+                RentalStatus.none =>
+                  rented
+                      ? context.l10n.createInstanceOffline
+                      : context.l10n.createFreeShared,
                 _ => value,
               },
         detail: s.status == RentalStatus.ready
             ? fmtYuan(s.priceAt(now))
             : switch (s.status) {
                 RentalStatus.none => null,
-                RentalStatus.failed => '查看详情',
-                _ => '独享算力',
+                RentalStatus.failed => context.l10n.desktopViewDetails,
+                _ => context.l10n.createDedicatedCompute,
               },
         icon: failed
             ? Icons.error_outline
@@ -303,7 +309,7 @@ class _ChannelToggle extends StatelessWidget {
                 children: [
                   _seg(
                     context,
-                    '免费共享',
+                    context.l10n.createFreeShared,
                     Icons.groups_outlined,
                     channel == ModalChannel.free,
                     () => onChanged(ModalChannel.free),
@@ -311,7 +317,7 @@ class _ChannelToggle extends StatelessWidget {
                   ),
                   _seg(
                     context,
-                    '独享实例',
+                    context.l10n.createDedicatedInstance,
                     Icons.memory,
                     channel == ModalChannel.rented,
                     () => onChanged(ModalChannel.rented),
@@ -420,8 +426,7 @@ class RentalCard extends ConsumerWidget {
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              '生成路由尚未接通:出图仍走免费共享队列,'
-              '这台机器不会被使用 —— 现在开机只会白付租金。',
+              context.l10n.createRouteDisconnected,
               style: context.texts.labelSmall!.copyWith(color: scheme.error),
             ),
           ),
@@ -506,7 +511,7 @@ class _RentalConfigState extends ConsumerState<_RentalConfig> {
                 ),
               ),
               Text(
-                '${rate.toStringAsFixed(2)} 元/时',
+                context.l10n.createHourlyRate(rate.toStringAsFixed(2)),
                 style: mono(context, size: 13, color: scheme.primary),
               ),
             ],
@@ -606,8 +611,11 @@ class _RentalConfigState extends ConsumerState<_RentalConfig> {
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: Text(
             count > 1
-                ? '启动 $count 台 · ${(rate * count).toStringAsFixed(2)} 元/时'
-                : '启动实例',
+                ? context.l10n.createStartInstances(
+                    count,
+                    (rate * count).toStringAsFixed(2),
+                  )
+                : context.l10n.createStartInstance,
           ),
           style: FilledButton.styleFrom(
             minimumSize: const Size(double.infinity, 44),
@@ -631,7 +639,7 @@ class _RentalConfigState extends ConsumerState<_RentalConfig> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _sheetTitle(ctx, '空闲自动关机'),
+            _sheetTitle(ctx, context.l10n.desktopShutDownWhenIdle),
             for (final v in s.idleChoices)
               ListTile(
                 onTap: () => Navigator.pop(ctx, v),
@@ -639,7 +647,7 @@ class _RentalConfigState extends ConsumerState<_RentalConfig> {
                 // 「不自动关」听着像能跑一整夜 —— 硬上限这句必须跟在它后面
                 subtitle: v == 0
                     ? Text(
-                        '仍受 ${s.maxUptimeS ~/ 3600} 小时硬上限约束',
+                        context.l10n.createUptimeLimit(s.maxUptimeS ~/ 3600),
                         style: ctx.texts.bodySmall!.copyWith(
                           color: ctx.scheme.onSurfaceVariant,
                         ),
@@ -790,7 +798,9 @@ class _TierRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${tier.ratePerHour.toStringAsFixed(2)} 元/时',
+                  context.l10n.createHourlyRate(
+                    tier.ratePerHour.toStringAsFixed(2),
+                  ),
                   style: mono(
                     context,
                     size: 13,
@@ -856,10 +866,10 @@ class _RentalRunning extends ConsumerWidget {
             const SizedBox(width: 8),
             Text(
               booting
-                  ? '启动中'
+                  ? context.l10n.createInstanceStarting
                   : ending
-                  ? '关机中'
-                  : '运行中',
+                  ? context.l10n.createInstanceStopping
+                  : context.l10n.createInstanceRunning,
               style: context.texts.bodyMedium!.copyWith(
                 fontWeight: FontWeight.w700,
               ),
@@ -869,7 +879,9 @@ class _RentalRunning extends ConsumerWidget {
               child: Text(
                 // 一台就报它的档位名(比卡名信息量大:同是 5090 还分独享和
                 // 抢占);多台各不相同,这里只报台数,明细在下面逐台列。
-                multi ? '${s.count} 台' : s.runningLabel,
+                multi
+                    ? context.l10n.createInstanceCount(s.count)
+                    : s.runningLabel,
                 style: context.texts.labelSmall!.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -896,11 +908,8 @@ class _RentalRunning extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '正在建实例并等待服务就绪,通常约 ${s.bootHintS} 秒;'
-                  '就绪后首张图还要约 ${s.firstImageHintS} 秒加载权重。'
-                  // 服务端只在 state=ready 时分流,启动中出的图会回落免费档 ——
-                  // 不说的话用户以为已经在用自己那台了
-                  '这段时长计入租用,且就绪之前出图仍走免费队列。',
+                  '${context.l10n.createBootTime(s.bootHintS, s.firstImageHintS)} '
+                  '${context.l10n.createBootBilling}',
                   style: context.texts.labelSmall!.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -911,13 +920,25 @@ class _RentalRunning extends ConsumerWidget {
         else
           Row(
             children: [
-              _stat(context, '已计费', fmtUptime(s.elapsedAt(now))),
+              _stat(
+                context,
+                context.l10n.createBilledTime,
+                fmtUptime(s.elapsedAt(now)),
+              ),
               const SizedBox(width: 16),
-              _stat(context, '费用', fmtYuan(s.priceAt(now))),
+              _stat(
+                context,
+                context.l10n.createInstanceCost,
+                fmtYuan(s.priceAt(now)),
+              ),
               const SizedBox(width: 16),
-              _stat(context, '出图', '${s.jobsDone}'),
+              _stat(context, context.l10n.settingDraw, '${s.jobsDone}'),
               const SizedBox(width: 16),
-              _stat(context, '空闲关机', idleLabel(s.idleSeconds)),
+              _stat(
+                context,
+                context.l10n.desktopShutDownWhenIdle,
+                idleLabel(s.idleSeconds),
+              ),
             ],
           ),
         // 逐台明细。只在多台时列 —— 一台的话上面那行已经把它说完了,
@@ -937,7 +958,7 @@ class _RentalRunning extends ConsumerWidget {
         if (s.error.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(
-            '状态同步失败:${s.error}',
+            context.l10n.createStatusError(s.error.toString()),
             style: context.texts.labelSmall!.copyWith(color: scheme.error),
           ),
         ],
@@ -961,8 +982,11 @@ class _RentalRunning extends ConsumerWidget {
                   hintSnack(
                     context,
                     r == null
-                        ? '关机失败,稍后再试'
-                        : '已关机 · ${r['minutes']} 分钟 · ${fmtYuan(yuan)}',
+                        ? context.l10n.createStopFailed
+                        : context.l10n.createStoppedCharge(
+                            r['minutes'].toString(),
+                            fmtYuan(yuan),
+                          ),
                     icon: r == null
                         ? Icons.error_outline
                         : Icons.check_circle_outline,
@@ -972,7 +996,11 @@ class _RentalRunning extends ConsumerWidget {
           // 多台时按钮上必须写「全部」:这个端点不带 instance_id 就是全停,
           // 而那几台里可能有一台是在 web 上开的、用户以为只关手机上这台。
           label: Text(
-            ending ? '关机中…' : (multi ? '全部关机并结账(${s.count} 台)' : '关机并结账'),
+            ending
+                ? context.l10n.createInstanceStopping
+                : (multi
+                      ? context.l10n.createStopAllCount(s.count)
+                      : context.l10n.createStopPay),
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 42),
@@ -996,11 +1024,13 @@ class _RentalRunning extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('关掉「${m.label}」'),
+        title: Text(context.l10n.createStopNamed(m.label)),
         content: Text(
-          '这一台结算 ${fmtUptime(m.elapsedAt(s.fetchedAtMs, now))}(${fmtYuan(m.priceAt(s.fetchedAtMs, now))})。'
-          '其余 ${s.count - 1} 台继续跑。\n\n'
-          '实例会被销毁而不是挂起,机器上的内容一并清除。',
+          context.l10n.createStopOneBody(
+            fmtUptime(m.elapsedAt(s.fetchedAtMs, now)),
+            fmtYuan(m.priceAt(s.fetchedAtMs, now)),
+            s.count - 1,
+          ),
         ),
         actions: [
           TextButton(
@@ -1023,7 +1053,9 @@ class _RentalRunning extends ConsumerWidget {
     final yuan = (r?['price'] as num?)?.toDouble() ?? 0;
     hintSnack(
       context,
-      r == null ? '关机失败,稍后再试' : '已关掉 ${m.label} · ${fmtYuan(yuan)}',
+      r == null
+          ? context.l10n.createStopFailed
+          : context.l10n.createStoppedName(m.label, fmtYuan(yuan)),
       icon: r == null ? Icons.error_outline : Icons.check_circle_outline,
     );
   }
@@ -1037,15 +1069,21 @@ class _RentalRunning extends ConsumerWidget {
     final r = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(multi ? '全部关机并结账' : '关机并结账'),
+        title: Text(
+          multi ? context.l10n.createStopAllPay : context.l10n.createStopPay,
+        ),
         // 「停止 = 销毁」这件事必须说 —— 用户以为是暂停,回来发现要重开机
         content: Text(
           // 多台时先把「关的是几台」摆在最前面:这个端点没有「只关这一台」
           // 的用法,而在 web 上加开的那几台用户在这个界面上根本看不见。
-          '${multi ? '这会关掉你名下全部 ${s.count} 台。\n\n' : ''}'
-          '本次将结算 ${fmtUptime(s.elapsedAt(now))}(${fmtYuan(s.priceAt(now))})。\n\n'
-          '实例会被销毁而不是挂起,机器上的内容一并清除;'
-          '下次使用要重新开机(约 ${s.bootHintS} 秒)。',
+          [
+            if (multi) context.l10n.createStopAllNotice(s.count),
+            context.l10n.createStopBody(
+              fmtUptime(s.elapsedAt(now)),
+              fmtYuan(s.priceAt(now)),
+              s.bootHintS,
+            ),
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -1131,7 +1169,7 @@ class _MachineRow extends StatelessWidget {
             // 摆一串 00:00 · ¥0.00 会看着像「这台白跑」
             ready
                 ? '${fmtUptime(m.elapsedAt(fetchedAtMs, now))} · ${fmtYuan(m.priceAt(fetchedAtMs, now))}'
-                : '启动中',
+                : context.l10n.createInstanceStarting,
             style: ready
                 ? mono(context, size: 12, color: scheme.onSurfaceVariant)
                 : context.texts.labelSmall!.copyWith(color: scheme.outline),
@@ -1173,7 +1211,10 @@ class _AddMoreButton extends ConsumerWidget {
               );
             },
       icon: const Icon(Icons.add, size: 18),
-      label: Text('再开一台 · $name', maxLines: 1, overflow: TextOverflow.ellipsis),
+      label: Text(
+        context.l10n.createStartAnother(name),
+        textAlign: TextAlign.center,
+      ),
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(double.infinity, 42),
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1201,7 +1242,9 @@ class _RentalFailed extends ConsumerWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                s.note.isEmpty ? '开机失败' : s.note,
+                s.note.isEmpty
+                    ? context.l10n.createInstanceStartFailed
+                    : s.note,
                 style: context.texts.bodyMedium!.copyWith(
                   fontWeight: FontWeight.w600,
                   color: scheme.error,
@@ -1269,7 +1312,10 @@ Future<void> showRentalSheet(BuildContext context) =>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [_sheetTitle(ctx, '算力来源'), const RentalSourceBlock()],
+            children: [
+              _sheetTitle(ctx, context.l10n.createComputeSource),
+              const RentalSourceBlock(),
+            ],
           ),
         ),
       ),

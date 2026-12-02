@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/store/app_stores.dart';
 import '../../core/platform/desktop.dart';
 import '../tools/metadata_draft.dart';
+import '../tools/metadata_export_templates.dart';
 
 /// 保存到相册的元数据处理方式(对齐 web SaveModal)。
 enum SaveMeta { original, clean, custom }
@@ -33,7 +34,7 @@ class SaveSettings {
   /// meta = custom 时写入的提示词。
   final String customPrompt;
 
-  /// Desktop exports use the toolbox draft. It is persisted by the toolbox.
+  /// Desktop exports use the selected, independently saved metadata template.
   final MetadataDraft? metadataDraft;
 
   /// 用过的自定义相册名(最近在前,上限 [maxRecentAlbums])。
@@ -142,7 +143,9 @@ class SaveSettingsNotifier extends AsyncNotifier<SaveSettings> {
     MetadataDraft? draft;
     try {
       if (ref.watch(desktopModeProvider)) {
-        draft = ref.watch(metadataDraftProvider);
+        draft = ref.watch(
+          metadataExportTemplatesProvider.select((s) => s.active.draft),
+        );
       }
       final prefs = ref.read(prefsStoreProvider);
       final raw = prefs.get(_key);

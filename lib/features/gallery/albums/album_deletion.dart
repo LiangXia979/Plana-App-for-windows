@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,7 +21,7 @@ class AlbumDeletionPlan {
     required AlbumsData albums,
     required Iterable<ResultImage> images,
   }) {
-    if (!albums.exists(albumId)) throw StateError('图库已被删除');
+    if (!albums.exists(albumId)) throw StateError(l10nNow.galleryDeleted);
     return AlbumDeletionPlan._(albumId, albums.name(albumId), {
       for (final image in images)
         if (albums.contains(albumId, image.id))
@@ -81,7 +82,7 @@ Future<AlbumDeletionResult> deleteGalleryAlbum(
   AlbumDeletionPlan plan,
 ) async {
   final stores = container.read(appStoresProvider);
-  if (stores.albums.readOnly) throw StateError('图库数据需要恢复，暂时不能修改');
+  if (stores.albums.readOnly) throw StateError(l10nNow.galleryReadOnly);
   bool hasGeneration() => container
       .read(generationProvider)
       .jobs

@@ -19,6 +19,7 @@ import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/gallery/result_clipboard.dart';
 import 'package:plana_app/features/tools/metadata_draft.dart';
+import 'package:plana_app/features/tools/metadata_export_templates.dart';
 import 'package:plana_app/features/tools/metadata_processing.dart';
 import 'package:plana_app/features/tools/metadata_tool_page.dart';
 import 'support/pump_until.dart';
@@ -136,6 +137,7 @@ void main() {
         child: RepaintBoundary(
           key: capture,
           child: MaterialApp(
+            debugShowCheckedModeBanner: false,
             theme: AppTheme.light().copyWith(
               textTheme: AppTheme.light().textTheme.apply(
                 fontFamily: 'Microsoft YaHei',
@@ -174,6 +176,19 @@ void main() {
       await tester.pump();
     });
     await tester.pumpAndSettle();
+  }
+
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> nameTemplate(WidgetTester tester, String name) async {
+    await tester.enterText(key('metadata-template-name'), name);
+    await tester.pump();
+    await tapVisible(tester, find.widgetWithText(FilledButton, '保存'));
   }
 
   Future<void> screenshot(
@@ -445,7 +460,7 @@ void main() {
   );
 
   testWidgets(
-    'closing the app preserves the single-image edits used by gallery exports',
+    'closing the app preserves unfinished single-image edits independently of gallery transfers',
     (tester) async {
       final source = File('${temp.path}/sample.png')
         ..writeAsBytesSync(picker.bytes);
@@ -517,15 +532,21 @@ void main() {
       }
 
       await tester.runAsync(() async {
-        await expectLater(
-          transfer(SaveFormat.png),
-          throwsA(isA<MetadataFieldErrors>()),
+        final original = await extractImageMetadata(
+          await transfer(SaveFormat.png),
         );
+        expect(original?.prompt, '旧版提示词');
       });
       await tester.enterText(key('metadata-field-steps'), '41');
       await tester.enterText(key('metadata-field-seed'), '123456');
       final single = File('${temp.path}/sample_custom.png');
       await tapIO(tester, key('metadata-write-single'), output: single);
+      await tapVisible(tester, key('metadata-save-as-template'));
+      await nameTemplate(tester, 'Signature');
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, key('metadata-remove-image'));
+      expect(field('prompt'), isEmpty);
       await tester.runAsync(() async {
         final expected = metadataComment(
           await extractImageMetadata(await single.readAsBytes()),
@@ -542,6 +563,124 @@ void main() {
           expect(metadataComment(actual), expected, reason: format.name);
         }
       });
+      await tester.pumpWidget(const SizedBox());
+      await pumpUntilComplete(tester, stores.flushForExit());
+    },
+  );
+
+  testWidgets(
+    'manage named templates, switch the active one and explicitly copy to single image',
+    (tester) async {
+      await mount(tester);
+      final exportTab = find.text('导出模板').first;
+      final prompt = key('metadata-field-prompt');
+      String promptText() => tester.widget<TextField>(prompt).controller!.text;
+      expect(
+        tester.getCenter(exportTab).dx,
+        greaterThan(tester.getCenter(find.text('批量处理')).dx),
+      );
+      await tester.enterText(prompt, 'signature');
+      await tapVisible(tester, key('metadata-save-as-template'));
+      await nameTemplate(tester, 'Signature');
+      await tester.enterText(prompt, 'single draft');
+      await tapVisible(tester, exportTab);
+      final selector = key('metadata-template-selector');
+      expect(selector, findsOneWidget);
+      expect(promptText(), 'signature');
+      final c = ProviderScope.containerOf(tester.element(selector));
+      await tapVisible(tester, find.byTooltip('新建模板'));
+      await tester.enterText(key('metadata-template-name'), ' Signature ');
+      await tester.pump();
+      expect(find.text('已有同名模板'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存'))
+            .onPressed,
+        isNull,
+      );
+      await nameTemplate(tester, 'Empty');
+      expect(promptText(), isEmpty);
+      await tester.enterText(prompt, 'second signature');
+      await tapVisible(tester, find.byTooltip('重命名模板'));
+      await nameTemplate(tester, 'Alternate');
+      expect(c.read(metadataExportTemplatesProvider).active.name, 'Alternate');
+      await screenshot(tester, 'metadata-named-export-templates');
+      await tapVisible(tester, selector);
+      final anchor = tester.getRect(selector);
+      final first = tester.getRect(key('metadata-template-selector-option-0'));
+      expect(anchor.width, 320);
+      expect(first.left, closeTo(anchor.left, 2));
+      expect(first.width, closeTo(anchor.width, 2));
+      expect(first.top, greaterThanOrEqualTo(anchor.bottom));
+      await screenshot(
+        tester,
+        'metadata-fixed-template-menu',
+        showHeading: false,
+      );
+      await tapVisible(tester, find.text('Signature').hitTestable().last);
+      expect(promptText(), 'signature');
+      await tapVisible(tester, find.text('单张处理'));
+      expect(promptText(), 'single draft');
+      await tapVisible(tester, key('metadata-apply-template'));
+      expect(promptText(), 'signature');
+      await tapVisible(tester, exportTab);
+      await tapVisible(tester, find.byTooltip('删除模板'));
+      await tapVisible(tester, find.text('取消'));
+      expect(c.read(metadataExportTemplatesProvider).entries, hasLength(3));
+      await tapVisible(tester, find.byTooltip('删除模板'));
+      await tapVisible(tester, find.widgetWithText(FilledButton, '删除'));
+      expect(c.read(metadataExportTemplatesProvider).active.name, 'Alternate');
+      expect(promptText(), 'second signature');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await pumpUntilComplete(tester, stores.flushForExit());
+    },
+  );
+
+  testWidgets(
+    'the template menu scrolls within the window and dismisses without changing the active template',
+    (tester) async {
+      await mount(tester, size: const Size(440, 640));
+      await tapVisible(tester, find.text('导出模板'));
+      final selector = key('metadata-template-selector');
+      final c = ProviderScope.containerOf(tester.element(selector));
+      final store = c.read(metadataExportTemplatesProvider.notifier);
+      for (var i = 1; i <= 20; i++) {
+        store.add('Template $i', MetadataDraft(fields: MetadataDraft.defaults));
+      }
+      await tester.pumpAndSettle();
+      await tapVisible(tester, selector);
+      final selected = key('metadata-template-selector-option-20');
+      final scroll = find
+          .ancestor(of: selected, matching: find.byType(SingleChildScrollView))
+          .first;
+      final panel = tester.getRect(scroll);
+      final field = tester.getRect(selector);
+      expect(panel.top, greaterThanOrEqualTo(field.bottom));
+      expect(panel.height, lessThanOrEqualTo(280));
+      expect(panel.width, closeTo(field.width, 2));
+      expect(panel.right, lessThanOrEqualTo(440));
+      await tester.ensureVisible(selected);
+      expect(selected.hitTestable(), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(selected, findsNothing);
+      expect(c.read(metadataExportTemplatesProvider).selected, 20);
+      await tapVisible(tester, selector);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(selected, findsNothing);
+      expect(c.read(metadataExportTemplatesProvider).selected, 20);
+      tester.widget<OutlinedButton>(selector).focusNode!.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(selected, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(selected, findsNothing);
+      expect(c.read(metadataExportTemplatesProvider).selected, 19);
       await tester.pumpWidget(const SizedBox());
       await pumpUntilComplete(tester, stores.flushForExit());
     },
@@ -697,7 +836,7 @@ void main() {
   );
 
   testWidgets(
-    'batch previews sit below input and above output, and exports use current single form values',
+    'batch previews sit between the folders and custom exports use the active template',
     (tester) async {
       final input = Directory('${temp.path}/input')..createSync();
       final output = Directory('${temp.path}/output')..createSync();
@@ -706,6 +845,11 @@ void main() {
       final removed = File('${input.path}/c.png')
         ..writeAsBytesSync(picker.bytes);
       await mount(tester);
+      await tester.enterText(
+        key('metadata-field-prompt'),
+        'unrelated single image',
+      );
+      await tapVisible(tester, find.text('导出模板'));
       await tester.enterText(key('metadata-field-prompt'), 'batch prompt');
       await tester.enterText(key('metadata-field-uc'), 'batch negative');
       await tester.ensureVisible(find.text('批量处理'));
@@ -752,6 +896,18 @@ void main() {
       await tester.tap(find.byType(SwitchListTile));
       await tester.pumpAndSettle();
       expect(find.textContaining('metadata_edited'), findsOneWidget);
+      final c = ProviderScope.containerOf(
+        tester.element(key('metadata-start-batch')),
+      );
+      c.read(metadataExportTemplatesProvider.notifier).editFields({
+        'noise': '-1',
+      });
+      await tapVisible(tester, key('metadata-start-batch'));
+      expect(key('metadata-template-selector'), findsOneWidget);
+      expect(find.text('请输入不小于 0 的数值'), findsOneWidget);
+      await tester.enterText(key('metadata-field-noise'), '0.2');
+      await tapVisible(tester, find.text('批量处理'));
+      expect(find.text('图片预览 · 2 张 · 已选 2'), findsOneWidget);
       await screenshot(tester, 'windows14-metadata-batch');
       final exported = File('${output.path}/metadata_edited/b_custom.png');
       await tapIO(tester, key('metadata-start-batch'), output: exported);

@@ -142,7 +142,7 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
                 ),
                 const SizedBox(height: 14),
               ],
-              _SectionLabel('采样'),
+              _SectionLabel(context.l10n.sectionSampling),
               const SizedBox(height: 10),
               if (isAnima) ...[
                 // Anima:与 NAI 两套独立采样参数,范围对齐 web animaOptions
@@ -251,9 +251,8 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
                 // 这里按实际取值判,Turbo 默认档和手动拖到 1 的 Raw 都会提示。
                 if (draft.kreaCfg <= 1.0) ...[
                   const SizedBox(height: 8),
-                  const InfoNote(
-                    'CFG=1,负面提示词不参与引导(没有无条件分支可对比)。'
-                    '想让它生效,把 CFG 调过 1。',
+                  InfoNote(
+                    context.l10n.createCfgNegativeHint,
                     icon: Icons.warning_amber_rounded,
                   ),
                 ],
@@ -310,14 +309,16 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
                 // 选中了才提示:它是唯一实测会坏事的一项,不选就不用占版面。
                 if (kreaSchedulerRisky(draft.kreaScheduler)) ...[
                   const SizedBox(height: 10),
-                  const InfoNote(
-                    'Karras 在 Krea 2 上实测效果不好,建议换回 Simple。',
+                  InfoNote(
+                    context.l10n.createKreaSchedule,
                     icon: Icons.warning_amber_rounded,
                   ),
                 ],
               ] else ...[
                 _Locked(
-                  hint: isMedium ? 'Medium 步数固定为 ${draft.activeSteps}' : null,
+                  hint: isMedium
+                      ? context.l10n.stepsFixed('Medium', draft.activeSteps)
+                      : null,
                   child: ParamSlider(
                     label: context.l10n.paramSteps,
                     snapInputToDivisions: true,
@@ -330,7 +331,7 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
                     trailing: AnimatedOpacity(
                       duration: Motion.fast,
                       opacity: draft.activeSteps <= 28 ? 1 : 0,
-                      child: const CountBadge('≤28 免费'),
+                      child: CountBadge(context.l10n.freeUpTo28),
                     ),
                     onChanged: (v) => _set(draft.copyWith(steps: v.round())),
                   ),
@@ -383,7 +384,10 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
                 const SizedBox(height: 12),
                 _Locked(
                   hint: isMedium
-                      ? 'Medium 采样器固定为 ${draft.activeNaiSampler}'
+                      ? context.l10n.samplerFixed(
+                          'Medium',
+                          draft.activeNaiSampler,
+                        )
                       : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,7 +421,7 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
                 ),
                 const SizedBox(height: 14),
                 _Locked(
-                  hint: isV5 ? 'NAI 5 噪声调度固定为 karras' : null,
+                  hint: isV5 ? context.l10n.noiseScheduleFixed('NAI 5') : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -529,7 +533,9 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
               if (!isAnima && !isKrea) ...[
                 const SizedBox(height: 14),
                 _Locked(
-                  hint: isMedium ? 'Medium 不支持 CFG Rescale' : null,
+                  hint: isMedium
+                      ? context.l10n.paramUnsupported('Medium', 'CFG Rescale')
+                      : null,
                   child: ParamSlider(
                     label: context.l10n.cfgRescale,
                     help: Help.cfgRescale,

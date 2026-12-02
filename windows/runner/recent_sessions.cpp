@@ -108,7 +108,7 @@ bool OpenJournal() {
   for (size_t i = keep_previous; i < ids.size(); ++i) {
     if (!fs::remove(root / (ids[i] + ".run"), ec)) continue;
     for (const auto* ext : {".end", ".seen", ".events", ".events.1", ".identity",
-                            ".environment", ".environment.tmp", ".window", ".window.1", ".notified"}) {
+                            ".exit", ".heartbeat", ".environment", ".environment.tmp", ".window", ".window.1", ".notified"}) {
       fs::remove(root / (ids[i] + ext), ec);
     }
   }

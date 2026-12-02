@@ -92,7 +92,7 @@ Future<void> copyPreparedImage(
     if (!context.mounted || sequence != _copySequence) return;
     hintSnack(
       context,
-      ok ? '图片已按图库默认保存设置复制' : '复制失败：剪贴板暂时不可用，请重试',
+      ok ? context.l10n.galleryCopiedImage : context.l10n.galleryClipboardBusy,
       icon: ok ? Icons.check_circle_outline : Icons.error_outline,
     );
   } catch (_) {

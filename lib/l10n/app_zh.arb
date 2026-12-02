@@ -110,6 +110,8 @@
   "noImg2img": "当前模型不支持图生图",
   "loadingImageUi": "正在载入",
   "baseImageAction": "用作基础图像",
+  "canvasDirectorLabel": "导演工具",
+  "canvasBaseImageLabel": "基础图像",
   "saveArtworkUi": "保存作品",
   "allTimeUi": "全部时间",
   "noGroupUi": "不分组",
@@ -143,7 +145,7 @@
   "noBotHint": "尚未授权 Bot,当前无法生成",
   "useBotGeneration": "使用 Bot 账户生成图片,需按月结算费用",
   "relayUiTitle": "NovelAI 云端转发",
-  "relayUiHint": "无本机代理且直连 NovelAI 失败时可开启：通过 Plana 的 Cloudflare 中转访问官方接口（账号令牌与请求内容会经由该服务）。已有 Clash 等代理软件或使用 Bot 生成时通常保持关闭。",
+  "relayUiHint": "没有本机代理且直连 NovelAI 失败时，可通过 Plana 的 Cloudflare 中转访问官方接口。账号令牌与请求内容会经由该服务。已有 Clash 等本机代理时通常保持关闭。",
   "relayActiveUi": "当前通过 Cloudflare 云端转发访问 NovelAI 官方接口。",
   "systemProxyUi": "当前正使用运行环境提供的系统代理。",
   "directActiveUi": "当前为直连模式（未启用应用内本机代理与云端转发）。",
@@ -276,25 +278,6 @@
       },
       "height": {
         "type": "int"
-      }
-    }
-  },
-  "perImagePrice": "{price}/张",
-  "@perImagePrice": {
-    "placeholders": {
-      "price": {
-        "type": "String"
-      }
-    }
-  },
-  "totalImagePrice": "{price} · 共 {total}",
-  "@totalImagePrice": {
-    "placeholders": {
-      "price": {
-        "type": "String"
-      },
-      "total": {
-        "type": "String"
       }
     }
   },
@@ -728,7 +711,31 @@
   "metaOutputDir": "输出目录",
   "metaProcessMode": "处理内容",
   "metaStripHint": "清除生成参数和隐藏元数据",
-  "metaWriteHint": "将「单张处理」中当前编辑的参数写入所选图片",
+  "metaExportTemplate": "导出模板",
+  "metaActiveTemplate": "当前模板",
+  "metaDefaultTemplate": "默认模板",
+  "metaNewTemplate": "新建模板",
+  "metaRenameTemplate": "重命名模板",
+  "metaDeleteTemplate": "删除模板",
+  "metaTemplateName": "模板名称",
+  "metaDuplicateTemplate": "已有同名模板",
+  "metaDeleteTemplateQ": "删除「{name}」？",
+  "@metaDeleteTemplateQ": { "placeholders": { "name": { "type": "String" } } },
+  "metaTemplateUse": "修改会自动保存。图库自定义导出和批量自定义写入使用当前模板。",
+  "metaApplyTemplate": "套用导出模板",
+  "metaSaveAsTemplate": "存为导出模板",
+  "metaAppliedTemplate": "已套用「{name}」",
+  "@metaAppliedTemplate": { "placeholders": { "name": { "type": "String" } } },
+  "metaTemplateActivated": "已将「{name}」设为当前导出模板",
+  "@metaTemplateActivated": { "placeholders": { "name": { "type": "String" } } },
+  "metaWriteTemplateHint": "将当前导出模板「{name}」写入所选图片",
+  "@metaWriteTemplateHint": { "placeholders": { "name": { "type": "String" } } },
+  "metaFieldRequired": "请填写此项",
+  "metaIntegerMinimum": "请输入不小于 {min} 的整数",
+  "@metaIntegerMinimum": { "placeholders": { "min": { "type": "int" } } },
+  "metaNonnegativeNumber": "请输入不小于 0 的数值",
+  "metaInvalidFields": "请检查这些参数：{fields}",
+  "@metaInvalidFields": { "placeholders": { "fields": { "type": "String" } } },
   "metaPreviewEmpty": "选择输入文件夹或从历史选图，在这里预览图片",
   "metaPreviewNoFiles": "没有图片，请确认路径后刷新（不含子文件夹）",
   "metaResults": "处理结果",
@@ -865,6 +872,18 @@
   "planRevocation": "本机已退出。远程撤销未获确认，可在 ChatGPT 设置中断开 Plana。",
   "planEmpty": "此工作区未列出可选模型",
   "planAccountLabel": "工作区显示名称",
+  "planEditWorkspace": "编辑工作区",
+  "planWorkspaceType": "工作区类型",
+  "planPersonalWorkspace": "个人工作区",
+  "planTeamWorkspace": "团队工作区",
+  "planNotesEmpty": "工作区类型和订阅等级待标注",
+  "planLocalNotes": "本机标注 · {notes}",
+  "@planLocalNotes": {
+    "placeholders": {
+      "notes": {"type": "String"}
+    }
+  },
+  "planLocalNotesHint": "请按 ChatGPT 中显示的工作区类型和订阅等级填写。标注仅保存在此设备。",
   "catalogUnknown": "未分类 · 勾选以指定用途",
   "catalogAssigned": "已手动指定",
   "catalogRemote": "服务商声明",
@@ -2656,6 +2675,14 @@
   "backup": "备份",
   "about": "关于",
   "accountAccess": "账号与接入",
+  "extendedAccessTitle": "扩展接入",
+  "extendedAccessEnabled": "已显示扩展接入，可在「账号与接入」中授权。",
+  "hideExtendedAccess": "关闭扩展接入",
+  "hideExtendedAccessBody": "关闭后使用直连生成。已保存的授权可在重新开启后使用。",
+  "directAccountSummary": "NovelAI 令牌与补全来源",
+  "chooseFreeOrCustomEndpoint": "可以选择可用的免费模型，或添加自己的模型接口。",
+  "modelUnavailableOnRoute": "这个模型无法用于当前生成方式。",
+  "noExternalLibrariesToManage": "暂无可管理的外部库",
   "accountAccessSub": "Token 与 Bot 授权",
   "stats": "统计",
   "statsSub": "用量 · 钱包 · 全平台统计",
@@ -2861,7 +2888,7 @@
   "compressQualityDialog": "压缩质量(10~100)",
   "customPrompt": "自定义提示词",
   "customMetadata": "自定义元数据",
-  "toolboxMetadataSource": "使用「工具箱 → 图片元数据 → 单张处理」中填写的参数",
+  "toolboxMetadataSource": "使用「工具箱 → 图片元数据 → 导出模板」中选中的模板",
   "customPromptHint": "写入图片的提示词(其余参数清除)…",
   "notSet": "未设置",
   "catCache": "缓存文件",
@@ -3731,7 +3758,7 @@
       }
     }
   },
-  "deleteNForeverQ": "彻底删除 {n} 张作品?",
+  "deleteNForeverQ": "彻底删除 {n} 张作品？",
   "@deleteNForeverQ": {
     "placeholders": {
       "n": {
@@ -4820,6 +4847,15 @@
   "discard": "丢掉",
   "createPageShort": "创作页",
   "quoteCreatePage": "引用创作页",
+  "quoteCanvas": "引用画布",
+  "quoteCanvasPrompts": "引用当前画布的提示词",
+  "removeCanvasPrompts": "从这条消息中移除画布提示词",
+  "thinkingLevelTooltip": "思考等级：{level}",
+  "@thinkingLevelTooltip": {
+    "placeholders": {
+      "level": { "type": "String" }
+    }
+  },
   "createPageEmpty": "创作页还没写提示词,没东西可引用",
   "modeLabel": "模式",
   "rulesNoMode": "当前规则预设不支持「{mode}」",
@@ -5156,6 +5192,11 @@
   "undone": "已撤销",
   "imported": "已导入",
   "added": "新增",
+  "proposalAddedCount": "新增 {count}",
+  "@proposalAddedCount": {"placeholders": {"count": {"type": "int"}}},
+  "proposalRemovedCount": "移除 {count}",
+  "@proposalRemovedCount": {"placeholders": {"count": {"type": "int"}}},
+  "anlasEstimateRelayHint": "按钮显示预计 Anlas 点数。实际中转费用可在钱包账单中查看。",
   "fullPrompt": "完整提示词",
   "sameAsLastTurn": "和上一轮的提示词一样",
   "generatedNTags": "生成了 {n} tag",
@@ -5524,7 +5565,6 @@
   "desktopCouldNotSaveThisSettingTryAgainLater": "没有设置成功,请稍后再试",
   "desktopRelayGeneration": "中转出图",
   "desktopTemporarilyUnavailable": "暂不可用",
-  "desktopTheRelayChargesPerImageCheckWalletTransactions": "中转按每张计费，实际扣款以钱包流水为准；可在顶部余额中设置。",
   "desktopCouldNotLoadCanvasHistoryTheOriginalHistory": "无法读取画布历史，原记录已保留",
   "desktopCouldNotLoadTheHistoryOrReferencesThe": "历史内容或参考图片无法读取，当前画布未替换",
   "desktopAddCharacterReference": "加入精确参考",
@@ -5782,7 +5822,7 @@
   "desktopTestTheEnteredProxyWithNovelAITestingDoes": "「测试代理」仅检测当前所填地址能否连通 NovelAI，不发送账号令牌、不消耗点数，也不会自动保存或启用代理。",
   "desktopActiveConnectionPath": "当前已应用的路线",
   "desktopDetectAgain": "重新识别",
-  "desktopTheLocalProxyAppliesToPlanaNetworkRequests": "• 生效范围：本机代理对 Plana 全部联网请求生效（NovelAI、Bot 后端、AI 助手与资源下载）；云端转发仅影响 NovelAI 官方接口，不影响第三方接口与 Bot 后端。",
+  "desktopTheLocalProxyAppliesToPlanaNetworkRequests": "本机代理适用于 Plana 的联网请求，包括 NovelAI、AI 助手与资源下载。云端转发仅作用于 NovelAI 官方接口。",
   "desktopThePathAboveIsForOfficialNovelAIRequests": "• 路线说明：上方路线仅反映 Plana 应用内设置（系统 TUN 等外部接管不在识别范围）；同时开启两项时，请求会先经过本机代理，再经过云端转发。",
   "desktopClearAllGalleryData": "清空全部图库数据",
   "desktopCleanUpOriginalInpaintImagesAndMasks": "清理历史重绘原图与蒙版",
@@ -6659,5 +6699,1171 @@
         "type": "String"
       }
     }
-  }
+  },
+  "rulesSettingsTabHint": "资料、规则与预设",
+  "imageImportExtractWithAi": "AI 反推提示词",
+  "galleryExportNoFilename": "无法分配新的图片文件名",
+  "galleryExportOutsideTemporary": "请选择临时图库以外的保存位置",
+  "imageImportPromptsOnly": "仅提示词",
+  "imageImportWithCharacters": "词 + 角色",
+  "imageImportFullSetup": "完整复现",
+  "imageImportReplaceAll": "完全覆盖",
+  "imageImportReplaceAllHint": "清空全部分区，将勾选的提示词写入主体。",
+  "imageImportAddSectionHint": "保留主体和已有分区，新建「图片导入1、2……」分区。",
+  "imageImportReplaceMainHint": "只替换主体中勾选的提示词，保留全部分区。",
+  "imageImportSectionName": "图片导入{n}",
+  "@imageImportSectionName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "imageImportAlbumUnavailable": "来源图库已变化，沿用当前图库",
+  "imageImportAlbumAfter": "完成导入后生效",
+  "imageImportAlbumKeep": "未勾选，沿用当前图库",
+  "imageImportAlbumEditing": "结束编辑后可切换图库，已沿用当前图库",
+  "imageImportBrowseGallery": "浏览图库：{name}",
+  "@imageImportBrowseGallery": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportSaveHere": "新图也保存到这里",
+  "imageImportSummary": "将导入",
+  "imageImportUseAsReference": "直接用作图像参考",
+  "imageImportCopyMetadata": "复制完整元数据",
+  "imageImportPositiveSections": "正向 {n} 分区",
+  "@imageImportPositiveSections": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "imageImportParameterCount": "{n} 项参数",
+  "@imageImportParameterCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "imageImportLoraCount": "{n} 个 LoRA",
+  "@imageImportLoraCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "imageImportApplyPreset": "导入预设",
+  "imageImportStripPreset": "剥离预设",
+  "imageImportStrip": "剥离",
+  "imageImportPresetRemoved": "剥掉 {name}",
+  "@imageImportPresetRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportStripAndSwitch": "剥离并切换到所选预设",
+  "imageImportStripAndKeep": "剥离内嵌预设，保留当前档位",
+  "imageImportSwitchAlbum": "切换到{name}",
+  "@imageImportSwitchAlbum": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportReading": "正在读取图片…",
+  "imageImportReferenceImage": "参考图片",
+  "imageImportNoSettings": "这张图片没有生成参数。可以直接用作参考图，也可以用 AI 反推提示词。",
+  "imageImportSelectedCount": "导入所选（{n} 项）",
+  "@imageImportSelectedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "imageImportExtracted": "已导入反推结果到正向提示词",
+  "imageImportExtractTitle": "AI 反推结果",
+  "imageImportExtractAction": "导入反推提示词",
+  "imageImportNegativeIncluded": "含负面词",
+  "imageImportSelectCharacters": "全选角色",
+  "imageImportUpscaling": "正在超分辨率…",
+  "imageImportUpscaleHint": "NAI 固定 2× · 1–4 点 · 保存到当前选定图库",
+  "imageImportSwitchModel": "切换到 {model} 模型",
+  "@imageImportSwitchModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportModelNeedsBot": "{model} 需要 Bot 授权登录后可用,无法切换",
+  "@imageImportModelNeedsBot": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportSupportedRange": "支持 {min}–{max}",
+  "@imageImportSupportedRange": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportUnsupportedSampler": "不支持的采样器",
+  "imageImportUnsupportedScheduler": "不支持的调度器",
+  "imageImportVibeName": "导入的 Vibe {n}",
+  "@imageImportVibeName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "imageImportLoraMatching": "认领中",
+  "imageImportLoraUnmatched": "未认领",
+  "imageImportLoraNameMatch": "名称匹配·版本可能不同",
+  "imageImportLoraInLibrary": "库中已有",
+  "imageImportCivitaiBase": "Civitai · 底模 {model}",
+  "@imageImportCivitaiBase": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "imageImportCivitaiDownload": "Civitai · 导入后自动下载",
+  "imageImportLoraNotFound": "库中与 Civitai 都没有",
+  "imageImportLoraNoHash": "无哈希,只能靠名字找",
+  "imageImportExtractNeedsBot": "AI 反推需 Bot 后端会话,请先在「我的」里登录 Bot",
+  "imageImportExtractFailed": "反推失败,请稍后重试",
+  "imageImportTaggerHint": "Danbooru 标签体系 · 识别角色 / 画风 / 通用标签",
+  "galleryExportSampleRule": "每组优先保留本次选中的图，其次是收藏，其余按最新保留。同一优先级取最新一张，忽略种子。",
+  "galleryExportKeep": "保留图库图片",
+  "galleryExportDeleteSelected": "删除所选图片",
+  "galleryExportKeepSamples": "每组保留一张样图",
+  "galleryExportRemoveOthers": "删除图库其余图片，每组保留一张样图",
+  "galleryExportClearAll": "清空全部作品",
+  "galleryExportClearDefault": "清空全部作品，保留基础图库",
+  "galleryExportDeleteAlbum": "清空并删除图库",
+  "galleryExportDirectoryPicker": "选择图片导出文件夹",
+  "galleryExportConfirmQuestion": "你确认导出图片并执行“{operation}”操作？",
+  "@galleryExportConfirmQuestion": {
+    "placeholders": {
+      "operation": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryExportCounts": "导出所选 {exported} 张；从「{name}」删除 {deleted} 张。",
+  "@galleryExportCounts": {
+    "placeholders": {
+      "exported": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "deleted": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportUnselected": "其中 {n} 张未选择导出，也会被删除。",
+  "@galleryExportUnselected": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportShared": "其中 {n} 张也属于其他图库，删除时会同步移除。",
+  "@galleryExportShared": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportSamplesRetained": "保留 {n} 张样图。",
+  "@galleryExportSamplesRetained": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportMissingMetadata": "{n} 张缺少完整生成信息，会分别保留。",
+  "@galleryExportMissingMetadata": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportDeleteSuccessful": "只有成功导出的所选图片会被删除。",
+  "galleryExportWaitForSuccess": "所选图片全部导出成功后执行；导出失败或停止时保留图库。",
+  "galleryExportFixedScope": "固定入口仅支持清理所选图片",
+  "galleryExportStoppedClean": "已停止，未清理图库",
+  "galleryExportIncomplete": "导出未全部成功，未执行图库清理",
+  "galleryExportGalleryChanged": "图库内容已变化，未执行清理，请重新操作",
+  "galleryExportGenerationActive": "该图库仍有生成任务，已保留图库",
+  "galleryExportPartialDelete": "已删除 {deleted} 张；{remaining} 张未能删除，已保留图片和图库，请稍后重试",
+  "@galleryExportPartialDelete": {
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportKeptChanged": "已删除 {n} 张；图库有新内容或任务，已保留图库",
+  "@galleryExportKeptChanged": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportClearedDefault": "已清空全部作品，基础图库已保留",
+  "galleryExportDeletedNamed": "已清空并删除「{name}」",
+  "@galleryExportDeletedNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryExportDeletedKept": "已删除 {deleted} 张，保留 {kept} 张样图",
+  "@galleryExportDeletedKept": {
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "kept": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportDeletedExported": "已删除 {n} 张已导出图片",
+  "@galleryExportDeletedExported": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportChooseDirectory": "请先选择导出文件夹",
+  "galleryExportPreparing": "正在准备导出",
+  "galleryExportMissingDirectory": "导出文件夹不存在，请重新选择",
+  "galleryExportChangedSelection": "所选图片已变化，请关闭后重新选择",
+  "galleryExportWaitBeforeClear": "仍有生成任务，请任务结束后再清空全部作品",
+  "galleryExportWaitBeforeDelete": "该图库仍有生成任务，请任务结束后再执行删除图库",
+  "galleryExportRunning": "正在导出",
+  "galleryExportFinishing": "正在完成导出",
+  "galleryExportStopped": "已停止",
+  "galleryExportCleanupError": "已导出 {n} 张，图库清理未完成：{error}",
+  "@galleryExportCleanupError": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryExportSelection": "「{name}」· 已选 {n} 张",
+  "@galleryExportSelection": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportFolderDate": "以导出日期命名",
+  "galleryExportFolderGallery": "以图库名称命名",
+  "galleryExportOnlyHint": "不选以上选项时，只导出图片。",
+  "galleryExportSelectedHint": "导出成功后删除所选图片。",
+  "galleryExportGroupHint": "清理范围包括当前图库中未选导出的图片。",
+  "galleryExportClearDefaultHint": "清空全部作品（包含未选导出的图片），保留基础图库。",
+  "galleryExportClearGalleryHint": "清空当前图库全部图片（包含未选导出的图片），并删除图库。",
+  "galleryExportStopping": "正在停止…",
+  "galleryExportStop": "停止导出",
+  "galleryExportSubmit": "导出 {n} 张",
+  "@galleryExportSubmit": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryExportMissingImage": "图片原文件缺失或为空",
+  "galleryExportWriteFailed": "导出文件未通过写入验证",
+  "galleryExportOutsideDirectory": "导出子文件夹必须位于所选文件夹内",
+  "gallerySaveNewTo": "新图保存到",
+  "galleryBrowseNamed": "浏览图库：{name}",
+  "@galleryBrowseNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryEmptyPhotos": "这个图库还没有照片",
+  "galleryDeleted": "图库已被删除",
+  "galleryBrowsing": "正在浏览",
+  "galleryLoad": "加载图库",
+  "galleryChooseFrom": "从{name}选择",
+  "@galleryChooseFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryUseCover": "使用此封面",
+  "galleryCoverError": "无法制作封面，请换一张图片重试",
+  "galleryRemoveHere": "从本图库移除",
+  "gallerySourceName": "来源：{name}",
+  "@gallerySourceName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryAddToMany": "添加到（可多选）",
+  "galleryAffected": "涉及 {n} 张",
+  "@galleryAffected": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryOutsideSource": "{n} 张不属于所选来源",
+  "@galleryOutsideSource": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryAlreadyAtTarget": "所选图片已在目标图库中",
+  "galleryCopiedCount": "已复制 {n} 张",
+  "@galleryCopiedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryMovedCount": "已移动 {n} 张",
+  "@galleryMovedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryCopyTo": "复制到图库",
+  "galleryMoveTo": "移动到图库",
+  "galleryCopyHint": "可选择多个图库。每个目标各保存一份独立副本，全部作品也会显示新增图片。",
+  "galleryMoveAllHint": "图片将从原有图库移至目标图库，全部作品仍会显示。",
+  "galleryMoveHereHint": "图片将从本图库移至目标图库，其他图库中的副本保留。",
+  "galleryCopySelection": "复制 ({n} × {total} 个图库)",
+  "@galleryCopySelection": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryHistoryPick": "共 {total} 张 · 点击选择图片",
+  "@galleryHistoryPick": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryHistoryMulti": "共 {total} 张 · 已选 {n} 张 · 点击或拖动勾选",
+  "@galleryHistoryMulti": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryHistoryEmpty": "暂无历史图片，生成的作品会显示在这里",
+  "galleryAddImages": "添加（{n} 张）",
+  "@galleryAddImages": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryTrashRetention": "保留 {days} 天，到期自动彻底删除。恢复后回到原位置和仍存在的图库。",
+  "@galleryTrashRetention": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryTrashDay": "{day}删除 · 剩余 {days} 天",
+  "@galleryTrashDay": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryDeleteFailedKept": "未能完成删除，图片仍保留",
+  "galleryPurged": "已彻底删除 {n} 张",
+  "@galleryPurged": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryRestInTrash": "其余图片仍在回收站",
+  "galleryTrashRestoreFailed": "恢复更改尚未保存，请检查磁盘后重试",
+  "galleryFavoriteRestoreFailed": "恢复收藏失败：{error}",
+  "@galleryFavoriteRestoreFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryClearedCount": "已删除 {n} 张作品，图库已保留",
+  "@galleryClearedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryClearFailed": "已删除 {n} 张作品；{remaining} 张未能删除，仍保留在图库中",
+  "@galleryClearFailed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryDeleteContents": "是否删除这个图库（包含 {n} 张图片）？",
+  "@galleryDeleteContents": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryDeleteExclusive": "将一并删除仅在此图库中的 {n} 张图片，并从全部作品中移除。",
+  "@galleryDeleteExclusive": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryKeepShared": "{n} 张图片也属于其他图库，将保留这些图片。",
+  "@galleryKeepShared": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryDeleteEmpty": "图库里没有图片，将只删除这个空图库。",
+  "galleryDeleteBusy": "图库有生成任务，已保留图库",
+  "galleryDeleteChanged": "图库内容或归属已变化，已保留图库，请重新操作",
+  "galleryDeleteFilesRemain": "部分图片未能删除，已保留图片和图库，请稍后重试",
+  "galleryDeletedReason": "已删除 {n} 张图片；{reason}",
+  "@galleryDeletedReason": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryReadingParams": "正在读取作品参数…",
+  "galleryMissingSettings": "这张作品没有保存参数快照，可通过导入读取图片元数据。",
+  "galleryNoPositive": "未填写正面提示词",
+  "galleryNoSettings": "未保存生成参数",
+  "galleryModelSteps": "{steps} 步 · {model}",
+  "@galleryModelSteps": {
+    "placeholders": {
+      "steps": {
+        "type": "int"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryTimeUnknown": "生成时间未知",
+  "galleryImageInLibrary": "{name} · 作品 {id}",
+  "@galleryImageInLibrary": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryClickAgain": "再次点击删除",
+  "galleryDoubleDelete": "删除（点击两次）",
+  "galleryJobIn": "任务 · {name}",
+  "@galleryJobIn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryDeleteError": "删除失败：{error}",
+  "@galleryDeleteError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryCopiedImage": "图片已按图库默认保存设置复制",
+  "galleryClipboardBusy": "复制失败：剪贴板暂时不可用，请重试",
+  "galleryBaseLoadFailed": "基础图像载入失败：{error}",
+  "@galleryBaseLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryFolderFailed": "文件夹选择失败：{error}",
+  "@galleryFolderFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryJpgDate": "JPG 不保留生成参数；保存时保留生成日期",
+  "galleryStripKeepDate": "清除生成信息（保留生成日期）",
+  "galleryClearAllBody": "将删除全部 {n} 张作品及其历史参数，移除它们在各图库中的归属。“全部作品”和其他图库容器会保留，已导出的文件不受影响。此操作不可恢复。",
+  "@galleryClearAllBody": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryDeletedWithImages": "已删除图库及 {n} 张图片",
+  "@galleryDeletedWithImages": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryInputTooLarge": "源图 {w}×{h} 已超过图生图的 3,145,728 像素上限。请使用超分前的原图或较小图片；下方设置仍可调整。",
+  "@galleryInputTooLarge": {
+    "placeholders": {
+      "w": {
+        "type": "int"
+      },
+      "h": {
+        "type": "int"
+      }
+    }
+  },
+  "createKreaSchedule": "Karras 在 Krea 2 上实测效果不好,建议换回 Simple。",
+  "createRandomSeedHint": "清空种子，改为每次随机",
+  "createTapToSet": "{label}：{value} · 点击设置",
+  "@createTapToSet": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoopRange": "输入 1–{limit} 的整数",
+  "@createLoopRange": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "createLoopEstimate": "填写有效张数后计算",
+  "createLoopNeedCount": "请填写生成张数",
+  "createSizePaid": "付费",
+  "createSizeOverLimit": "超限",
+  "createBotAccount": "Bot 账户",
+  "createRestoredVersion": "已恢复到 {time} 的版本",
+  "@createRestoredVersion": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "createCloseCanvas": "关闭画布「{name}」",
+  "@createCloseCanvas": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createDisableHires": "停用重绘放大",
+  "createEnableHires": "启用重绘放大",
+  "createFollowSteps": "跟随主步数",
+  "createImageSizeAdjusted": "分辨率已按底图调整为 {w}×{h}",
+  "@createImageSizeAdjusted": {
+    "placeholders": {
+      "w": {
+        "type": "int"
+      },
+      "h": {
+        "type": "int"
+      }
+    }
+  },
+  "createPositiveReplaced": "已替换正向提示词",
+  "createOrganizedPrompt": "整理结果",
+  "createRefLimitDropped": "最多 {limit} 张参考图,已忽略 {n} 张",
+  "@createRefLimitDropped": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createRefLimit": "已达上限 {limit} 张,请先移除一张",
+  "@createRefLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "createImportStyleRef": "导入风格参考图",
+  "createStyleRefTurbo": "官方风格参考 LoRA 基于 Turbo 档训练,Raw 档下画面易涂抹、透视塌陷。",
+  "createDragLabel": "{label} · 按住拖动排序",
+  "@createDragLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "createVibePreview": "Vibe 参考图",
+  "createSavedInpaint": "已存入重绘",
+  "createInpaintSaveError": "无法保存框选: {error}",
+  "@createInpaintSaveError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "createCfgNegativeHint": "CFG=1,负面提示词不参与引导(没有无条件分支可对比)。想让它生效,把 CFG 调过 1。",
+  "createOneStyleHint": "同时启用多张时,参考图中的物体可能被一并带入画面。想要纯粹的画风迁移,建议只启用 1 张。",
+  "createTokensMedium": "正向 {pos} · Medium 使用固定负面",
+  "@createTokensMedium": {
+    "placeholders": {
+      "pos": {
+        "type": "int"
+      }
+    }
+  },
+  "createTokens": "正向 {pos} · 负面 {neg}",
+  "@createTokens": {
+    "placeholders": {
+      "pos": {
+        "type": "int"
+      },
+      "neg": {
+        "type": "int"
+      }
+    }
+  },
+  "createClickRename": "单击重命名",
+  "createDragOrder": "按住拖动排序",
+  "createReferencePreview": "参考图预览",
+  "createWalletBalance": "钱包余额",
+  "createWalletRelay": "钱包与中转",
+  "createWalletQuota": "钱包与额度",
+  "createLegacyBilling": "原账单",
+  "createViewBill": "查看账单",
+  "createUnavailable": "暂未取得",
+  "createPointBalance": "点数余额",
+  "createImagesPerDay": "{value} 张 / 天",
+  "@createImagesPerDay": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "createPlatformQuota": "全平台额度",
+  "createQuotaBonus": "+{value} 赠",
+  "@createQuotaBonus": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "createQuotaUnlimited": "当前无限制额度,暂不扣减",
+  "createQuotaAdmin": "管理员不受额度限制",
+  "createDurationMinutes": "{minutes} 分钟",
+  "@createDurationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "createDurationHours": "{value} 小时",
+  "@createDurationHours": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "createDurationDays": "{value} 天",
+  "@createDurationDays": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraFavorited": "LoRA「{name}」库里已有,已为你收藏",
+  "@createLoraFavorited": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraUploaded": "LoRA「{name}」已上传好,可在管理器里挂载",
+  "@createLoraUploaded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createDownloadFailed": "下载失败",
+  "createLoraDownloadError": "LoRA「{name}」下载失败：{error}",
+  "@createLoraDownloadError": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraReady": "LoRA「{name}」已下载,现在可以用了",
+  "@createLoraReady": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraAdd": "LoRA「{name}」已下载,可在管理器里挂载",
+  "@createLoraAdd": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraUploading": "LoRA · 上传 {name} {progress}",
+  "@createLoraUploading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "progress": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraQueued": "LoRA · 下载排队 {n}",
+  "@createLoraQueued": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createDownloading": "下载中 {progress}",
+  "@createDownloading": {
+    "placeholders": {
+      "progress": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraWaitHint": "下载完成后可调(元数据里的值已记下)",
+  "createInspirationExists": "灵感库里已有「{name}」",
+  "@createInspirationExists": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createPixelCount": "{n} 像素",
+  "@createPixelCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createResizePane": "拖动调整{name}{dimension}，双击恢复默认",
+  "@createResizePane": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "dimension": {
+        "type": "String"
+      }
+    }
+  },
+  "createV5QuotaHelp": "V5 额度只发给上线前用过 bot 出图的老用户,可找管理员开通;其它模型不受影响",
+  "createRefillTime": "每天回 {value} 张 · 约 {duration}回满",
+  "@createRefillTime": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "createLoraPending": "{n} 个 LoRA 正在下载,暂时不参与生成,装好会自动接上",
+  "@createLoraPending": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "unknownErrorLabel": "未知原因",
+  "createInstanceStarting": "启动中",
+  "createInstanceStopping": "关机中",
+  "createInstanceStartFailed": "开机失败",
+  "createDedicatedStopped": "独享 · 未启动",
+  "createFreeShared": "免费共享",
+  "createInstanceOffline": "未启动",
+  "createDedicatedCompute": "独享算力",
+  "createDedicatedInstance": "独享实例",
+  "createHourlyRate": "{price} 元/时",
+  "@createHourlyRate": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "createStartInstances": "启动 {n} 台 · {price} 元/时",
+  "@createStartInstances": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "createStartInstance": "启动实例",
+  "createUptimeLimit": "仍受 {hours} 小时硬上限约束",
+  "@createUptimeLimit": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "createInstanceRunning": "运行中",
+  "createInstanceCount": "{n} 台",
+  "@createInstanceCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createBilledTime": "已计费",
+  "createInstanceCost": "费用",
+  "createStatusError": "状态同步失败：{error}",
+  "@createStatusError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "createStopFailed": "关机失败,稍后再试",
+  "createStoppedCharge": "已关机 · {duration} 分钟 · {price}",
+  "@createStoppedCharge": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "createStopAllCount": "全部关机并结账({n} 台)",
+  "@createStopAllCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createStopPay": "关机并结账",
+  "createStopNamed": "关掉「{name}」",
+  "@createStopNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createStoppedName": "已关掉 {name} · {price}",
+  "@createStoppedName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "createStopAllPay": "全部关机并结账",
+  "createStartAnother": "再开一台 · {name}",
+  "@createStartAnother": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createComputeSource": "算力来源",
+  "createVram": "{n} GB 显存",
+  "@createVram": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createCpuCores": "{n} 核",
+  "@createCpuCores": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createNoAutoStop": "不自动关",
+  "createFailedDestroyed": "开机失败,实例已自动销毁",
+  "createRouteDisconnected": "生成路由尚未接通。出图仍走免费共享队列，启动此实例会产生租金。",
+  "createBootTime": "正在建实例，通常约 {a} 秒。就绪后首张图还需约 {b} 秒加载权重。",
+  "@createBootTime": {
+    "placeholders": {
+      "a": {
+        "type": "int"
+      },
+      "b": {
+        "type": "int"
+      }
+    }
+  },
+  "createBootBilling": "这段时长计入租用，且就绪之前出图仍走免费队列。",
+  "createStopOneBody": "这一台结算 {duration}（{price}）。其余 {n} 台继续运行。实例及其数据将被删除。",
+  "@createStopOneBody": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createStopBody": "本次将结算 {duration}（{price}）。实例及其数据将被删除。下次启动约需 {n} 秒。",
+  "@createStopBody": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createStopAllNotice": "这会关掉你名下全部 {n} 台。",
+  "@createStopAllNotice": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "createAnimaTurbo": "蒸馏版 · 12 步 · 快，适合初稿",
+  "createAnimaAesthetic": "画风美学微调 · 36 步 · 适合试风格",
+  "createAnimaBase": "标准基础模型 · 36 步",
+  "createAnimaBeta": "社区层扩展版 · 数据截至 7 月 · LoRA 效果打折",
+  "createKreaTurbo": "蒸馏版 · 8 步 · 最快，负向词不生效",
+  "createKreaRaw": "标准基础模型 · 36 步 · 负向词生效",
+  "galleryNameLength": "请输入 1–40 个字符的图库名称",
+  "galleryNameExists": "这个图库名称已存在",
+  "galleryFixedRename": "固定入口不能改名",
+  "galleryFixedDelete": "固定入口不能删除",
+  "gallerySelectTarget": "请选择目标图库",
+  "galleryCopyChanged": "来源图片或目标图库已变化，请重新复制",
+  "galleryCopiesRemain": "部分副本未能删除，请稍后重试",
+  "galleryFixedCover": "固定入口使用图标封面",
+  "galleryReadOnly": "图库数据需要恢复，暂时不能修改",
+  "galleryMarkDisk": "作品文件已保存，图库标记暂未写入磁盘，请检查可用空间。",
+  "galleryUnfavoriteError": "暂时无法取消收藏，请重试",
+  "galleryTempSourceMissing": "无法读取临时原图或生成参数",
+  "galleryAutoExportFailed": "图片已保存在应用内，但导出到作品文件夹失败；可从图库重新导出。",
+  "gallerySelectionMissing": "所选图片已不存在，请重新选择",
+  "galleryCopyReadFailed": "无法读取图片或生成参数，已停止复制",
+  "galleryTrashSaveFailed": "回收站更改尚未保存，图片仍保留，请检查磁盘后重试",
+  "galleryRestoreMissing": "原图不存在，无法恢复；可以重试彻底删除以完成清理",
+  "galleryExpiredPending": "过期图片清理尚未完成，请稍后重试",
+  "galleryCleanupBusy": "正在生成或保存图片，请完成后再清理",
+  "createRandomCharacter": "从作品随机抽取角色",
+  "createKeepInserting": "连续插入",
+  "gallerySaveNamed": "新图保存到：{name}",
+  "@gallerySaveNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryEmptyScope": "这个图库暂无图片",
+  "galleryDeletedWithShared": "已删除图库及 {n} 张图片；{remaining} 张其他图库共用的图片已保留",
+  "@galleryDeletedWithShared": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "createRefReadError": "这张参考图暂时无法读取",
+  "createNoCharacterToPick": "暂时没有可抽取的角色",
+  "createTranslateSuggestion": "AI 翻译「{q}」为英文提示词标签并插入",
+  "@createTranslateSuggestion": {
+    "placeholders": {
+      "q": {
+        "type": "String"
+      }
+    }
+  },
+  "createInsertSuggestion": "直接将「{q}」作为原文词条插入",
+  "@createInsertSuggestion": {
+    "placeholders": {
+      "q": {
+        "type": "String"
+      }
+    }
+  },
+  "createSuggestKeysEmpty": "↑↓ 选择    Enter 插入    Esc 关闭",
+  "createSuggestKeys": "↑↓ 选择    Enter 替换    Shift+Enter 连插    Tab 切分类    Esc 关闭",
+  "createSortByPopularity": "按热度",
+  "createSortAlphabetically": "按字母",
+  "createUpscaleSessionMissing": "未登录(bot 会话缺失)",
+  "createSubmittingToBackend": "提交后端…",
+  "createNaiUpscaleFailed": "NAI 超分失败",
+  "galleryZipFolderMissing": "单独保存文件夹不存在",
+  "galleryZipIncomplete": "画布「{name}」打包未完成，临时图片已保留",
+  "@galleryZipIncomplete": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "galleryZipSelection": "精选",
+  "createPngConvertFailed": "图片无法转换为 PNG",
+  "createUpscaleMinimum": "超分辨率需要图片宽高均不少于 16 像素"
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
 import '../../core/store/atomic_file.dart';
+import '../../l10n/l10n.dart';
 import 'models.dart';
 import 'save_pipeline.dart';
 import 'save_settings.dart';
@@ -43,7 +44,7 @@ Future<File> saveDesktopImage({
 }) async {
   final folder = Directory(directory);
   if (!await folder.exists()) {
-    throw FileSystemException('保存文件夹不存在，请重新选择', directory);
+    throw FileSystemException(l10nNow.galleryExportMissingDirectory, directory);
   }
   final output = await processForSave(bytes, settings);
   final stem = desktopImageName(image);
@@ -67,5 +68,5 @@ Future<File> saveDesktopImage({
       if (await pending.exists()) await pending.delete();
     }
   }
-  throw StateError('无法分配新的图片文件名');
+  throw StateError(l10nNow.galleryExportNoFilename);
 }

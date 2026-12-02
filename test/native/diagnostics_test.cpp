@@ -1,6 +1,7 @@
 #include "runtime_diagnostics.h"
 #include "recent_sessions.h"
 #include "diagnostic_storage.h"
+#include "exit_observer.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -50,12 +51,24 @@ DWORD RunChild(const fs::path& executable, const fs::path& directory,
 
 int wmain(int argc, wchar_t** argv) {
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+  if (argc == 2) {
+    wchar_t profile[32768];
+    const DWORD n = GetEnvironmentVariableW(L"PLANA_FIXTURE_OBSERVER_DIR", profile, 32768);
+    if (n && n < 32768 && RunExitObserverIfRequested(argv[1], profile)) return 0;
+  }
   if (argc == 3) {
     SetUnhandledExceptionFilter(PreviousFilter);
     const bool opened = InitializeRuntimeDiagnostics("fixture", argv[2]);
     const std::wstring mode = argv[1];
     if (mode == L"blocked") return opened && SetRuntimeDiagnosticsEnabled(true) ? 1 : 0;
     if (!opened) return 1;
+    if (mode == L"observed-exit") {
+      if (!SetEnvironmentVariableW(L"PLANA_FIXTURE_OBSERVER_DIR", argv[2]) ||
+          !SetRuntimeDiagnosticsEnabled(true)) return 1;
+      EnsureExitObserver();
+      std::cout << CurrentSessionId() << std::endl;
+      return 73;
+    }
     if (mode == L"older-window-stops-last") {
       for (int i = 0; i < 6; ++i) {
         if (RunChild(argv[0], argv[2], L"finish-younger-window") != 0) return 1;

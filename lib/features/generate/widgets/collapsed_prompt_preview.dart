@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import '../../editor/widgets/fold_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +18,7 @@ class CollapsedPromptPreview extends ConsumerWidget {
     this.links = const [],
     this.maxLines = 1,
     this.style,
-    this.emptyText = '点击编辑…',
+    this.emptyText,
   });
 
   final String draft;
@@ -25,7 +26,7 @@ class CollapsedPromptPreview extends ConsumerWidget {
   final bool enabled;
   final int maxLines;
   final TextStyle? style;
-  final String emptyText;
+  final String? emptyText;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +38,10 @@ class CollapsedPromptPreview extends ConsumerWidget {
             : EditorPalette.light);
     final base = style ?? context.texts.bodyMedium!;
     if (draft.trim().isEmpty) {
-      return Text(emptyText, style: base.copyWith(color: scheme.outline));
+      return Text(
+        emptyText ?? context.l10n.tapToEdit,
+        style: base.copyWith(color: scheme.outline),
+      );
     }
     final showWash = ref.watch(
       editorSettingsProvider.select((s) => s.value?.showWeightWash ?? true),

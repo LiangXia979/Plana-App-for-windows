@@ -33,6 +33,8 @@ class SessionHistory {
   static int _next = 0;
   int? _tabOperation;
   String? _tab;
+  int? _buildingTab;
+  bool _heartbeatPending = false;
   final _clock = Stopwatch()..start();
   int _tabStart = 0;
   int _decoding = 0, _decoded = 0, _decodeFailures = 0;
@@ -140,7 +142,26 @@ class SessionHistory {
     _decodeClock = _decoding == 0 ? null : (Stopwatch()..start());
   }
 
-  void requestTab(String tab) {
+  Future<void> recordHeartbeat() async {
+    if (_heartbeatPending || !identical(current, this)) return;
+    _heartbeatPending = true;
+    try {
+      if (!_paused) {
+        await _file(
+          'heartbeat',
+        ).writeAsString(DateTime.now().toUtc().toIso8601String());
+      }
+    } on FileSystemException {
+      // An inaccessible profile must not interrupt the UI isolate.
+    } finally {
+      _heartbeatPending = false;
+    }
+  }
+
+  void pointerTab(String from, String to) =>
+      _append({'event': 'tab-pointer', 'from': from, 'tab': to}, flush: false);
+
+  void requestTab(String tab, {String? from}) {
     if (_tabOperation != null) {
       _append({'event': 'tab-superseded', 'op': _tabOperation, 'tab': _tab});
     }
@@ -149,6 +170,7 @@ class SessionHistory {
     _tabOperation = newOperation();
     _append({
       'event': 'tab-request',
+      'from': ?from,
       'op': _tabOperation,
       'tab': tab,
       'semanticsEnabled': WidgetsBinding.instance.semanticsEnabled,
@@ -156,8 +178,20 @@ class SessionHistory {
   }
 
   void observeBuiltTab(String tab) {
+    if (_tab == null) {
+      _tab = tab;
+      _tabStart = _clock.elapsedMilliseconds;
+      _tabOperation = newOperation();
+      _append({
+        'event': 'tab-initial',
+        'op': _tabOperation,
+        'tab': tab,
+      }, flush: false);
+    }
     final op = _tabOperation;
-    if (op == null || tab != _tab) return;
+    if (op == null || tab != _tab || _buildingTab == op) return;
+    _buildingTab = op;
+    _append({'event': 'tab-build', 'op': op, 'tab': tab}, flush: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!identical(current, this) || _tabOperation != op) return;
       _append({
@@ -201,7 +235,7 @@ class SessionHistory {
     }
   }
 
-  void _append(Map<String, Object?> event) {
+  void _append(Map<String, Object?> event, {bool flush = true}) {
     try {
       if (_paused) return;
       final file = _file('events');
@@ -213,7 +247,7 @@ class SessionHistory {
           file.lengthSync() + utf8.encode(line).length + 1 > maxBytes) {
         file.renameSync(_file('events.1').path);
       }
-      file.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+      file.writeAsStringSync('$line\n', mode: FileMode.append, flush: flush);
     } on FileSystemException {
       // A full profile must never interrupt navigation or an import.
     }

@@ -5,10 +5,12 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/auth/extended_access.dart';
 import '../../../core/platform/desktop_directory.dart';
 import '../../../l10n/l10n.dart';
 import '../widgets/settings_ui.dart';
@@ -47,6 +49,10 @@ class _UserManualEntryState extends State<UserManualEntry> {
         p.join(cache.path, 'manual-webview'),
         library.media.path,
         dark,
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(extendedAccessProvider),
       ]);
     } catch (e) {
       if (mounted && _active) await _failed(e.toString());

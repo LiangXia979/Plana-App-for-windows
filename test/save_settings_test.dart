@@ -15,13 +15,14 @@ import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/gallery/zip_pipeline.dart';
 import 'package:plana_app/features/import/image_metadata.dart';
 import 'package:plana_app/features/tools/metadata_draft.dart';
+import 'package:plana_app/features/tools/metadata_export_templates.dart';
 import 'package:plana_app/features/tools/metadata_processing.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'a cold desktop gallery uses the toolbox draft even with an empty positive prompt',
+    'desktop exports use the active named template after inspecting other images and restarting',
     () async {
       var stores = AppStores.ephemeral();
       ProviderContainer session() => ProviderContainer(
@@ -57,6 +58,20 @@ void main() {
         'seed': '987',
         'steps': '19',
       });
+      final templates = first.read(metadataExportTemplatesProvider.notifier);
+      expect(
+        first
+            .read(metadataExportTemplatesProvider)
+            .active
+            .draft
+            .fields['prompt'],
+        'legacy',
+      );
+      templates.add('Signature', first.read(metadataDraftProvider));
+      templates.add('Blank', MetadataDraft(fields: MetadataDraft.defaults));
+      templates.select(1);
+      edits.readImage(null, null);
+      edits.editFields({'prompt': 'another image', 'steps': '-'});
       await stores.flushForExit();
       first.dispose();
       stores = await AppStores.open(
@@ -64,6 +79,14 @@ void main() {
       );
       final cold = session();
       addTearDown(cold.dispose);
+      expect(
+        cold.read(metadataExportTemplatesProvider).active.name,
+        'Signature',
+      );
+      expect(
+        cold.read(metadataDraftProvider).fields['prompt'],
+        'another image',
+      );
       final settings = await cold.read(saveSettingsProvider.future);
       final target = await writeImageMetadataPng(
         png,
@@ -82,8 +105,40 @@ void main() {
         expect(meta.seed, '987');
         expect(comment['extra'], 'from toolbox');
         expect(comment['v4_prompt']['caption']['base_caption'], isEmpty);
+        expect((meta.raw as Map)['Source'], 'Template model');
         expect(comment.containsKey('target_only'), isFalse);
       }
+    },
+  );
+
+  test(
+    'upgrade preserves the old export fields even if a new image is opened before the templates',
+    () async {
+      final stores = AppStores.ephemeral();
+      await stores.prefs.write(
+        key: 'desktop_single_metadata',
+        value: jsonEncode({
+          'imagePath': 'old.png',
+          'outputDirectory': 'old-folder',
+          'source': 'Old model',
+          'fields': {'prompt': 'original settings', 'extra': 73},
+        }),
+      );
+      final c = ProviderContainer(
+        overrides: [appStoresProvider.overrideWithValue(stores)],
+      );
+      addTearDown(c.dispose);
+      c.read(metadataDraftProvider.notifier).readImage(null, 'new.png');
+      c.read(metadataDraftProvider.notifier).editFields({
+        'prompt': 'temporary edit',
+      });
+      final migrated = c.read(metadataExportTemplatesProvider).active.draft;
+      expect(migrated.fields['prompt'], 'original settings');
+      expect(migrated.fields['extra'], 73);
+      expect(migrated.source, 'Old model');
+      expect(migrated.imagePath, isNull);
+      expect(migrated.outputDirectory, isEmpty);
+      await stores.flushForExit();
     },
   );
 

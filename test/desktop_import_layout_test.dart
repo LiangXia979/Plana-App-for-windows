@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/util/png_meta.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
+import 'package:plana_app/features/gallery/albums/album_models.dart';
+import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/prompt_presets.dart';
@@ -67,6 +70,8 @@ void main() {
     WidgetTester tester, {
     bool desktop = true,
     bool hasMetadata = true,
+    Locale locale = const Locale('zh'),
+    GalleryImportOrigin? origin,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = desktop
@@ -89,6 +94,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: kSupportedLocales,
           theme: AppTheme.light(),
           home: Builder(
             builder: (context) => Scaffold(
@@ -99,6 +107,7 @@ void main() {
                       bytes: hasMetadata ? metadata : plain,
                       fileName: 'preview.png',
                       displayName: 'preview',
+                      origin: origin,
                     ),
                   ),
                 ),
@@ -123,6 +132,86 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
+  }
+
+  testWidgets(
+    'a legacy precise-reference image uses its own saved model when Source omits the tier',
+    (tester) async {
+      metadata = (await tester.runAsync(
+        () => writeImageMetadataPng(
+          plain,
+          source: 'NovelAI Diffusion V5',
+          comment: {'prompt': 'sample', 'seed': 42},
+        ),
+      ))!;
+      const id = 'sample-model-origin';
+      await tester.runAsync(
+        () => stores.gallery.persistResult(
+          ResultImage(
+            id: id,
+            width: 320,
+            height: 480,
+            seed: 42,
+            bytes: metadata,
+            input: GenerateState.initial().copyWith(
+              params: const GenParams(model: 'NAI 5.0 Full'),
+              charRefs: [CharRefItem(id: 'ref', image: plain)],
+            ),
+          ),
+        ),
+      );
+      await mount(
+        tester,
+        locale: const Locale('en'),
+        origin: const GalleryImportOrigin(imageId: id),
+      );
+      expect(find.textContaining('NovelAI V5 Full'), findsWidgets);
+      expect(find.textContaining('NovelAI V5 Curated'), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  for (final locale in [const Locale('en'), const Locale('ja')]) {
+    testWidgets('image import choices and summaries follow $locale', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(locale);
+      const raw = '猫猫的提示词, cherry blossoms';
+      metadata = (await tester.runAsync(
+        () => writeImageMetadataPng(
+          plain,
+          source: 'NovelAI Diffusion V4.5 4BDE2A90',
+          comment: {'prompt': raw, 'uc': 'original negative', 'steps': 28},
+        ),
+      ))!;
+      await mount(
+        tester,
+        locale: locale,
+        origin: const GalleryImportOrigin(imageId: 'missing'),
+      );
+      for (final text in [
+        l.importImage,
+        l.imageImportUseAsReference,
+        l.imageImportAlbumUnavailable,
+        l.imageImportWithCharacters,
+        l.imageImportFullSetup,
+        l.imageImportReplaceAll,
+        l.importReplaceMain,
+        l.importAppend,
+      ]) {
+        expect(find.text(text), findsWidgets);
+      }
+      await tester.tap(find.text(l.imageImportPromptsOnly));
+      await tester.pumpAndSettle();
+      expect(find.text(l.imageImportPositiveSections(1)), findsOneWidget);
+      expect(find.text(l.imageImportSelectedCount(2)), findsOneWidget);
+      expect(find.text(raw), findsWidgets);
+      expect(find.text('仅提示词'), findsNothing);
+      await tester.tap(key('desktop-import-confirm'));
+      await tester.pumpAndSettle();
+      expect(container.read(generateProvider).prompt, raw);
+      await finish(tester);
+    });
   }
 
   testWidgets(
@@ -376,7 +465,9 @@ void main() {
         await tester.tap(key('import-select-负向提示词'));
         final option = find.descendant(
           of: key('image-prompt-import-mode'),
-          matching: find.text(mode.label),
+          matching: find.text(
+            mode.label(tester.element(key('image-prompt-import-mode')).l10n),
+          ),
         );
         await tester.ensureVisible(option);
         await tester.tap(option);

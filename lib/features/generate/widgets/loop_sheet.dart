@@ -74,7 +74,7 @@ class _SetupState extends ConsumerState<_Setup> {
     final s = ref.watch(generateProvider);
     final p = s.params;
     final gen = ref.watch(genStatusProvider);
-    final isOpus = ref.watch(anlasProvider).asData?.value?.isOpus ?? false;
+    final isOpus = ref.watch(generationOpusProvider);
     final v5Charged = ref.watch(v5ChargedProvider);
     // 与吸底栏同口径:按剥离隐藏模块后的实际发送内容估价
     final mods =
@@ -93,15 +93,13 @@ class _SetupState extends ConsumerState<_Setup> {
 
     final l = context.l10n;
     final quote = ref.watch(botImagePriceProvider(sent.params.model));
-    final free = quote?.free ?? (cost == 0 && vibeFee == 0);
-    final costText =
-        quote?.forCount(n, l) ??
-        (free
-            ? l.free
-            : n > 0
-            ? l.costPerImageTotal(cost, cost * n + vibeFee)
-            : '${l.costPerImage(cost)}'
-                  '${vibeFee > 0 ? l.costEncodeExtra(vibeFee) : ''}');
+    final free = cost == 0 && vibeFee == 0;
+    final costText = free
+        ? l.free
+        : n > 0
+        ? l.costPerImageTotal(cost, cost * n + vibeFee)
+        : '${l.costPerImage(cost)}${vibeFee > 0 ? l.costEncodeExtra(vibeFee) : ''}';
+    final relayPrice = quote?.yuan ?? 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -123,18 +121,23 @@ class _SetupState extends ConsumerState<_Setup> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10nNow.imageCount, style: context.texts.bodyMedium),
+            Text(l.imageCount, style: context.texts.bodyMedium),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<LoopCount>(
                 segments: [
-                  for (final l in LoopCount.values)
+                  for (final choice in LoopCount.values)
                     ButtonSegment(
-                      value: l,
-                      label: l == LoopCount.infinite
+                      value: choice,
+                      label: choice == LoopCount.infinite
                           ? const Icon(Icons.all_inclusive, size: 15)
-                          : Text(l.label, maxLines: 1),
+                          : Text(
+                              choice == LoopCount.custom
+                                  ? l.sizeCustom
+                                  : choice.label,
+                              textAlign: TextAlign.center,
+                            ),
                     ),
                 ],
                 selected: {p.loop},
@@ -162,9 +165,13 @@ class _SetupState extends ConsumerState<_Setup> {
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
               labelText: l10nNow.desktopCustomImageCount,
-              suffixText: '张',
-              helperText: '输入 1–$kMaxCustomLoopCount 的整数',
-              errorText: valid ? null : '请输入 1–$kMaxCustomLoopCount 的整数',
+              suffixText: context.l10n.unitImages,
+              helperText: context.l10n.createLoopRange(kMaxCustomLoopCount),
+              helperMaxLines: 3,
+              errorMaxLines: 3,
+              errorText: valid
+                  ? null
+                  : context.l10n.createLoopRange(kMaxCustomLoopCount),
             ),
             onChanged: (value) {
               setState(() {});
@@ -184,19 +191,17 @@ class _SetupState extends ConsumerState<_Setup> {
             // 「12/张 · 共 246 Anlas」这类串在窄屏会顶破一行,收进 Flexible
             Flexible(
               child: Text(
-                valid ? costText : '填写有效张数后计算',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                valid ? costText : context.l10n.createLoopEstimate,
                 textAlign: TextAlign.end,
                 // 要扣点就上粉,与主按钮那颗费用胶囊同一个语义;免费档留常规
                 // 字色,不必特意醒目。这里是**字**不是徽章,所以取 tertiary 而
                 // 不是胶囊那支 tertiaryContainer —— 后者是给底色用的调子,
                 // 当字色压在浅色面上根本读不出来。同一族,深浅各就各位。
-                style: mono(
-                  context,
-                  size: 13,
-                  color: free ? null : scheme.tertiary,
-                ).copyWith(fontWeight: FontWeight.w600),
+                style: context.texts.bodyMedium!.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: free ? scheme.onSurface : scheme.tertiary,
+                ),
               ),
             ),
           ],
@@ -208,16 +213,15 @@ class _SetupState extends ConsumerState<_Setup> {
               : () async {
                   // 无限 + 收费档:没有张数上限就没有花费上限,且退到后台仍会继续,
                   // 所以开跑前确认一次。免费档或有限张数不打扰。
-                  if (n == 0 &&
-                      (quote == null ? !free : (quote.yuan ?? 0) > 0)) {
+                  if (n == 0 && (!free || relayPrice > 0)) {
                     final ok = await confirmDialog(
                       context,
-                      title: quote == null
+                      title: relayPrice == 0
                           ? l.infiniteLoopTitle
                           : l.relayContinuousTitle,
-                      message: quote != null
+                      message: relayPrice > 0
                           ? l.relayContinuousCharge(
-                              formatRelayPrice(quote.yuan!, l),
+                              formatRelayPrice(relayPrice, l),
                             )
                           : vibeFee > 0
                           ? l.infiniteLoopBodyFee(cost, vibeFee)
@@ -249,10 +253,10 @@ class _SetupState extends ConsumerState<_Setup> {
           ),
           child: Text(
             gen.busy
-                ? '当前有生成进行中'
+                ? context.l10n.generationBusy
                 : !valid
-                ? '请填写生成张数'
-                : '开始循环 ${n > 0 ? '×$n' : '∞'}',
+                ? context.l10n.createLoopNeedCount
+                : context.l10n.startLoop(n > 0 ? '×$n' : '∞'),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),

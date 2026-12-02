@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -20,13 +21,13 @@ class ReferenceStrip extends ConsumerStatefulWidget {
     required this.selectedId,
     required this.onSelect,
     required this.onReorder,
-    this.previewTitle = '参考图预览',
+    this.previewTitle,
   });
   final List<ReferencePreview> items;
   final String? selectedId;
   final ValueChanged<String> onSelect;
   final void Function(int, int) onReorder;
-  final String previewTitle;
+  final String? previewTitle;
 
   @override
   ConsumerState<ReferenceStrip> createState() => _ReferenceStripState();
@@ -85,7 +86,8 @@ class _ReferenceStripState extends ConsumerState<ReferenceStrip> {
       await showReferenceImagePreview(
         context,
         image: image,
-        title: '${widget.previewTitle} · ${index + 1}',
+        title:
+            '${widget.previewTitle ?? context.l10n.createReferencePreview} · ${index + 1}',
       );
     } finally {
       _previewOpen = false;

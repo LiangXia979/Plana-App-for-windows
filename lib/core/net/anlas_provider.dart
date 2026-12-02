@@ -120,6 +120,12 @@ class AnlasNotifier extends AsyncNotifier<NaiSubscription?> {
   }
 }
 
+/// Bot 共享服务按 Opus 估算。直连使用当前账号实际返回的订阅。
+final generationOpusProvider = Provider<bool>((ref) {
+  if (ref.watch(authModeProvider).asData?.value == AuthMode.bot) return true;
+  return ref.watch(anlasProvider).asData?.value?.isOpus ?? false;
+});
+
 /// V5 的免费尺寸**现在还免不免**:true = 额度已见底,免费尺寸转按 Anlas 计价。
 ///
 /// V5 的免费尺寸图吃的是 Opus 充电式额度([NaiUsage]),额度见底后 NAI **不报错**,

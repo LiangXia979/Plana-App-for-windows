@@ -198,7 +198,7 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                 ),
               ),
-              Text('${trash.length} 张'),
+              Text(context.l10n.desktopImageCount(trash.length)),
             ],
           ),
           Align(
@@ -206,7 +206,7 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Text(
-                '保留 $kTrashKeepDays 天，到期自动彻底删除。恢复后回到原位置和仍存在的图库。',
+                context.l10n.galleryTrashRetention(kTrashKeepDays),
                 style: TextStyle(color: context.scheme.outline),
               ),
             ),
@@ -227,7 +227,11 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
                         }
                       },
                 icon: const Icon(Icons.checklist),
-                label: Text(_selecting ? '取消选择' : '多选'),
+                label: Text(
+                  _selecting
+                      ? context.l10n.clearSelection
+                      : context.l10n.multiSelect,
+                ),
               ),
               if (_selecting)
                 TextButton(
@@ -243,7 +247,11 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
                     ? null
                     : () => _act(_selecting ? _picked : ids, restore: true),
                 icon: const Icon(Icons.restore),
-                label: Text(_selecting ? '恢复 (${_picked.length})' : '全部恢复'),
+                label: Text(
+                  _selecting
+                      ? '${context.l10n.restore} (${_picked.length})'
+                      : context.l10n.restoreAll,
+                ),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('trash-purge'),
@@ -252,7 +260,11 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
                     ? null
                     : () => _act(_selecting ? _picked : ids, restore: false),
                 icon: const Icon(Icons.delete_forever_outlined),
-                label: Text(_selecting ? '彻底删除 (${_picked.length})' : '清空回收站'),
+                label: Text(
+                  _selecting
+                      ? '${context.l10n.deleteForever} (${_picked.length})'
+                      : context.l10n.emptyTrash,
+                ),
               ),
             ],
           ),
@@ -288,7 +300,15 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
                                     8,
                                   ),
                                   child: Text(
-                                    '${galleryDayLabel(day, now)}删除 · 剩余 ${(kTrashKeepDays - galleryDaysSince(groups[day]!.first.deletedAt, now)).clamp(0, kTrashKeepDays)} 天',
+                                    context.l10n.galleryTrashDay(
+                                      galleryDayLabel(day, now),
+                                      (kTrashKeepDays -
+                                              galleryDaysSince(
+                                                groups[day]!.first.deletedAt,
+                                                now,
+                                              ))
+                                          .clamp(0, kTrashKeepDays),
+                                    ),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                     ),

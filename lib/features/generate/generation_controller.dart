@@ -31,7 +31,6 @@ import '../../core/store/app_stores.dart';
 import '../../core/util/image_ops.dart';
 import '../../core/util/transparency.dart';
 import '../gallery/gallery_state.dart';
-import '../gallery/upscale_model.dart' show enhanceMaxTargetSize;
 import '../gallery/upscale_nai.dart';
 import '../gallery/models.dart' show ResultBadge;
 import '../inpaint/inpaint_ops.dart';
@@ -47,6 +46,7 @@ import 'generate_state.dart';
 import 'loop_controller.dart';
 import 'models.dart';
 import 'nai_request.dart';
+import 'nai_image_model.dart';
 import 'prompt_presets.dart';
 import 'vibe_encoder.dart';
 import '../char_library/char_library.dart';
@@ -637,7 +637,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     // 面板发起(using == null)按模块配置剥离隐藏模块的数据;
     // 快照复跑(图库重新生成等)忠实执行,不受当前模块配置影响。
     // 快照在这一刻定死:之后随便改编辑器都不影响已提交的这条。
-    final GenerateState s = withoutInpaintVibes(using ?? _panelJob());
+    final GenerateState s = withoutInpaintReferences(using ?? _panelJob());
 
     final isBot = ref.read(authModeProvider).value == AuthMode.bot;
 
@@ -1057,38 +1057,6 @@ class GenerationNotifier extends Notifier<GenPool> {
   Future<bool> get _keepWebp async =>
       (await ref.read(saveSettingsProvider.future)).format == SaveFormat.webp;
 
-  /// 这一单**实际**按多大的图计价。Max ✨ 放大重绘的输出尺寸是**服务端**定的,
-  /// params 里还留着原图尺寸 —— 按原尺寸估会系统性少算(边长 ×2 = 四倍像素),
-  /// 所以按官方那套算法先把实际尺寸算出来。数值倍率不用管:那几档是客户端
-  /// 自己把 params 的宽高改好再发的。
-  GenerateState _billed(GenerateState s) {
-    if (s.img2img?.upscaledEnhance != true) return s;
-    final m = enhanceMaxTargetSize(s.params.width, s.params.height);
-    return s.copyWith(
-      params: s.params.copyWith(width: m.w, height: m.h),
-    );
-  }
-
-  /// 这一单落在某个号上花几点(与费用胶囊同一公式;重绘按发送尺寸/强度折算)。
-  /// [s] 须先过 [_billed]。
-  int _costOn(
-    GenerateState s, {
-    required bool isOpus,
-    required bool v5Charged,
-  }) {
-    final job = s.inpaint;
-    return job != null
-        ? estimateInpaintCost(
-            s,
-            isOpus: isOpus,
-            sendW: s.params.width,
-            sendH: s.params.height,
-            strength: job.strength,
-            v5Charged: v5Charged,
-          )
-        : estimateCost(s, isOpus: isOpus, v5Charged: v5Charged);
-  }
-
   /// 挑号时逐把问「这一单在它上面免不免费」—— 副账号接不接,看的就是这个和它
   /// 勾的参与条件(见 [naiKeysForJob])。返回 null = 落在哪个号上都要扣点(大图、
   /// 高步数、附加费),整单按付费挑,不必去查各号状态。
@@ -1099,20 +1067,19 @@ class GenerationNotifier extends Notifier<GenPool> {
   /// 免费派给只参与免费生成的副账号,悄悄花掉它的点。第三方中转、以及主账号
   /// 这份查不到时,跟按钮走(见 [naiFreeOnPerKey])。
   NaiFreeOn? _freeOn(GenerateState s) {
-    final b = _billed(s);
     try {
-      if (_costOn(b, isOpus: true, v5Charged: false) > 0) return null;
+      if (estimateCost(s, isOpus: true, v5Charged: false) > 0) return null;
     } catch (_) {
       return null; // 算不出来按付费挑:宁可少用一把,也不误花只该免费出图的号
     }
     final statuses = ref.read(naiKeyStatusCacheProvider);
     return naiFreeOnPerKey(
-      buttonFree: () => _buttonFree(b),
+      buttonFree: () => _buttonFree(s),
       onKey: (k) async {
         final sub = await statuses.get(naiTargetOf(k));
         if (sub == null) return null;
-        final pts = _costOn(
-          b,
+        final pts = estimateCost(
+          s,
           isOpus: sub.isOpus,
           v5Charged: sub.usage?.isNegative ?? false,
         );
@@ -1123,12 +1090,11 @@ class GenerationNotifier extends Notifier<GenPool> {
 
   /// 生成按钮上那个口径:按主账号的读数([anlasProvider])算这一单免不免费;
   /// 读数没到时同按钮一样按非 Opus 算。第三方中转、查不到状态的主账号跟它走。
-  bool _buttonFree(GenerateState b) {
-    final main = ref.read(anlasProvider).asData?.value;
+  bool _buttonFree(GenerateState s) {
     try {
-      return _costOn(
-            b,
-            isOpus: main?.isOpus ?? false,
+      return estimateCost(
+            s,
+            isOpus: ref.read(generationOpusProvider),
             v5Charged: ref.read(v5ChargedProvider),
           ) ==
           0;
@@ -1825,7 +1791,7 @@ class GenerationNotifier extends Notifier<GenPool> {
           target: galleryTarget,
           canSelect: canSelect,
           notify: batchIndex <= 0,
-          bytes: out,
+          bytes: withPreciseReferenceModel(out, s),
           width: w,
           height: h,
           seed: seed,
@@ -1907,26 +1873,25 @@ class GenerationNotifier extends Notifier<GenPool> {
         // 两边口径必须一致;回退 true 会让账本在网络最不稳的时候系统性少记,
         // 而那正是最需要记准的时候。见 S1B-02。
         final sub = atDispatch ?? await statuses.get(t);
-        final b = _billed(s);
-        final job = b.inpaint;
+        final size = billedGenerationSize(s);
         ref
             .read(appStoresProvider)
             .ledger
             .recordGen(
-              pts: _costOn(
-                b,
+              pts: estimateCost(
+                s,
                 isOpus: sub?.isOpus ?? false,
                 // V5 额度见底后免费尺寸是照扣 Anlas 的,本机账本不能记 0
                 v5Charged: sub?.usage?.isNegative ?? false,
               ),
-              width: b.params.width,
-              height: b.params.height,
-              steps: b.params.activeSteps,
-              model: b.params.model,
-              inpaint: job != null,
+              width: size.w,
+              height: size.h,
+              steps: s.params.activeSteps,
+              model: s.params.model,
+              inpaint: s.inpaint != null,
               // 判定留在这边而不是让账本去解析 model 串:那是存储层,不该认识
               // 产品的展示名规则(改一次命名两处就会分叉)
-              v5: isNai5Model(b.params.model),
+              v5: isNai5Model(s.params.model),
             );
       } catch (_) {}
     }());

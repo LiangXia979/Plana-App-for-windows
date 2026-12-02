@@ -212,6 +212,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                         ),
                       ),
                       TabBar(
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                         labelStyle: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -219,7 +220,11 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                         tabs: [
                           Tab(text: context.l10n.settingChat),
                           Tab(text: context.l10n.generate),
-                          Tab(text: context.l10n.rulesSettingsTab),
+                          Tooltip(
+                            message: context.l10n.rulesSettingsTabHint,
+                            excludeFromSemantics: true,
+                            child: Tab(text: context.l10n.rulesSettingsTab),
+                          ),
                         ],
                       ),
                       Expanded(

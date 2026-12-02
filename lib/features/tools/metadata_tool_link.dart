@@ -5,16 +5,32 @@ import '../../core/store/ui_prefs.dart';
 import '../../l10n/l10n.dart';
 import '../shell/shell_state.dart';
 
-/// A request also reaches a retained toolbox that is showing a detail route or
-/// a batch. A newly mounted toolbox opens on its persisted tab in single mode.
-final singleMetadataRequestProvider =
-    NotifierProvider<SingleMetadataRequest, int>(SingleMetadataRequest.new);
+enum MetadataSection { single, batch, templates }
 
-class SingleMetadataRequest extends Notifier<int> {
+final metadataSectionProvider =
+    NotifierProvider<MetadataSectionSelection, MetadataSection>(
+      MetadataSectionSelection.new,
+    );
+
+class MetadataSectionSelection extends Notifier<MetadataSection> {
+  @override
+  MetadataSection build() => MetadataSection.single;
+  void select(MetadataSection value) => state = value;
+}
+
+/// Set the destination before the toolbox mounts. Repeated requests also bring
+/// a retained toolbox back from a detail route and scroll it to the selector.
+final exportTemplateRequestProvider =
+    NotifierProvider<ExportTemplateRequest, int>(ExportTemplateRequest.new);
+
+class ExportTemplateRequest extends Notifier<int> {
   @override
   int build() => 0;
 
   void open() {
+    ref
+        .read(metadataSectionProvider.notifier)
+        .select(MetadataSection.templates);
     ref.read(uiPrefsProvider.notifier).patch((p) => p.copyWith(toolsTab: 1));
     state++;
     ref.read(shellIndexProvider.notifier).select(kTabTools);
@@ -32,7 +48,7 @@ class MetadataToolLink extends ConsumerWidget {
     subtitle: Text(context.l10n.toolboxMetadataSource),
     trailing: const Icon(Icons.chevron_right),
     onTap: () {
-      final request = ref.read(singleMetadataRequestProvider.notifier);
+      final request = ref.read(exportTemplateRequestProvider.notifier);
       beforeOpen?.call();
       request.open();
     },

@@ -19,14 +19,16 @@ Future<int> restoreGalleryTrash(
   try {
     final count = await gallery.restoreTrash(ids.toList());
     if (context.mounted) {
-      hintSnack(context, '已恢复 $count 张', icon: Icons.restore);
+      hintSnack(context, context.l10n.restoredN(count), icon: Icons.restore);
     }
     return count;
   } catch (error) {
     if (context.mounted) {
       hintSnack(
         context,
-        error is StateError ? error.message.toString() : '恢复更改尚未保存，请检查磁盘后重试',
+        error is StateError
+            ? error.message.toString()
+            : context.l10n.galleryTrashRestoreFailed,
         icon: Icons.error_outline,
       );
     }
@@ -46,9 +48,11 @@ Future<Set<String>> moveGalleryImagesToTrash(
   if (context.mounted) {
     hintSnack(
       context,
-      moved.isEmpty ? '未能完成删除，图片仍保留' : '已移入回收站 ${moved.length} 张',
+      moved.isEmpty
+          ? context.l10n.galleryDeleteFailedKept
+          : context.l10n.movedNToTrash(moved.length),
       icon: Icons.delete_outline,
-      actionLabel: moved.isEmpty ? null : '撤销',
+      actionLabel: moved.isEmpty ? null : context.l10n.undo,
       onAction: moved.isEmpty
           ? null
           : () => unawaited(restoreGalleryTrash(context, moved)),
@@ -72,10 +76,10 @@ Future<Set<String>> purgeGalleryTrash(
   if (present.isEmpty) return {};
   if (!await confirmDialog(
         context,
-        title: '彻底删除 ${present.length} 张作品？',
+        title: context.l10n.deleteNForeverQ(present.length),
         message: l10nNow
             .desktopPermanentlyDeleteTheOriginalsGenerationSettingsAndApp,
-        confirmLabel: '彻底删除',
+        confirmLabel: context.l10n.deleteForever,
       ) ||
       !context.mounted) {
     return {};
@@ -87,7 +91,10 @@ Future<Set<String>> purgeGalleryTrash(
     if (context.mounted) {
       hintSnack(
         context,
-        '已彻底删除 ${removed.length} 张${removed.length < present.length ? '，其余图片仍在回收站' : ''}',
+        [
+          context.l10n.galleryPurged(removed.length),
+          if (removed.length < present.length) context.l10n.galleryRestInTrash,
+        ].join(' · '),
         icon: Icons.delete_forever_outlined,
       );
     }
@@ -164,9 +171,9 @@ Future<void> toggleGalleryFavorite(BuildContext context, String id) async {
   if (!context.mounted) return;
   hintSnack(
     context,
-    on ? '已收藏' : '已取消收藏',
+    on ? context.l10n.favorited : context.l10n.unfavoritedSnack,
     icon: on ? Icons.favorite : Icons.favorite_border,
-    actionLabel: on ? null : '撤销',
+    actionLabel: on ? null : context.l10n.undo,
     onAction: on
         ? null
         : () {
@@ -175,7 +182,12 @@ Future<void> toggleGalleryFavorite(BuildContext context, String id) async {
                 gallery.retainTemporary(id, favorite: true).catchError((
                   Object e,
                 ) {
-                  if (context.mounted) hintSnack(context, '恢复收藏失败：$e');
+                  if (context.mounted) {
+                    hintSnack(
+                      context,
+                      context.l10n.galleryFavoriteRestoreFailed(e.toString()),
+                    );
+                  }
                 }),
               );
               return;

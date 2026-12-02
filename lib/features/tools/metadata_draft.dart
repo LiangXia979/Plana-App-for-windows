@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
+import '../../core/store/prefs_store.dart';
+import '../../l10n/l10n.dart';
 import '../import/image_metadata.dart';
 import 'metadata_processing.dart';
 
@@ -49,15 +51,20 @@ class MetadataDraft {
 
   MetadataDraft copyWith({
     Map<String, dynamic>? fields,
+    String? source,
     String? outputDirectory,
     bool? advanced,
   }) => MetadataDraft(
     fields: fields ?? this.fields,
-    source: source,
+    source: source ?? this.source,
     imagePath: imagePath,
     outputDirectory: outputDirectory ?? this.outputDirectory,
     advanced: advanced ?? this.advanced,
   );
+
+  /// An export template owns metadata only, without a file or destination.
+  MetadataDraft get parametersOnly =>
+      MetadataDraft(fields: fields, source: source, advanced: advanced);
 
   Map<String, dynamic> buildComment() {
     final edits = <String, dynamic>{
@@ -72,7 +79,7 @@ class MetadataDraft {
       if (entry.value is String) {
         edits[key] = text;
         if (text.isEmpty && (key == 'sampler' || key == 'noise_schedule')) {
-          errors[key] = '请填写此项';
+          errors[key] = l10nNow.metaFieldRequired;
         }
         continue;
       }
@@ -84,7 +91,9 @@ class MetadataDraft {
         _ => 0,
       };
       if (value == null || !value.isFinite || value < min) {
-        errors[key] = integer ? '请输入不小于 $min 的整数' : '请输入有效的非负数';
+        errors[key] = integer
+            ? l10nNow.metaIntegerMinimum(min)
+            : l10nNow.metaNonnegativeNumber;
       } else {
         edits[key] = value;
       }
@@ -96,7 +105,7 @@ class MetadataDraft {
 
 class MetadataFieldErrors extends FormatException {
   MetadataFieldErrors(this.fields)
-    : super('请检查工具箱「单张处理」中的生成参数（${fields.keys.join('、')}）');
+    : super(l10nNow.metaInvalidFields(fields.keys.join(', ')));
   final Map<String, String> fields;
 }
 
@@ -105,35 +114,46 @@ final metadataDraftProvider =
       MetadataDraftNotifier.new,
     );
 
+MetadataDraft? _storedDraft(PrefsStore prefs, String key) {
+  final saved = prefs.get(key);
+  if (saved == null) return null;
+  try {
+    if (jsonDecode(saved) case final Map<String, dynamic> json) {
+      return MetadataDraft.fromJson(json);
+    }
+  } on FormatException {
+    // Fall back to the previous representation.
+  }
+  return null;
+}
+
+/// Both editors can migrate independently, even if a new image was inspected
+/// before the first gallery export. New single-image edits use a different key.
+MetadataDraft legacyMetadataDraft(PrefsStore prefs) {
+  final previous = _storedDraft(prefs, 'desktop_single_metadata');
+  if (previous != null) return previous;
+  final legacy = prefs.get('save_settings');
+  if (legacy != null) {
+    try {
+      if (jsonDecode(legacy) case {'customPrompt': final String prompt}) {
+        return MetadataDraft(
+          fields: {...MetadataDraft.defaults, 'prompt': prompt},
+        );
+      }
+    } on FormatException {
+      // A new form can still be used when previous settings are unreadable.
+    }
+  }
+  return MetadataDraft(fields: MetadataDraft.defaults);
+}
+
 class MetadataDraftNotifier extends Notifier<MetadataDraft> {
-  static const _key = 'desktop_single_metadata';
+  static const _key = 'desktop_single_image_draft';
 
   @override
   MetadataDraft build() {
     final prefs = ref.watch(prefsStoreProvider);
-    final saved = prefs.get(_key);
-    if (saved != null) {
-      try {
-        if (jsonDecode(saved) case final Map<String, dynamic> json) {
-          return MetadataDraft.fromJson(json);
-        }
-      } on FormatException {
-        // Recover the old prompt if this draft is unreadable.
-      }
-    }
-    final legacy = prefs.get('save_settings');
-    if (legacy != null) {
-      try {
-        if (jsonDecode(legacy) case {'customPrompt': final String prompt}) {
-          return MetadataDraft(
-            fields: {...MetadataDraft.defaults, 'prompt': prompt},
-          );
-        }
-      } on FormatException {
-        // A new form can still be used when previous settings are unreadable.
-      }
-    }
-    return MetadataDraft(fields: MetadataDraft.defaults);
+    return _storedDraft(prefs, _key) ?? legacyMetadataDraft(prefs);
   }
 
   void _save(MetadataDraft next) {
@@ -160,6 +180,9 @@ class MetadataDraftNotifier extends Notifier<MetadataDraft> {
 
   void editFields(Map<String, dynamic> edits) =>
       _save(state.copyWith(fields: {...state.fields, ...edits}));
+
+  void applyTemplate(MetadataDraft template) =>
+      _save(state.copyWith(fields: template.fields, source: template.source));
 
   void setOutputDirectory(String path) =>
       _save(state.copyWith(outputDirectory: path));

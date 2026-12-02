@@ -11,6 +11,7 @@ import 'package:plana_app/core/ui/image_drop.dart';
 import 'package:plana_app/core/util/image_pick.dart';
 import 'package:plana_app/core/util/png_meta.dart';
 import 'package:plana_app/features/import/import_panel.dart';
+import 'package:plana_app/features/tools/metadata_tool_link.dart';
 import 'package:plana_app/features/tools/tools_page.dart';
 import 'package:plana_app/l10n/l10n.dart';
 
@@ -80,7 +81,7 @@ void main() {
       await open(tester, const Size(1720, 900));
       final tabs = find.widgetWithText(SegmentedButton<int>, l.compareImages);
       final modes = find.widgetWithText(
-        SegmentedButton<int>,
+        SegmentedButton<MetadataSection>,
         l.desktopSingleImage,
       );
       final remove = find.widgetWithText(
@@ -114,6 +115,10 @@ void main() {
         expect(tabsRect.top, lessThanOrEqualTo(16));
         expect(tester.getRect(modes).right, closeTo(right, .1));
         expect(tester.getCenter(modes).dy, closeTo(tabsRect.center.dy, 1));
+        expect(
+          tester.getCenter(find.text(l.metaExportTemplate)).dx,
+          greaterThan(tester.getCenter(find.text(l.desktopBatchProcessing)).dx),
+        );
         expect(card('当前图片').left, 16);
         expect(card('当前图片').right, right);
         if (size.width == 1720) {

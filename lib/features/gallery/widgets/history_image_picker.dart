@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ Future<List<ResultImage>?> showHistoryImagePicker(
   BuildContext context, {
   bool multiple = false,
   Set<String>? allowedIds,
-  String title = '从历史选择',
+  String? title,
 }) => showDialog<List<ResultImage>>(
   context: context,
   builder: (_) => Dialog(
@@ -44,7 +45,7 @@ class _HistoryImagePicker extends ConsumerStatefulWidget {
 
   final bool multiple;
   final Set<String>? allowedIds;
-  final String title;
+  final String? title;
 
   @override
   ConsumerState<_HistoryImagePicker> createState() =>
@@ -92,14 +93,22 @@ class _HistoryImagePickerState extends ConsumerState<_HistoryImagePicker> {
               const Icon(Icons.history, size: 22),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(widget.title, style: context.texts.titleLarge),
+                child: Text(
+                  widget.title ?? context.l10n.desktopChooseFromHistory,
+                  style: context.texts.titleLarge,
+                ),
               ),
               const CloseButton(),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            '共 ${items.length} 张 · ${widget.multiple ? '已选 ${selected.length} 张 · 点击或拖动勾选' : '点击选择图片'}',
+            widget.multiple
+                ? context.l10n.galleryHistoryMulti(
+                    items.length,
+                    selected.length,
+                  )
+                : context.l10n.galleryHistoryPick(items.length),
             style: context.texts.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -119,8 +128,8 @@ class _HistoryImagePickerState extends ConsumerState<_HistoryImagePicker> {
                   ? Center(
                       child: Text(
                         widget.allowedIds == null
-                            ? '暂无历史图片，生成的作品会显示在这里'
-                            : '这个图库暂无图片',
+                            ? context.l10n.galleryHistoryEmpty
+                            : context.l10n.galleryEmptyScope,
                       ),
                     )
                   : LayoutBuilder(
@@ -168,7 +177,9 @@ class _HistoryImagePickerState extends ConsumerState<_HistoryImagePicker> {
           ),
           if (widget.multiple) ...[
             const SizedBox(height: 12),
-            Row(
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
               children: [
                 TextButton(
                   key: const ValueKey('history-select-all'),
@@ -183,18 +194,17 @@ class _HistoryImagePickerState extends ConsumerState<_HistoryImagePicker> {
                         }),
                   child: Text(
                     items.isNotEmpty && selected.length == items.length
-                        ? '取消全选'
-                        : '全选',
+                        ? context.l10n.deselectAll
+                        : context.l10n.selectAll,
                   ),
                 ),
-                const Spacer(),
                 FilledButton.icon(
                   key: const ValueKey('history-confirm-selection'),
                   onPressed: selected.isEmpty
                       ? null
                       : () => Navigator.pop(context, selected),
                   icon: const Icon(Icons.add, size: 18),
-                  label: Text('添加（${selected.length} 张）'),
+                  label: Text(context.l10n.galleryAddImages(selected.length)),
                 ),
               ],
             ),

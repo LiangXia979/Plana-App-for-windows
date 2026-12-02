@@ -744,7 +744,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
         : ref.watch(desktopLibraryProvider);
     final destinationLabel = destination == null
         ? ''
-        : desktopLibraryLabel(destination, albums!);
+        : desktopLibraryLabel(destination, albums!, context.l10n);
     final pool = ref.watch(generationProvider);
     final jobs = pool.newestFirst
         .where((j) => j.galleryTarget.canvasId == temp)
@@ -1025,7 +1025,11 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                         ),
                         Expanded(
                           child: Text(
-                            '已保存到 ${ref.watch(albumsProvider).name(preview!.target.albumId)}',
+                            context.l10n.savedToAlbum(
+                              ref
+                                  .watch(albumsProvider)
+                                  .name(preview!.target.albumId, context.l10n),
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1116,7 +1120,12 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                               .temporaryGallery
                               .remove(id);
                         } catch (e) {
-                          if (context.mounted) hintSnack(context, '删除失败：$e');
+                          if (context.mounted) {
+                            hintSnack(
+                              context,
+                              context.l10n.galleryDeleteError(e.toString()),
+                            );
+                          }
                         }
                       }
                     },
@@ -1507,8 +1516,8 @@ class _EmptyGallery extends ConsumerWidget {
           const SizedBox(height: 12),
           Text(
             ref.watch(galleryBrowseAlbumProvider) == null
-                ? '还没有作品'
-                : '这个图库还没有照片',
+                ? context.l10n.noWorksYet
+                : context.l10n.galleryEmptyPhotos,
             style: context.texts.titleMedium!.copyWith(
               fontWeight: FontWeight.w600,
             ),

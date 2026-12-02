@@ -14,7 +14,7 @@ Future<void> showReferenceImagePreview(
   context,
   image: MemoryImage(image),
   title: title,
-  errorMessage: '这张参考图暂时无法读取',
+  errorMessage: context.l10n.createRefReadError,
 );
 
 /// Uses the original image provider, independently of any thumbnail decode size.
@@ -22,14 +22,15 @@ Future<void> showImageProviderPreview(
   BuildContext context, {
   required ImageProvider image,
   required String title,
-  String errorMessage = '这张图片暂时无法读取',
+  String? errorMessage,
 }) => showDialog<void>(
   context: context,
   requestFocus: true,
   builder: (_) => _ReferenceImagePreview(
     image: image,
     title: title,
-    errorMessage: errorMessage,
+    errorMessage:
+        errorMessage ?? context.l10n.desktopThisImageIsTemporarilyUnavailable,
   ),
 );
 

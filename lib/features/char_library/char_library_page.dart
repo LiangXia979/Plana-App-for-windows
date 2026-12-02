@@ -105,6 +105,10 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
       hintSnack(context, context.l10n.cantReadRef, icon: Icons.error_outline);
       return;
     }
+    if (ref.read(generateProvider).preciseRefsPausedByInpaint) {
+      hintSnack(context, context.l10n.v5ReferenceInpaint);
+      return;
+    }
     Haptics.selection();
     final hadVibes = ref.read(generateProvider).enabledVibes > 0;
     ref

@@ -1,4 +1,5 @@
 import 'dart:async' show unawaited;
+import '../../core/auth/extended_access.dart';
 import 'dart:io';
 import '../inspiration/external/oc_source_page.dart';
 
@@ -339,7 +340,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       st = await ref.read(driveBackupProvider).status();
       ok = true;
     } catch (_) {}
-    if (mounted && readId == _driveReadId && ref.read(googleDriveAuthProvider) != null) {
+    if (mounted &&
+        readId == _driveReadId &&
+        ref.read(googleDriveAuthProvider) != null) {
       setState(() {
         _drive = st;
         _driveRead = ok;
@@ -402,7 +405,13 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     try {
       final auth = ref.read(googleDriveAuthProvider.notifier);
       if (!await auth.hasClient()) {
-        if (mounted) hintSnack(context, context.l10n.driveClientNotConfigured, icon: Icons.info_outline);
+        if (mounted) {
+          hintSnack(
+            context,
+            context.l10n.driveClientNotConfigured,
+            icon: Icons.info_outline,
+          );
+        }
         return false;
       }
       ok = await auth.connect();
@@ -490,7 +499,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     if (plan == null) return;
     if (!mounted) return plan.drive.close();
     if (!plan.hasTags && !plan.hasVibes) {
-      hintSnack(context, l10nNow.desktopNoLocalContentToBackUp, icon: Icons.info_outline);
+      hintSnack(
+        context,
+        l10nNow.desktopNoLocalContentToBackUp,
+        icon: Icons.info_outline,
+      );
       return plan.drive.close();
     }
     final free = plan.free;
@@ -522,7 +535,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ImportOption(
           key: 'vibe',
           label: 'Vibe',
-          detail: l10nNow.driveCounts(plan.vibeState.length, plan.cloudVibeCount),
+          detail: l10nNow.driveCounts(
+            plan.vibeState.length,
+            plan.cloudVibeCount,
+          ),
           uploadBytes: vb,
           size: vb > 0
               ? l10nNow.backupUploadSize(fmtBytes(vb))
@@ -567,9 +583,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     DriveSnapshot? snap;
     var failed = false;
     try {
-      snap = await ref.read(driveBackupProvider).snapshot(
-        fromCompatible: fromCompatible,
-      );
+      snap = await ref
+          .read(driveBackupProvider)
+          .snapshot(fromCompatible: fromCompatible);
     } catch (e) {
       failed = true;
       if (mounted) {
@@ -1002,7 +1018,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   @override
   Widget build(BuildContext context) {
-    final authed = ref.watch(botSessionProvider).value != null;
+    final authed =
+        ref.watch(extendedAccessProvider) &&
+        ref.watch(botSessionProvider).value != null;
     final job = ref.watch(cloudJobProvider);
     final driveEmail = ref.watch(googleDriveAuthProvider);
     ref.listen(cloudJobProvider, (prev, next) {
@@ -1064,11 +1082,18 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               if (driveEmail == null)
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: SizedBox(width: double.infinity, child: FilledButton.icon(
-                    icon: const Icon(Icons.login),
-                    label: Text(_busy == 'drive-connect' ? context.l10n.backupConnecting : context.l10n.signInGoogleDrive),
-                    onPressed: idle ? _ensureDrive : null,
-                  )),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.login),
+                      label: Text(
+                        _busy == 'drive-connect'
+                            ? context.l10n.backupConnecting
+                            : context.l10n.signInGoogleDrive,
+                      ),
+                      onPressed: idle ? _ensureDrive : null,
+                    ),
+                  ),
                 )
               else
                 SettingsRow(
@@ -1132,22 +1157,38 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                       SettingsRow(
                         icon: Icons.cloud_upload_outlined,
                         title: context.l10n.driveReplaceTitle,
-                        onTap: idle ? () => _driveBackup(overwrite: true) : null,
+                        onTap: idle
+                            ? () => _driveBackup(overwrite: true)
+                            : null,
                       ),
                     SettingsRow(
                       icon: Icons.file_open_outlined,
                       title: context.l10n.desktopDriveImportConfig,
-                      value: driveEmail == null ? null : context.l10n.desktopDriveDisconnectFirst,
-                      onTap: idle && driveEmail == null ? _importDriveClient : null,
+                      value: driveEmail == null
+                          ? null
+                          : context.l10n.desktopDriveDisconnectFirst,
+                      onTap: idle && driveEmail == null
+                          ? _importDriveClient
+                          : null,
                     ),
-                    if (ref.watch(bundledDriveClientProvider) != null && driveEmail == null)
+                    if (ref.watch(bundledDriveClientProvider) != null &&
+                        driveEmail == null)
                       SettingsRow(
                         icon: Icons.restore,
                         title: context.l10n.useBundledDriveClient,
-                        onTap: !idle ? null : () async {
-                          await ref.read(googleDriveAuthProvider.notifier).useBundledClient();
-                          if (context.mounted) hintSnack(context, context.l10n.desktopDriveConfigSaved);
-                        },
+                        onTap: !idle
+                            ? null
+                            : () async {
+                                await ref
+                                    .read(googleDriveAuthProvider.notifier)
+                                    .useBundledClient();
+                                if (context.mounted) {
+                                  hintSnack(
+                                    context,
+                                    context.l10n.desktopDriveConfigSaved,
+                                  );
+                                }
+                              },
                       ),
                   ],
                 ),

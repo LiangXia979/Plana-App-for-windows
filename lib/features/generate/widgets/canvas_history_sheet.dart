@@ -168,9 +168,9 @@ class _HistorySheet extends ConsumerWidget {
         canvases.select(canvas.id);
         hintSnack(
           context,
-          '已恢复到 ${historyTimeLabel(entry.at)} 的版本',
+          context.l10n.createRestoredVersion(historyTimeLabel(entry.at)),
           icon: Icons.restore,
-          actionLabel: '撤销',
+          actionLabel: context.l10n.undo,
           onAction: () => canvases.replace(canvas.id, before),
         );
       }
@@ -344,7 +344,7 @@ String historyChanges(CanvasHistoryEntry before, CanvasHistoryEntry after) {
     after.countOf('charRefs'),
   );
   count(
-    '风格参考',
+    l10nNow.desktopStyleReference,
     before.countOf('kreaStyleRefs'),
     after.countOf('kreaStyleRefs'),
   );

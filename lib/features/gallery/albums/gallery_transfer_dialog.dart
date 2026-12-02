@@ -29,10 +29,12 @@ Future<GalleryTransferChange?> showGalleryTransfer(
     hintSnack(
       context,
       change.count == 0
-          ? '所选图片已在目标图库中'
-          : '已${copy ? '复制' : '移动'} ${change.count} 张',
+          ? context.l10n.galleryAlreadyAtTarget
+          : copy
+          ? context.l10n.galleryCopiedCount(change.count)
+          : context.l10n.galleryMovedCount(change.count),
       icon: copy ? Icons.copy_outlined : Icons.drive_file_move_outline,
-      actionLabel: change.count == 0 ? null : '撤销',
+      actionLabel: change.count == 0 ? null : context.l10n.undo,
       onAction: change.count == 0
           ? null
           : () async {
@@ -64,7 +66,7 @@ class _TransferDialog extends ConsumerStatefulWidget {
 class _TransferDialogState extends ConsumerState<_TransferDialog> {
   final _targets = <String>{};
   bool _busy = false;
-  String get _verb => widget.copy ? '复制' : '移动';
+  String get _verb => widget.copy ? context.l10n.copy : context.l10n.move;
 
   Future<void> _submit() async {
     if (_targets.isEmpty || _busy) return;
@@ -106,21 +108,23 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
       canPop: !_busy,
       child: AlertDialog(
         key: const ValueKey('gallery-transfer-dialog'),
-        title: Text('$_verb到图库'),
+        title: Text(
+          widget.copy ? context.l10n.galleryCopyTo : context.l10n.galleryMoveTo,
+        ),
         content: SizedBox(
           width: 460,
           height: 330,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('已选 $count 张'),
+              Text(context.l10n.selectedNImages(count)),
               const SizedBox(height: 8),
               Text(
                 widget.copy
-                    ? '可选择多个图库。每个目标各保存一份独立副本，全部作品也会显示新增图片。'
+                    ? context.l10n.galleryCopyHint
                     : widget.sourceAlbum == null
-                    ? '图片将从原有图库移至目标图库，全部作品仍会显示。'
-                    : '图片将从本图库移至目标图库，其他图库中的副本保留。',
+                    ? context.l10n.galleryMoveAllHint
+                    : context.l10n.galleryMoveHereHint,
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -192,9 +196,9 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                 : null,
             child: Text(
               _busy
-                  ? '保存中…'
+                  ? context.l10n.savingEllipsis
                   : widget.copy && _targets.isNotEmpty
-                  ? '复制 ($count × ${_targets.length} 个图库)'
+                  ? context.l10n.galleryCopySelection(count, _targets.length)
                   : '$_verb ($count)',
             ),
           ),

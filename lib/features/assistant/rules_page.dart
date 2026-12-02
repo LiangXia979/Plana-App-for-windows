@@ -47,6 +47,9 @@ class _RulesPresetPageState extends ConsumerState<RulesPresetPage> {
       onFiles: (files) => _importDropped(context, ref, files),
       child: Scaffold(
         appBar: AppBar(
+          backgroundColor: context.scheme.surface,
+          elevation: 0,
+          scrolledUnderElevation: 0,
           title: Text(context.l10n.rulePresets),
           actions: [
             IconButton(

@@ -1,3 +1,4 @@
+import '../../l10n/l10n.dart';
 import 'dart:io';
 import '../../core/platform/session_history.dart';
 import 'package:path/path.dart' as p;
@@ -20,7 +21,7 @@ Future<List<File>> exportTemporaryArchives(
   bool Function(int done, int total)? onProgress,
 }) => gallery.withFiles(() async {
   if (!await directory.exists()) {
-    throw FileSystemException('单独保存文件夹不存在', directory.path);
+    throw FileSystemException(l10nNow.galleryZipFolderMissing, directory.path);
   }
   await gallery.checkExportDirectory(directory.path);
   final groups = <String, List<ResultImage>>{};
@@ -60,7 +61,7 @@ Future<List<File>> exportTemporaryArchives(
       ).hasMatch(name)) {
         name = '_$name';
       }
-      if (name.isEmpty) name = '画布';
+      if (name.isEmpty) name = l10nNow.canvasSingular;
       final archive = await packImagesZip(
         entry.value,
         store: gallery.permanent,
@@ -80,9 +81,9 @@ Future<List<File>> exportTemporaryArchives(
       if (archive.file == null ||
           archive.failed != 0 ||
           archive.packed != entry.value.length) {
-        throw FileSystemException('画布「$name」打包未完成，临时图片已保留');
+        throw FileSystemException(l10nNow.galleryZipIncomplete(name));
       }
-      final suffix = imageIds == null ? '' : '_精选';
+      final suffix = imageIds == null ? '' : '_${l10nNow.galleryZipSelection}';
       pending.add((stem: '$name${suffix}_$stamp', file: archive.file!));
     }
     if (onProgress?.call(completed, total) == false) {

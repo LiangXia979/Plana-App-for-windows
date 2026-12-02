@@ -77,7 +77,9 @@ class _LoraCardState extends ConsumerState<LoraCard> {
     } else {
       hintSnack(
         context,
-        o.dedup ? 'LoRA「${o.name}」库里已有,已为你收藏' : 'LoRA「${o.name}」已上传好,可在管理器里挂载',
+        o.dedup
+            ? context.l10n.createLoraFavorited(o.name)
+            : context.l10n.createLoraUploaded(o.name),
         icon: Icons.check,
       );
     }
@@ -96,9 +98,18 @@ class _LoraCardState extends ConsumerState<LoraCard> {
     if (job.status != LoraInstallStatus.done || job.lrId == null) {
       // 失败:占位条留在原地标红,别让它默默消失 —— 用户导入时是勾了的,
       // 悄悄不见了他会以为已经生效。停用它,同时保住「移除」入口。
-      notifier.markLoraFailed(placeholder, job.message ?? '下载失败');
+      notifier.markLoraFailed(
+        placeholder,
+        job.message ?? context.l10n.createDownloadFailed,
+      );
       if (mounted) {
-        hintSnack(context, 'LoRA「${job.name}」下载失败:${job.message ?? '未知原因'}');
+        hintSnack(
+          context,
+          context.l10n.createLoraDownloadError(
+            job.name,
+            job.message ?? context.l10n.unknownErrorLabel,
+          ),
+        );
       }
       queue.clearFinished();
       _handling.remove(job.versionId);
@@ -131,13 +142,13 @@ class _LoraCardState extends ConsumerState<LoraCard> {
             // 没转正 = 占位条已经不在了(用户中途移除 / 换了工作区),
             // 只报下载完成,别暗示它已经挂上
             promoted
-                ? 'LoRA「${item.displayName}」已下载,现在可以用了'
-                : 'LoRA「${item.displayName}」已下载,可在管理器里挂载',
+                ? context.l10n.createLoraReady(item.displayName)
+                : context.l10n.createLoraAdd(item.displayName),
           );
         }
       }
     } catch (_) {
-      if (mounted) hintSnack(context, 'LoRA「${job.name}」已下载,请手动挂载');
+      if (mounted) hintSnack(context, context.l10n.createLoraAdd(job.name));
     } finally {
       queue.clearFinished();
       _handling.remove(job.versionId);
@@ -176,8 +187,8 @@ class _LoraCardState extends ConsumerState<LoraCard> {
     final dlTitle = cur != null
         ? 'LoRA · ${cur.name} ${cur.progressText}'
         : upload != null
-        ? 'LoRA · 上传 ${upload.name} ${upload.progressText}'
-        : (installing > 0 ? 'LoRA · 下载排队 $installing' : 'LoRA');
+        ? context.l10n.createLoraUploading(upload.name, upload.progressText)
+        : (installing > 0 ? context.l10n.createLoraQueued(installing) : 'LoRA');
 
     return SectionCard(
       icon: Icons.auto_awesome_outlined,
@@ -211,8 +222,13 @@ class _LoraCardState extends ConsumerState<LoraCard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: InfoNote(
-                '${loras.where((l) => l.pending != null && l.pending!.failed == null).length}'
-                ' 个 LoRA 正在下载,暂时不参与生成,装好会自动接上',
+                context.l10n.createLoraPending(
+                  loras
+                      .where(
+                        (l) => l.pending != null && l.pending!.failed == null,
+                      )
+                      .length,
+                ),
                 icon: Icons.downloading_outlined,
                 color: scheme.primary,
               ),
@@ -440,10 +456,10 @@ class _PendingBadge extends ConsumerWidget {
         .where((j) => j.versionId == pending.versionId)
         .firstOrNull;
     final text = failed != null
-        ? '下载失败'
+        ? context.l10n.createDownloadFailed
         : job == null || job.status == LoraInstallStatus.queued
-        ? '排队中'
-        : '下载中 ${job.progressText}';
+        ? context.l10n.queued
+        : context.l10n.createDownloading(job.progressText);
     final fg = failed != null ? scheme.error : scheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -546,7 +562,7 @@ class _LoraDetail extends ConsumerWidget {
           max: kLoraWeightMax,
           divisions: 40, // step 0.05(对齐 web LoraNumberInput)
           enabled: !locked,
-          caption: locked ? '下载完成后可调(元数据里的值已记下)' : null,
+          caption: locked ? context.l10n.createLoraWaitHint : null,
           onCommit: (v) => notifier.updateLora(lora.name, weight: v),
         ),
         // CLIP 强度:默认跟随权重(开关关着=不发 clip_weight)。开了才独立,

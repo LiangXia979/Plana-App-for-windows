@@ -42,7 +42,7 @@ class MetadataDetailPage extends StatelessWidget {
         actions: [
           if (onReturnToImport != null && meta.raw != null)
             IconButton(
-              tooltip: '复制完整元数据',
+              tooltip: context.l10n.imageImportCopyMetadata,
               onPressed: () => _copy(context, _prettyRaw()),
               icon: const Icon(Icons.copy_all_outlined),
             ),
@@ -76,7 +76,7 @@ class MetadataDetailPage extends StatelessWidget {
                     ),
                   ),
                   icon: const Icon(Icons.download, size: 18),
-                  label: Text(l10nNow.goToImportPanel),
+                  label: Text(context.l10n.goToImportPanel),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(46),
                   ),
@@ -316,12 +316,13 @@ class MetadataDetailPage extends StatelessWidget {
   List<(String, String)> _paramItems(BuildContext context) {
     final m = meta;
     return [
-      if (m.seed.isNotEmpty) ('Seed', m.seed),
-      if (m.steps != null) ('Steps', m.steps!),
-      if (m.scale != null) ('CFG Scale', m.scale!),
-      if (m.sampler != null) ('Sampler', m.sampler!),
-      if (m.noiseSchedule != null) ('Noise Schedule', m.noiseSchedule!),
-      if (m.cfgRescale != null) ('CFG Rescale', m.cfgRescale!),
+      if (m.seed.isNotEmpty) (context.l10n.importSeed, m.seed),
+      if (m.steps != null) (context.l10n.importSteps, m.steps!),
+      if (m.scale != null) (context.l10n.paramCfg, m.scale!),
+      if (m.sampler != null) (context.l10n.importSampler, m.sampler!),
+      if (m.noiseSchedule != null)
+        (context.l10n.importScheduler, m.noiseSchedule!),
+      if (m.cfgRescale != null) (context.l10n.cfgRescale, m.cfgRescale!),
       // 透明背景(V5)。只报,不参与导入 —— 触发它的 tag 本来就在提示词里。
       if (m.transparentBackground != null)
         (

@@ -537,40 +537,52 @@ class _AppShellState extends ConsumerState<AppShell> {
                               for (final tab in tabs)
                                 Padding(
                                   padding: const EdgeInsets.only(right: 5),
-                                  child: TextButton.icon(
-                                    key: ValueKey('desktop-nav-$tab'),
-                                    onPressed: () {
-                                      if (tab == kTabGallery) {
-                                        openDesktopGallery(ref);
-                                      } else {
-                                        ref
-                                            .read(shellIndexProvider.notifier)
-                                            .select(tab);
+                                  child: Listener(
+                                    onPointerDown: (event) {
+                                      if (event.buttons == 1) {
+                                        SessionHistory.current?.pointerTab(
+                                          shellTabName(index),
+                                          shellTabName(tab),
+                                        );
                                       }
-                                      if (tab == kTabCreate) _onEnterCreate();
                                     },
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(0, 40),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 10,
+                                    child: TextButton.icon(
+                                      key: ValueKey('desktop-nav-$tab'),
+                                      onPressed: () {
+                                        if (tab == kTabGallery) {
+                                          openDesktopGallery(ref);
+                                        } else {
+                                          ref
+                                              .read(shellIndexProvider.notifier)
+                                              .select(tab);
+                                        }
+                                        if (tab == kTabCreate) _onEnterCreate();
+                                      },
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(0, 40),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 10,
+                                        ),
+                                        visualDensity: VisualDensity.standard,
+                                        backgroundColor: index == tab
+                                            ? context.scheme.primaryContainer
+                                            : null,
+                                        foregroundColor: index == tab
+                                            ? context.scheme.primary
+                                            : context.scheme.onSurfaceVariant,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
                                       ),
-                                      visualDensity: VisualDensity.standard,
-                                      backgroundColor: index == tab
-                                          ? context.scheme.primaryContainer
-                                          : null,
-                                      foregroundColor: index == tab
-                                          ? context.scheme.primary
-                                          : context.scheme.onSurfaceVariant,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
+                                      icon: Icon(icons[tab], size: 20),
+                                      label: Text(
+                                        labels[tab],
+                                        maxLines: 1,
+                                        softWrap: false,
                                       ),
-                                    ),
-                                    icon: Icon(icons[tab], size: 20),
-                                    label: Text(
-                                      labels[tab],
-                                      maxLines: 1,
-                                      softWrap: false,
                                     ),
                                   ),
                                 ),

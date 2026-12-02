@@ -11,6 +11,7 @@ class DesktopWelcomeLayout extends StatelessWidget {
     super.key,
     required this.index,
     required this.pages,
+    required this.extended,
     required this.onStepSelected,
     required this.onNext,
     required this.nextLabel,
@@ -22,6 +23,7 @@ class DesktopWelcomeLayout extends StatelessWidget {
 
   final int index;
   final List<Widget> pages;
+  final bool extended;
   final ValueChanged<int> onStepSelected;
   final VoidCallback? onNext;
   final String nextLabel;
@@ -38,7 +40,7 @@ class DesktopWelcomeLayout extends StatelessWidget {
       (l.guideWelcome, l.guideWelcomeSub),
       (l.guideAppearance, l.guideAppearanceSub),
       (l.guideGeneration, l.guideAccessSub),
-      (l.guideBotStep, l.guideBotSub),
+      if (extended) (l.guideBotStep, l.guideBotSub),
       (l.guideStorage, l.guideStorageSub),
       (l.guideFinish, l.guideFinishSub),
     ];

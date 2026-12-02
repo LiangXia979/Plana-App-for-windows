@@ -25,7 +25,7 @@ class ShellIndexNotifier extends Notifier<int> {
     if (i == state) return;
     final tab = shellTabName(i);
     RuntimeDiagnostics.current?.event('tab-selected', tab);
-    SessionHistory.current?.requestTab(tab);
+    SessionHistory.current?.requestTab(tab, from: shellTabName(state));
     state = i;
   }
 }

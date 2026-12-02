@@ -66,7 +66,7 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
           .read(generateProvider.notifier)
           .addCharRef(image: bytes, name: f.baseName, imageHash: hash);
     }
-    if (lastId == null) return;
+    if (lastId == null || lastId.isEmpty) return;
     _mutexHint(previous); // 整批只提示一次
     setState(() => _selectedId = lastId);
   }
@@ -108,8 +108,20 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
     final state = ref.watch(generateProvider);
     final notifier = ref.read(generateProvider.notifier);
     final scheme = context.scheme;
+    if (state.preciseRefsPausedByInpaint) {
+      return SectionCard(
+        icon: Icons.face_retouching_natural,
+        title: context.l10n.preciseReference,
+        reorderIndex: widget.reorderIndex,
+        muted: true,
+        expanded: true,
+        body: InfoNote(
+          context.l10n.v5ReferenceInpaint,
+          icon: Icons.info_outline,
+        ),
+      );
+    }
     final refs = state.charRefs;
-    final v5 = isNai5Model(state.params.model);
     // 无内容时恒收起;头部「+」导入后(addCharRef 会 openPanel)自动展开。
     final expanded =
         state.openPanels.contains(Panel.charRef) && refs.isNotEmpty;
@@ -150,10 +162,6 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (v5 && state.inpaint != null) ...[
-            InfoNote(context.l10n.v5ReferenceInpaint, icon: Icons.info_outline),
-            const SizedBox(height: 12),
-          ],
           ReferenceStrip(
             previewTitle: context.l10n.preciseReference,
             items: [

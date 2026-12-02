@@ -20,13 +20,17 @@
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。
-当前 Windows 版本为 **1.2.5-windows.66（构建 86）**。提供中文安装包、便携 ZIP、更新说明和 SHA-256 校验清单。[本版发布页](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
+当前源码为 **1.2.5-windows.67（构建 87，测试中）**。最近公开发布的版本为 **windows.66（构建 86）**，提供中文安装包、便携 ZIP 和 SHA-256 校验清单。[windows.66 下载](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
 - Android 原版介绍与下载请前往[上游仓库](https://github.com/mc5024/Plana-App)。
 
-## 本次更新 · windows.66
+## windows.67 测试版
+
+图片元数据工具支持多套命名导出模板。助手可以标注个人或团队工作区与订阅档位，窄侧栏可直接用滚轮浏览选项。Windows 诊断报告也增加了退出监测状态与最后的详细日志事件。[测试版更新说明](CHANGELOG.md)
+
+## windows.66 更新
 
 1. Google 云端硬盘支持合并手机与电脑的灵感、Vibe，以及可选的加密备份和离线恢复。备份与恢复弹窗可按分类查看条数、大小和覆盖范围。
 2. 四款 NAI 模型各自记住提示词预设。快捷灵感支持跨分类挑选，提示词可按需自动成块，权重面板可固定到侧栏。

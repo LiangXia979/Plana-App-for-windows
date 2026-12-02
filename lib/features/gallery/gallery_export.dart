@@ -6,6 +6,7 @@ import 'package:archive/archive.dart' show getCrc32;
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../../l10n/l10n.dart';
 import 'desktop_image_save.dart';
 import 'gallery_store.dart';
 import 'models.dart';
@@ -19,7 +20,7 @@ class GalleryExportCanceled implements Exception {
   const GalleryExportCanceled();
 
   @override
-  String toString() => '已停止导出';
+  String toString() => l10nNow.galleryExportStopped;
 }
 
 class GalleryExportOptions {
@@ -101,7 +102,11 @@ Future<GalleryExportPlan> prepareGalleryExport({
 }) async {
   _checkCanceled(canceled);
   if (options.directory.trim().isEmpty) {
-    throw ArgumentError.value(options.directory, 'directory', '请选择导出文件夹');
+    throw ArgumentError.value(
+      options.directory,
+      'directory',
+      l10nNow.galleryExportChooseDirectory,
+    );
   }
   final scope = <String, ResultImage>{};
   for (final image in albumImages) {
@@ -211,7 +216,7 @@ Future<GalleryExportReport> exportGalleryImages(
       if (directoryError != null) throw StateError(directoryError);
       final bytes = image.bytes ?? await store.readImage(image.id);
       if (bytes == null || bytes.isEmpty) {
-        throw StateError('图片原文件缺失或为空');
+        throw StateError(l10nNow.galleryExportMissingImage);
       }
       final file = await saveDesktopImage(
         directory: plan.directory,
@@ -224,7 +229,7 @@ Future<GalleryExportReport> exportGalleryImages(
       if (!await file.exists() ||
           await file.openRead().fold<int>(0, (n, bytes) => n + bytes.length) ==
               0) {
-        throw StateError('导出文件未通过写入验证');
+        throw StateError(l10nNow.galleryExportWriteFailed);
       }
       savedIds.add(image.id);
       savedPaths[image.id] = file.path;
@@ -258,24 +263,33 @@ Future<GalleryExportReport> exportGalleryImages(
 Future<void> _ensureOutputDirectory(GalleryExportPlan plan) async {
   final base = Directory(p.normalize(p.absolute(plan.options.directory)));
   if (!await base.exists()) {
-    throw FileSystemException('导出文件夹不存在，请重新选择', base.path);
+    throw FileSystemException(l10nNow.galleryExportMissingDirectory, base.path);
   }
   if (plan.options.folder == GalleryExportFolder.none) return;
   if (!p.isWithin(base.path, plan.directory) ||
       p.dirname(plan.directory) != base.path) {
-    throw FileSystemException('导出子文件夹必须位于所选文件夹内', plan.directory);
+    throw FileSystemException(
+      l10nNow.galleryExportOutsideDirectory,
+      plan.directory,
+    );
   }
   final child = Directory(plan.directory);
   final resolvedBase = await base.resolveSymbolicLinks();
   if (await child.exists()) {
     if (!p.isWithin(resolvedBase, await child.resolveSymbolicLinks())) {
-      throw FileSystemException('导出子文件夹指向所选文件夹以外', child.path);
+      throw FileSystemException(
+        l10nNow.galleryExportOutsideDirectory,
+        child.path,
+      );
     }
   } else {
     await child.create();
   }
   if (!p.isWithin(resolvedBase, await child.resolveSymbolicLinks())) {
-    throw FileSystemException('导出子文件夹指向所选文件夹以外', child.path);
+    throw FileSystemException(
+      l10nNow.galleryExportOutsideDirectory,
+      child.path,
+    );
   }
 }
 

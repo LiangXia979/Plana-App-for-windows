@@ -61,8 +61,8 @@ Future<NaiUpscaleResult> _upscaleNai(
   Uint8List out;
   if (mode == AuthMode.bot) {
     final session = await ref.read(botSessionProvider.future);
-    if (session == null) throw Exception('未登录(bot 会话缺失)');
-    onStage?.call('提交后端…');
+    if (session == null) throw Exception(l10nNow.createUpscaleSessionMissing);
+    onStage?.call(l10nNow.createSubmittingToBackend);
     final r = await ref
         .read(backendClientProvider)
         .upscale(
@@ -77,7 +77,9 @@ Future<NaiUpscaleResult> _upscaleNai(
         );
     final img = r.image;
     if (!r.success || img == null || img.isEmpty) {
-      throw Exception(r.message.isNotEmpty ? r.message : 'NAI 超分失败');
+      throw Exception(
+        r.message.isNotEmpty ? r.message : l10nNow.createNaiUpscaleFailed,
+      );
     }
     onStage?.call(l10nNow.receivingResult);
     out = img;

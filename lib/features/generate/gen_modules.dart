@@ -274,7 +274,9 @@ GenerateState stripHiddenModules(GenerateState s, GenModuleSettings ms) {
   if (!on(GenModule.vibe) && out.vibes.isNotEmpty) {
     out = out.copyWith(vibes: const []);
   }
-  if ((!on(GenModule.charRef) || out.params.isNaiMedium) &&
+  if ((!on(GenModule.charRef) ||
+          out.params.isNaiMedium ||
+          out.preciseRefsPausedByInpaint) &&
       out.charRefs.isNotEmpty) {
     out = out.copyWith(charRefs: const []);
   }
@@ -284,7 +286,7 @@ GenerateState stripHiddenModules(GenerateState s, GenModuleSettings ms) {
     if (out.img2img != null) out = out.copyWith(img2img: null);
     if (out.inpaint != null) out = out.copyWith(inpaint: null);
   }
-  out = withoutInpaintVibes(out);
+  out = withoutInpaintReferences(out);
   // LoRA 挂载列表两个父类共用一份,但启用位分两个 key —— 按当前模型那个判。
   if (!on(loraModuleOf(model)) && out.loras.isNotEmpty) {
     out = out.copyWith(loras: const []);
@@ -316,10 +318,14 @@ GenerateState stripHiddenModules(GenerateState s, GenModuleSettings ms) {
   return out;
 }
 
-/// 重绘不带 Vibe(同官方:V4 / V4.5 的重绘不收 Vibe,V5 本来没有)。
-/// 画布里的 Vibe 原样留着,去掉遮罩就照常发。
-GenerateState withoutInpaintVibes(GenerateState s) =>
-    s.inpaint != null && s.vibes.isNotEmpty ? s.copyWith(vibes: const []) : s;
+/// Strip incompatible references from a submitted job. The canvas retains
+/// its selections so clearing the mask restores the previous configuration.
+GenerateState withoutInpaintReferences(GenerateState s) {
+  if (s.inpaint == null) return s;
+  final dropRefs = s.preciseRefsPausedByInpaint && s.charRefs.isNotEmpty;
+  if (s.vibes.isEmpty && !dropRefs) return s;
+  return s.copyWith(vibes: const [], charRefs: dropRefs ? const [] : null);
+}
 
 /// 把快照适配到**另一个模型**:只按型号能力剥,不看用户的模块显隐。
 ///

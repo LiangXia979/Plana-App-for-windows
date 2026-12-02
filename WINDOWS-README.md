@@ -1,6 +1,6 @@
 # Plana app for windows
 
-版本 **1.2.5-windows.66（构建 86）**。基于 Flutter 和原版浅蓝主题，提供 Windows 桌面工作台与图库优化。
+当前源码为 **1.2.5-windows.67（构建 87，测试中）**。公开下载仍提供 windows.66（构建 86）。[测试版更新说明](CHANGELOG.md) · [windows.66 下载](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
 
 ## windows.66 更新
 

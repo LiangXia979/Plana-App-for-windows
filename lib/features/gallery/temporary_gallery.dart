@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/store/atomic_file.dart';
 import '../../core/store/blob_store.dart';
+import '../../l10n/l10n.dart';
 import 'gallery_store.dart';
 import 'models.dart';
 
@@ -180,7 +181,7 @@ class TemporaryGallery extends ChangeNotifier {
     final managed = p.normalize(await root.resolveSymbolicLinks());
     final chosen = p.normalize(await directory.resolveSymbolicLinks());
     if (p.equals(managed, chosen) || p.isWithin(managed, chosen)) {
-      throw StateError('请选择临时图库以外的保存位置');
+      throw StateError(l10nNow.galleryExportOutsideTemporary);
     }
   }
 

@@ -66,7 +66,10 @@ class _KreaStyleRefCardState extends ConsumerState<KreaStyleRefCard> {
     }
     if (!mounted || left()) return;
     if (dropped > 0) {
-      hintSnack(context, '最多 $kMaxKreaStyleRefs 张参考图,已忽略 $dropped 张');
+      hintSnack(
+        context,
+        context.l10n.createRefLimitDropped(kMaxKreaStyleRefs, dropped),
+      );
     }
     if (lastId != null) setState(() => _selectedId = lastId);
   }
@@ -118,10 +121,15 @@ class _KreaStyleRefCardState extends ConsumerState<KreaStyleRefCard> {
       actions: [
         RoundIconBtn(
           Icons.add,
-          tooltip: full ? '已达上限 $kMaxKreaStyleRefs 张,请先移除一张' : '导入风格参考图',
+          tooltip: full
+              ? context.l10n.createRefLimit(kMaxKreaStyleRefs)
+              : context.l10n.createImportStyleRef,
           color: full ? scheme.outline : scheme.primary,
           onTap: full
-              ? () => hintSnack(context, '最多 $kMaxKreaStyleRefs 张参考图,请先移除一张')
+              ? () => hintSnack(
+                  context,
+                  context.l10n.createRefLimit(kMaxKreaStyleRefs),
+                )
               : _onAdd,
         ),
       ],
@@ -138,9 +146,9 @@ class _KreaStyleRefCardState extends ConsumerState<KreaStyleRefCard> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Expanded(
+                Expanded(
                   child: InfoNote(
-                    '官方风格参考 LoRA 基于 Turbo 档训练,Raw 档下画面易涂抹、透视塌陷。',
+                    context.l10n.createStyleRefTurbo,
                     icon: Icons.warning_amber_rounded,
                   ),
                 ),
@@ -208,10 +216,7 @@ class _KreaStyleRefCardState extends ConsumerState<KreaStyleRefCard> {
           // 多图的代价:实测 2 张起,参考图里的「物体」会被一并搬进画面
           if (activeCount >= 2) ...[
             const SizedBox(height: 12),
-            const InfoNote(
-              '同时启用多张时,参考图中的物体可能被一并带入画面。'
-              '想要纯粹的画风迁移,建议只启用 1 张。',
-            ),
+            InfoNote(context.l10n.createOneStyleHint),
           ],
         ],
       ),

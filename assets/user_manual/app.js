@@ -5,7 +5,47 @@
 (function initPlanaManualApp() {
   'use strict';
 
-  const DATA = window.PLANA_MANUAL_DATA;
+  const extended = new URLSearchParams(location.search).get('extended') === '1';
+  const visiblePage = (page) => extended || page.id !== 'extended-access';
+  const source = window.PLANA_MANUAL_DATA;
+  // Older edited pages can contain verbatim copies of the shipped guide.
+  // Match only those original sentences and preserve the reader's own writing.
+  const originalPages = new Map();
+  const standardCopy = new Map();
+  function collectCopy(node, copy) {
+    if (!node || typeof node !== 'object') return;
+    for (const field of ['text', 'title', 'summary']) {
+      const alternate = 'direct' + field[0].toUpperCase() + field.slice(1);
+      if (alternate in node) copy.set(node[field], node[alternate]);
+    }
+    for (const [index, text] of Object.entries(node.directItems || {})) {
+      copy.set(node.items[index], text);
+    }
+    for (const child of Object.values(node)) collectCopy(child, copy);
+  }
+  function copyForReader(node, copy) {
+    if (typeof node === 'string') return copy?.has(node) ? copy.get(node) : node;
+    if (Array.isArray(node)) return node.map((v) => copyForReader(v, copy)).filter((v) => v !== null);
+    if (!node || typeof node !== 'object') return node;
+    return Object.fromEntries(Object.entries(node)
+      .filter(([key]) => !['directText', 'directTitle', 'directSummary', 'directItems'].includes(key))
+      .map(([key, value]) => [key, copyForReader(value, copy)]));
+  }
+  function displayPage(page) {
+    const original = copyForReader(page);
+    originalPages.set(page.id, original);
+    return extended ? original : copyForReader(original, standardCopy.get(page.id));
+  }
+  for (const section of source.sections) {
+    for (const page of section.pages) {
+      const copy = new Map();
+      collectCopy(page, copy);
+      if (copy.size) standardCopy.set(page.id, copy);
+    }
+  }
+  const DATA = { ...source, sections: source.sections.map((section) => ({
+    ...section, pages: section.pages.filter(visiblePage).map(displayPage),
+  })) };
   const flatPages = [];
   const pageById = new Map();
   const sectionByPageId = new Map();
@@ -243,11 +283,11 @@
       const routes = {
         local: {
           nodes: ['Plana', '本机代理 (127.0.0.1:7897)', 'NovelAI'],
-          note: '适用所有联网请求（NovelAI、Bot 后端、AI 助手与资源下载）；开启本机代理时建议关闭云端转发。',
+          note: '适用所有联网请求（NovelAI、AI 助手与资源下载）；开启本机代理时建议关闭云端转发。',
         },
         relay: {
           nodes: ['Plana', 'Plana 云端转发', 'NovelAI'],
-          note: '仅作用于官方 NovelAI 接口，不经过 Clash，也不影响第三方接口与 Bot 后端。',
+          note: '仅作用于官方 NovelAI 接口，不经过 Clash，第三方接口沿用自己的地址。',
         },
         direct: {
           nodes: ['Plana', '直连 / 系统 TUN', 'NovelAI'],
@@ -601,7 +641,7 @@
       else if (b.type === 'callout') lines.push(`> **${b.title}**：${b.text}`, '');
       else if (b.type === 'image' || b.type === 'video') {
         const label = b.caption || (b.type === 'video' ? '视频' : '图片');
-        lines.push((b.type === 'image' ? '!' : '') + '[' + label + '](media/' + b.file + ')', '');
+        lines.push((b.type === 'image' ? '!' : '') + '[' + label + '](' + ManualAuthor.mediaPath(b) + ')', '');
       } else if (b.type === 'cards') {
         for (const item of b.items) {
           const dest = cardDestination(item);
@@ -879,16 +919,28 @@
   if (new URLSearchParams(location.search).get('theme') === 'dark') el.html.dataset.theme = 'dark';
 
   function applyLocalPage(page) {
+    if (!visiblePage(page)) return;
     const section = sectionByPageId.get(page.id) || DATA.sections.find((s) => s.id === page.section);
     if (!section) return;
     const index = section.pages.findIndex((p) => p.id === page.id);
-    if (index >= 0) section.pages[index] = page;
-    else section.pages.push(page);
+    const visible = displayPage(page);
+    if (index >= 0) section.pages[index] = visible;
+    else section.pages.push(visible);
   }
   ManualAuthor.init({
     current: () => ({ page: pageById.get(state.currentPageId), section: sectionByPageId.get(state.currentPageId) }),
     pages: () => flatPages.map((item) => item.page),
     cardDestination,
+    prepareSave(draft) {
+      if (extended || !standardCopy.has(draft.id)) return draft;
+      const previous = pageById.get(draft.id);
+      const original = originalPages.get(draft.id);
+      const blocks = new Map(previous.blocks.map((block, i) => [JSON.stringify(block), original.blocks[i]]));
+      return { ...draft,
+        summary: draft.summary === previous.summary ? original.summary : draft.summary,
+        blocks: draft.blocks.map((block) => blocks.get(JSON.stringify(block)) ?? block),
+      };
+    },
     savePage(page) { applyLocalPage(page); indexPages(); navigateToPage(page.id); },
     toast: showToast,
   }).then((local) => {

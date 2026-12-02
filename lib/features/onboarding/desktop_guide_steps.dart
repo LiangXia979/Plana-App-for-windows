@@ -431,10 +431,11 @@ class _GuideSummary extends ConsumerWidget {
                       '$appearance · ${themeColorName(l, theme.floatAccent?.key ?? theme.seed.key, theme.floatAccent?.label ?? theme.seed.label, floating: theme.float)}',
                     ),
                     (l.guideGeneration, connection),
-                    (
-                      l.desktopExtensions,
-                      authorized ? l.desktopAuthorized : l.guideNoBot,
-                    ),
+                    if (ref.watch(extendedAccessProvider))
+                      (
+                        l.desktopExtensions,
+                        authorized ? l.desktopAuthorized : l.guideNoBot,
+                      ),
                     (
                       l.guideSaveFormat,
                       "$folder · ${format == SaveFormat.webp ? 'WebP' : format.name.toUpperCase()}",

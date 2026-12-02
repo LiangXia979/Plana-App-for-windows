@@ -16,6 +16,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../core/ui/desktop_text_selection.dart';
 import '../../generate/char_position.dart' show positionChipLabel;
 import '../../generate/widgets/common.dart' show dropFocusSoon;
@@ -152,6 +153,7 @@ class _ProposalSheet extends StatelessWidget {
           ),
         ),
         IconButton(
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.close, size: 20),
           style: IconButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
@@ -203,12 +205,24 @@ class ProposalDetails extends StatelessWidget {
             ),
           ),
         if (added.isNotEmpty)
-          ..._diffGroup(context, '新增', added, words.added, diffAddColor),
+          ..._diffGroup(
+            context,
+            context.l10n.proposalAddedCount(added.length),
+            added,
+            words.added,
+            diffAddColor,
+          ),
         if (added.isNotEmpty && removed.isNotEmpty) const SizedBox(height: 18),
         if (removed.isNotEmpty)
-          ..._diffGroup(context, '移除', removed, words.removed, diffDelColor),
+          ..._diffGroup(
+            context,
+            context.l10n.proposalRemovedCount(removed.length),
+            removed,
+            words.removed,
+            diffDelColor,
+          ),
         const SizedBox(height: 22),
-        _label(context, scheme, '完整提示词'),
+        _label(context, scheme, context.l10n.fullPrompt),
         const SizedBox(height: 8),
         _fullPrompt(context, scheme),
         for (final c in characters) ...[
@@ -222,7 +236,7 @@ class ProposalDetails extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SelectableText(
-            c.positive.trim().isEmpty ? '(空)' : c.positive,
+            c.positive.trim().isEmpty ? context.l10n.emptyParen : c.positive,
             contextMenuBuilder: DesktopTextSelection.contextMenu,
             style: context.texts.bodyMedium!.copyWith(
               color: scheme.onSurfaceVariant,
@@ -252,7 +266,7 @@ class ProposalDetails extends StatelessWidget {
     ];
     return [
       Text(
-        '$label ${units.length}',
+        label,
         style: context.texts.labelMedium!.copyWith(
           color: c,
           fontWeight: FontWeight.w700,

@@ -63,6 +63,7 @@ final vibeEncodeFeeProvider = FutureProvider.autoDispose.family<int, String>((
 /// - **无原图的纯编码 Vibe**:用文件自带的 `encodedByModel`,不发编码请求
 /// - 缺内容哈希(理论上不该发生):查不了缓存,不臆测收费
 String vibeEncodeFeeKey(GenerateState s) {
+  if (!vibeSupportsModel(s.params.model)) return '';
   final rows = <String>[];
   for (final v in s.vibes) {
     if (!v.enabled || v.image == null) continue;

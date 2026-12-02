@@ -1,6 +1,7 @@
 import '../../core/ui/theme_swatches.dart';
 import '../../core/ui/settings_scaffold.dart';
 import '../../l10n/l10n.dart';
+import '../../core/auth/extended_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ class AppearancePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ts = ref.watch(themeSettingsProvider);
     final desktop = ref.watch(desktopModeProvider);
+    final extended = ref.watch(extendedAccessProvider);
     final hasExternalLibraries =
         desktop && ref.watch(ocSourcesProvider).value?.isNotEmpty == true;
     final notifier = ref.read(themeSettingsProvider.notifier);
@@ -540,29 +542,32 @@ class AppearancePage extends ConsumerWidget {
                     ),
                   ),
                 ),
-                SettingsRowTextTheme(
-                  child: ListTile(
-                    key: const ValueKey('appearance-public-blocklist'),
-                    leading: const Icon(Icons.block_outlined),
-                    title: Text(
-                      hasExternalLibraries
-                          ? context.l10n.inspirationLibraryBlocklist
-                          : context.l10n.publicLibraryBlocklist,
-                    ),
-                    subtitle: Text(
-                      hasExternalLibraries
-                          ? context.l10n.inspirationLibraryBlocklistHint
-                          : context.l10n.publicLibraryBlocklistHint,
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () =>
-                        Navigator.of(context, rootNavigator: true).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => const InspirationPage.blocklist(),
+                if (extended || hasExternalLibraries)
+                  SettingsRowTextTheme(
+                    child: ListTile(
+                      key: const ValueKey('appearance-public-blocklist'),
+                      leading: const Icon(Icons.block_outlined),
+                      title: Text(
+                        hasExternalLibraries
+                            ? context.l10n.inspirationLibraryBlocklist
+                            : context.l10n.publicLibraryBlocklist,
+                      ),
+                      subtitle: extended
+                          ? Text(
+                              hasExternalLibraries
+                                  ? context.l10n.inspirationLibraryBlocklistHint
+                                  : context.l10n.publicLibraryBlocklistHint,
+                            )
+                          : null,
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          Navigator.of(context, rootNavigator: true).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const InspirationPage.blocklist(),
+                            ),
                           ),
-                        ),
+                    ),
                   ),
-                ),
               ],
             ),
           ],

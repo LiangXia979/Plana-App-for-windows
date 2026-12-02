@@ -1015,51 +1015,67 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                                   ),
                                 ),
                                 Padding(
-                                  padding: const EdgeInsets.only(right: 36),
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    heightFactor: 1,
-                                    child: PromptInlineName(
-                                      identifier: 'prompt-section-name-${s.id}',
-                                      identity: (canvasId, s.id),
-                                      reorderIndex: index,
-                                      name: promptSectionName(context.l10n, s),
-                                      fallbackName: fallbackName,
-                                      onSelect: selecting ? onToggle : null,
-                                      labelMaxWidth: 120,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      style: context.texts.labelMedium!
-                                          .copyWith(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700,
-                                            color: s.enabled
-                                                ? scheme.onSurface
-                                                : scheme.outline,
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 4,
+                                      runSpacing: 2,
+                                      children: [
+                                        PromptInlineName(
+                                          identifier:
+                                              'prompt-section-name-${s.id}',
+                                          identity: (canvasId, s.id),
+                                          reorderIndex: index,
+                                          name: promptSectionName(
+                                            context.l10n,
+                                            s,
                                           ),
-                                      onRename: (name) =>
-                                          canvases.updatePrompts(canvasId, (p) {
-                                            final rows = withMainRow(
-                                              p.sections,
-                                              p.prompt,
-                                            );
-                                            if (!rows.any(
-                                              (row) => row.id == s.id,
-                                            )) {
-                                              return p;
-                                            }
-                                            return p.copyWith(
-                                              sections: normalizeSections([
-                                                for (final row in rows)
-                                                  if (row.id == s.id)
-                                                    row.copyWith(name: name)
-                                                  else
-                                                    row,
-                                              ]),
-                                            );
-                                          }),
+                                          fallbackName: fallbackName,
+                                          onSelect: selecting ? onToggle : null,
+                                          labelMaxWidth: 120,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          style: context.texts.labelMedium!
+                                              .copyWith(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w700,
+                                                color: s.enabled
+                                                    ? scheme.onSurface
+                                                    : scheme.outline,
+                                              ),
+                                          onRename: (name) => canvases
+                                              .updatePrompts(canvasId, (p) {
+                                                final rows = withMainRow(
+                                                  p.sections,
+                                                  p.prompt,
+                                                );
+                                                if (!rows.any(
+                                                  (row) => row.id == s.id,
+                                                )) {
+                                                  return p;
+                                                }
+                                                return p.copyWith(
+                                                  sections: normalizeSections([
+                                                    for (final row in rows)
+                                                      if (row.id == s.id)
+                                                        row.copyWith(name: name)
+                                                      else
+                                                        row,
+                                                  ]),
+                                                );
+                                              }),
+                                        ),
+                                        if (!s.enabled)
+                                          const IgnorePointer(
+                                            child: _SectionDisabledBadge(),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -1067,13 +1083,17 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                             ),
                           ),
                         ),
-                        if (!s.enabled) const _SectionDisabledBadge(),
                         if (!selecting) ...[
                           PromptFullscreenButton(
                             key: ValueKey('prompt-fullscreen-${s.id}'),
                             sectionId: s.isMain ? null : s.id,
                           ),
                           IconButton(
+                            constraints: const BoxConstraints.tightFor(
+                              width: 28,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
                             tooltip: s.enabled
                                 ? context.l10n.disableSection
                                 : context.l10n.enableSection,
@@ -1090,6 +1110,11 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                             ),
                           ),
                           IconButton(
+                            constraints: const BoxConstraints.tightFor(
+                              width: 28,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
                             tooltip: context.l10n.deleteSection,
                             onPressed: () => _remove(context, ref),
                             icon: Icon(

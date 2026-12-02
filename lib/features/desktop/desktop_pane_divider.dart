@@ -1,3 +1,4 @@
+import '../../l10n/l10n.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -46,7 +47,7 @@ class _DesktopPaneDividerState extends State<DesktopPaneDivider> {
     final scheme = Theme.of(context).colorScheme;
     final active = _hovered || _dragging;
     final horizontal = widget.axis == Axis.horizontal;
-    final dimension = horizontal ? '宽度' : '高度';
+    final dimension = horizontal ? context.l10n.width : context.l10n.height;
     double along(Offset offset) => horizontal ? offset.dx : offset.dy;
     void start(DragStartDetails details) {
       _startPosition = along(details.globalPosition);
@@ -62,7 +63,7 @@ class _DesktopPaneDividerState extends State<DesktopPaneDivider> {
 
     return Semantics(
       label: '${widget.label}$dimension',
-      value: '${widget.paneWidth.round()} 像素',
+      value: context.l10n.createPixelCount(widget.paneWidth.round()),
       child: MouseRegion(
         cursor: horizontal
             ? SystemMouseCursors.resizeColumn
@@ -70,7 +71,7 @@ class _DesktopPaneDividerState extends State<DesktopPaneDivider> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: Tooltip(
-          message: '拖动调整${widget.label}$dimension，双击恢复默认',
+          message: context.l10n.createResizePane(widget.label, dimension),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             dragStartBehavior: DragStartBehavior.down,

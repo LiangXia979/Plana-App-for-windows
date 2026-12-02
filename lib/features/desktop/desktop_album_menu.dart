@@ -83,7 +83,11 @@ class DesktopAlbumMenuController {
             child: ListTile(
               enabled: canDelete,
               leading: const Icon(Icons.delete_outline),
-              title: Text(albumId == null ? '清空全部作品' : '删除'),
+              title: Text(
+                albumId == null
+                    ? context.l10n.galleryExportClearAll
+                    : context.l10n.delete,
+              ),
               iconColor: canDelete ? context.scheme.error : null,
               textColor: canDelete ? context.scheme.error : null,
               contentPadding: EdgeInsets.zero,
@@ -132,10 +136,8 @@ class DesktopAlbumMenuController {
       final confirmed = await confirmDialog(
         context,
         title: l10nNow.desktopClearAllImages,
-        message:
-            '将删除全部 ${ids.length} 张作品及其历史参数，移除它们在各图库中的归属。'
-            '“全部作品”和其他图库容器会保留，已导出的文件不受影响。此操作不可恢复。',
-        confirmLabel: '清空全部作品',
+        message: context.l10n.galleryClearAllBody(ids.length),
+        confirmLabel: context.l10n.galleryExportClearAll,
       );
       if (!confirmed || !context.mounted) return;
       if (hasGeneration()) {
@@ -154,8 +156,8 @@ class DesktopAlbumMenuController {
       hintSnack(
         context,
         failed == 0
-            ? '已删除 ${deleted.length} 张作品，图库已保留'
-            : '已删除 ${deleted.length} 张作品；$failed 张未能删除，仍保留在图库中',
+            ? context.l10n.galleryClearedCount(deleted.length)
+            : context.l10n.galleryClearFailed(deleted.length, failed),
         icon: failed == 0 ? Icons.check_circle_outline : Icons.error_outline,
       );
       return;
@@ -169,33 +171,38 @@ class DesktopAlbumMenuController {
     );
     final confirmed = await confirmDialog(
       context,
-      title: '删除「${albums.name(albumId)}」？',
+      title: context.l10n.deleteAlbumQ(albums.name(albumId, context.l10n)),
       message: [
-        '是否删除这个图库（包含 ${plan.imageIds.length} 张图片）？',
+        context.l10n.galleryDeleteContents(plan.imageIds.length),
         if (plan.exclusiveIds.isNotEmpty)
-          '将一并删除仅在此图库中的 ${plan.exclusiveIds.length} 张图片，并从全部作品中移除。',
+          context.l10n.galleryDeleteExclusive(plan.exclusiveIds.length),
         if (plan.sharedIds.isNotEmpty)
-          '${plan.sharedIds.length} 张图片也属于其他图库，将保留这些图片。',
-        if (plan.imageIds.isEmpty) '图库里没有图片，将只删除这个空图库。',
-        '此操作不可恢复。',
+          context.l10n.galleryKeepShared(plan.sharedIds.length),
+        if (plan.imageIds.isEmpty) context.l10n.galleryDeleteEmpty,
+        context.l10n.cantUndoShort,
       ].join('\n\n'),
-      confirmLabel: '删除图库',
+      confirmLabel: context.l10n.desktopDeleteGallery,
     );
     if (!confirmed || !context.mounted) return;
     final result = await deleteGalleryAlbum(container, plan);
     if (!context.mounted) return;
     if (!result.albumDeleted) {
       final reason = switch (result.status) {
-        AlbumDeletionStatus.generationPending => '图库有生成任务，已保留图库',
-        AlbumDeletionStatus.contentsChanged => '图库内容或归属已变化，已保留图库，请重新操作',
-        AlbumDeletionStatus.filesRemain => '部分图片未能删除，已保留图片和图库，请稍后重试',
+        AlbumDeletionStatus.generationPending => context.l10n.galleryDeleteBusy,
+        AlbumDeletionStatus.contentsChanged =>
+          context.l10n.galleryDeleteChanged,
+        AlbumDeletionStatus.filesRemain =>
+          context.l10n.galleryDeleteFilesRemain,
         AlbumDeletionStatus.deleted => '',
       };
       hintSnack(
         context,
         result.deletedIds.isEmpty
             ? reason
-            : '已删除 ${result.deletedIds.length} 张图片；$reason',
+            : context.l10n.galleryDeletedReason(
+                result.deletedIds.length,
+                reason,
+              ),
         icon: Icons.error_outline,
       );
       return;
@@ -208,8 +215,12 @@ class DesktopAlbumMenuController {
     }
     hintSnack(
       context,
-      '已删除图库及 ${result.deletedIds.length} 张图片'
-      '${plan.sharedIds.isEmpty ? '' : '；${plan.sharedIds.length} 张其他图库共用的图片已保留'}',
+      plan.sharedIds.isEmpty
+          ? context.l10n.galleryDeletedWithImages(result.deletedIds.length)
+          : context.l10n.galleryDeletedWithShared(
+              result.deletedIds.length,
+              plan.sharedIds.length,
+            ),
     );
   }
 }

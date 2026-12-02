@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/auth/extended_access.dart';
 import 'package:file_picker/file_picker.dart';
 import '../desktop/desktop_gallery_page.dart' show setDesktopCanvasGalleryMode;
 import '../desktop/desktop_library_state.dart';
@@ -54,7 +55,7 @@ class WelcomePage extends ConsumerStatefulWidget {
 }
 
 class _WelcomePageState extends ConsumerState<WelcomePage> {
-  static const _pageCount = 6;
+  int get _pageCount => ref.read(extendedAccessProvider) ? 6 : 5;
 
   final _pager = PageController();
   final _desktopFocus = FocusNode(debugLabel: 'Desktop welcome guide');
@@ -149,6 +150,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   Widget build(BuildContext context) {
     final scheme = context.scheme;
     final desktop = ref.watch(desktopModeProvider);
+    final extended = ref.watch(extendedAccessProvider);
     final last = _index == _pageCount - 1;
     final mode = ref.watch(authModeProvider).value;
     final hasToken = (ref.watch(tokenProvider).value ?? '').isNotEmpty;
@@ -160,18 +162,18 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         _index == 2 && (mode == null || (mode == AuthMode.token && !hasToken));
     // Bot 授权页:选了 Bot 生成就非授权不可(不然根本生成不了),不给跳过;
     // 只为增强功能来的(生成走直连)则主按钮直接叫「跳过」。
-    final botPage = _index == 3 && !hasBot;
+    final botPage = extended && _index == 3 && !hasBot;
     final mustAuth = botPage && mode == AuthMode.bot;
     final skipBot = botPage && !mustAuth;
-    final notifyPage = !desktop && _index == 4;
+    final notifyPage = !desktop && _index == _pageCount - 2;
     final pages = [
       _page(0, (a) => _IntroStep(active: a)),
       _page(1, (a) => _AppearanceStep(active: a)),
       _page(2, (a) => _AccessStep(active: a)),
-      _page(3, (a) => _BotStep(active: a)),
+      if (extended) _page(3, (a) => _BotStep(active: a)),
       desktop
           ? const _GuideStorageStep()
-          : _page(4, (a) => _NotifyStep(active: a)),
+          : _page(_pageCount - 2, (a) => _NotifyStep(active: a)),
       _page(_pageCount - 1, (a) => _DoneStep(active: a)),
     ];
 
@@ -190,6 +192,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               child: DesktopWelcomeLayout(
                 index: _index,
                 pages: pages,
+                extended: extended,
                 onStepSelected: (i) {
                   if (i <= _index || (i == _index + 1 && canAdvance)) _goTo(i);
                 },
@@ -921,12 +924,13 @@ class _AccessStepState extends ConsumerState<_AccessStep>
                     l.thirdParty,
                     l.guideThirdHint,
                   ),
-                  (
-                    _ConnectionPage.bot,
-                    Icons.smart_toy_outlined,
-                    l.desktopGenerateWithABotAccount,
-                    l.guideBotHint,
-                  ),
+                  if (ref.watch(extendedAccessProvider))
+                    (
+                      _ConnectionPage.bot,
+                      Icons.smart_toy_outlined,
+                      l.desktopGenerateWithABotAccount,
+                      l.guideBotHint,
+                    ),
                 ])
                   _GuideCard(
                     item.$2,
@@ -1009,29 +1013,31 @@ class _AccessStepState extends ConsumerState<_AccessStep>
                 ref.read(authModeProvider.notifier).set(AuthMode.token),
             child: _tokenForm(context, desktop: false),
           ),
-          const SizedBox(height: 10),
-          _AccessCard(
-            icon: Icons.smart_toy_outlined,
-            title: context.l10n.desktopGenerateWithABotAccount,
-            note: hasBot ? '已授权' : null,
-            selected: bot,
-            expand: _botExpand,
-            onSelect: () =>
-                ref.read(authModeProvider.notifier).set(AuthMode.bot),
-            // 选了 Bot 就必须授权才放行(见 mustAuth),而授权是邀请制 ——
-            // 不写清楚的话,拿不到邀请的人会卡在这一页不知道该往哪走,
-            // 所以连出路一起说了。与上面那张卡的提示同一档字号/颜色。
-            child: hasBot
-                ? null
-                : Text(
-                    context
-                        .l10n
-                        .desktopBotAccountsRequireAnInvitationYouCanAlso,
-                    style: context.texts.labelSmall!.copyWith(
-                      color: scheme.outline,
+          if (ref.watch(extendedAccessProvider)) ...[
+            const SizedBox(height: 10),
+            _AccessCard(
+              icon: Icons.smart_toy_outlined,
+              title: context.l10n.desktopGenerateWithABotAccount,
+              note: hasBot ? '已授权' : null,
+              selected: bot,
+              expand: _botExpand,
+              onSelect: () =>
+                  ref.read(authModeProvider.notifier).set(AuthMode.bot),
+              // 选了 Bot 就必须授权才放行(见 mustAuth),而授权是邀请制 ——
+              // 不写清楚的话,拿不到邀请的人会卡在这一页不知道该往哪走,
+              // 所以连出路一起说了。与上面那张卡的提示同一档字号/颜色。
+              child: hasBot
+                  ? null
+                  : Text(
+                      context
+                          .l10n
+                          .desktopBotAccountsRequireAnInvitationYouCanAlso,
+                      style: context.texts.labelSmall!.copyWith(
+                        color: scheme.outline,
+                      ),
                     ),
-                  ),
-          ),
+            ),
+          ],
         ],
       ),
     );

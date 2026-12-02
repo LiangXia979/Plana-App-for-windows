@@ -73,24 +73,28 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
   List<ResultImage> _scopeImages() {
     final albums = ref.read(albumsProvider);
     final id = widget.albumId;
-    if (!isFixedGallery(id) && !albums.exists(id)) throw StateError('图库已被删除');
+    if (!isFixedGallery(id) && !albums.exists(id)) {
+      throw StateError(context.l10n.albumDeleted);
+    }
     return albums.imagesIn(id, ref.read(galleryProvider).results);
   }
 
-  static const _sampleRule = '每组优先保留本次选中的图，其次是收藏，其余按最新保留。同一优先级取最新一张，忽略种子。';
-
-  String _operation(GalleryExportCleanup mode) => switch (mode) {
-    GalleryExportCleanup.none => '保留图库图片',
-    GalleryExportCleanup.selected => '删除所选图片',
-    GalleryExportCleanup.keepSamples => '删除图库其余图片，每组保留一张样图',
-    GalleryExportCleanup.deleteAlbum =>
-      widget.albumId == null ? '清空全部作品，保留基础图库' : '清空图库并删除图库',
-  };
+  String _operation(AppLocalizations l, GalleryExportCleanup mode) =>
+      switch (mode) {
+        GalleryExportCleanup.none => l.galleryExportKeep,
+        GalleryExportCleanup.selected => l.galleryExportDeleteSelected,
+        GalleryExportCleanup.keepSamples => l.galleryExportRemoveOthers,
+        GalleryExportCleanup.deleteAlbum =>
+          widget.albumId == null
+              ? l.galleryExportClearDefault
+              : l.galleryExportDeleteAlbum,
+      };
 
   Future<void> _browse() async {
+    final l = context.l10n;
     try {
       final chosen = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: '选择图片导出文件夹',
+        dialogTitle: l.galleryExportDirectoryPicker,
         initialDirectory: _directory.text.isEmpty ? null : _directory.text,
         lockParentWindow: true,
       );
@@ -101,7 +105,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = '无法打开文件夹选择：$error');
+      if (mounted) setState(() => _error = l.metaFolderError(error.toString()));
     }
   }
 
@@ -111,6 +115,10 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
       .any((job) => id == null || job.galleryTarget.albumId == id);
 
   Future<bool> _confirm(GalleryExportPlan plan) async {
+    final l = context.l10n;
+    final operation = _operation(l, plan.options.cleanup);
+    final question = l.galleryExportConfirmQuestion(operation);
+    final start = question.indexOf(operation);
     final selectedIds = plan.items.map((image) => image.id).toSet();
     final unexported = plan.deleteIds.difference(selectedIds).length;
     final memberships = ref.read(albumsProvider);
@@ -123,7 +131,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
           context: context,
           builder: (confirmationContext) => AlertDialog(
             key: const ValueKey('gallery-export-confirm-dialog'),
-            title: Text(l10nNow.desktopConfirmExport),
+            title: Text(l.desktopConfirmExport),
             content: SizedBox(
               width: 470,
               child: SingleChildScrollView(
@@ -134,44 +142,52 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                     Text.rich(
                       TextSpan(
                         children: [
-                          const TextSpan(text: '你确认导出图片并执行“'),
+                          TextSpan(text: question.substring(0, start)),
                           TextSpan(
-                            text: _operation(plan.options.cleanup),
+                            text: operation,
                             style: TextStyle(
                               color: context.scheme.error,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const TextSpan(text: '”操作？'),
+                          TextSpan(
+                            text: question.substring(start + operation.length),
+                          ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      '导出所选 ${plan.items.length} 张；从「${widget.albumName}」删除 ${plan.deleteIds.length} 张。',
+                      l.galleryExportCounts(
+                        plan.items.length,
+                        widget.albumName,
+                        plan.deleteIds.length,
+                      ),
                     ),
                     if (unexported > 0)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Text('其中 $unexported 张未选择导出，也会被删除。'),
+                        child: Text(l.galleryExportUnselected(unexported)),
                       ),
                     if (shared > 0)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Text('其中 $shared 张也属于其他图库，删除时会同步移除。'),
+                        child: Text(l.galleryExportShared(shared)),
                       ),
                     if (plan.options.cleanup ==
                         GalleryExportCleanup.keepSamples) ...[
                       const SizedBox(height: 8),
-                      Text('保留 ${plan.retainedCount} 张样图。$_sampleRule'),
+                      Text(
+                        '${l.galleryExportSamplesRetained(plan.retainedCount)} ${l.galleryExportSampleRule}',
+                      ),
                       if (plan.unknownCount > 0)
-                        Text('${plan.unknownCount} 张缺少完整生成信息，会分别保留。'),
+                        Text(l.galleryExportMissingMetadata(plan.unknownCount)),
                     ],
                     const SizedBox(height: 12),
                     Text(
                       plan.options.cleanup == GalleryExportCleanup.selected
-                          ? '只有成功导出的所选图片会被删除。'
-                          : '所选图片全部导出成功后执行；导出失败或停止时保留图库。',
+                          ? l.galleryExportDeleteSuccessful
+                          : l.galleryExportWaitForSuccess,
                       style: TextStyle(
                         fontSize: 12,
                         color: context.scheme.onSurfaceVariant,
@@ -184,12 +200,12 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(confirmationContext, false),
-                child: Text(l10nNow.cancel),
+                child: Text(l.cancel),
               ),
               FilledButton(
                 key: const ValueKey('gallery-export-confirm'),
                 onPressed: () => Navigator.pop(confirmationContext, true),
-                child: Text(l10nNow.desktopConfirmAndExport),
+                child: Text(l.desktopConfirmAndExport),
               ),
             ],
           ),
@@ -201,23 +217,24 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
     GalleryExportPlan plan,
     GalleryExportReport report,
   ) async {
+    final l = context.l10n;
     if (plan.options.cleanup == GalleryExportCleanup.none) return '';
     if (isFixedGallery(plan.albumId) &&
         plan.options.cleanup != GalleryExportCleanup.selected) {
-      throw StateError('固定入口仅支持清理所选图片');
+      throw StateError(l.galleryExportFixedScope);
     }
-    if (report.canceled || _cancelRequested) return '已停止，未清理图库';
+    if (report.canceled || _cancelRequested) return l.galleryExportStoppedClean;
     final wholeLibrary = plan.options.cleanup != GalleryExportCleanup.selected;
     if (wholeLibrary && report.failedIds.isNotEmpty) {
-      return '导出未全部成功，未执行图库清理';
+      return l.galleryExportIncomplete;
     }
     final scopeIds = _scopeImages().map((image) => image.id).toSet();
     if (wholeLibrary && !setEquals(scopeIds, plan.scopeIds)) {
-      return '图库内容已变化，未执行清理，请重新操作';
+      return l.galleryExportGalleryChanged;
     }
     if (plan.options.cleanup == GalleryExportCleanup.deleteAlbum &&
         _hasTargetedGeneration(plan.albumId)) {
-      return '该图库仍有生成任务，已保留图库';
+      return l.galleryExportGenerationActive;
     }
     final toDelete = report.cleanupIds.intersection(scopeIds).toList();
     final stores = ref.read(appStoresProvider);
@@ -229,31 +246,35 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
     await stores.albums.idle;
     if (!mounted) return '';
     if (deleted.length != toDelete.length) {
-      return '已删除 ${deleted.length} 张；${toDelete.length - deleted.length} 张未能删除，已保留图片和图库，请稍后重试';
+      return l.galleryExportPartialDelete(
+        deleted.length,
+        toDelete.length - deleted.length,
+      );
     }
     if (plan.options.cleanup == GalleryExportCleanup.deleteAlbum) {
       // Late results belong to the live library, not to the confirmed snapshot.
       if (_scopeImages().isNotEmpty || _hasTargetedGeneration(plan.albumId)) {
-        return '已删除 ${toDelete.length} 张；图库有新内容或任务，已保留图库';
+        return l.galleryExportKeptChanged(toDelete.length);
       }
       final albumId = plan.albumId;
-      if (albumId == null) return '已清空全部作品，基础图库已保留';
+      if (albumId == null) return l.galleryExportClearedDefault;
       await ref.read(albumsProvider.notifier).delete(albumId);
       if (mounted && ref.read(desktopLibraryProvider).albumId == plan.albumId) {
         ref.read(desktopLibraryProvider.notifier).choose(null);
       }
-      return '已清空并删除「${plan.title}」';
+      return l.galleryExportDeletedNamed(plan.title);
     }
     return plan.options.cleanup == GalleryExportCleanup.keepSamples
-        ? '已删除 ${toDelete.length} 张，保留 ${plan.retainedCount} 张样图'
-        : '已删除 ${toDelete.length} 张已导出图片';
+        ? l.galleryExportDeletedKept(toDelete.length, plan.retainedCount)
+        : l.galleryExportDeletedExported(toDelete.length);
   }
 
   Future<void> _submit() async {
     if (_busy) return;
+    final l = context.l10n;
     final directory = _directory.text.trim();
     if (directory.isEmpty) {
-      setState(() => _error = '请先选择导出文件夹');
+      setState(() => _error = l.galleryExportChooseDirectory);
       return;
     }
     setState(() {
@@ -263,12 +284,12 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
       _error = null;
       _done = 0;
       _total = 0;
-      _phase = '正在准备导出';
+      _phase = l.galleryExportPreparing;
     });
     GalleryExportReport? report;
     try {
       if (!await Directory(directory).exists()) {
-        throw StateError('导出文件夹不存在，请重新选择');
+        throw StateError(l.galleryExportMissingDirectory);
       }
       if (!mounted || _cancelRequested) return;
       final stores = ref.read(appStoresProvider);
@@ -280,7 +301,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
           .where((image) => selectedIds.contains(image.id))
           .toList();
       if (selected.length != selectedIds.length) {
-        throw StateError('所选图片已变化，请关闭后重新选择');
+        throw StateError(l.galleryExportChangedSelection);
       }
       final options = GalleryExportOptions(
         directory: directory,
@@ -301,8 +322,8 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
           _hasTargetedGeneration(widget.albumId)) {
         throw StateError(
           widget.albumId == null
-              ? '仍有生成任务，请任务结束后再清空全部作品'
-              : '该图库仍有生成任务，请任务结束后再执行删除图库',
+              ? l.galleryExportWaitBeforeClear
+              : l.galleryExportWaitBeforeDelete,
         );
       }
       if (_cleanup != GalleryExportCleanup.none && !await _confirm(plan)) {
@@ -312,7 +333,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
       final settings = await ref.read(saveSettingsProvider.future);
       if (!mounted || _cancelRequested) return;
       setState(() {
-        _phase = '正在导出';
+        _phase = l.galleryExportRunning;
         _total = plan.items.length;
       });
       final gallery = ref.read(galleryProvider.notifier);
@@ -336,7 +357,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
         if (!mounted) return;
         setState(() {
           _committing = true;
-          _phase = '正在完成导出';
+          _phase = l.galleryExportFinishing;
         });
         cleanupMessage = await _applyCleanup(plan, report);
       } finally {
@@ -348,11 +369,12 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
       }
       if (!mounted) return;
       final summary = [
-        '已导出 ${report.savedIds.length} 张',
-        if (report.failedIds.isNotEmpty) '${report.failedIds.length} 张失败',
-        if (report.canceled && cleanupMessage.isEmpty) '已停止',
+        l.metaExportCount(report.savedIds.length),
+        if (report.failedIds.isNotEmpty)
+          l.metaFailures(report.failedIds.length),
+        if (report.canceled && cleanupMessage.isEmpty) l.galleryExportStopped,
         if (cleanupMessage.isNotEmpty) cleanupMessage,
-      ].join('；');
+      ].join(' · ');
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context, report);
       messenger.showSnackBar(SnackBar(content: Text(summary)));
@@ -362,8 +384,11 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
       if (mounted) {
         setState(
           () => _error = report == null
-              ? '无法导出：$error'
-              : '已导出 ${report.savedIds.length} 张，图库清理未完成：$error',
+              ? l.metaExportFailed(error.toString())
+              : l.galleryExportCleanupError(
+                  report.savedIds.length,
+                  error.toString(),
+                ),
         );
       }
     } finally {
@@ -379,6 +404,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    final l = context.l10n;
     final dimensions = MediaQuery.sizeOf(context);
     return PopScope(
       canPop: !_busy,
@@ -396,12 +422,14 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  l10nNow.desktopExportImages,
-                  style: context.texts.headlineSmall,
-                ),
+                Text(l.desktopExportImages, style: context.texts.headlineSmall),
                 const SizedBox(height: 8),
-                Text('「${widget.albumName}」· 已选 ${widget.selected.length} 张'),
+                Text(
+                  l.galleryExportSelection(
+                    widget.albumName,
+                    widget.selected.length,
+                  ),
+                ),
                 const SizedBox(height: 18),
                 Flexible(
                   child: SingleChildScrollView(
@@ -417,8 +445,8 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                                 controller: _directory,
                                 enabled: !_busy,
                                 decoration: InputDecoration(
-                                  labelText: l10nNow.desktopExportFolder,
-                                  hintText: l10nNow.desktopChooseASaveLocation,
+                                  labelText: l.desktopExportFolder,
+                                  hintText: l.desktopChooseASaveLocation,
                                   border: OutlineInputBorder(),
                                   isDense: true,
                                 ),
@@ -432,7 +460,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                                 Icons.folder_open_outlined,
                                 size: 18,
                               ),
-                              label: Text(l10nNow.desktopBrowse),
+                              label: Text(l.desktopBrowse),
                             ),
                           ],
                         ),
@@ -446,7 +474,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                                     setState(() => _createFolder = value!),
                           contentPadding: EdgeInsets.zero,
                           controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(l10nNow.desktopCreateSubfolder),
+                          title: Text(l.desktopCreateSubfolder),
                           dense: true,
                         ),
                         if (_createFolder)
@@ -466,8 +494,8 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                                     ),
                                     label: Text(
                                       option == GalleryExportFolder.date
-                                          ? '以导出日期命名'
-                                          : '以图库名称命名',
+                                          ? l.galleryExportFolderDate
+                                          : l.galleryExportFolderGallery,
                                     ),
                                     selected: _folder == option,
                                     onSelected: _busy
@@ -480,7 +508,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                           ),
                         const SizedBox(height: 10),
                         Text(
-                          l10nNow.desktopAfterExport,
+                          l.desktopAfterExport,
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 8),
@@ -490,18 +518,21 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                             runSpacing: 8,
                             children: [
                               for (final (mode, label) in [
-                                (GalleryExportCleanup.selected, '删除所选图片'),
+                                (
+                                  GalleryExportCleanup.selected,
+                                  l.galleryExportDeleteSelected,
+                                ),
                                 if (!isFixedGallery(widget.albumId))
                                   (
                                     GalleryExportCleanup.keepSamples,
-                                    '每组保留一张样图',
+                                    l.galleryExportKeepSamples,
                                   ),
                                 if (!isFixedGallery(widget.albumId))
                                   (
                                     GalleryExportCleanup.deleteAlbum,
                                     widget.albumId == null
-                                        ? '清空全部作品'
-                                        : '清空并删除图库',
+                                        ? l.galleryExportClearAll
+                                        : l.galleryExportDeleteAlbum,
                                   ),
                               ])
                                 SizedBox(
@@ -529,14 +560,16 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                         const SizedBox(height: 8),
                         Text(
                           switch (_cleanup) {
-                            GalleryExportCleanup.none => '不选以上选项时，只导出图片。',
-                            GalleryExportCleanup.selected => '导出成功后删除所选图片。',
+                            GalleryExportCleanup.none =>
+                              l.galleryExportOnlyHint,
+                            GalleryExportCleanup.selected =>
+                              l.galleryExportSelectedHint,
                             GalleryExportCleanup.keepSamples =>
-                              '清理范围包括当前图库中未选导出的图片。$_sampleRule',
+                              '${l.galleryExportGroupHint} ${l.galleryExportSampleRule}',
                             GalleryExportCleanup.deleteAlbum =>
                               widget.albumId == null
-                                  ? '清空全部作品（包含未选导出的图片），保留基础图库。'
-                                  : '清空当前图库全部图片（包含未选导出的图片），并删除图库。',
+                                  ? l.galleryExportClearDefaultHint
+                                  : l.galleryExportClearGalleryHint,
                           },
                           style: TextStyle(
                             fontSize: 12,
@@ -547,8 +580,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
-                              l10nNow
-                                  .desktopAllImagesIsTheDefaultGalleryThisAction,
+                              l.desktopAllImagesIsTheDefaultGalleryThisAction,
                               style: TextStyle(
                                 fontSize: 12,
                                 color: scheme.onSurfaceVariant,
@@ -563,7 +595,7 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                           const SizedBox(height: 6),
                           Text(
                             _cancelRequested
-                                ? '正在停止…'
+                                ? l.galleryExportStopping
                                 : '$_phase${_total == 0 ? '' : ' $_done/$_total'}',
                           ),
                         ],
@@ -586,13 +618,15 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
                                 ? null
                                 : () => setState(() => _cancelRequested = true)
                           : () => Navigator.pop(context),
-                      child: Text(_busy ? '停止导出' : '取消'),
+                      child: Text(_busy ? l.galleryExportStop : l.cancel),
                     ),
                     const SizedBox(width: 10),
                     FilledButton(
                       key: const ValueKey('gallery-export-submit'),
                       onPressed: _busy ? null : _submit,
-                      child: Text('导出 ${widget.selected.length} 张'),
+                      child: Text(
+                        l.galleryExportSubmit(widget.selected.length),
+                      ),
                     ),
                   ],
                 ),

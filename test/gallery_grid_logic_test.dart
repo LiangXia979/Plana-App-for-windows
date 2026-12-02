@@ -1,4 +1,7 @@
+import 'dart:ui' show Locale;
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/features/gallery/gallery_date_filter.dart';
 import 'package:plana_app/features/gallery/gallery_search.dart';
 import 'package:plana_app/features/gallery/models.dart';
@@ -116,11 +119,18 @@ void main() {
   });
 
   test('model choices count the full collection including unknown models', () {
-    expect(galleryModelFilterOptions(images, byId), [
-      ('全部', null, null),
-      ('Model A', 'Model A', 1),
-      ('Model B', 'Model B', 1),
-      ('未知', '', 1),
-    ]);
+    for (final (language, all, unknown) in [
+      ('zh', '全部', '未知'),
+      ('en', 'All', 'Unknown'),
+      ('ja', 'すべて', '不明'),
+    ]) {
+      final l = lookupAppLocalizations(Locale(language));
+      expect(galleryModelFilterOptions(images, byId, l), [
+        (all, null, null),
+        ('Model A', 'Model A', 1),
+        ('Model B', 'Model B', 1),
+        (unknown, '', 1),
+      ]);
+    }
   });
 }

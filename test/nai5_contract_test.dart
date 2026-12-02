@@ -14,6 +14,7 @@ import 'package:plana_app/features/generate/bot_request.dart';
 import 'package:plana_app/features/generate/char_position.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/cost.dart';
+import 'package:plana_app/features/generate/gen_modules.dart';
 import 'package:plana_app/features/generate/nai_request.dart';
 import 'package:plana_app/features/generate/prompt_presets.dart';
 import 'package:plana_app/features/import/image_metadata.dart';
@@ -162,6 +163,10 @@ void main() {
       final mask = state.copyWith(
         inpaint: InpaintJob(image: bytes, mask: bytes, strength: .4),
       );
+      expect(withoutInpaintReferences(mask).charRefs, isEmpty);
+      expect(mask.charRefs, same(cards));
+      final v4Mask = mask.copyWith(params: mask.params.copyWith(model: v4));
+      expect(withoutInpaintReferences(v4Mask).charRefs, same(cards));
       expect(
         (buildNaiPayload(
                   mask,
@@ -180,6 +185,18 @@ void main() {
           charRefs: refs,
         ).containsKey('preciseReferences'),
         false,
+      );
+      expect(estimateCost(mask, isOpus: true), 0);
+      expect(
+        estimateInpaintCost(
+          state,
+          isOpus: true,
+          sendW: 512,
+          sendH: 512,
+          strength: .4,
+          inpaint: false,
+        ),
+        30,
       );
       expect(
         estimateInpaintCost(

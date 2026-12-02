@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -116,8 +117,8 @@ Future<bool> saveSectionToLibrary(
       case final e?) {
     hintSnack(
       anchor,
-      '灵感库里已有「${e.name}」',
-      actionLabel: '编辑',
+      anchor.l10n.createInspirationExists(e.name),
+      actionLabel: anchor.l10n.edit,
       onAction: () => editorContext.mounted
           ? showTagEditor(editorContext, cat: e.category, edit: e)
           : null,

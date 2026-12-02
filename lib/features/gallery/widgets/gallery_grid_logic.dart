@@ -90,6 +90,7 @@ List<ResultImage> filterGalleryImages({
 List<(String, String?, int?)> galleryModelFilterOptions(
   Iterable<ResultImage> images,
   Map<String, GallerySearchMeta> byId,
+  AppLocalizations l,
 ) {
   final counts = <String, int>{};
   for (final image in images) {
@@ -104,9 +105,9 @@ List<(String, String?, int?)> galleryModelFilterOptions(
       if (model.isNotEmpty) model,
   ]..sort((a, b) => counts[b]!.compareTo(counts[a]!));
   return [
-    ('全部', null, null),
+    (l.all, null, null),
     for (final model in models) (model, model, counts[model]),
-    if ((counts[''] ?? 0) > 0) ('未知', '', counts['']),
+    if ((counts[''] ?? 0) > 0) (l.unknown, '', counts['']),
   ];
 }
 
@@ -115,7 +116,7 @@ Future<bool> confirmGalleryBatchDelete(BuildContext context, int count) async {
   return await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text('删除 $count 张作品?'),
+          title: Text(dialogContext.l10n.deleteNImagesQ(count)),
           content: Text(l10nNow.desktopItemsMovedToTrashCanBeRestoredFor),
           actions: [
             TextButton(

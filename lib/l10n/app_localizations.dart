@@ -712,6 +712,18 @@ abstract class AppLocalizations {
   /// **'用作基础图像'**
   String get baseImageAction;
 
+  /// No description provided for @canvasDirectorLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'导演工具'**
+  String get canvasDirectorLabel;
+
+  /// No description provided for @canvasBaseImageLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础图像'**
+  String get canvasBaseImageLabel;
+
   /// No description provided for @saveArtworkUi.
   ///
   /// In zh, this message translates to:
@@ -913,7 +925,7 @@ abstract class AppLocalizations {
   /// No description provided for @relayUiHint.
   ///
   /// In zh, this message translates to:
-  /// **'无本机代理且直连 NovelAI 失败时可开启：通过 Plana 的 Cloudflare 中转访问官方接口（账号令牌与请求内容会经由该服务）。已有 Clash 等代理软件或使用 Bot 生成时通常保持关闭。'**
+  /// **'没有本机代理且直连 NovelAI 失败时，可通过 Plana 的 Cloudflare 中转访问官方接口。账号令牌与请求内容会经由该服务。已有 Clash 等本机代理时通常保持关闭。'**
   String get relayUiHint;
 
   /// No description provided for @relayActiveUi.
@@ -1245,18 +1257,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'尺寸 {width}×{height}'**
   String imageSizeUi(int width, int height);
-
-  /// No description provided for @perImagePrice.
-  ///
-  /// In zh, this message translates to:
-  /// **'{price}/张'**
-  String perImagePrice(String price);
-
-  /// No description provided for @totalImagePrice.
-  ///
-  /// In zh, this message translates to:
-  /// **'{price} · 共 {total}'**
-  String totalImagePrice(String price, String total);
 
   /// No description provided for @expandHistoryUi.
   ///
@@ -2050,11 +2050,119 @@ abstract class AppLocalizations {
   /// **'清除生成参数和隐藏元数据'**
   String get metaStripHint;
 
-  /// No description provided for @metaWriteHint.
+  /// No description provided for @metaExportTemplate.
   ///
   /// In zh, this message translates to:
-  /// **'将「单张处理」中当前编辑的参数写入所选图片'**
-  String get metaWriteHint;
+  /// **'导出模板'**
+  String get metaExportTemplate;
+
+  /// No description provided for @metaActiveTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前模板'**
+  String get metaActiveTemplate;
+
+  /// No description provided for @metaDefaultTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认模板'**
+  String get metaDefaultTemplate;
+
+  /// No description provided for @metaNewTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建模板'**
+  String get metaNewTemplate;
+
+  /// No description provided for @metaRenameTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名模板'**
+  String get metaRenameTemplate;
+
+  /// No description provided for @metaDeleteTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除模板'**
+  String get metaDeleteTemplate;
+
+  /// No description provided for @metaTemplateName.
+  ///
+  /// In zh, this message translates to:
+  /// **'模板名称'**
+  String get metaTemplateName;
+
+  /// No description provided for @metaDuplicateTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有同名模板'**
+  String get metaDuplicateTemplate;
+
+  /// No description provided for @metaDeleteTemplateQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除「{name}」？'**
+  String metaDeleteTemplateQ(String name);
+
+  /// No description provided for @metaTemplateUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改会自动保存。图库自定义导出和批量自定义写入使用当前模板。'**
+  String get metaTemplateUse;
+
+  /// No description provided for @metaApplyTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用导出模板'**
+  String get metaApplyTemplate;
+
+  /// No description provided for @metaSaveAsTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'存为导出模板'**
+  String get metaSaveAsTemplate;
+
+  /// No description provided for @metaAppliedTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已套用「{name}」'**
+  String metaAppliedTemplate(String name);
+
+  /// No description provided for @metaTemplateActivated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将「{name}」设为当前导出模板'**
+  String metaTemplateActivated(String name);
+
+  /// No description provided for @metaWriteTemplateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将当前导出模板「{name}」写入所选图片'**
+  String metaWriteTemplateHint(String name);
+
+  /// No description provided for @metaFieldRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写此项'**
+  String get metaFieldRequired;
+
+  /// No description provided for @metaIntegerMinimum.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入不小于 {min} 的整数'**
+  String metaIntegerMinimum(int min);
+
+  /// No description provided for @metaNonnegativeNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入不小于 0 的数值'**
+  String get metaNonnegativeNumber;
+
+  /// No description provided for @metaInvalidFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查这些参数：{fields}'**
+  String metaInvalidFields(String fields);
 
   /// No description provided for @metaPreviewEmpty.
   ///
@@ -2601,6 +2709,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'工作区显示名称'**
   String get planAccountLabel;
+
+  /// No description provided for @planEditWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑工作区'**
+  String get planEditWorkspace;
+
+  /// No description provided for @planWorkspaceType.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作区类型'**
+  String get planWorkspaceType;
+
+  /// No description provided for @planPersonalWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'个人工作区'**
+  String get planPersonalWorkspace;
+
+  /// No description provided for @planTeamWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'团队工作区'**
+  String get planTeamWorkspace;
+
+  /// No description provided for @planNotesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作区类型和订阅等级待标注'**
+  String get planNotesEmpty;
+
+  /// No description provided for @planLocalNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机标注 · {notes}'**
+  String planLocalNotes(String notes);
+
+  /// No description provided for @planLocalNotesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请按 ChatGPT 中显示的工作区类型和订阅等级填写。标注仅保存在此设备。'**
+  String get planLocalNotesHint;
 
   /// No description provided for @catalogUnknown.
   ///
@@ -6916,6 +7066,54 @@ abstract class AppLocalizations {
   /// **'账号与接入'**
   String get accountAccess;
 
+  /// No description provided for @extendedAccessTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'扩展接入'**
+  String get extendedAccessTitle;
+
+  /// No description provided for @extendedAccessEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已显示扩展接入，可在「账号与接入」中授权。'**
+  String get extendedAccessEnabled;
+
+  /// No description provided for @hideExtendedAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭扩展接入'**
+  String get hideExtendedAccess;
+
+  /// No description provided for @hideExtendedAccessBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后使用直连生成。已保存的授权可在重新开启后使用。'**
+  String get hideExtendedAccessBody;
+
+  /// No description provided for @directAccountSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'NovelAI 令牌与补全来源'**
+  String get directAccountSummary;
+
+  /// No description provided for @chooseFreeOrCustomEndpoint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以选择可用的免费模型，或添加自己的模型接口。'**
+  String get chooseFreeOrCustomEndpoint;
+
+  /// No description provided for @modelUnavailableOnRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个模型无法用于当前生成方式。'**
+  String get modelUnavailableOnRoute;
+
+  /// No description provided for @noExternalLibrariesToManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无可管理的外部库'**
+  String get noExternalLibrariesToManage;
+
   /// No description provided for @accountAccessSub.
   ///
   /// In zh, this message translates to:
@@ -7567,7 +7765,7 @@ abstract class AppLocalizations {
   /// No description provided for @toolboxMetadataSource.
   ///
   /// In zh, this message translates to:
-  /// **'使用「工具箱 → 图片元数据 → 单张处理」中填写的参数'**
+  /// **'使用「工具箱 → 图片元数据 → 导出模板」中选中的模板'**
   String get toolboxMetadataSource;
 
   /// No description provided for @customPromptHint.
@@ -9547,7 +9745,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteNForeverQ.
   ///
   /// In zh, this message translates to:
-  /// **'彻底删除 {n} 张作品?'**
+  /// **'彻底删除 {n} 张作品？'**
   String deleteNForeverQ(int n);
 
   /// No description provided for @cantUndo.
@@ -11818,6 +12016,30 @@ abstract class AppLocalizations {
   /// **'引用创作页'**
   String get quoteCreatePage;
 
+  /// No description provided for @quoteCanvas.
+  ///
+  /// In zh, this message translates to:
+  /// **'引用画布'**
+  String get quoteCanvas;
+
+  /// No description provided for @quoteCanvasPrompts.
+  ///
+  /// In zh, this message translates to:
+  /// **'引用当前画布的提示词'**
+  String get quoteCanvasPrompts;
+
+  /// No description provided for @removeCanvasPrompts.
+  ///
+  /// In zh, this message translates to:
+  /// **'从这条消息中移除画布提示词'**
+  String get removeCanvasPrompts;
+
+  /// No description provided for @thinkingLevelTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考等级：{level}'**
+  String thinkingLevelTooltip(String level);
+
   /// No description provided for @createPageEmpty.
   ///
   /// In zh, this message translates to:
@@ -12603,6 +12825,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增'**
   String get added;
+
+  /// No description provided for @proposalAddedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增 {count}'**
+  String proposalAddedCount(int count);
+
+  /// No description provided for @proposalRemovedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除 {count}'**
+  String proposalRemovedCount(int count);
+
+  /// No description provided for @anlasEstimateRelayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按钮显示预计 Anlas 点数。实际中转费用可在钱包账单中查看。'**
+  String get anlasEstimateRelayHint;
 
   /// No description provided for @fullPrompt.
   ///
@@ -14518,12 +14758,6 @@ abstract class AppLocalizations {
   /// **'暂不可用'**
   String get desktopTemporarilyUnavailable;
 
-  /// No description provided for @desktopTheRelayChargesPerImageCheckWalletTransactions.
-  ///
-  /// In zh, this message translates to:
-  /// **'中转按每张计费，实际扣款以钱包流水为准；可在顶部余额中设置。'**
-  String get desktopTheRelayChargesPerImageCheckWalletTransactions;
-
   /// No description provided for @desktopCouldNotLoadCanvasHistoryTheOriginalHistory.
   ///
   /// In zh, this message translates to:
@@ -16051,7 +16285,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopTheLocalProxyAppliesToPlanaNetworkRequests.
   ///
   /// In zh, this message translates to:
-  /// **'• 生效范围：本机代理对 Plana 全部联网请求生效（NovelAI、Bot 后端、AI 助手与资源下载）；云端转发仅影响 NovelAI 官方接口，不影响第三方接口与 Bot 后端。'**
+  /// **'本机代理适用于 Plana 的联网请求，包括 NovelAI、AI 助手与资源下载。云端转发仅作用于 NovelAI 官方接口。'**
   String get desktopTheLocalProxyAppliesToPlanaNetworkRequests;
 
   /// No description provided for @desktopThePathAboveIsForOfficialNovelAIRequests.
@@ -19227,6 +19461,1932 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'部分诊断文件正被占用或无法删除，可稍后重试。'**
   String get diagnosticCleanupPartial;
+
+  /// No description provided for @rulesSettingsTabHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'资料、规则与预设'**
+  String get rulesSettingsTabHint;
+
+  /// No description provided for @imageImportExtractWithAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 反推提示词'**
+  String get imageImportExtractWithAi;
+
+  /// No description provided for @galleryExportNoFilename.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法分配新的图片文件名'**
+  String get galleryExportNoFilename;
+
+  /// No description provided for @galleryExportOutsideTemporary.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择临时图库以外的保存位置'**
+  String get galleryExportOutsideTemporary;
+
+  /// No description provided for @imageImportPromptsOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅提示词'**
+  String get imageImportPromptsOnly;
+
+  /// No description provided for @imageImportWithCharacters.
+  ///
+  /// In zh, this message translates to:
+  /// **'词 + 角色'**
+  String get imageImportWithCharacters;
+
+  /// No description provided for @imageImportFullSetup.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整复现'**
+  String get imageImportFullSetup;
+
+  /// No description provided for @imageImportReplaceAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'完全覆盖'**
+  String get imageImportReplaceAll;
+
+  /// No description provided for @imageImportReplaceAllHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空全部分区，将勾选的提示词写入主体。'**
+  String get imageImportReplaceAllHint;
+
+  /// No description provided for @imageImportAddSectionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留主体和已有分区，新建「图片导入1、2……」分区。'**
+  String get imageImportAddSectionHint;
+
+  /// No description provided for @imageImportReplaceMainHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只替换主体中勾选的提示词，保留全部分区。'**
+  String get imageImportReplaceMainHint;
+
+  /// No description provided for @imageImportSectionName.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片导入{n}'**
+  String imageImportSectionName(int n);
+
+  /// No description provided for @imageImportAlbumUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源图库已变化，沿用当前图库'**
+  String get imageImportAlbumUnavailable;
+
+  /// No description provided for @imageImportAlbumAfter.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成导入后生效'**
+  String get imageImportAlbumAfter;
+
+  /// No description provided for @imageImportAlbumKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'未勾选，沿用当前图库'**
+  String get imageImportAlbumKeep;
+
+  /// No description provided for @imageImportAlbumEditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'结束编辑后可切换图库，已沿用当前图库'**
+  String get imageImportAlbumEditing;
+
+  /// No description provided for @imageImportBrowseGallery.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览图库：{name}'**
+  String imageImportBrowseGallery(String name);
+
+  /// No description provided for @imageImportSaveHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'新图也保存到这里'**
+  String get imageImportSaveHere;
+
+  /// No description provided for @imageImportSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'将导入'**
+  String get imageImportSummary;
+
+  /// No description provided for @imageImportUseAsReference.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接用作图像参考'**
+  String get imageImportUseAsReference;
+
+  /// No description provided for @imageImportCopyMetadata.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制完整元数据'**
+  String get imageImportCopyMetadata;
+
+  /// No description provided for @imageImportPositiveSections.
+  ///
+  /// In zh, this message translates to:
+  /// **'正向 {n} 分区'**
+  String imageImportPositiveSections(int n);
+
+  /// No description provided for @imageImportParameterCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 项参数'**
+  String imageImportParameterCount(int n);
+
+  /// No description provided for @imageImportLoraCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 个 LoRA'**
+  String imageImportLoraCount(int n);
+
+  /// No description provided for @imageImportApplyPreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入预设'**
+  String get imageImportApplyPreset;
+
+  /// No description provided for @imageImportStripPreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'剥离预设'**
+  String get imageImportStripPreset;
+
+  /// No description provided for @imageImportStrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'剥离'**
+  String get imageImportStrip;
+
+  /// No description provided for @imageImportPresetRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'剥掉 {name}'**
+  String imageImportPresetRemoved(String name);
+
+  /// No description provided for @imageImportStripAndSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'剥离并切换到所选预设'**
+  String get imageImportStripAndSwitch;
+
+  /// No description provided for @imageImportStripAndKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'剥离内嵌预设，保留当前档位'**
+  String get imageImportStripAndKeep;
+
+  /// No description provided for @imageImportSwitchAlbum.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到{name}'**
+  String imageImportSwitchAlbum(String name);
+
+  /// No description provided for @imageImportReading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在读取图片…'**
+  String get imageImportReading;
+
+  /// No description provided for @imageImportReferenceImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考图片'**
+  String get imageImportReferenceImage;
+
+  /// No description provided for @imageImportNoSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'这张图片没有生成参数。可以直接用作参考图，也可以用 AI 反推提示词。'**
+  String get imageImportNoSettings;
+
+  /// No description provided for @imageImportSelectedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入所选（{n} 项）'**
+  String imageImportSelectedCount(int n);
+
+  /// No description provided for @imageImportExtracted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导入反推结果到正向提示词'**
+  String get imageImportExtracted;
+
+  /// No description provided for @imageImportExtractTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 反推结果'**
+  String get imageImportExtractTitle;
+
+  /// No description provided for @imageImportExtractAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入反推提示词'**
+  String get imageImportExtractAction;
+
+  /// No description provided for @imageImportNegativeIncluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'含负面词'**
+  String get imageImportNegativeIncluded;
+
+  /// No description provided for @imageImportSelectCharacters.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选角色'**
+  String get imageImportSelectCharacters;
+
+  /// No description provided for @imageImportUpscaling.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在超分辨率…'**
+  String get imageImportUpscaling;
+
+  /// No description provided for @imageImportUpscaleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'NAI 固定 2× · 1–4 点 · 保存到当前选定图库'**
+  String get imageImportUpscaleHint;
+
+  /// No description provided for @imageImportSwitchModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到 {model} 模型'**
+  String imageImportSwitchModel(String model);
+
+  /// No description provided for @imageImportModelNeedsBot.
+  ///
+  /// In zh, this message translates to:
+  /// **'{model} 需要 Bot 授权登录后可用,无法切换'**
+  String imageImportModelNeedsBot(String model);
+
+  /// No description provided for @imageImportSupportedRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持 {min}–{max}'**
+  String imageImportSupportedRange(String min, String max);
+
+  /// No description provided for @imageImportUnsupportedSampler.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支持的采样器'**
+  String get imageImportUnsupportedSampler;
+
+  /// No description provided for @imageImportUnsupportedScheduler.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支持的调度器'**
+  String get imageImportUnsupportedScheduler;
+
+  /// No description provided for @imageImportVibeName.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入的 Vibe {n}'**
+  String imageImportVibeName(int n);
+
+  /// No description provided for @imageImportLoraMatching.
+  ///
+  /// In zh, this message translates to:
+  /// **'认领中'**
+  String get imageImportLoraMatching;
+
+  /// No description provided for @imageImportLoraUnmatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'未认领'**
+  String get imageImportLoraUnmatched;
+
+  /// No description provided for @imageImportLoraNameMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称匹配·版本可能不同'**
+  String get imageImportLoraNameMatch;
+
+  /// No description provided for @imageImportLoraInLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'库中已有'**
+  String get imageImportLoraInLibrary;
+
+  /// No description provided for @imageImportCivitaiBase.
+  ///
+  /// In zh, this message translates to:
+  /// **'Civitai · 底模 {model}'**
+  String imageImportCivitaiBase(String model);
+
+  /// No description provided for @imageImportCivitaiDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'Civitai · 导入后自动下载'**
+  String get imageImportCivitaiDownload;
+
+  /// No description provided for @imageImportLoraNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'库中与 Civitai 都没有'**
+  String get imageImportLoraNotFound;
+
+  /// No description provided for @imageImportLoraNoHash.
+  ///
+  /// In zh, this message translates to:
+  /// **'无哈希,只能靠名字找'**
+  String get imageImportLoraNoHash;
+
+  /// No description provided for @imageImportExtractNeedsBot.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 反推需 Bot 后端会话,请先在「我的」里登录 Bot'**
+  String get imageImportExtractNeedsBot;
+
+  /// No description provided for @imageImportExtractFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'反推失败,请稍后重试'**
+  String get imageImportExtractFailed;
+
+  /// No description provided for @imageImportTaggerHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Danbooru 标签体系 · 识别角色 / 画风 / 通用标签'**
+  String get imageImportTaggerHint;
+
+  /// No description provided for @galleryExportSampleRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'每组优先保留本次选中的图，其次是收藏，其余按最新保留。同一优先级取最新一张，忽略种子。'**
+  String get galleryExportSampleRule;
+
+  /// No description provided for @galleryExportKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留图库图片'**
+  String get galleryExportKeep;
+
+  /// No description provided for @galleryExportDeleteSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除所选图片'**
+  String get galleryExportDeleteSelected;
+
+  /// No description provided for @galleryExportKeepSamples.
+  ///
+  /// In zh, this message translates to:
+  /// **'每组保留一张样图'**
+  String get galleryExportKeepSamples;
+
+  /// No description provided for @galleryExportRemoveOthers.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除图库其余图片，每组保留一张样图'**
+  String get galleryExportRemoveOthers;
+
+  /// No description provided for @galleryExportClearAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空全部作品'**
+  String get galleryExportClearAll;
+
+  /// No description provided for @galleryExportClearDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空全部作品，保留基础图库'**
+  String get galleryExportClearDefault;
+
+  /// No description provided for @galleryExportDeleteAlbum.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空并删除图库'**
+  String get galleryExportDeleteAlbum;
+
+  /// No description provided for @galleryExportDirectoryPicker.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择图片导出文件夹'**
+  String get galleryExportDirectoryPicker;
+
+  /// No description provided for @galleryExportConfirmQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'你确认导出图片并执行“{operation}”操作？'**
+  String galleryExportConfirmQuestion(String operation);
+
+  /// No description provided for @galleryExportCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出所选 {exported} 张；从「{name}」删除 {deleted} 张。'**
+  String galleryExportCounts(int exported, String name, int deleted);
+
+  /// No description provided for @galleryExportUnselected.
+  ///
+  /// In zh, this message translates to:
+  /// **'其中 {n} 张未选择导出，也会被删除。'**
+  String galleryExportUnselected(int n);
+
+  /// No description provided for @galleryExportShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'其中 {n} 张也属于其他图库，删除时会同步移除。'**
+  String galleryExportShared(int n);
+
+  /// No description provided for @galleryExportSamplesRetained.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留 {n} 张样图。'**
+  String galleryExportSamplesRetained(int n);
+
+  /// No description provided for @galleryExportMissingMetadata.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 张缺少完整生成信息，会分别保留。'**
+  String galleryExportMissingMetadata(int n);
+
+  /// No description provided for @galleryExportDeleteSuccessful.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有成功导出的所选图片会被删除。'**
+  String get galleryExportDeleteSuccessful;
+
+  /// No description provided for @galleryExportWaitForSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选图片全部导出成功后执行；导出失败或停止时保留图库。'**
+  String get galleryExportWaitForSuccess;
+
+  /// No description provided for @galleryExportFixedScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定入口仅支持清理所选图片'**
+  String get galleryExportFixedScope;
+
+  /// No description provided for @galleryExportStoppedClean.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止，未清理图库'**
+  String get galleryExportStoppedClean;
+
+  /// No description provided for @galleryExportIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出未全部成功，未执行图库清理'**
+  String get galleryExportIncomplete;
+
+  /// No description provided for @galleryExportGalleryChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库内容已变化，未执行清理，请重新操作'**
+  String get galleryExportGalleryChanged;
+
+  /// No description provided for @galleryExportGenerationActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'该图库仍有生成任务，已保留图库'**
+  String get galleryExportGenerationActive;
+
+  /// No description provided for @galleryExportPartialDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {deleted} 张；{remaining} 张未能删除，已保留图片和图库，请稍后重试'**
+  String galleryExportPartialDelete(int deleted, int remaining);
+
+  /// No description provided for @galleryExportKeptChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {n} 张；图库有新内容或任务，已保留图库'**
+  String galleryExportKeptChanged(int n);
+
+  /// No description provided for @galleryExportClearedDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清空全部作品，基础图库已保留'**
+  String get galleryExportClearedDefault;
+
+  /// No description provided for @galleryExportDeletedNamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清空并删除「{name}」'**
+  String galleryExportDeletedNamed(String name);
+
+  /// No description provided for @galleryExportDeletedKept.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {deleted} 张，保留 {kept} 张样图'**
+  String galleryExportDeletedKept(int deleted, int kept);
+
+  /// No description provided for @galleryExportDeletedExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {n} 张已导出图片'**
+  String galleryExportDeletedExported(int n);
+
+  /// No description provided for @galleryExportChooseDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先选择导出文件夹'**
+  String get galleryExportChooseDirectory;
+
+  /// No description provided for @galleryExportPreparing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备导出'**
+  String get galleryExportPreparing;
+
+  /// No description provided for @galleryExportMissingDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出文件夹不存在，请重新选择'**
+  String get galleryExportMissingDirectory;
+
+  /// No description provided for @galleryExportChangedSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选图片已变化，请关闭后重新选择'**
+  String get galleryExportChangedSelection;
+
+  /// No description provided for @galleryExportWaitBeforeClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍有生成任务，请任务结束后再清空全部作品'**
+  String get galleryExportWaitBeforeClear;
+
+  /// No description provided for @galleryExportWaitBeforeDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'该图库仍有生成任务，请任务结束后再执行删除图库'**
+  String get galleryExportWaitBeforeDelete;
+
+  /// No description provided for @galleryExportRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导出'**
+  String get galleryExportRunning;
+
+  /// No description provided for @galleryExportFinishing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在完成导出'**
+  String get galleryExportFinishing;
+
+  /// No description provided for @galleryExportStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止'**
+  String get galleryExportStopped;
+
+  /// No description provided for @galleryExportCleanupError.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导出 {n} 张，图库清理未完成：{error}'**
+  String galleryExportCleanupError(int n, String error);
+
+  /// No description provided for @galleryExportSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{name}」· 已选 {n} 张'**
+  String galleryExportSelection(String name, int n);
+
+  /// No description provided for @galleryExportFolderDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'以导出日期命名'**
+  String get galleryExportFolderDate;
+
+  /// No description provided for @galleryExportFolderGallery.
+  ///
+  /// In zh, this message translates to:
+  /// **'以图库名称命名'**
+  String get galleryExportFolderGallery;
+
+  /// No description provided for @galleryExportOnlyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'不选以上选项时，只导出图片。'**
+  String get galleryExportOnlyHint;
+
+  /// No description provided for @galleryExportSelectedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出成功后删除所选图片。'**
+  String get galleryExportSelectedHint;
+
+  /// No description provided for @galleryExportGroupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理范围包括当前图库中未选导出的图片。'**
+  String get galleryExportGroupHint;
+
+  /// No description provided for @galleryExportClearDefaultHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空全部作品（包含未选导出的图片），保留基础图库。'**
+  String get galleryExportClearDefaultHint;
+
+  /// No description provided for @galleryExportClearGalleryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空当前图库全部图片（包含未选导出的图片），并删除图库。'**
+  String get galleryExportClearGalleryHint;
+
+  /// No description provided for @galleryExportStopping.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在停止…'**
+  String get galleryExportStopping;
+
+  /// No description provided for @galleryExportStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止导出'**
+  String get galleryExportStop;
+
+  /// No description provided for @galleryExportSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出 {n} 张'**
+  String galleryExportSubmit(int n);
+
+  /// No description provided for @galleryExportMissingImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片原文件缺失或为空'**
+  String get galleryExportMissingImage;
+
+  /// No description provided for @galleryExportWriteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出文件未通过写入验证'**
+  String get galleryExportWriteFailed;
+
+  /// No description provided for @galleryExportOutsideDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出子文件夹必须位于所选文件夹内'**
+  String get galleryExportOutsideDirectory;
+
+  /// No description provided for @gallerySaveNewTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'新图保存到'**
+  String get gallerySaveNewTo;
+
+  /// No description provided for @galleryBrowseNamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览图库：{name}'**
+  String galleryBrowseNamed(String name);
+
+  /// No description provided for @galleryEmptyPhotos.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个图库还没有照片'**
+  String get galleryEmptyPhotos;
+
+  /// No description provided for @galleryDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库已被删除'**
+  String get galleryDeleted;
+
+  /// No description provided for @galleryBrowsing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在浏览'**
+  String get galleryBrowsing;
+
+  /// No description provided for @galleryLoad.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载图库'**
+  String get galleryLoad;
+
+  /// No description provided for @galleryChooseFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'从{name}选择'**
+  String galleryChooseFrom(String name);
+
+  /// No description provided for @galleryUseCover.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用此封面'**
+  String get galleryUseCover;
+
+  /// No description provided for @galleryCoverError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法制作封面，请换一张图片重试'**
+  String get galleryCoverError;
+
+  /// No description provided for @galleryRemoveHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'从本图库移除'**
+  String get galleryRemoveHere;
+
+  /// No description provided for @gallerySourceName.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源：{name}'**
+  String gallerySourceName(String name);
+
+  /// No description provided for @galleryAddToMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到（可多选）'**
+  String get galleryAddToMany;
+
+  /// No description provided for @galleryAffected.
+  ///
+  /// In zh, this message translates to:
+  /// **'涉及 {n} 张'**
+  String galleryAffected(int n);
+
+  /// No description provided for @galleryOutsideSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 张不属于所选来源'**
+  String galleryOutsideSource(int n);
+
+  /// No description provided for @galleryAlreadyAtTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选图片已在目标图库中'**
+  String get galleryAlreadyAtTarget;
+
+  /// No description provided for @galleryCopiedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制 {n} 张'**
+  String galleryCopiedCount(int n);
+
+  /// No description provided for @galleryMovedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移动 {n} 张'**
+  String galleryMovedCount(int n);
+
+  /// No description provided for @galleryCopyTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制到图库'**
+  String get galleryCopyTo;
+
+  /// No description provided for @galleryMoveTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'移动到图库'**
+  String get galleryMoveTo;
+
+  /// No description provided for @galleryCopyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可选择多个图库。每个目标各保存一份独立副本，全部作品也会显示新增图片。'**
+  String get galleryCopyHint;
+
+  /// No description provided for @galleryMoveAllHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片将从原有图库移至目标图库，全部作品仍会显示。'**
+  String get galleryMoveAllHint;
+
+  /// No description provided for @galleryMoveHereHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片将从本图库移至目标图库，其他图库中的副本保留。'**
+  String get galleryMoveHereHint;
+
+  /// No description provided for @galleryCopySelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制 ({n} × {total} 个图库)'**
+  String galleryCopySelection(int n, int total);
+
+  /// No description provided for @galleryHistoryPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {total} 张 · 点击选择图片'**
+  String galleryHistoryPick(int total);
+
+  /// No description provided for @galleryHistoryMulti.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {total} 张 · 已选 {n} 张 · 点击或拖动勾选'**
+  String galleryHistoryMulti(int total, int n);
+
+  /// No description provided for @galleryHistoryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无历史图片，生成的作品会显示在这里'**
+  String get galleryHistoryEmpty;
+
+  /// No description provided for @galleryAddImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加（{n} 张）'**
+  String galleryAddImages(int n);
+
+  /// No description provided for @galleryTrashRetention.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留 {days} 天，到期自动彻底删除。恢复后回到原位置和仍存在的图库。'**
+  String galleryTrashRetention(int days);
+
+  /// No description provided for @galleryTrashDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'{day}删除 · 剩余 {days} 天'**
+  String galleryTrashDay(String day, int days);
+
+  /// No description provided for @galleryDeleteFailedKept.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能完成删除，图片仍保留'**
+  String get galleryDeleteFailedKept;
+
+  /// No description provided for @galleryPurged.
+  ///
+  /// In zh, this message translates to:
+  /// **'已彻底删除 {n} 张'**
+  String galleryPurged(int n);
+
+  /// No description provided for @galleryRestInTrash.
+  ///
+  /// In zh, this message translates to:
+  /// **'其余图片仍在回收站'**
+  String get galleryRestInTrash;
+
+  /// No description provided for @galleryTrashRestoreFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复更改尚未保存，请检查磁盘后重试'**
+  String get galleryTrashRestoreFailed;
+
+  /// No description provided for @galleryFavoriteRestoreFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复收藏失败：{error}'**
+  String galleryFavoriteRestoreFailed(String error);
+
+  /// No description provided for @galleryClearedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {n} 张作品，图库已保留'**
+  String galleryClearedCount(int n);
+
+  /// No description provided for @galleryClearFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {n} 张作品；{remaining} 张未能删除，仍保留在图库中'**
+  String galleryClearFailed(int n, int remaining);
+
+  /// No description provided for @galleryDeleteContents.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否删除这个图库（包含 {n} 张图片）？'**
+  String galleryDeleteContents(int n);
+
+  /// No description provided for @galleryDeleteExclusive.
+  ///
+  /// In zh, this message translates to:
+  /// **'将一并删除仅在此图库中的 {n} 张图片，并从全部作品中移除。'**
+  String galleryDeleteExclusive(int n);
+
+  /// No description provided for @galleryKeepShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 张图片也属于其他图库，将保留这些图片。'**
+  String galleryKeepShared(int n);
+
+  /// No description provided for @galleryDeleteEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库里没有图片，将只删除这个空图库。'**
+  String get galleryDeleteEmpty;
+
+  /// No description provided for @galleryDeleteBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库有生成任务，已保留图库'**
+  String get galleryDeleteBusy;
+
+  /// No description provided for @galleryDeleteChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库内容或归属已变化，已保留图库，请重新操作'**
+  String get galleryDeleteChanged;
+
+  /// No description provided for @galleryDeleteFilesRemain.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分图片未能删除，已保留图片和图库，请稍后重试'**
+  String get galleryDeleteFilesRemain;
+
+  /// No description provided for @galleryDeletedReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {n} 张图片；{reason}'**
+  String galleryDeletedReason(int n, String reason);
+
+  /// No description provided for @galleryReadingParams.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在读取作品参数…'**
+  String get galleryReadingParams;
+
+  /// No description provided for @galleryMissingSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'这张作品没有保存参数快照，可通过导入读取图片元数据。'**
+  String get galleryMissingSettings;
+
+  /// No description provided for @galleryNoPositive.
+  ///
+  /// In zh, this message translates to:
+  /// **'未填写正面提示词'**
+  String get galleryNoPositive;
+
+  /// No description provided for @galleryNoSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'未保存生成参数'**
+  String get galleryNoSettings;
+
+  /// No description provided for @galleryModelSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'{steps} 步 · {model}'**
+  String galleryModelSteps(int steps, String model);
+
+  /// No description provided for @galleryTimeUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成时间未知'**
+  String get galleryTimeUnknown;
+
+  /// No description provided for @galleryImageInLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} · 作品 {id}'**
+  String galleryImageInLibrary(String name, String id);
+
+  /// No description provided for @galleryClickAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次点击删除'**
+  String get galleryClickAgain;
+
+  /// No description provided for @galleryDoubleDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除（点击两次）'**
+  String get galleryDoubleDelete;
+
+  /// No description provided for @galleryJobIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务 · {name}'**
+  String galleryJobIn(String name);
+
+  /// No description provided for @galleryDeleteError.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除失败：{error}'**
+  String galleryDeleteError(String error);
+
+  /// No description provided for @galleryCopiedImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片已按图库默认保存设置复制'**
+  String get galleryCopiedImage;
+
+  /// No description provided for @galleryClipboardBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制失败：剪贴板暂时不可用，请重试'**
+  String get galleryClipboardBusy;
+
+  /// No description provided for @galleryBaseLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础图像载入失败：{error}'**
+  String galleryBaseLoadFailed(String error);
+
+  /// No description provided for @galleryFolderFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件夹选择失败：{error}'**
+  String galleryFolderFailed(String error);
+
+  /// No description provided for @galleryJpgDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'JPG 不保留生成参数；保存时保留生成日期'**
+  String get galleryJpgDate;
+
+  /// No description provided for @galleryStripKeepDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除生成信息（保留生成日期）'**
+  String get galleryStripKeepDate;
+
+  /// No description provided for @galleryClearAllBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除全部 {n} 张作品及其历史参数，移除它们在各图库中的归属。“全部作品”和其他图库容器会保留，已导出的文件不受影响。此操作不可恢复。'**
+  String galleryClearAllBody(int n);
+
+  /// No description provided for @galleryDeletedWithImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除图库及 {n} 张图片'**
+  String galleryDeletedWithImages(int n);
+
+  /// No description provided for @galleryInputTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'源图 {w}×{h} 已超过图生图的 3,145,728 像素上限。请使用超分前的原图或较小图片；下方设置仍可调整。'**
+  String galleryInputTooLarge(int w, int h);
+
+  /// No description provided for @createKreaSchedule.
+  ///
+  /// In zh, this message translates to:
+  /// **'Karras 在 Krea 2 上实测效果不好,建议换回 Simple。'**
+  String get createKreaSchedule;
+
+  /// No description provided for @createRandomSeedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空种子，改为每次随机'**
+  String get createRandomSeedHint;
+
+  /// No description provided for @createTapToSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}：{value} · 点击设置'**
+  String createTapToSet(String label, String value);
+
+  /// No description provided for @createLoopRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入 1–{limit} 的整数'**
+  String createLoopRange(int limit);
+
+  /// No description provided for @createLoopEstimate.
+  ///
+  /// In zh, this message translates to:
+  /// **'填写有效张数后计算'**
+  String get createLoopEstimate;
+
+  /// No description provided for @createLoopNeedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写生成张数'**
+  String get createLoopNeedCount;
+
+  /// No description provided for @createSizePaid.
+  ///
+  /// In zh, this message translates to:
+  /// **'付费'**
+  String get createSizePaid;
+
+  /// No description provided for @createSizeOverLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'超限'**
+  String get createSizeOverLimit;
+
+  /// No description provided for @createBotAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'Bot 账户'**
+  String get createBotAccount;
+
+  /// No description provided for @createRestoredVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢复到 {time} 的版本'**
+  String createRestoredVersion(String time);
+
+  /// No description provided for @createCloseCanvas.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭画布「{name}」'**
+  String createCloseCanvas(String name);
+
+  /// No description provided for @createDisableHires.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用重绘放大'**
+  String get createDisableHires;
+
+  /// No description provided for @createEnableHires.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用重绘放大'**
+  String get createEnableHires;
+
+  /// No description provided for @createFollowSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随主步数'**
+  String get createFollowSteps;
+
+  /// No description provided for @createImageSizeAdjusted.
+  ///
+  /// In zh, this message translates to:
+  /// **'分辨率已按底图调整为 {w}×{h}'**
+  String createImageSizeAdjusted(int w, int h);
+
+  /// No description provided for @createPositiveReplaced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已替换正向提示词'**
+  String get createPositiveReplaced;
+
+  /// No description provided for @createOrganizedPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理结果'**
+  String get createOrganizedPrompt;
+
+  /// No description provided for @createRefLimitDropped.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {limit} 张参考图,已忽略 {n} 张'**
+  String createRefLimitDropped(int limit, int n);
+
+  /// No description provided for @createRefLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'已达上限 {limit} 张,请先移除一张'**
+  String createRefLimit(int limit);
+
+  /// No description provided for @createImportStyleRef.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入风格参考图'**
+  String get createImportStyleRef;
+
+  /// No description provided for @createStyleRefTurbo.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方风格参考 LoRA 基于 Turbo 档训练,Raw 档下画面易涂抹、透视塌陷。'**
+  String get createStyleRefTurbo;
+
+  /// No description provided for @createDragLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label} · 按住拖动排序'**
+  String createDragLabel(String label);
+
+  /// No description provided for @createVibePreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'Vibe 参考图'**
+  String get createVibePreview;
+
+  /// No description provided for @createSavedInpaint.
+  ///
+  /// In zh, this message translates to:
+  /// **'已存入重绘'**
+  String get createSavedInpaint;
+
+  /// No description provided for @createInpaintSaveError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法保存框选: {error}'**
+  String createInpaintSaveError(String error);
+
+  /// No description provided for @createCfgNegativeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'CFG=1,负面提示词不参与引导(没有无条件分支可对比)。想让它生效,把 CFG 调过 1。'**
+  String get createCfgNegativeHint;
+
+  /// No description provided for @createOneStyleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'同时启用多张时,参考图中的物体可能被一并带入画面。想要纯粹的画风迁移,建议只启用 1 张。'**
+  String get createOneStyleHint;
+
+  /// No description provided for @createTokensMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'正向 {pos} · Medium 使用固定负面'**
+  String createTokensMedium(int pos);
+
+  /// No description provided for @createTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'正向 {pos} · 负面 {neg}'**
+  String createTokens(int pos, int neg);
+
+  /// No description provided for @createClickRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'单击重命名'**
+  String get createClickRename;
+
+  /// No description provided for @createDragOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'按住拖动排序'**
+  String get createDragOrder;
+
+  /// No description provided for @createReferencePreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考图预览'**
+  String get createReferencePreview;
+
+  /// No description provided for @createWalletBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'钱包余额'**
+  String get createWalletBalance;
+
+  /// No description provided for @createWalletRelay.
+  ///
+  /// In zh, this message translates to:
+  /// **'钱包与中转'**
+  String get createWalletRelay;
+
+  /// No description provided for @createWalletQuota.
+  ///
+  /// In zh, this message translates to:
+  /// **'钱包与额度'**
+  String get createWalletQuota;
+
+  /// No description provided for @createLegacyBilling.
+  ///
+  /// In zh, this message translates to:
+  /// **'原账单'**
+  String get createLegacyBilling;
+
+  /// No description provided for @createViewBill.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看账单'**
+  String get createViewBill;
+
+  /// No description provided for @createUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂未取得'**
+  String get createUnavailable;
+
+  /// No description provided for @createPointBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数余额'**
+  String get createPointBalance;
+
+  /// No description provided for @createImagesPerDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value} 张 / 天'**
+  String createImagesPerDay(String value);
+
+  /// No description provided for @createPlatformQuota.
+  ///
+  /// In zh, this message translates to:
+  /// **'全平台额度'**
+  String get createPlatformQuota;
+
+  /// No description provided for @createQuotaBonus.
+  ///
+  /// In zh, this message translates to:
+  /// **'+{value} 赠'**
+  String createQuotaBonus(String value);
+
+  /// No description provided for @createQuotaUnlimited.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前无限制额度,暂不扣减'**
+  String get createQuotaUnlimited;
+
+  /// No description provided for @createQuotaAdmin.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理员不受额度限制'**
+  String get createQuotaAdmin;
+
+  /// No description provided for @createDurationMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分钟'**
+  String createDurationMinutes(int minutes);
+
+  /// No description provided for @createDurationHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value} 小时'**
+  String createDurationHours(String value);
+
+  /// No description provided for @createDurationDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value} 天'**
+  String createDurationDays(String value);
+
+  /// No description provided for @createLoraFavorited.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA「{name}」库里已有,已为你收藏'**
+  String createLoraFavorited(String name);
+
+  /// No description provided for @createLoraUploaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA「{name}」已上传好,可在管理器里挂载'**
+  String createLoraUploaded(String name);
+
+  /// No description provided for @createDownloadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载失败'**
+  String get createDownloadFailed;
+
+  /// No description provided for @createLoraDownloadError.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA「{name}」下载失败：{error}'**
+  String createLoraDownloadError(String name, String error);
+
+  /// No description provided for @createLoraReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA「{name}」已下载,现在可以用了'**
+  String createLoraReady(String name);
+
+  /// No description provided for @createLoraAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA「{name}」已下载,可在管理器里挂载'**
+  String createLoraAdd(String name);
+
+  /// No description provided for @createLoraUploading.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA · 上传 {name} {progress}'**
+  String createLoraUploading(String name, String progress);
+
+  /// No description provided for @createLoraQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'LoRA · 下载排队 {n}'**
+  String createLoraQueued(int n);
+
+  /// No description provided for @createDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载中 {progress}'**
+  String createDownloading(String progress);
+
+  /// No description provided for @createLoraWaitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载完成后可调(元数据里的值已记下)'**
+  String get createLoraWaitHint;
+
+  /// No description provided for @createInspirationExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵感库里已有「{name}」'**
+  String createInspirationExists(String name);
+
+  /// No description provided for @createPixelCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 像素'**
+  String createPixelCount(int n);
+
+  /// No description provided for @createResizePane.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动调整{name}{dimension}，双击恢复默认'**
+  String createResizePane(String name, String dimension);
+
+  /// No description provided for @createV5QuotaHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'V5 额度只发给上线前用过 bot 出图的老用户,可找管理员开通;其它模型不受影响'**
+  String get createV5QuotaHelp;
+
+  /// No description provided for @createRefillTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天回 {value} 张 · 约 {duration}回满'**
+  String createRefillTime(String value, String duration);
+
+  /// No description provided for @createLoraPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 个 LoRA 正在下载,暂时不参与生成,装好会自动接上'**
+  String createLoraPending(int n);
+
+  /// No description provided for @unknownErrorLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知原因'**
+  String get unknownErrorLabel;
+
+  /// No description provided for @createInstanceStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动中'**
+  String get createInstanceStarting;
+
+  /// No description provided for @createInstanceStopping.
+  ///
+  /// In zh, this message translates to:
+  /// **'关机中'**
+  String get createInstanceStopping;
+
+  /// No description provided for @createInstanceStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'开机失败'**
+  String get createInstanceStartFailed;
+
+  /// No description provided for @createDedicatedStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'独享 · 未启动'**
+  String get createDedicatedStopped;
+
+  /// No description provided for @createFreeShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'免费共享'**
+  String get createFreeShared;
+
+  /// No description provided for @createInstanceOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'未启动'**
+  String get createInstanceOffline;
+
+  /// No description provided for @createDedicatedCompute.
+  ///
+  /// In zh, this message translates to:
+  /// **'独享算力'**
+  String get createDedicatedCompute;
+
+  /// No description provided for @createDedicatedInstance.
+  ///
+  /// In zh, this message translates to:
+  /// **'独享实例'**
+  String get createDedicatedInstance;
+
+  /// No description provided for @createHourlyRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'{price} 元/时'**
+  String createHourlyRate(String price);
+
+  /// No description provided for @createStartInstances.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动 {n} 台 · {price} 元/时'**
+  String createStartInstances(int n, String price);
+
+  /// No description provided for @createStartInstance.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动实例'**
+  String get createStartInstance;
+
+  /// No description provided for @createUptimeLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍受 {hours} 小时硬上限约束'**
+  String createUptimeLimit(int hours);
+
+  /// No description provided for @createInstanceRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get createInstanceRunning;
+
+  /// No description provided for @createInstanceCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 台'**
+  String createInstanceCount(int n);
+
+  /// No description provided for @createBilledTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'已计费'**
+  String get createBilledTime;
+
+  /// No description provided for @createInstanceCost.
+  ///
+  /// In zh, this message translates to:
+  /// **'费用'**
+  String get createInstanceCost;
+
+  /// No description provided for @createStatusError.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态同步失败：{error}'**
+  String createStatusError(String error);
+
+  /// No description provided for @createStopFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'关机失败,稍后再试'**
+  String get createStopFailed;
+
+  /// No description provided for @createStoppedCharge.
+  ///
+  /// In zh, this message translates to:
+  /// **'已关机 · {duration} 分钟 · {price}'**
+  String createStoppedCharge(String duration, String price);
+
+  /// No description provided for @createStopAllCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部关机并结账({n} 台)'**
+  String createStopAllCount(int n);
+
+  /// No description provided for @createStopPay.
+  ///
+  /// In zh, this message translates to:
+  /// **'关机并结账'**
+  String get createStopPay;
+
+  /// No description provided for @createStopNamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'关掉「{name}」'**
+  String createStopNamed(String name);
+
+  /// No description provided for @createStoppedName.
+  ///
+  /// In zh, this message translates to:
+  /// **'已关掉 {name} · {price}'**
+  String createStoppedName(String name, String price);
+
+  /// No description provided for @createStopAllPay.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部关机并结账'**
+  String get createStopAllPay;
+
+  /// No description provided for @createStartAnother.
+  ///
+  /// In zh, this message translates to:
+  /// **'再开一台 · {name}'**
+  String createStartAnother(String name);
+
+  /// No description provided for @createComputeSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'算力来源'**
+  String get createComputeSource;
+
+  /// No description provided for @createVram.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} GB 显存'**
+  String createVram(int n);
+
+  /// No description provided for @createCpuCores.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 核'**
+  String createCpuCores(int n);
+
+  /// No description provided for @createNoAutoStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'不自动关'**
+  String get createNoAutoStop;
+
+  /// No description provided for @createFailedDestroyed.
+  ///
+  /// In zh, this message translates to:
+  /// **'开机失败,实例已自动销毁'**
+  String get createFailedDestroyed;
+
+  /// No description provided for @createRouteDisconnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成路由尚未接通。出图仍走免费共享队列，启动此实例会产生租金。'**
+  String get createRouteDisconnected;
+
+  /// No description provided for @createBootTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在建实例，通常约 {a} 秒。就绪后首张图还需约 {b} 秒加载权重。'**
+  String createBootTime(int a, int b);
+
+  /// No description provided for @createBootBilling.
+  ///
+  /// In zh, this message translates to:
+  /// **'这段时长计入租用，且就绪之前出图仍走免费队列。'**
+  String get createBootBilling;
+
+  /// No description provided for @createStopOneBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一台结算 {duration}（{price}）。其余 {n} 台继续运行。实例及其数据将被删除。'**
+  String createStopOneBody(String duration, String price, int n);
+
+  /// No description provided for @createStopBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'本次将结算 {duration}（{price}）。实例及其数据将被删除。下次启动约需 {n} 秒。'**
+  String createStopBody(String duration, String price, int n);
+
+  /// No description provided for @createStopAllNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'这会关掉你名下全部 {n} 台。'**
+  String createStopAllNotice(int n);
+
+  /// No description provided for @createAnimaTurbo.
+  ///
+  /// In zh, this message translates to:
+  /// **'蒸馏版 · 12 步 · 快，适合初稿'**
+  String get createAnimaTurbo;
+
+  /// No description provided for @createAnimaAesthetic.
+  ///
+  /// In zh, this message translates to:
+  /// **'画风美学微调 · 36 步 · 适合试风格'**
+  String get createAnimaAesthetic;
+
+  /// No description provided for @createAnimaBase.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准基础模型 · 36 步'**
+  String get createAnimaBase;
+
+  /// No description provided for @createAnimaBeta.
+  ///
+  /// In zh, this message translates to:
+  /// **'社区层扩展版 · 数据截至 7 月 · LoRA 效果打折'**
+  String get createAnimaBeta;
+
+  /// No description provided for @createKreaTurbo.
+  ///
+  /// In zh, this message translates to:
+  /// **'蒸馏版 · 8 步 · 最快，负向词不生效'**
+  String get createKreaTurbo;
+
+  /// No description provided for @createKreaRaw.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准基础模型 · 36 步 · 负向词生效'**
+  String get createKreaRaw;
+
+  /// No description provided for @galleryNameLength.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 1–40 个字符的图库名称'**
+  String get galleryNameLength;
+
+  /// No description provided for @galleryNameExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个图库名称已存在'**
+  String get galleryNameExists;
+
+  /// No description provided for @galleryFixedRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定入口不能改名'**
+  String get galleryFixedRename;
+
+  /// No description provided for @galleryFixedDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定入口不能删除'**
+  String get galleryFixedDelete;
+
+  /// No description provided for @gallerySelectTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择目标图库'**
+  String get gallerySelectTarget;
+
+  /// No description provided for @galleryCopyChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源图片或目标图库已变化，请重新复制'**
+  String get galleryCopyChanged;
+
+  /// No description provided for @galleryCopiesRemain.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分副本未能删除，请稍后重试'**
+  String get galleryCopiesRemain;
+
+  /// No description provided for @galleryFixedCover.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定入口使用图标封面'**
+  String get galleryFixedCover;
+
+  /// No description provided for @galleryReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库数据需要恢复，暂时不能修改'**
+  String get galleryReadOnly;
+
+  /// No description provided for @galleryMarkDisk.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品文件已保存，图库标记暂未写入磁盘，请检查可用空间。'**
+  String get galleryMarkDisk;
+
+  /// No description provided for @galleryUnfavoriteError.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法取消收藏，请重试'**
+  String get galleryUnfavoriteError;
+
+  /// No description provided for @galleryTempSourceMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取临时原图或生成参数'**
+  String get galleryTempSourceMissing;
+
+  /// No description provided for @galleryAutoExportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片已保存在应用内，但导出到作品文件夹失败；可从图库重新导出。'**
+  String get galleryAutoExportFailed;
+
+  /// No description provided for @gallerySelectionMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选图片已不存在，请重新选择'**
+  String get gallerySelectionMissing;
+
+  /// No description provided for @galleryCopyReadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取图片或生成参数，已停止复制'**
+  String get galleryCopyReadFailed;
+
+  /// No description provided for @galleryTrashSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'回收站更改尚未保存，图片仍保留，请检查磁盘后重试'**
+  String get galleryTrashSaveFailed;
+
+  /// No description provided for @galleryRestoreMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'原图不存在，无法恢复；可以重试彻底删除以完成清理'**
+  String get galleryRestoreMissing;
+
+  /// No description provided for @galleryExpiredPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'过期图片清理尚未完成，请稍后重试'**
+  String get galleryExpiredPending;
+
+  /// No description provided for @galleryCleanupBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在生成或保存图片，请完成后再清理'**
+  String get galleryCleanupBusy;
+
+  /// No description provided for @createRandomCharacter.
+  ///
+  /// In zh, this message translates to:
+  /// **'从作品随机抽取角色'**
+  String get createRandomCharacter;
+
+  /// No description provided for @createKeepInserting.
+  ///
+  /// In zh, this message translates to:
+  /// **'连续插入'**
+  String get createKeepInserting;
+
+  /// No description provided for @gallerySaveNamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'新图保存到：{name}'**
+  String gallerySaveNamed(String name);
+
+  /// No description provided for @galleryEmptyScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个图库暂无图片'**
+  String get galleryEmptyScope;
+
+  /// No description provided for @galleryDeletedWithShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除图库及 {n} 张图片；{remaining} 张其他图库共用的图片已保留'**
+  String galleryDeletedWithShared(int n, int remaining);
+
+  /// No description provided for @createRefReadError.
+  ///
+  /// In zh, this message translates to:
+  /// **'这张参考图暂时无法读取'**
+  String get createRefReadError;
+
+  /// No description provided for @createNoCharacterToPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时没有可抽取的角色'**
+  String get createNoCharacterToPick;
+
+  /// No description provided for @createTranslateSuggestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 翻译「{q}」为英文提示词标签并插入'**
+  String createTranslateSuggestion(String q);
+
+  /// No description provided for @createInsertSuggestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接将「{q}」作为原文词条插入'**
+  String createInsertSuggestion(String q);
+
+  /// No description provided for @createSuggestKeysEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'↑↓ 选择    Enter 插入    Esc 关闭'**
+  String get createSuggestKeysEmpty;
+
+  /// No description provided for @createSuggestKeys.
+  ///
+  /// In zh, this message translates to:
+  /// **'↑↓ 选择    Enter 替换    Shift+Enter 连插    Tab 切分类    Esc 关闭'**
+  String get createSuggestKeys;
+
+  /// No description provided for @createSortByPopularity.
+  ///
+  /// In zh, this message translates to:
+  /// **'按热度'**
+  String get createSortByPopularity;
+
+  /// No description provided for @createSortAlphabetically.
+  ///
+  /// In zh, this message translates to:
+  /// **'按字母'**
+  String get createSortAlphabetically;
+
+  /// No description provided for @createUpscaleSessionMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未登录(bot 会话缺失)'**
+  String get createUpscaleSessionMissing;
+
+  /// No description provided for @createSubmittingToBackend.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交后端…'**
+  String get createSubmittingToBackend;
+
+  /// No description provided for @createNaiUpscaleFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'NAI 超分失败'**
+  String get createNaiUpscaleFailed;
+
+  /// No description provided for @galleryZipFolderMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'单独保存文件夹不存在'**
+  String get galleryZipFolderMissing;
+
+  /// No description provided for @galleryZipIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'画布「{name}」打包未完成，临时图片已保留'**
+  String galleryZipIncomplete(String name);
+
+  /// No description provided for @galleryZipSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'精选'**
+  String get galleryZipSelection;
+
+  /// No description provided for @createPngConvertFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片无法转换为 PNG'**
+  String get createPngConvertFailed;
+
+  /// No description provided for @createUpscaleMinimum.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分辨率需要图片宽高均不少于 16 像素'**
+  String get createUpscaleMinimum;
 }
 
 class _AppLocalizationsDelegate

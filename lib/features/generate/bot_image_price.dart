@@ -7,15 +7,13 @@ import 'models.dart';
 
 enum _QuoteStatus { loading, unavailable, relayUnavailable, relayDisabled }
 
-/// Bot image quotes use yuan per image. Direct keys and shared-pool Anlas
-/// estimates keep their own calculation and billing units.
+/// Relay billing status for the wallet tooltip and the unlimited-loop confirmation.
 class BotImagePrice {
   const BotImagePrice(this.yuan) : _status = null;
   const BotImagePrice._unavailable(this._status) : yuan = null;
   final double? yuan;
   final _QuoteStatus? _status;
 
-  bool get free => yuan == 0;
   String? statusLabel(AppLocalizations l) => switch (_status) {
     _QuoteStatus.loading => l.promptTokenPriceQuery,
     _QuoteStatus.unavailable => l.noQuote,
@@ -23,14 +21,6 @@ class BotImagePrice {
     _QuoteStatus.relayDisabled => l.relayDisabledUi,
     null => null,
   };
-
-  String label(AppLocalizations l) =>
-      statusLabel(l) ??
-      (free ? l.free : l.perImagePrice(formatRelayPrice(yuan!, l)));
-
-  String forCount(int n, AppLocalizations l) => yuan == null || free || n <= 1
-      ? label(l)
-      : l.totalImagePrice(label(l), formatRelayPrice(yuan! * n, l));
 }
 
 String formatRelayPrice(double price, AppLocalizations l) {

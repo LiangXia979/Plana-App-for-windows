@@ -113,13 +113,8 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
     _open(id);
   }
 
-  String _galleryName(AlbumsData data, String? id) => switch (id) {
-    null => context.l10n.desktopAllImages,
-    favoritesId => context.l10n.favorites,
-    savedGalleryId => context.l10n.statusSaved,
-    trashId => context.l10n.trashName,
-    _ => data.name(id),
-  };
+  String _galleryName(AlbumsData data, String? id) =>
+      data.name(id, context.l10n);
 
   Future<void> _pickDate() async {
     final overlay =

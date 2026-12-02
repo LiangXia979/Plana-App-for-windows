@@ -191,7 +191,7 @@ class _VibeCardState extends ConsumerState<VibeCard> {
       }
     }
     selected ??= vibes.isNotEmpty ? vibes.first : null;
-    // 挂着遮罩时这组 Vibe 不发(见 withoutInpaintVibes),卡片照常可编辑
+    // 挂着遮罩时这组 Vibe 不发(见 withoutInpaintReferences),卡片照常可编辑
     final idle = state.inpaint != null && vibes.isNotEmpty;
 
     final card = SectionCard(
@@ -234,7 +234,7 @@ class _VibeCardState extends ConsumerState<VibeCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ReferenceStrip(
-            previewTitle: 'Vibe 参考图',
+            previewTitle: context.l10n.createVibePreview,
             items: [
               for (final v in vibes)
                 (id: v.id, image: v.image, enabled: v.enabled),

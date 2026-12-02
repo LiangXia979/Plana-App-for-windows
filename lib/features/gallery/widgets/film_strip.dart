@@ -573,7 +573,9 @@ class _FilmStripState extends State<FilmStrip>
       onImport: widget.desktop ? () => widget.onImport?.call(r.id) : null,
       deleteButton: widget.desktop
           ? Tooltip(
-              message: _armedDelete == r.id ? '再次点击删除' : '删除（点击两次）',
+              message: _armedDelete == r.id
+                  ? context.l10n.galleryClickAgain
+                  : context.l10n.galleryDoubleDelete,
               child: IconButton.filledTonal(
                 key: ValueKey('history-delete-${r.id}'),
                 style: IconButton.styleFrom(
@@ -923,7 +925,11 @@ class _GenThumb extends ConsumerWidget {
                       vertical: 2,
                     ),
                     child: Text(
-                      '任务 · ${ref.watch(albumsProvider).name(job.galleryTarget.albumId)}',
+                      context.l10n.galleryJobIn(
+                        ref
+                            .watch(albumsProvider)
+                            .name(job.galleryTarget.albumId, context.l10n),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.texts.labelSmall,

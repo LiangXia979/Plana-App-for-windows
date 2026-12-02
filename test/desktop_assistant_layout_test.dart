@@ -7,14 +7,22 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:plana_app/core/net/anlas_provider.dart';
 import 'package:plana_app/core/net/backend_client.dart';
 import 'package:plana_app/core/net/nai_client.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/util/prompt_block.dart';
+import 'package:plana_app/l10n/l10n.dart';
+import 'package:plana_app/features/generate/generate_state.dart';
+import 'package:plana_app/features/generate/widgets/generation_cost_pill.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
+import 'package:plana_app/features/assistant/custom_endpoint.dart';
+import 'package:plana_app/features/assistant/assistant_mode.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
 import 'package:plana_app/features/assistant/assistant_page.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
@@ -208,6 +216,7 @@ void main() {
     double embeddedWidth = 400,
     double scale = 1,
     bool dark = false,
+    Locale? locale,
     Widget? body,
   }) async {
     tester.view.physicalSize = size;
@@ -221,6 +230,13 @@ void main() {
           key: capture,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
+            locale: locale,
+            supportedLocales: locale == null
+                ? const [Locale('en')]
+                : kSupportedLocales,
+            localizationsDelegates: locale == null
+                ? null
+                : AppLocalizations.localizationsDelegates,
             theme: (dark ? AppTheme.dark() : AppTheme.light()).copyWith(
               platform: TargetPlatform.windows,
               textTheme: (dark ? AppTheme.dark() : AppTheme.light()).textTheme
@@ -290,6 +306,395 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
+  }
+
+  final options = key('assistant-composer-options');
+  void expectInRow(WidgetTester tester, Finder button) {
+    expect(
+      tester.getCenter(button).dy,
+      closeTo(tester.getCenter(options).dy, 1),
+    );
+  }
+
+  Future<void> wheel(WidgetTester tester, Offset delta, {Offset? at}) async {
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: at ?? tester.getCenter(options),
+        kind: PointerDeviceKind.mouse,
+        scrollDelta: delta,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectComposerModel(
+    WidgetTester tester, {
+    bool image = false,
+  }) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    const endpoint = CustomEndpoint(
+      id: 'options',
+      name: 'Test',
+      format: AgentApiFormat.openai,
+      baseUrl: 'https://example.invalid/v1',
+      apiKey: 'test',
+      model: 'example',
+      imageModels: ['picture'],
+    );
+    await tester.runAsync(() async {
+      await c.read(customEndpointsProvider.future);
+      await c.read(customEndpointsProvider.notifier).put(endpoint);
+      final model = image
+          ? '$kImageKeyPrefix${customModelKey(endpoint.id, 'picture')}'
+          : customModelKey(endpoint.id, endpoint.model);
+      await c.read(assistantModelPrefProvider.notifier).set(model);
+    });
+  }
+
+  for (final lang in ['en', 'ja']) {
+    testWidgets(
+      'the $lang sidebar keeps all composer options on one wheel-scrollable row',
+      (tester) async {
+        await selectComposerModel(tester);
+        c.read(generateProvider.notifier).setPrompts(positive: 'forest');
+        final locale = Locale(lang);
+        Future<void> show(double scale) => mount(
+          tester,
+          size: const Size(330, 780),
+          embedded: true,
+          embeddedWidth: 330,
+          locale: locale,
+          scale: scale,
+        );
+        await show(1);
+        final canvas = key('assistant-option-canvas');
+        final mode = key('assistant-option-mode');
+        final thinking = key('assistant-option-thinking');
+        final l = tester.element(canvas).l10n;
+        for (final button in [canvas, mode, thinking]) {
+          expectInRow(tester, button);
+        }
+        expect(canvas.hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(of: canvas, matching: find.text(l.quoteCanvas)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: thinking, matching: find.text(l.thinkAuto)),
+          findsOneWidget,
+        );
+        expect(find.byTooltip(l.quoteCanvasPrompts), findsOneWidget);
+        expect(
+          find.byTooltip(l.thinkingLevelTooltip(l.thinkAuto)),
+          findsOneWidget,
+        );
+        await screenshot(tester, 'assistant-composer-options-$lang');
+        await tester.tap(canvas);
+        await tester.pumpAndSettle();
+        expect(tester.widget<InputChip>(canvas).selected, isTrue);
+        await wheel(tester, const Offset(0, 800));
+        expect(thinking.hitTestable(), findsOneWidget);
+        await tester.tap(thinking);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, l.thinkHigh));
+        await tester.pumpAndSettle();
+        expect(
+          c.read(assistantSettingsProvider).requireValue.thinkLevel,
+          ThinkLevel.high,
+        );
+        expect(
+          find.byTooltip(l.thinkingLevelTooltip(l.thinkHigh)),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(mode);
+        await tester.tap(mode);
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ListTile, l.modeNatural), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        // Large text and the fourth control must not increase the row count.
+        (c.read(assistantProvider.notifier) as _FixtureAssistant).seed(
+          const AssistantState(),
+        );
+        await show(1.4);
+        final temporary = key('assistant-embedded-temporary');
+        for (final button in [canvas, mode, thinking, temporary]) {
+          expectInRow(tester, button);
+        }
+        await wheel(tester, const Offset(0, -1200));
+        expect(canvas.hitTestable(), findsOneWidget);
+        expect(temporary.hitTestable(), findsNothing);
+        final left = tester.getTopLeft(canvas);
+        await wheel(
+          tester,
+          const Offset(0, 180),
+          at: tester.getCenter(find.byType(TextField).last),
+        );
+        expect(tester.getTopLeft(canvas), left);
+        await wheel(tester, const Offset(0, 1200));
+        expect(temporary.hitTestable(), findsOneWidget);
+        expect(tester.getTopLeft(canvas).dx, lessThan(left.dx));
+        await wheel(tester, const Offset(-1200, 0));
+        expect(tester.getTopLeft(canvas), left);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'the $lang image options scroll to the count selector with a plain wheel',
+      (tester) async {
+        await selectComposerModel(tester, image: true);
+        await mount(
+          tester,
+          embedded: true,
+          embeddedWidth: 330,
+          size: const Size(330, 780),
+          locale: Locale(lang),
+          scale: 1.4,
+        );
+        final l = tester.element(options).l10n;
+        expect(find.byTooltip(l.imageModelField), findsOneWidget);
+        final size = find.widgetWithText(
+          FilterChip,
+          l.resolutionChip(l.imageAuto),
+        );
+        final ratio = find.widgetWithText(
+          FilterChip,
+          l.aspectChip(l.imageAuto),
+        );
+        final count = find.widgetWithText(FilterChip, l.imagesN(1));
+        for (final button in [size, ratio, count]) {
+          expectInRow(tester, button);
+        }
+        expect(count.hitTestable(), findsNothing);
+        await wheel(tester, const Offset(0, 1200));
+        expect(count.hitTestable(), findsOneWidget);
+        await tester.tap(count);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.imagesN(2)));
+        await tester.pumpAndSettle();
+        expect(c.read(assistantSettingsProvider).requireValue.imageCount, 2);
+        await wheel(tester, const Offset(0, -1200));
+        expect(size.hitTestable(), findsOneWidget);
+        await mount(
+          tester,
+          embedded: true,
+          embeddedWidth: 600,
+          locale: Locale(lang),
+        );
+        expect(
+          find.descendant(
+            of: key('assistant-model-button'),
+            matching: find.text(l.imageModelField),
+          ),
+          findsOneWidget,
+        );
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'import and undo share the first row in the narrow $lang assistant',
+      (tester) async {
+        final locale = Locale(lang);
+        await mount(tester, embedded: true, embeddedWidth: 330, locale: locale);
+        final actions = find.byType(ProposalActions);
+        final l = tester.element(actions).l10n;
+        Finder action(String label) => find
+            .ancestor(
+              of: find.descendant(of: actions, matching: find.text(label)),
+              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+            )
+            .first;
+        Rect rect(String label) => tester.getRect(action(label));
+        expect(
+          find.descendant(of: actions, matching: find.text(l.undo)),
+          findsNothing,
+        );
+        expect(
+          rect(l.importLabel).center.dy,
+          closeTo(rect(l.generate).center.dy, 1),
+        );
+        await tester.tap(action(l.importLabel));
+        await tester.pumpAndSettle();
+        void expectPaired() {
+          final imported = rect(l.imported);
+          final undo = rect(l.undo);
+          final generate = rect(l.generate);
+          expect(imported.center.dy, closeTo(undo.center.dy, 1));
+          expect(undo.left - imported.right, greaterThanOrEqualTo(7.9));
+          expect(generate.top - imported.bottom, greaterThanOrEqualTo(7.9));
+          expect(generate.left, closeTo(imported.left, 1));
+          expect(undo.right, closeTo(tester.getRect(actions).right, 1));
+        }
+
+        expectPaired();
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        await screenshot(tester, 'assistant-proposal-narrow-$lang');
+        await mount(
+          tester,
+          embedded: true,
+          embeddedWidth: 330,
+          locale: locale,
+          scale: 1.3,
+        );
+        expectPaired();
+        await mount(tester, locale: locale);
+        expect(
+          rect(l.imported).center.dy,
+          closeTo(rect(l.generate).center.dy, 1),
+        );
+        expect(rect(l.generate).center.dy, closeTo(rect(l.undo).center.dy, 1));
+        expect(rect(l.generate).left, greaterThan(rect(l.imported).right));
+        expect(rect(l.undo).left, greaterThan(rect(l.generate).right));
+        await tester.tap(action(l.undo));
+        await tester.pumpAndSettle();
+        expect(action(l.importLabel), findsOneWidget);
+        expect(
+          find.descendant(of: actions, matching: find.text(l.undo)),
+          findsNothing,
+        );
+        await finish(tester);
+      },
+    );
+  }
+
+  testWidgets('sidebar message menus open at the long-press position', (
+    tester,
+  ) async {
+    (c.read(assistantProvider.notifier) as _FixtureAssistant).seed(
+      AssistantState(
+        msgs: _current,
+        queue: [
+          QueuedAsk(
+            id: 'waiting',
+            text: 'Queued message',
+            at: 3,
+            images: [img.encodePng(img.Image(width: 2, height: 2))],
+            sourceCanvasId: 'test-canvas',
+            sourceState: c.read(generateProvider),
+            mode: AssistantMode.normal,
+          ),
+        ],
+      ),
+    );
+    await mount(tester, embedded: true, size: const Size(1440, 880));
+    final reply = tester.getRect(
+      find.text(_current.last.text, findRichText: true),
+    );
+    for (final point in [
+      tester.getCenter(find.text(_current.first.text)),
+      reply.centerLeft + const Offset(3, 0),
+      reply.centerRight - const Offset(3, 0),
+      tester.getCenter(find.text('Queued message')),
+      tester.getCenter(key('assistant-queued-image-waiting-0')),
+    ]) {
+      await tester.longPressAt(point, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      final items = find.byType(PopupMenuItem<String>);
+      expect(items, findsAtLeastNWidgets(2));
+      final bounds = tester
+          .getRect(items.first)
+          .expandToInclude(tester.getRect(items.last));
+      expect(
+        bounds.inflate(10).contains(point),
+        isTrue,
+        reason: 'Long press at $point opened the menu at $bounds',
+      );
+      expect(
+        [bounds.left, bounds.right].any((edge) => (edge - point.dx).abs() <= 2),
+        isTrue,
+        reason: 'Menu must open beside the press at $point',
+      );
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+    }
+    await finish(tester);
+  });
+
+  for (final language in ['en', 'ja']) {
+    for (final inline in [false, true]) {
+      testWidgets(
+        'proposal details, controls and live estimate in $language, inline=$inline',
+        (tester) async {
+          final locale = Locale(language);
+          final l = lookupAppLocalizations(locale);
+          const msg = AssistantMsg(
+            id: 'changes',
+            role: MsgRole.ai,
+            text: '',
+            at: 2,
+            draw: DrawProposal(
+              section: '凉的场景',
+              positive: 'cat ears, sunlight',
+              characters: [AgentCharacter(name: '凉', positive: '')],
+              blocks: [
+                PromptBlock(
+                  kind: PromptBlockKind.style,
+                  name: 'D33',
+                  text: 'sunlight',
+                  start: 10,
+                ),
+              ],
+            ),
+          );
+          (c.read(assistantProvider.notifier) as _FixtureAssistant).seed(
+            const AssistantState(msgs: [msg]),
+          );
+          await mount(
+            tester,
+            locale: locale,
+            scale: 1.2,
+            size: const Size(440, 820),
+            body: SingleChildScrollView(
+              child: SizedBox(
+                width: 290,
+                child: ResultStrip(
+                  msg: msg,
+                  prev: const DrawProposal(positive: 'cat ears, red eyes'),
+                  inlineDetails: inline,
+                  showInlineActions: true,
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text(l.expand));
+          await tester.pumpAndSettle();
+          expect(find.text(l.proposalAddedCount(1)), findsOneWidget);
+          expect(find.text(l.proposalRemovedCount(1)), findsOneWidget);
+          expect(find.text(l.fullPrompt), findsOneWidget);
+          expect(find.text(l.emptyParen), findsOneWidget);
+          expect(find.text('D33 · ${l.catStyle}'), findsOneWidget);
+          expect(find.text('凉的场景'), findsOneWidget);
+          expect(find.text('凉'), findsOneWidget);
+          final pills = find.byType(GenerationCostPill);
+          expect(
+            tester
+                .widgetList<GenerationCostPill>(pills)
+                .every((p) => p.cost == 0),
+            isTrue,
+          );
+          final gen = c.read(generateProvider.notifier);
+          gen.applyParams(c.read(generateProvider).params.copyWith(steps: 40));
+          await tester.pumpAndSettle();
+          expect(tester.widgetList<GenerationCostPill>(pills), isNotEmpty);
+          expect(
+            tester
+                .widgetList<GenerationCostPill>(pills)
+                .every((p) => p.cost > 0),
+            isTrue,
+          );
+          expect(tester.takeException(), isNull);
+          await screenshot(
+            tester,
+            'bot-proposal-$language-${inline ? 'inline' : 'sheet'}',
+          );
+          await finish(tester);
+        },
+      );
+    }
   }
 
   testWidgets(

@@ -1,4 +1,5 @@
 import '../../core/util/png_meta.dart' show readPngText;
+import '../generate/nai_image_model.dart';
 import '../../core/util/webp_to_png.dart' show isWebp, readWebpText;
 
 import 'dart:convert';
@@ -162,9 +163,9 @@ class ImageMetadata {
   bool get isNovelAI => sourceType == ImageSourceType.novelai;
 
   /// 换 LoRA 清单(ComfyUI 图用 A1111 块里的真名+哈希覆盖内部编号)/ 带上分区块。
-  ImageMetadata copyWith({List<LoraInfo>? loras, String? sectionLayout}) =>
+  ImageMetadata copyWith({String? source, List<LoraInfo>? loras, String? sectionLayout}) =>
       ImageMetadata(
-        source: source,
+        source: source ?? this.source,
         sourceType: sourceType,
         promptSyntax: promptSyntax,
         prompt: prompt,
@@ -200,6 +201,7 @@ class _PngTextChunks {
   String? prompt; // ComfyUI
   String? workflow; // ComfyUI 工作流
   String? sections; // 本 app 的主提示词分区
+  String? naiModel;
 }
 
 /// 逐块扫描 PNG,取出 tEXt/iTXt 里我们关心的键(小写匹配)。
@@ -216,6 +218,7 @@ _PngTextChunks _extractPngTextChunks(Uint8List bytes) {
       case 'prompt': result.prompt = e.value;
       case 'workflow': result.workflow = e.value;
       case 'plana:sections': result.sections = e.value;
+      case kNaiImageModelKey: result.naiModel = e.value;
     }
   }
   return result;
@@ -223,8 +226,8 @@ _PngTextChunks _extractPngTextChunks(Uint8List bytes) {
 
 // ============ NovelAI ============
 
-/// V5 Full 的两个权重指纹(取自 NAI 官方前端白名单)。
-const _v5FullHashes = ['657484a5', '0adf9ab7'];
+/// V5 Full 高质量生成、重绘和精确参考三种权重的指纹。
+const _v5FullHashes = ['657484a5', '0adf9ab7', '81e2a1bd'];
 const _v5MediumHashes = ['93f4bd30', '70ab5786'];
 
 /// Official V5 Medium generation and inpainting fingerprints (2026-10-08).
@@ -238,11 +241,8 @@ bool naiSourceIsV5Medium(String source) {
 
 /// 这串 Source 是不是 V5 Full。
 ///
-/// ⚠ **V5 的 Source 串里不写 Full / Curated**,只有一串权重 hash,例如
-/// `NovelAI Diffusion V5 657484A5`。官方的判法是白名单:命中 [_v5FullHashes]
-/// 是 Full,其余 V5 一律 Curated(官方那边 Curated 就是 default 分支,压根没列
-/// hash)。所以对 V5 用 `contains('curated')` **永远不成立** —— 那样写会把
-/// 每一张 V5 图都认成 Full,2026-08-24 之前本仓两处都是这么错的。
+/// 原始 Source 通常只含版本与权重指纹，例如 `NovelAI Diffusion V5 657484A5`。
+/// 一般生成沿用旧版的 Curated 回退规则，精确参考图的未知指纹单独保留档次待定。
 ///
 /// 归一化之后的串(「NovelAI V5 Full」)也吃得下:那时 hash 已经没了,只能看字面。
 bool naiSourceIsV5Full(String source) {
@@ -415,8 +415,14 @@ ImageMetadata? _parseNai(Map<String, dynamic> data) {
     // 来源模型名
     final rawSource = (data['Source'] ?? '').toString();
     String source;
+    final explicitModel =
+        naiImageModelName(rawSource) ??
+        naiImageModelName(comment['model']) ??
+        naiImageModelName(data['model']);
     if (_naiModelNameMap.containsKey(rawSource)) {
       source = _naiModelNameMap[rawSource]!;
+    } else if (explicitModel != null) {
+      source = explicitModel;
     } else if (rawSource.isNotEmpty &&
         rawSource != 'NovelAI' &&
         rawSource != 'Stable Diffusion XL') {
@@ -427,12 +433,25 @@ ImageMetadata? _parseNai(Map<String, dynamic> data) {
       if (m != null) {
         final ver = m.group(1);
         if (ver != null && ver.startsWith('5')) {
-          // V5 的档次算得准(白名单,见 naiSourceIsV5Full),Full / Curated 都写出来。
-          // 它的 Source 串里根本没有档次字样,不显式补上的话顶栏只会显示光秃秃
-          // 一个「NovelAI V5」—— 而 V4/V4.5 那边有指纹表,一直是带档次的。
           final full = naiSourceIsV5Full(rawSource);
+          final precise = comment.keys.any(
+            (key) =>
+                key.startsWith('director_reference_') &&
+                comment[key] is List &&
+                (comment[key] as List).isNotEmpty,
+          );
+          // Ordinary V5 fingerprints historically default to Curated. A bare
+          // source or an unrecognized reference fingerprint cannot identify a tier.
+          final curated =
+              rawSource.toLowerCase().contains('curated') ||
+              (!precise && RegExp(r'\b[0-9a-fA-F]{8}\b').hasMatch(rawSource));
+          final tier = full
+              ? ' Full'
+              : curated
+              ? ' Curated'
+              : '';
           final effort = naiSourceIsV5Medium(rawSource) ? ' Medium' : '';
-          source = 'NovelAI V$ver ${full ? 'Full' : 'Curated'}$effort';
+          source = 'NovelAI V$ver$tier$effort';
         } else {
           // 其余版本只能靠字面找 curated。**认不出就不写档次** —— 指纹表
           // (_naiModelNameMap)已经覆盖了官方在用的那批,落到这里的是没见过的
@@ -1180,10 +1199,21 @@ Future<ImageMetadata?> extractImageMetadata(Uint8List bytes) async {
   try {
     final chunks = _extractPngTextChunks(bytes);
     final r = await _extract(bytes, chunks);
-    final layout = chunks.sections;
-    return r != null && r.isNovelAI && layout != null
-        ? r.copyWith(sectionLayout: layout)
-        : r;
+    final model = naiImageModelName(chunks.naiModel);
+    if (r == null && model != null) {
+      return ImageMetadata(
+        source: model,
+        sourceType: ImageSourceType.novelai,
+        prompt: '',
+        negativePrompt: '',
+        seed: '',
+        width: 0,
+        height: 0,
+        sectionLayout: chunks.sections,
+      );
+    }
+    if (r == null || !r.isNovelAI) return r;
+    return r.copyWith(source: model, sectionLayout: chunks.sections);
   } catch (_) {
     return null;
   }

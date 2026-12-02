@@ -41,8 +41,8 @@ class HiresCard extends ConsumerWidget {
       actions: [
         RefEnableToggle(
           enabled: h.enabled,
-          onTooltip: '停用重绘放大',
-          offTooltip: '启用重绘放大',
+          onTooltip: context.l10n.createDisableHires,
+          offTooltip: context.l10n.createEnableHires,
           onTap: () => notifier.updateHires(enabled: !h.enabled),
         ),
       ],
@@ -119,7 +119,7 @@ class HiresCard extends ConsumerWidget {
             divisions: kHiresStepsMax,
             // 0 = 跟随主步数;1~3 服务端会抬到 4,updateHires 已就地钳住
             valueTextOf: (v) => v.round() == 0
-                ? '跟随主步数'
+                ? context.l10n.createFollowSteps
                 : '${v.round().clamp(kHiresStepsMin, kHiresStepsMax)}',
             onCommit: (v) => notifier.updateHires(steps: v.round()),
           ),

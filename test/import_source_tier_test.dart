@@ -6,12 +6,18 @@
 // 而不是只测那个判据函数。
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/util/png_meta.dart';
 import 'package:plana_app/features/import/image_metadata.dart';
+import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/generate/nai_image_model.dart';
+import 'package:plana_app/features/gallery/save_pipeline.dart';
+import 'package:plana_app/features/gallery/save_settings.dart';
+import 'package:plana_app/core/util/webp_to_png.dart';
 
 /// 往 PNG 的 IHDR 之后插一批 tEXt 块(keyword\0value),返回新字节。
 Uint8List _withText(Uint8List png, Map<String, String> entries) {
@@ -82,6 +88,80 @@ void main() {
         'NovelAI V5 Full',
       );
     });
+
+    test(
+      'previously generated Full precise-reference images import with their original fingerprint',
+      () async {
+        expect(
+          await sourceOf('NovelAI Diffusion V5 81E2A1BD'),
+          'NovelAI V5 Full',
+        );
+        expect(await sourceOf('NovelAI Diffusion V5'), 'NovelAI V5');
+      },
+    );
+
+    test(
+      'precise-reference model survives original PNG and WebP exports; clean export removes it',
+      () async {
+        final bare = await _blankPng(64, 64);
+        final withComment = _withText(bare, {
+          'Source': 'NovelAI Diffusion V5',
+          'Comment': '{"prompt":"sample","seed":7}',
+        });
+        final webp = File('test/fixtures/nai_sample.webp').readAsBytesSync();
+        for (final tier in ['Full', 'Curated']) {
+          final state = GenerateState.initial().copyWith(
+            params: GenParams(model: 'NAI 5.0 $tier'),
+            charRefs: [CharRefItem(id: 'sample', image: bare)],
+          );
+          for (final original in [withComment, bare, webp]) {
+            final stamped = withPreciseReferenceModel(original, state);
+            for (final format in [SaveFormat.png, SaveFormat.webp]) {
+              final saved = await processForSave(
+                stamped,
+                SaveSettings(format: format),
+              );
+              final read = await extractImageMetadata(saved);
+              expect(read?.source, 'NovelAI V5 $tier');
+              if (identical(original, withComment)) {
+                expect(read?.prompt, 'sample');
+                expect(read?.seed, '7');
+                final fields = isWebp(saved)
+                    ? readWebpText(saved)
+                    : readPngText(saved);
+                expect(fields['Source'], 'NovelAI Diffusion V5');
+              }
+            }
+            final clean = await processForSave(
+              stamped,
+              const SaveSettings(meta: SaveMeta.clean),
+            );
+            expect(readPngText(clean), isNot(contains(kNaiImageModelKey)));
+          }
+          expect(
+            withPreciseReferenceModel(
+              bare,
+              state.copyWith(
+                inpaint: InpaintJob(image: bare, mask: bare, strength: .5),
+              ),
+            ),
+            same(bare),
+          );
+        }
+      },
+    );
+
+    test(
+      'an external reference with an unknown weight is not silently assigned Curated',
+      () async {
+        final png = _withText(await _blankPng(64, 64), {
+          'Source': 'NovelAI Diffusion V5 ABCD1234',
+          'Comment':
+              '{"prompt":"sample","director_reference_strength_values":[1]}',
+        });
+        expect((await extractImageMetadata(png))?.source, 'NovelAI V5');
+      },
+    );
 
     test('其余 V5 指纹 → Curated(官方那边就是 default 分支)', () async {
       expect(

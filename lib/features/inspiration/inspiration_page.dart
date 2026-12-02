@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../core/auth/extended_access.dart';
 import 'external/oc_sources.dart';
 import 'external/oc_browser.dart';
 import 'external/oc_blocks.dart';
@@ -115,6 +116,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   List<OcSource> get _activeSources => _sourceId == _allExternal
       ? _sources
       : _sources.where((s) => s.id == _sourceId).toList();
+  bool get _publicAvailable =>
+      _def.hasPublic && ref.read(extendedAccessProvider);
   bool get _isExternal => _activeSources.isNotEmpty;
   Map<String, OcBlockRule> _externalBlocks = const {};
   List<String> _tagPool(TagLibraryState lib) => _isExternal
@@ -155,6 +158,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   }
 
   void _chooseScope(int index) {
+    if (index == 1 && !_publicAvailable) return;
     final id = index < 2
         ? null
         : index == _sources.length + 2
@@ -367,7 +371,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   @override
   ScrollController get pinchScrollController =>
-      _def.hasPublic && _tabIndex == 1 ? _pubScroll : _mineScroll;
+      _publicAvailable && _tabIndex == 1 ? _pubScroll : _mineScroll;
 
   @override
   void onGridColumnsChanged(int cols) {
@@ -631,6 +635,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       _revealCategory(_cat);
     }
     final def = _def;
+    ref.watch(extendedAccessProvider);
+    ref.listen(extendedAccessProvider, (_, enabled) {
+      if (!enabled && _tab.index == 1) {
+        _tab.index = 0;
+        _selected.clear();
+      }
+    });
     _sources = _cat == TagCategory.character && ref.watch(desktopModeProvider)
         ? ref.watch(ocSourcesProvider).value ?? const []
         : const [];
@@ -770,8 +781,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           ),
         if (widget.embedded)
           SidebarLibraryScope(
-            publicAvailable: def.hasPublic,
-            publicSelected: !_isExternal && def.hasPublic && _tabIndex == 1,
+            publicAvailable: _publicAvailable,
+            publicSelected: !_isExternal && _publicAvailable && _tabIndex == 1,
             sources: [for (final s in _sources) s.label],
             sourceIndex: _isExternal ? _remoteIndex - 2 : -1,
             remoteIndex: _remoteIndex,
@@ -780,7 +791,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             onFavorites: () =>
                 setState(() => _filter = _filter.toggleFavorites()),
           )
-        else if (def.hasPublic)
+        else if (_publicAvailable)
           Padding(
             // 「我的」下面紧跟筛选行,间距由它顶出,这里不再留底距;
             // 公共态没有筛选行,分段行会直接贴上网格首个分组头(顶衬仅 2),
@@ -804,7 +815,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           child: _isExternal
               ? _external(lib)
               : pinchLayer(
-                  child: def.hasPublic
+                  child: _publicAvailable
                       ? TabBarView(
                           controller: _tab,
                           physics: const NeverScrollableScrollPhysics(),
@@ -860,13 +871,16 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     final sources = ref.watch(desktopModeProvider)
         ? ref.watch(ocSourcesProvider).value ?? const <OcSource>[]
         : const <OcSource>[];
-    final source = sources.where((s) => s.id == _blockSourceId).firstOrNull;
-    if (source == null) {
+    final extended = ref.watch(extendedAccessProvider);
+    final source =
+        sources.where((s) => s.id == _blockSourceId).firstOrNull ??
+        (extended ? null : sources.firstOrNull);
+    if (extended && source == null) {
       _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
     }
     final ocRules = {..._initialOcRules, ..._ocDraft};
     var count = 0;
-    for (final e in _blockDraft.entries) {
+    for (final e in _blockDraft.entries.where((_) => extended)) {
       final rule = e.value;
       if (rule.authors.isEmpty) {
         count += rule.items.length;
@@ -887,7 +901,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           ocRules[library.id]?.blockedCount(library.catalog.characters) ?? 0;
     }
     final hasRules =
-        _blockDraft.values.any((rule) => rule.active) ||
+        (extended && _blockDraft.values.any((rule) => rule.active)) ||
         sources.any((lib) => ocRules[lib.id]?.active == true);
     final summary = Row(
       mainAxisSize: MainAxisSize.min,
@@ -915,8 +929,10 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           onPressed: _savingBlocks || !hasRules
               ? null
               : () => setState(() {
-                  for (final cat in _blockDraft.keys.toList()) {
-                    _blockDraft[cat] = const PublicTagRule();
+                  if (extended) {
+                    for (final cat in _blockDraft.keys.toList()) {
+                      _blockDraft[cat] = const PublicTagRule();
+                    }
                   }
                   for (final lib in sources) {
                     _ocDraft[lib.id] = const OcBlockRule();
@@ -959,24 +975,28 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 child: summary,
               ),
             ),
-          BlocklistToolbar(
-            sources: sources,
-            source: source,
-            category: _cat,
-            scroll: _scopeScroll,
-            search: _searchController,
-            onSource: (id) => setState(() {
-              if (_blockSourceId == id) return;
-              _blockSourceId = id;
-              _search = '';
-              _searchController.clear();
-            }),
-            onCategory: _switchCategory,
-            onSearch: (v) => setState(() => _search = v),
-          ),
+          if (extended || sources.isNotEmpty)
+            BlocklistToolbar(
+              publicAvailable: extended,
+              sources: sources,
+              source: source,
+              category: _cat,
+              scroll: _scopeScroll,
+              search: _searchController,
+              onSource: (id) => setState(() {
+                if (_blockSourceId == id) return;
+                _blockSourceId = id;
+                _search = '';
+                _searchController.clear();
+              }),
+              onCategory: _switchCategory,
+              onSearch: (v) => setState(() => _search = v),
+            ),
           Expanded(
             child: source == null
-                ? _publicTab(lib)
+                ? (extended
+                      ? _publicTab(lib)
+                      : Center(child: Text(l.noExternalLibrariesToManage)))
                 : OcBlocklistView(
                     key: ValueKey(source.id),
                     source: source,
@@ -1044,7 +1064,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       themeSettingsProvider.select((s) => s.inspirationCategoryBar),
     );
     final external = _isExternal;
-    final public = !external && _def.hasPublic && _tabIndex == 1;
+    final public = !external && _publicAvailable && _tabIndex == 1;
     final visibleCount = external
         ? _externalItems(lib).length
         : public
@@ -1165,14 +1185,16 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                             index: 0,
                             selected: !external && !public,
                           ),
-                          const SizedBox(width: 8),
-                          _libraryChip(
-                            key: const ValueKey('inspiration-scope-public'),
-                            label: context.l10n.publicLibrary,
-                            icon: Icons.public,
-                            index: 1,
-                            selected: public,
-                          ),
+                          if (_publicAvailable) ...[
+                            const SizedBox(width: 8),
+                            _libraryChip(
+                              key: const ValueKey('inspiration-scope-public'),
+                              label: context.l10n.publicLibrary,
+                              icon: Icons.public,
+                              index: 1,
+                              selected: public,
+                            ),
+                          ],
                           for (final (i, item) in _sources.indexed)
                             Padding(
                               padding: const EdgeInsets.only(left: 8),
@@ -1235,7 +1257,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 Expanded(
                   child: external
                       ? _external(lib)
-                      : _def.hasPublic
+                      : _publicAvailable
                       ? TabBarView(
                           controller: _tab,
                           physics: const NeverScrollableScrollPhysics(),
@@ -1743,7 +1765,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       final pub = widget.manageBlocks
           ? ref.read(publicTagsProvider(_cat)).value
           : ref.read(visiblePublicTagsProvider(_cat)).value;
-      final entries = _tabIndex == 1 && _def.hasPublic
+      final entries = _tabIndex == 1 && _publicAvailable
           ? _publicCandidates(pub ?? const [], lib, matchAny)
           : _mineCandidates(
               _def.hasPublic
@@ -2558,13 +2580,14 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     //   created  发布过的 → 公共库条目 + 本地副本一起删
     //   favorited 收藏来的 → 只丢自己这份副本,公共库原作不动
     //   local     纯本地的 → 就是删本地
+    final extended = ref.read(extendedAccessProvider);
     final published = [
       for (final e in entries)
-        if (e.origin == TagOrigin.created && e.publicId != null) e,
+        if (extended && e.origin == TagOrigin.created && e.publicId != null) e,
     ];
     final favorited = [
       for (final e in entries)
-        if (e.origin == TagOrigin.favorited) e,
+        if (extended && e.origin == TagOrigin.favorited) e,
     ];
     final localOnly = entries.length - published.length - favorited.length;
     final one = entries.length == 1 ? entries.first : null;
@@ -2684,7 +2707,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             : null,
         onClear: () => setState(_sel.clear),
         onTag: () => _batchTag(lib),
-        onDelete: _def.hasPublic && _tabIndex == 1
+        onDelete: _publicAvailable && _tabIndex == 1
             ? null
             : () => _batchDelete(lib),
       );
@@ -2700,7 +2723,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   Widget _selectionBar(ColorScheme scheme, TagLibraryState lib) {
     final n = _sel.length;
-    final publicScope = _def.hasPublic && _tabIndex == 1;
+    final publicScope = _publicAvailable && _tabIndex == 1;
     return SelectionBar(
       visible: n > 0,
       // shell 里的 tab 页,底部安全区由导航栏兜着

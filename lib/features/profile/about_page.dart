@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import '../../core/ui/settings_scaffold.dart';
@@ -7,9 +8,12 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
+import '../../core/auth/auth_mode.dart';
+import '../../core/auth/extended_access.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
-import '../generate/widgets/common.dart' show hintSnack, sharedAxisRoute;
+import '../generate/widgets/common.dart'
+    show confirmDialog, hintSnack, sharedAxisRoute;
 import '../onboarding/welcome_page.dart';
 import '../update/update_sheet.dart' show UpdateRow;
 import 'widgets/settings_ui.dart';
@@ -18,11 +22,66 @@ import 'manual/user_manual_entry.dart';
 import '../../l10n/l10n.dart';
 
 /// 版本、问题诊断、使用手册与应用出处。
-class AboutPage extends ConsumerWidget {
+class AboutPage extends ConsumerStatefulWidget {
   const AboutPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends ConsumerState<AboutPage> {
+  Timer? _resetTaps;
+
+  @override
+  void dispose() {
+    _resetTaps?.cancel();
+    super.dispose();
+  }
+
+  int _tapCount = 0;
+
+  Future<void> _tapVersion() async {
+    if (ref.read(extendedAccessProvider)) return;
+    _resetTaps?.cancel();
+    if (++_tapCount < 7) {
+      _resetTaps = Timer(
+        const Duration(milliseconds: 1100),
+        () => _tapCount = 0,
+      );
+      return;
+    }
+    _tapCount = 0;
+    await ref.read(extendedAccessProvider.notifier).setEnabled(true);
+    if (mounted) hintSnack(context, context.l10n.extendedAccessEnabled);
+  }
+
+  Future<void> _hideAccess() async {
+    final l = context.l10n;
+    if (!await confirmDialog(
+          context,
+          title: l.hideExtendedAccess,
+          message: l.hideExtendedAccessBody,
+          confirmLabel: l.hideExtendedAccess,
+        ) ||
+        !mounted) {
+      return;
+    }
+    if (await ref.read(authModeProvider.future) == AuthMode.bot) {
+      if (!mounted) return;
+      await ref.read(authModeProvider.notifier).set(AuthMode.token);
+      if (!mounted) return;
+      if (ref.read(authModeProvider).hasError) {
+        hintSnack(context, l.desktopCouldNotSaveThisSettingTryAgainLater);
+        return;
+      }
+    }
+    if (mounted) {
+      await ref.read(extendedAccessProvider.notifier).setEnabled(false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = context.scheme;
     return SettingsScaffold(
       appBar: AppBar(title: Text(context.l10n.about)),
@@ -64,9 +123,20 @@ class AboutPage extends ConsumerWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '$kAppVersion ($kAppBuild)',
-                      style: mono(context, size: 12, color: scheme.outline),
+                    GestureDetector(
+                      key: const ValueKey('about-version'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: Platform.isWindows ? _tapVersion : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          '$kAppVersion ($kAppBuild)',
+                          style: mono(context, size: 12, color: scheme.outline),
+                        ),
+                      ),
                     ),
                     // 内测包发出去之后,反馈里最难对齐的就是"你装的是哪版",
                     // 版号旁边直接标出来
@@ -98,6 +168,18 @@ class AboutPage extends ConsumerWidget {
           ),
           SettingsLabel(context.l10n.version),
           const SettingsCard(children: [UpdateRow()]),
+          if (Platform.isWindows && ref.watch(extendedAccessProvider)) ...[
+            SettingsLabel(context.l10n.extendedAccessTitle),
+            SettingsCard(
+              children: [
+                SettingsRow(
+                  icon: Icons.extension_outlined,
+                  title: context.l10n.hideExtendedAccess,
+                  onTap: _hideAccess,
+                ),
+              ],
+            ),
+          ],
           if (Platform.isWindows) ...[
             const SizedBox(height: 16),
             const SettingsRowTextTheme(child: DiagnosticSettings()),

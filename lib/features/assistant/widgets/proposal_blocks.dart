@@ -67,7 +67,9 @@ class _ProposalBlocksState extends ConsumerState<ProposalBlocks> {
                       ).icon,
                   size: 17,
                 ),
-                label: Text(block.title),
+                label: Text(
+                  '${block.name} · ${builtinCategoryLabel(block.kind.libraryId, context.l10n)}',
+                ),
                 selected:
                     selected == block ||
                     selected?.counterpartIn(draw.blocks) == block,

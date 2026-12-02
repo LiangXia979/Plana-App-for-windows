@@ -56,6 +56,43 @@ void main() {
     },
   );
 
+  test(
+    'edited tutorials retain packaged and personally added images',
+    () async {
+      final article = page();
+      final source = File(p.join(temp.path, 'annotation.png'));
+      await source.writeAsBytes([1, 2, 3]);
+      final imported = await library.stage(source);
+      final blocks = article['blocks'] as List;
+      for (final name in [
+        'guide-assistant-edit.png',
+        'guide-inpaint-mask.gif',
+        'guide-metadata-export.png',
+      ]) {
+        expect(
+          File(p.join('assets', 'user_manual', 'assets', name)).existsSync(),
+          isTrue,
+        );
+        blocks.add({'type': 'image', 'file': name, 'caption': '操作示意'});
+      }
+      blocks.add(imported);
+      final saved = await library.save(article);
+      expect((await library.load())['pages'], [saved]);
+      expect(await library.media.list().length, 1);
+      for (final invalid in [
+        'guide-missing.png',
+        '../guide-inpaint-mask.gif',
+      ]) {
+        blocks.add({'type': 'image', 'file': invalid, 'caption': ''});
+        await expectLater(
+          library.save({...saved, 'blocks': blocks}),
+          throwsFormatException,
+        );
+        blocks.removeLast();
+      }
+    },
+  );
+
   test('a stale edit cannot overwrite a newer revision', () async {
     final first = await library.save(page());
     final latest = await library.save({...first, 'title': '新版'});

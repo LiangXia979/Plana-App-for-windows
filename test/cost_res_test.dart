@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/features/generate/cost.dart';
 import 'package:plana_app/features/generate/models.dart';
@@ -32,6 +34,32 @@ void main() {
   group('免费档判定(Opus · ≤28 步 · ≤1024²)', () {
     test('三条同时满足才免费', () {
       expect(estimateCost(_s(), isOpus: true), 0);
+    });
+
+    test('Max redraw uses billed output pixels even at a free source size', () {
+      final src = _s(
+        model: 'NAI 5.0 Full',
+        img2img: Img2ImgConfig(
+          image: Uint8List(1),
+          upscaledEnhance: true,
+          strength: .5,
+        ),
+      );
+      final size = billedGenerationSize(src);
+      expect(size, (w: 1440, h: 2144));
+      final price = estimateCost(src, isOpus: true);
+      expect(price, greaterThan(0));
+      expect(
+        price,
+        estimateInpaintCost(
+          src,
+          isOpus: true,
+          sendW: size.w,
+          sendH: size.h,
+          strength: .5,
+          inpaint: false,
+        ),
+      );
     });
 
     test('非 Opus 一律收费', () {

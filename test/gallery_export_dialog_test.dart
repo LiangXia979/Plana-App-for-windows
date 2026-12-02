@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/util/png_meta.dart';
@@ -186,6 +187,7 @@ void main() {
     required String? albumId,
     String albumName = '猫猫图库',
     Size size = const Size(1280, 900),
+    Locale locale = const Locale('zh'),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -195,6 +197,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: kSupportedLocales,
           theme: AppTheme.light(),
           home: Scaffold(
             body: Builder(
@@ -293,6 +298,54 @@ void main() {
     disposed = true;
     await tester.pump();
     expect(tester.takeException(), isNull);
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ja')]) {
+    testWidgets('export and cleanup confirmation follow $locale', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(locale);
+      final albumId = await tester.runAsync(
+        () => container.read(albumsProvider.notifier).create('猫猫相册'),
+      );
+      final image = (await tester.runAsync(
+        () => addImage(seed: 42, albumId: albumId),
+      ))!;
+      await mount(
+        tester,
+        selected: [image],
+        albumId: albumId,
+        albumName: '猫猫相册',
+        locale: locale,
+      );
+      expect(find.text(l.galleryExportSelection('猫猫相册', 1)), findsOneWidget);
+      expect(find.text(l.galleryExportSubmit(1)), findsOneWidget);
+      expect(find.text(l.galleryExportKeepSamples), findsOneWidget);
+      expect(find.text(l.galleryExportDeleteAlbum), findsOneWidget);
+      expect(find.text(l.galleryExportOnlyHint), findsOneWidget);
+      await tester.tap(key('gallery-export-create-folder'));
+      await tester.pumpAndSettle();
+      expect(find.text(l.galleryExportFolderGallery), findsOneWidget);
+      await browse(tester);
+      await requestCleanup(tester, 'gallery-export-cleanup-selected');
+      expect(
+        find.text(
+          l.galleryExportConfirmQuestion(l.galleryExportDeleteSelected),
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l.galleryExportCounts(1, '猫猫相册', 1)), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: key('gallery-export-confirm-dialog'),
+          matching: find.text(l.cancel),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(liveIds(), contains(image.id));
+      await finish(tester);
+    });
   }
 
   testWidgets('canceling the directory picker and dialog writes no exports', (

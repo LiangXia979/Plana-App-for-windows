@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../gallery/upscale_model.dart' show enhanceMaxTargetSize;
 import 'models.dart';
 
 /// V5 涨价系数。官方前端:base 算完后 `if (family === v5) M *= 1.5`。
@@ -39,6 +40,12 @@ int _baseCost(int pixels, int steps, {required bool isV5}) {
 bool _v5NoLongerFree(String model, bool v5Charged) =>
     v5Charged && isNai5Model(model);
 
+/// Max 图生图放大由服务端决定目标尺寸，其余生成按实际提交尺寸计费。
+({int w, int h}) billedGenerationSize(GenerateState s) =>
+    s.img2img?.upscaledEnhance == true && s.inpaint == null
+    ? enhanceMaxTargetSize(s.params.width, s.params.height)
+    : (w: s.params.width, h: s.params.height);
+
 /// 单张生成成本预估(对齐 web costCalculator):Opus 且 steps≤28 且
 /// 像素≤1048576 免费;否则走 [_baseCost](NAI 5 两档在那里 ×1.5),最低 2。
 /// 图生图按强度折算;Vibe 第 5 张起每张 +2、角色参考每张 +5(两者免费档也照收;
@@ -50,27 +57,20 @@ int estimateCost(
   required bool isOpus,
   bool v5Charged = false,
 }) {
-  final p = s.params;
-  if (isModalModel(p.model)) return 0; // Anima / Krea 走 Modal 后端,不扣 Anlas
-  final pixels = p.width * p.height;
-  final free =
-      isOpus &&
-      p.activeSteps <= 28 &&
-      pixels <= 1048576 &&
-      !_v5NoLongerFree(p.model, v5Charged);
-  var baseCost = _baseCost(pixels, p.activeSteps, isV5: isNai5Model(p.model));
-  final i2i = s.img2img;
-  if (i2i?.image != null) baseCost = max(2, (baseCost * i2i!.strength).ceil());
-  final vibeExtra = vibeSupportsModel(p.model)
-      ? max(0, s.enabledVibes - 4) * 2
-      : 0;
-  final crExtra = s.usableCharRefs(inpaint: s.inpaint != null).length * 5;
-  return (free ? 0 : baseCost) + vibeExtra + crExtra;
+  final size = billedGenerationSize(s);
+  final img = s.img2img;
+  return _estimate(
+    s,
+    pixels: size.w * size.h,
+    strength:
+        s.inpaint?.strength ?? (img?.image != null ? img!.strength : null),
+    inpaint: s.inpaint != null,
+    isOpus: isOpus,
+    v5Charged: v5Charged,
+  );
 }
 
-/// 重绘成本预估:同一公式,但像素按**发送尺寸**算(局部=64 对齐后的
-/// 裁切框,整图=原图),再按强度折算(对齐 web:局部重绘点数按小区算,
-/// Opus 免费判定同样适用)。vibe/CR 附加费随快照照收。
+/// 预览指定发送尺寸的重绘或图生图放大。两者对精确参考的支持由模型决定。
 int estimateInpaintCost(
   GenerateState s, {
   required bool isOpus,
@@ -78,20 +78,36 @@ int estimateInpaintCost(
   required int sendH,
   required double strength,
   bool v5Charged = false,
+  bool inpaint = true,
+}) => _estimate(
+  s,
+  pixels: sendW * sendH,
+  strength: strength,
+  inpaint: inpaint,
+  isOpus: isOpus,
+  v5Charged: v5Charged,
+);
+
+int _estimate(
+  GenerateState s, {
+  required int pixels,
+  required double? strength,
+  required bool inpaint,
+  required bool isOpus,
+  required bool v5Charged,
 }) {
   final p = s.params;
-  if (isModalModel(p.model)) return 0; // Anima / Krea 走 Modal 后端,不扣 Anlas
-  final pixels = sendW * sendH;
+  if (isModalModel(p.model)) return 0;
   final free =
       isOpus &&
       p.activeSteps <= 28 &&
       pixels <= 1048576 &&
       !_v5NoLongerFree(p.model, v5Charged);
-  var baseCost = _baseCost(pixels, p.activeSteps, isV5: isNai5Model(p.model));
-  baseCost = max(2, (baseCost * strength).ceil());
+  var base = _baseCost(pixels, p.activeSteps, isV5: isNai5Model(p.model));
+  if (strength != null) base = max(2, (base * strength).ceil());
   final vibeExtra = vibeSupportsModel(p.model)
       ? max(0, s.enabledVibes - 4) * 2
       : 0;
-  final crExtra = s.usableCharRefs(inpaint: true).length * 5;
-  return (free ? 0 : baseCost) + vibeExtra + crExtra;
+  final refExtra = s.usableCharRefs(inpaint: inpaint).length * 5;
+  return (free ? 0 : base) + vibeExtra + refExtra;
 }

@@ -235,14 +235,17 @@ void syncCustomTagCategories(
 String codexTabLabel() => _labels['codex'] ?? builtinCategoryLabel('codex');
 
 /// 内置类别(含法典)没改过名时的名字,按界面语言取。
-String builtinCategoryLabel(String webId) => switch (webId) {
-  'character' => l10nNow.catCharacter,
-  'artist-style' => l10nNow.catStyle,
-  'scene' => l10nNow.catScene,
-  'other' => l10nNow.catOther,
-  'codex' => l10nNow.sectionCodex,
-  _ => webId,
-};
+String builtinCategoryLabel(String webId, [AppLocalizations? strings]) {
+  final l = strings ?? l10nNow;
+  return switch (webId) {
+    'character' => l.catCharacter,
+    'artist-style' => l.catStyle,
+    'scene' => l.catScene,
+    'other' => l.catOther,
+    'codex' => l.sectionCodex,
+    _ => webId,
+  };
+}
 
 String _builtinSearchHint(String webId) => switch (webId) {
   'character' => l10nNow.searchCharHint,

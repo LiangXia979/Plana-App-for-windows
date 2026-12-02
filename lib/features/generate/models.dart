@@ -1436,15 +1436,19 @@ class GenerateState {
   int get negativeTokens => (negativePrompt.length / 2.2).round().clamp(0, 999);
 
   int get enabledVibes => vibes.where((v) => v.enabled).length;
-  Iterable<CharRefItem> usableCharRefs({bool inpaint = false}) =>
-      params.supportsCharRefs(inpaint: inpaint)
+  bool get preciseRefsPausedByInpaint =>
+      inpaint != null && isNai5Model(params.model);
+
+  Iterable<CharRefItem> usableCharRefs({bool? inpaint}) =>
+      params.supportsCharRefs(inpaint: inpaint ?? (this.inpaint != null))
       ? charRefs.where(
           (r) =>
               r.enabled &&
               (r.mode != CharRefMode.outfit || isNai5Model(params.model)),
         )
       : const [];
-  int get enabledCharRefs => charRefs.where((r) => r.enabled).length;
+  int get enabledCharRefs =>
+      preciseRefsPausedByInpaint ? 0 : charRefs.where((r) => r.enabled).length;
   int get enabledLoras => loras.where((l) => l.enabled).length;
 
   /// 真正会下发的风格参考(启用 + 截到节点槽位上限);卡片提示与载荷同一份判断。

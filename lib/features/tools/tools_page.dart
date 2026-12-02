@@ -78,7 +78,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
     final tab = ref.watch(
       uiPrefsProvider.select((p) => p.toolsTab.clamp(0, 2)),
     );
-    ref.listen(singleMetadataRequestProvider, (_, _) {
+    ref.listen(exportTemplateRequestProvider, (_, _) {
       final toolsRoute = ModalRoute.of(context);
       Navigator.of(
         context,

@@ -56,13 +56,13 @@ class ImportAlbumOptions extends ConsumerWidget {
                 Icons.photo_library_outlined,
                 color: context.scheme.primary,
               ),
-              title: Text(l10nNow.desktopSwitchToTheImageSGallery),
+              title: Text(context.l10n.desktopSwitchToTheImageSGallery),
               subtitle: Text(
                 targets.isEmpty
-                    ? '来源图库已变化，沿用当前图库'
+                    ? context.l10n.imageImportAlbumUnavailable
                     : choice.enabled
-                    ? '完成导入后生效'
-                    : '未勾选，沿用当前图库',
+                    ? context.l10n.imageImportAlbumAfter
+                    : context.l10n.imageImportAlbumKeep,
               ),
               value: choice.enabled,
               onChanged: (v) => onChanged(
@@ -86,7 +86,7 @@ class ImportAlbumOptions extends ConsumerWidget {
                         left: 28,
                         right: 14,
                       ),
-                      title: Text(data.name(target.albumId)),
+                      title: Text(data.name(target.albumId, context.l10n)),
                       value:
                           selected != null &&
                           selected.albumId == target.albumId,
@@ -101,12 +101,16 @@ class ImportAlbumOptions extends ConsumerWidget {
                   if (targets.length > 1 && selected == null)
                     Padding(
                       padding: EdgeInsets.all(8),
-                      child: Text(l10nNow.desktopChooseAGalleryOrKeepUsingTheCurrent),
+                      child: Text(
+                        context.l10n.desktopChooseAGalleryOrKeepUsingTheCurrent,
+                      ),
                     ),
                   CheckboxListTile(
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    title: Text(l10nNow.desktopAlsoSaveNewImagesToThisGallery),
+                    title: Text(
+                      context.l10n.desktopAlsoSaveNewImagesToThisGallery,
+                    ),
                     value: choice.alsoSave,
                     onChanged: selected == null
                         ? null

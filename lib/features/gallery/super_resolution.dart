@@ -1,3 +1,4 @@
+import '../../l10n/l10n.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -36,7 +37,7 @@ Future<({Uint8List png, int width, int height})> prepareSuperResolutionImage(
     final encoded = (await image.toByteData(
       format: ui.ImageByteFormat.png,
     ))?.buffer.asUint8List();
-    if (encoded == null) throw const FormatException('图片无法转换为 PNG');
+    if (encoded == null) throw FormatException(l10nNow.createPngConvertFailed);
     return (png: encoded, width: image.width, height: image.height);
   } finally {
     image?.dispose();
@@ -48,10 +49,10 @@ Future<({Uint8List png, int width, int height})> prepareSuperResolutionImage(
 
 void _checkSize(int width, int height) {
   if (width < 16 || height < 16) {
-    throw const FormatException('超分辨率需要图片宽高均不少于 16 像素');
+    throw FormatException(l10nNow.createUpscaleMinimum);
   }
   if (!naiV5UpscaleSupportsSize(width, height)) {
-    throw FormatException('源图 $width×$height 超过 3,145,728 像素，超分不受理');
+    throw FormatException(l10nNow.upscaleTooLarge(width, height));
   }
 }
 

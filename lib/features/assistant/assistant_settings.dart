@@ -40,14 +40,17 @@ enum ThinkLevel {
   ultra,
 }
 
-String thinkLevelLabel(ThinkLevel l) => switch (l) {
-  ThinkLevel.off => l10nNow.thinkOff,
-  ThinkLevel.auto => l10nNow.thinkAuto,
-  ThinkLevel.low => l10nNow.thinkLow,
-  ThinkLevel.medium => l10nNow.thinkMedium,
-  ThinkLevel.high => l10nNow.thinkHigh,
-  ThinkLevel.ultra => l10nNow.thinkUltra,
-};
+String thinkLevelLabel(ThinkLevel level, [AppLocalizations? strings]) {
+  final l = strings ?? l10nNow;
+  return switch (level) {
+    ThinkLevel.off => l.thinkOff,
+    ThinkLevel.auto => l.thinkAuto,
+    ThinkLevel.low => l.thinkLow,
+    ThinkLevel.medium => l.thinkMedium,
+    ThinkLevel.high => l.thinkHigh,
+    ThinkLevel.ultra => l.thinkUltra,
+  };
+}
 
 /// AI 查画师串 / 角色时认哪些库。**由窄到宽声明**(菜单顺序即此)。
 ///

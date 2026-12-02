@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../l10n/l10n.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
@@ -82,10 +84,11 @@ class DesktopLibraryNotifier extends Notifier<DesktopLibrarySelection> {
 
 String desktopLibraryLabel(
   DesktopLibrarySelection selection,
-  AlbumsData albums,
-) {
+  AlbumsData albums, [
+  AppLocalizations? strings,
+]) {
   final album = albums.album(selection.albumId);
   if (album != null) return album.name;
   if (isDailyAlbum(selection.albumId)) return selection.albumId!.substring(4);
-  return albums.name(selection.albumId);
+  return albums.name(selection.albumId, strings);
 }

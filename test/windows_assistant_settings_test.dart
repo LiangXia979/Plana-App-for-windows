@@ -1,6 +1,8 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
@@ -75,6 +77,7 @@ void main() {
     double scale, {
     Size size = const Size(1000, 780),
     bool dark = false,
+    Locale? locale,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -88,6 +91,11 @@ void main() {
           key: capture,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
+            locale: locale,
+            localizationsDelegates: locale == null
+                ? null
+                : AppLocalizations.localizationsDelegates,
+            supportedLocales: kSupportedLocales,
             theme: theme.copyWith(
               textTheme: theme.textTheme.apply(
                 fontFamily: 'Microsoft YaHei',
@@ -133,6 +141,44 @@ void main() {
     await mouse.up();
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'English assistant tabs fit a narrow panel at enlarged text size',
+    (tester) async {
+      await mount(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAssistantSettings(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        1.5,
+        size: const Size(390, 780),
+        locale: const Locale('en'),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final bar = find.byType(TabBar);
+      final tabs = find.descendant(of: bar, matching: find.byType(Tab));
+      expect(tabs, findsNWidgets(3));
+      for (final tab in tabs.evaluate()) {
+        final rich = find.descendant(
+          of: find.byWidget(tab.widget),
+          matching: find.byType(RichText),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(rich);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(tester.getRect(bar).contains(tester.getCenter(rich)), isTrue);
+      }
+      await tester.tap(find.text('Rules'));
+      await tester.pumpAndSettle();
+      expect(DefaultTabController.of(tester.element(bar)).index, 2);
+      await finish(tester);
+    },
+  );
 
   testWidgets('规则状态随画布的绘图模型切换', (tester) async {
     final n = c.read(rulesLibraryProvider.notifier);
@@ -515,6 +561,42 @@ void main() {
       await finish(tester);
     },
   );
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'rules list keeps its app bar color and elevation while scrolling (dark=$dark)',
+      (tester) async {
+        await mount(
+          tester,
+          const RulesPresetPage(),
+          1,
+          size: const Size(540, 320),
+          dark: dark,
+        );
+        final bar = find
+            .descendant(
+              of: find.byType(AppBar),
+              matching: find.byType(Material),
+            )
+            .first;
+        final before = tester.widget<Material>(bar);
+        final list = find.byKey(const ValueKey('rules-preset-groups'));
+        await tester.drag(list, const Offset(0, -160));
+        await tester.pumpAndSettle();
+        final scrollable = find
+            .descendant(of: list, matching: find.byType(Scrollable))
+            .first;
+        expect(
+          tester.state<ScrollableState>(scrollable).position.pixels,
+          greaterThan(0),
+        );
+        final after = tester.widget<Material>(bar);
+        expect(after.color, before.color);
+        expect(after.elevation, 0);
+        await finish(tester);
+      },
+    );
+  }
 
   testWidgets('a local preset is editable in its own collapsible group', (
     tester,

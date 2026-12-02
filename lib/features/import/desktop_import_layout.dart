@@ -129,7 +129,7 @@ class DesktopImportLayout extends StatelessWidget {
                     if (!narrow && quickPicks != null) quickPicks!,
                     IconButton(
                       key: const ValueKey('desktop-import-close'),
-                      tooltip: l10nNow.closeImport,
+                      tooltip: context.l10n.closeImport,
                       onPressed: onClose,
                       icon: const Icon(Icons.close),
                     ),
@@ -206,7 +206,7 @@ class DesktopImportLayout extends StatelessWidget {
                               child: Row(
                                 children: [
                                   if (summary.isNotEmpty) ...[
-                                    const Text('将导入'),
+                                    Text(context.l10n.imageImportSummary),
                                     const SizedBox(width: 6),
                                     for (final label in summary)
                                       Padding(
@@ -242,7 +242,7 @@ class DesktopImportLayout extends StatelessWidget {
                           ),
                           TextButton(
                             onPressed: onClose,
-                            child: Text(l10nNow.cancel),
+                            child: Text(context.l10n.cancel),
                           ),
                           if (confirm != null) ...[
                             const SizedBox(width: 6),
@@ -324,12 +324,15 @@ class DesktopImportLayout extends StatelessWidget {
               key: const ValueKey('desktop-import-metadata'),
               onPressed: onMetadata,
               icon: const Icon(Icons.data_object, size: 18),
-              label: Text(l10nNow.fullMetadata),
+              label: Text(context.l10n.fullMetadata),
             ),
           ],
           album,
           const SizedBox(height: 14),
-          Text('直接用作图像参考', style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            context.l10n.imageImportUseAsReference,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
           const SizedBox(height: 8),
           referenceActions,
         ],

@@ -11,21 +11,21 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/store/app_stores.dart';
-import '../../core/ui/editable_combo_field.dart';
 import '../../core/ui/image_drop.dart';
 import '../../core/util/image_pick.dart';
 import '../gallery/gallery_state.dart';
 import '../gallery/widgets/history_image_picker.dart';
-import '../generate/models.dart' show noiseSchedules;
 import '../generate/widgets/common.dart' show hintSnack, sharedAxisRoute;
 import '../import/image_metadata.dart';
 import '../import/metadata_detail_page.dart';
 import 'desktop_tool_header.dart';
 import 'metadata_draft.dart';
 import 'metadata_export.dart';
+import 'metadata_export_templates.dart';
+import 'metadata_parameters_editor.dart';
 import 'metadata_processing.dart';
+import 'metadata_template_controls.dart';
 import 'metadata_tool_link.dart';
-import 'metadata_sampler_field.dart';
 
 class DesktopMetadataProcessor extends ConsumerStatefulWidget {
   const DesktopMetadataProcessor({super.key, this.desktopTabs});
@@ -44,12 +44,10 @@ class _DesktopMetadataProcessorState
   final _previewScroll = ScrollController();
   final _previewFocus = FocusNode(debugLabel: 'Metadata batch previews');
   static const _previewStride = 148.0;
-  late final Map<String, TextEditingController> _fields;
   ImageMetadata? _meta;
   Uint8List? _bytes;
   String? _imagePath;
   String _imageName = '';
-  int _tab = 0;
   bool _pickedNewImage = false;
   bool _strip = true, _subfolder = true;
   bool _loading = false, _choosing = false, _processing = false;
@@ -58,6 +56,7 @@ class _DesktopMetadataProcessorState
   final _historyFiles = <String>{};
   final _memoryImages = <String, Uint8List>{};
   final _errors = <String, String>{};
+  final _templateErrors = <String, String>{};
   MetadataBatchJob? _job;
   (int, int)? _progress;
   String? _status, _lastDirectory;
@@ -65,18 +64,18 @@ class _DesktopMetadataProcessorState
   bool get _busy => _loading || _choosing || _processing;
 
   MetadataDraftNotifier get _drafts => ref.read(metadataDraftProvider.notifier);
+  MetadataExportTemplateStore get _templates =>
+      ref.read(metadataExportTemplatesProvider.notifier);
+
+  void _showSection(MetadataSection section) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    ref.read(metadataSectionProvider.notifier).select(section);
+  }
 
   @override
   void initState() {
     super.initState();
     final draft = ref.read(metadataDraftProvider);
-    _fields = {
-      for (final entry in MetadataDraft.defaults.entries)
-        if (entry.value is! bool)
-          entry.key: TextEditingController(
-            text: draft.fields[entry.key]?.toString() ?? '',
-          ),
-    };
     _output = TextEditingController(text: draft.outputDirectory);
     if (draft.imagePath case final path?) _restorePreview(path);
   }
@@ -106,20 +105,17 @@ class _DesktopMetadataProcessorState
     _output.dispose();
     _previewScroll.dispose();
     _previewFocus.dispose();
-    for (final field in _fields.values) {
-      field.dispose();
-    }
     super.dispose();
   }
 
-  String? get _destination {
+  String? _destination({required bool batch}) {
     final root = _output.text.trim().isNotEmpty
         ? _output.text.trim()
-        : (_tab == 1 ? _input.text.trim() : '');
+        : (batch ? _input.text.trim() : '');
     if (root.isEmpty) return null;
     return p.normalize(
       p.absolute(
-        _tab == 1 && _subfolder
+        batch && _subfolder
             ? p.join(root, _strip ? 'metadata_stripped' : 'metadata_edited')
             : root,
       ),
@@ -202,7 +198,8 @@ class _DesktopMetadataProcessorState
     List<PickedImage> images,
     ImageDropPayload payload,
   ) async {
-    if (_busy) return;
+    final section = ref.read(metadataSectionProvider);
+    if (_busy || section == MetadataSection.templates) return;
     setState(() => _loading = true);
     try {
       final gallery = ref.read(appStoresProvider).gallery;
@@ -211,7 +208,7 @@ class _DesktopMetadataProcessorState
           : payload.imageId == null
           ? null
           : gallery.imageFileForPreview(payload.imageId!).path;
-      if (_tab == 0) {
+      if (section == MetadataSection.single) {
         await _readImage(images.single.bytes, images.single.name, pathAt(0));
       } else {
         setState(() {
@@ -281,15 +278,11 @@ class _DesktopMetadataProcessorState
     String? restorePath,
   ) {
     _drafts.readImage(meta, restorePath);
-    final fields = ref.read(metadataDraftProvider).fields;
     setState(() {
       _bytes = bytes;
       _imagePath = path;
       _imageName = name;
       _meta = meta;
-      for (final entry in _fields.entries) {
-        entry.value.text = fields[entry.key].toString();
-      }
       _errors.clear();
     });
   }
@@ -365,17 +358,29 @@ class _DesktopMetadataProcessorState
     }
   }
 
-  Map<String, dynamic>? _snapshot(MetadataDraft draft) {
-    _errors.clear();
+  Map<String, dynamic>? _snapshot(
+    MetadataDraft draft, {
+    bool template = false,
+  }) {
+    final errors = template ? _templateErrors : _errors;
+    errors.clear();
     try {
       return draft.buildComment();
     } on MetadataFieldErrors catch (error) {
-      _errors.addAll(error.fields);
+      setState(() => errors.addAll(error.fields));
       if (!draft.advanced &&
-          error.fields.keys.any(_advancedLabels.containsKey)) {
-        _drafts.setAdvanced(true);
+          error.fields.keys.any(
+            advancedMetadataLabels(context.l10n).containsKey,
+          )) {
+        if (template) {
+          _templates.setAdvanced(true);
+        } else {
+          _drafts.setAdvanced(true);
+        }
       }
-      setState(() => _tab = 0);
+      _showSection(
+        template ? MetadataSection.templates : MetadataSection.single,
+      );
       hintSnack(
         context,
         context.l10n.desktopCheckTheHighlightedGenerationSettings,
@@ -389,9 +394,10 @@ class _DesktopMetadataProcessorState
     final draft = ref.read(metadataDraftProvider);
     final comment = strip ? null : _snapshot(draft);
     if (!strip && comment == null) return;
-    if (_destination == null) await _browse(input: false);
-    if (!mounted || _destination == null) return;
-    final destination = _destination!;
+    if (_destination(batch: false) == null) await _browse(input: false);
+    if (!mounted) return;
+    final destination = _destination(batch: false);
+    if (destination == null) return;
     setState(() {
       _processing = true;
       _result = null;
@@ -425,12 +431,13 @@ class _DesktopMetadataProcessorState
 
   Future<void> _startBatch() async {
     if (_busy || _selected.isEmpty) return;
-    final draft = ref.read(metadataDraftProvider);
-    final comment = _strip ? null : _snapshot(draft);
+    final draft = ref.read(metadataExportTemplatesProvider).active.draft;
+    final comment = _strip ? null : _snapshot(draft, template: true);
     if (!_strip && comment == null) return;
-    if (_destination == null) await _browse(input: false);
-    if (!mounted || _destination == null) return;
-    final destination = _destination!;
+    if (_destination(batch: true) == null) await _browse(input: false);
+    if (!mounted) return;
+    final destination = _destination(batch: true);
+    if (destination == null) return;
     final job = MetadataBatchJob(
       files: _files.where((f) => _selected.contains(f.path)).toList(),
       directory: Directory(destination),
@@ -498,13 +505,13 @@ class _DesktopMetadataProcessorState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(singleMetadataRequestProvider, (_, _) {
-      if (_tab != 0) setState(() => _tab = 0);
-    });
+    final section = ref.watch(metadataSectionProvider);
     return ImageDropRegion(
-      label: _tab == 0 ? context.l10n.metaReadImage : context.l10n.metaAddBatch,
-      enabled: !_busy,
-      multiple: _tab == 1,
+      label: section == MetadataSection.single
+          ? context.l10n.metaReadImage
+          : context.l10n.metaAddBatch,
+      enabled: !_busy && section != MetadataSection.templates,
+      multiple: section == MetadataSection.batch,
       onDrop: _dropImages,
       child: Column(
         key: const ValueKey('desktop-metadata-tool'),
@@ -512,30 +519,43 @@ class _DesktopMetadataProcessorState
         children: [
           DesktopToolHeader(
             tabs: widget.desktopTabs,
-            actions: SegmentedButton<int>(
-              segments: [
-                ButtonSegment(
-                  value: 0,
-                  icon: const Icon(Icons.image_outlined, size: 18),
-                  label: Text(context.l10n.desktopSingleImage),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: Text(context.l10n.desktopBatchProcessing),
-                ),
-              ],
-              selected: {_tab},
-              showSelectedIcon: false,
-              onSelectionChanged: _busy
-                  ? null
-                  : (s) => setState(() => _tab = s.first),
+            actions: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<MetadataSection>(
+                segments: [
+                  ButtonSegment(
+                    value: MetadataSection.single,
+                    icon: const Icon(Icons.image_outlined, size: 18),
+                    label: Text(context.l10n.desktopSingleImage),
+                  ),
+                  ButtonSegment(
+                    value: MetadataSection.batch,
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: Text(context.l10n.desktopBatchProcessing),
+                  ),
+                  ButtonSegment(
+                    value: MetadataSection.templates,
+                    icon: const Icon(Icons.description_outlined, size: 18),
+                    label: Text(context.l10n.metaExportTemplate),
+                  ),
+                ],
+                selected: {section},
+                showSelectedIcon: false,
+                onSelectionChanged: _busy ? null : (s) => _showSection(s.first),
+              ),
             ),
           ),
           const SizedBox(height: 16),
           if (_loading) const LinearProgressIndicator(),
-          if (_tab == 0) _single() else _batch(),
-          if (_status != null) ...[const SizedBox(height: 14), _results()],
+          switch (section) {
+            MetadataSection.single => _single(),
+            MetadataSection.batch => _batch(),
+            MetadataSection.templates => _templateEditor(),
+          },
+          if (_status != null && section != MetadataSection.templates) ...[
+            const SizedBox(height: 14),
+            _results(),
+          ],
         ],
       ),
     );
@@ -570,7 +590,70 @@ class _DesktopMetadataProcessorState
       );
 
   Widget _single() {
-    final parameters = _editor();
+    final draft = ref.watch(metadataDraftProvider);
+    final parameters = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MetadataParametersEditor(
+          draft: draft,
+          enabled: !_busy,
+          errors: _errors,
+          onEdit: (edits) {
+            _errors.removeWhere((k, _) => edits.containsKey(k));
+            _drafts.editFields(edits);
+          },
+          onAdvanced: _drafts.setAdvanced,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const ValueKey('metadata-apply-template'),
+              onPressed: _busy
+                  ? null
+                  : () {
+                      final active = ref
+                          .read(metadataExportTemplatesProvider)
+                          .active;
+                      _errors.clear();
+                      _drafts.applyTemplate(active.draft);
+                      hintSnack(
+                        context,
+                        context.l10n.metaAppliedTemplate(
+                          templateDisplayName(context.l10n, active),
+                        ),
+                      );
+                    },
+              icon: const Icon(Icons.file_download_outlined, size: 18),
+              label: Text(context.l10n.metaApplyTemplate),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('metadata-save-as-template'),
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      if (_snapshot(draft) == null) return;
+                      final name = await askMetadataTemplateName(
+                        context,
+                        ref.read(metadataExportTemplatesProvider),
+                      );
+                      if (!mounted || name == null) return;
+                      _templateErrors.clear();
+                      _templates.add(name, draft);
+                      hintSnack(
+                        context,
+                        context.l10n.metaTemplateActivated(name),
+                      );
+                    },
+              icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+              label: Text(context.l10n.metaSaveAsTemplate),
+            ),
+          ],
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -746,185 +829,35 @@ class _DesktopMetadataProcessorState
     );
   }
 
-  Widget _field(
-    String name,
-    String label, {
-    int lines = 1,
-    bool labelAbove = false,
-  }) {
-    final decoration = InputDecoration(
-      labelText: labelAbove ? null : label,
-      errorText: _errors[name],
-      border: const OutlineInputBorder(),
-      isDense: true,
-    );
-    void onChanged(String value) {
-      _drafts.editFields({name: value});
-      if (_errors.containsKey(name)) setState(() => _errors.remove(name));
-    }
-
-    if (name == 'sampler') {
-      return MetadataSamplerField(
-        controller: _fields[name]!,
-        enabled: !_busy,
-        decoration: decoration,
-        onChanged: onChanged,
-      );
-    }
-    if (name == 'noise_schedule') {
-      return EditableComboField(
-        fieldKey: ValueKey('metadata-field-$name'),
-        controller: _fields[name]!,
-        decoration: decoration,
-        enabled: !_busy,
-        options: {
-          for (final value in ['native', ...noiseSchedules]) value: value,
-        },
-        emptyLabel: context.l10n.noMatchingInCat(label),
-        onChanged: onChanged,
-      );
-    }
-    return TextField(
-      key: ValueKey('metadata-field-$name'),
-      controller: _fields[name],
-      enabled: !_busy,
-      minLines: lines,
-      maxLines: lines == 1 ? 1 : lines + 3,
-      decoration: decoration,
-      onChanged: onChanged,
-    );
-  }
-
-  Widget _editor() {
-    final (sm, smDyn, advanced) = ref.watch(
-      metadataDraftProvider.select(
-        (d) => (d.fields['sm'] == true, d.fields['sm_dyn'] == true, d.advanced),
-      ),
-    );
+  Widget _templateEditor() {
+    final templates = ref.watch(metadataExportTemplatesProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _field('prompt', context.l10n.positivePrompt, lines: 4),
-        const SizedBox(height: 16),
-        _field('uc', context.l10n.negativePrompt, lines: 3),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = (constraints.maxWidth - 12) / 2;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 16,
-              children: [
-                for (final entry in {
-                  'steps': context.l10n.steps,
-                  'scale': context.l10n.metaGuidance,
-                  'seed': context.l10n.desktopSeed,
-                  'sampler': context.l10n.desktopSampler,
-                }.entries)
-                  SizedBox(width: width, child: _field(entry.key, entry.value)),
-              ],
-            );
-          },
+        _card(
+          context.l10n.metaExportTemplate,
+          MetadataTemplateControls(
+            templates: templates,
+            onChange: _templateErrors.clear,
+          ),
         ),
-        const SizedBox(height: 8),
-        const Divider(height: 1),
-        const SizedBox(height: 4),
-        OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          overflowAlignment: OverflowBarAlignment.end,
-          spacing: 8,
-          children: [
-            Wrap(
-              spacing: 8,
-              children: [
-                FilterChip(
-                  backgroundColor: context.scheme.surfaceContainerLow,
-                  disabledColor: context.scheme.surfaceContainerLow,
-                  label: const Text('SMEA'),
-                  selected: sm,
-                  onSelected: _busy
-                      ? null
-                      : (v) => _drafts.editFields({
-                          'sm': v,
-                          if (!v) 'sm_dyn': false,
-                        }),
-                ),
-                FilterChip(
-                  backgroundColor: context.scheme.surfaceContainerLow,
-                  disabledColor: context.scheme.surfaceContainerLow,
-                  label: const Text('SMEA Dynamic'),
-                  selected: sm && smDyn,
-                  onSelected: _busy || !sm
-                      ? null
-                      : (v) => _drafts.editFields({'sm_dyn': v}),
-                ),
-              ],
-            ),
-            Semantics(
-              expanded: advanced,
-              child: TextButton.icon(
-                iconAlignment: IconAlignment.end,
-                style: TextButton.styleFrom(
-                  foregroundColor: context.scheme.onSurface,
-                  textStyle: context.texts.titleSmall,
-                ),
-                onPressed: () => _drafts.setAdvanced(!advanced),
-                label: Text(context.l10n.desktopMoreSettings),
-                icon: Icon(
-                  advanced ? Icons.expand_less : Icons.expand_more,
-                  size: 18,
-                ),
-              ),
-            ),
-          ],
+        _card(
+          context.l10n.genParams,
+          MetadataParametersEditor(
+            key: const ValueKey('metadata-export-template-editor'),
+            draft: templates.active.draft,
+            enabled: true,
+            errors: _templateErrors,
+            onEdit: (edits) {
+              _templateErrors.removeWhere((k, _) => edits.containsKey(k));
+              _templates.editFields(edits);
+            },
+            onAdvanced: _templates.setAdvanced,
+          ),
         ),
-        if (advanced) ...[const SizedBox(height: 8), _advancedFields()],
       ],
     );
   }
-
-  Map<String, String> get _advancedLabels => {
-    'noise_schedule': context.l10n.desktopNoiseSchedule,
-    'cfg_rescale': 'CFG Rescale',
-    'strength': context.l10n.inpaintStrength,
-    'noise': context.l10n.metaNoise,
-  };
-
-  Widget _advancedFields() => LayoutBuilder(
-    builder: (context, constraints) {
-      const gap = 12.0;
-      final minWidth = 144 * (MediaQuery.textScalerOf(context).scale(14) / 14);
-      final columns = constraints.maxWidth >= minWidth * 4 + gap * 3
-          ? 4
-          : constraints.maxWidth >= minWidth * 2 + gap
-          ? 2
-          : 1;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final entry in _advancedLabels.entries)
-            SizedBox(
-              width: width,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ExcludeSemantics(
-                    child: Text(entry.value, style: context.texts.titleSmall),
-                  ),
-                  const SizedBox(height: 5),
-                  Semantics(
-                    label: entry.value,
-                    child: _field(entry.key, entry.value, labelAbove: true),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      );
-    },
-  );
 
   Widget _directoryField({required bool input}) => Row(
     children: [
@@ -941,7 +874,8 @@ class _DesktopMetadataProcessorState
                 : context.l10n.metaOutputFolder,
             hintText: input
                 ? context.l10n.metaFolderHint
-                : (_tab == 1 && _input.text.trim().isNotEmpty
+                : (ref.read(metadataSectionProvider) == MetadataSection.batch &&
+                          _input.text.trim().isNotEmpty
                       ? context.l10n.metaDefaultFolder
                       : context.l10n.metaSaveLocation),
             isDense: true,
@@ -1016,7 +950,7 @@ class _DesktopMetadataProcessorState
             ),
             SelectableText(
               context.l10n.metaDestination(
-                _destination ?? context.l10n.metaChooseFolderFirst,
+                _destination(batch: true) ?? context.l10n.metaChooseFolderFirst,
               ),
               key: const ValueKey('metadata-actual-output'),
               style: context.texts.bodySmall,
@@ -1035,7 +969,12 @@ class _DesktopMetadataProcessorState
               subtitle: Text(
                 _strip
                     ? context.l10n.metaStripHint
-                    : context.l10n.metaWriteHint,
+                    : context.l10n.metaWriteTemplateHint(
+                        templateDisplayName(
+                          context.l10n,
+                          ref.watch(metadataExportTemplatesProvider).active,
+                        ),
+                      ),
               ),
               value: _strip,
               onChanged: _busy ? null : (v) => setState(() => _strip = v),
@@ -1044,7 +983,9 @@ class _DesktopMetadataProcessorState
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: _busy ? null : () => setState(() => _tab = 0),
+                  onPressed: _busy
+                      ? null
+                      : () => _showSection(MetadataSection.templates),
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   label: Text(context.l10n.desktopViewAndEditMetadata),
                 ),
@@ -1073,7 +1014,9 @@ class _DesktopMetadataProcessorState
 
   void _focusPreviews() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _tab == 1 && _files.isNotEmpty) {
+      if (mounted &&
+          ref.read(metadataSectionProvider) == MetadataSection.batch &&
+          _files.isNotEmpty) {
         _previewFocus.requestFocus();
       }
     });

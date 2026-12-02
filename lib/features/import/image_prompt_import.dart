@@ -1,16 +1,25 @@
+import '../../l10n/l10n.dart';
 import '../generate/canvas_models.dart';
 import '../generate/models.dart';
 import '../generate/prompt_sections.dart' show withMainRow;
 
 /// 图片元数据和反推结果共用；与助手的去重导入独立。
 enum ImagePromptImportMode {
-  replaceAll('完全覆盖', '清空全部分区，将勾选的提示词写入主体。'),
-  addSection('额外添加', '保留主体和已有分区，新建「图片导入1、2……」分区。'),
-  replaceMain('替换主体', '只替换主体中勾选的提示词，保留全部分区。');
+  replaceAll,
+  addSection,
+  replaceMain;
 
-  const ImagePromptImportMode(this.label, this.description);
-  final String label;
-  final String description;
+  String label(AppLocalizations l) => switch (this) {
+    replaceAll => l.imageImportReplaceAll,
+    addSection => l.importAppend,
+    replaceMain => l.importReplaceMain,
+  };
+
+  String description(AppLocalizations l) => switch (this) {
+    replaceAll => l.imageImportReplaceAllHint,
+    addSection => l.imageImportAddSectionHint,
+    replaceMain => l.imageImportReplaceMainHint,
+  };
 }
 
 /// null 表示未勾选该侧。完整保留图片里的词，不按已有分区去重。

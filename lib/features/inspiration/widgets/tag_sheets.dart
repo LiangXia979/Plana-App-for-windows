@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../core/auth/extended_access.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -975,50 +976,52 @@ class _BackupSheetState extends ConsumerState<_BackupSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              _loading ? '正在读取云端状态…' : _updatedText(),
-              style: context.texts.labelMedium!.copyWith(
-                color: scheme.onSurfaceVariant,
+            if (ref.watch(extendedAccessProvider)) ...[
+              const SizedBox(height: 4),
+              Text(
+                _loading ? '正在读取云端状态…' : _updatedText(),
+                style: context.texts.labelMedium!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            // 云端整包:恢复 / 备份
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _busy != null ? null : _restore,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
+              const SizedBox(height: 4),
+              // 云端整包:恢复 / 备份
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _busy != null ? null : _restore,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                      label: Text(
+                        cloudTotal > 0 ? '恢复 ($cloudTotal)' : '恢复',
+                        maxLines: 1,
                       ),
                     ),
-                    icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                    label: Text(
-                      cloudTotal > 0 ? '恢复 ($cloudTotal)' : '恢复',
-                      maxLines: 1,
-                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _busy != null ? null : _upload,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _busy != null ? null : _upload,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
                       ),
+                      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                      label: Text('备份 ($localTotal)', maxLines: 1),
                     ),
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                    label: Text('备份 ($localTotal)', maxLines: 1),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
             Row(
               children: [
                 Text(

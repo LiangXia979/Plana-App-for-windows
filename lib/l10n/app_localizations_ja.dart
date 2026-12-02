@@ -330,6 +330,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get baseImageAction => 'ベース画像として使用';
 
   @override
+  String get canvasDirectorLabel => 'ディレクター';
+
+  @override
+  String get canvasBaseImageLabel => 'ベース画像';
+
+  @override
   String get saveArtworkUi => '作品を保存';
 
   @override
@@ -432,7 +438,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get relayUiHint =>
-      'ローカルプロキシがなく NovelAI に直接接続できない場合、Plana の Cloudflare 中継を利用できます。トークンとリクエスト内容は中継サービスを経由します。Clash などのプロキシや Bot アカウントを利用する場合は通常オフのままで構いません。';
+      'ローカルプロキシがなく NovelAI に直接接続できない場合は、Plana の Cloudflare 中継を利用できます。トークンとリクエスト内容は中継サービスを経由します。Clash などのプロキシを利用する場合は通常オフのままで構いません。';
 
   @override
   String get relayActiveUi => 'Cloudflare 中継経由で NovelAI 公式 API に接続しています。';
@@ -619,16 +625,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String imageSizeUi(int width, int height) {
     return 'サイズ $width×$height';
-  }
-
-  @override
-  String perImagePrice(String price) {
-    return '$price/枚';
-  }
-
-  @override
-  String totalImagePrice(String price, String total) {
-    return '$price・合計 $total';
   }
 
   @override
@@ -1119,7 +1115,74 @@ class AppLocalizationsJa extends AppLocalizations {
   String get metaStripHint => '生成設定と隠しメタデータを削除します。';
 
   @override
-  String get metaWriteHint => '「単一画像」で編集中の設定を選択した画像に書き込みます。';
+  String get metaExportTemplate => '書き出しテンプレート';
+
+  @override
+  String get metaActiveTemplate => '使用中のテンプレート';
+
+  @override
+  String get metaDefaultTemplate => '既定のテンプレート';
+
+  @override
+  String get metaNewTemplate => 'テンプレートを作成';
+
+  @override
+  String get metaRenameTemplate => 'テンプレート名を変更';
+
+  @override
+  String get metaDeleteTemplate => 'テンプレートを削除';
+
+  @override
+  String get metaTemplateName => 'テンプレート名';
+
+  @override
+  String get metaDuplicateTemplate => 'この名前のテンプレートはすでにあります。';
+
+  @override
+  String metaDeleteTemplateQ(String name) {
+    return '「$name」を削除しますか？';
+  }
+
+  @override
+  String get metaTemplateUse =>
+      '変更は自動保存されます。ギャラリーの書き出しと一括処理でカスタムメタデータを選ぶと、このテンプレートが使われます。';
+
+  @override
+  String get metaApplyTemplate => '書き出しテンプレートを適用';
+
+  @override
+  String get metaSaveAsTemplate => '書き出しテンプレートとして保存';
+
+  @override
+  String metaAppliedTemplate(String name) {
+    return '「$name」を適用しました。';
+  }
+
+  @override
+  String metaTemplateActivated(String name) {
+    return '「$name」を書き出しテンプレートに設定しました。';
+  }
+
+  @override
+  String metaWriteTemplateHint(String name) {
+    return '選択した画像に、使用中の書き出しテンプレート「$name」の内容を書き込みます。';
+  }
+
+  @override
+  String get metaFieldRequired => '入力してください。';
+
+  @override
+  String metaIntegerMinimum(int min) {
+    return '$min 以上の整数を入力してください。';
+  }
+
+  @override
+  String get metaNonnegativeNumber => '0 以上の数値を入力してください。';
+
+  @override
+  String metaInvalidFields(String fields) {
+    return '次の項目を確認してください：$fields';
+  }
 
   @override
   String get metaPreviewEmpty => '入力フォルダーまたは履歴の画像を選ぶと、ここに表示されます。';
@@ -1415,6 +1478,30 @@ class AppLocalizationsJa extends AppLocalizations {
   String get planAccountLabel => 'ワークスペースの表示名';
 
   @override
+  String get planEditWorkspace => 'ワークスペースを編集';
+
+  @override
+  String get planWorkspaceType => 'ワークスペースの種類';
+
+  @override
+  String get planPersonalWorkspace => '個人用ワークスペース';
+
+  @override
+  String get planTeamWorkspace => 'チーム用ワークスペース';
+
+  @override
+  String get planNotesEmpty => 'ワークスペースの種類とプランは未設定';
+
+  @override
+  String planLocalNotes(String notes) {
+    return '端末のラベル · $notes';
+  }
+
+  @override
+  String get planLocalNotesHint =>
+      'ChatGPT に表示されるワークスペースの種類とプランを入力してください。ラベルはこの端末に保存されます。';
+
+  @override
   String get catalogUnknown => '未分類 · 選択して用途を指定';
 
   @override
@@ -1487,7 +1574,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get size => '画像サイズ';
 
   @override
-  String get imageCount => '同時生成数';
+  String get imageCount => '生成枚数';
 
   @override
   String get steps => 'ステップ';
@@ -3857,6 +3944,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get accountAccess => 'アカウントと接続';
 
   @override
+  String get extendedAccessTitle => '拡張アクセス';
+
+  @override
+  String get extendedAccessEnabled => '拡張アクセスを表示しました。「アカウントと接続」から認証できます。';
+
+  @override
+  String get hideExtendedAccess => '拡張アクセスを閉じる';
+
+  @override
+  String get hideExtendedAccessBody =>
+      '生成には直接接続を使用します。保存済みの認証は再度有効にしたときに利用できます。';
+
+  @override
+  String get directAccountSummary => 'NovelAI トークンと補完元';
+
+  @override
+  String get chooseFreeOrCustomEndpoint => '利用可能な無料モデルを選ぶか、自分のモデル接続先を追加してください。';
+
+  @override
+  String get modelUnavailableOnRoute => '現在の生成方法ではこのモデルを使用できません。';
+
+  @override
+  String get noExternalLibrariesToManage => '管理できる外部ライブラリはありません';
+
+  @override
   String get accountAccessSub => 'トークンと Bot 認証';
 
   @override
@@ -4207,7 +4319,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customMetadata => 'カスタムメタデータ';
 
   @override
-  String get toolboxMetadataSource => '「ツールボックス → 画像メタデータ → 個別処理」で入力した設定を使用';
+  String get toolboxMetadataSource =>
+      '「ツールボックス → 画像メタデータ → 書き出しテンプレート」で選択したテンプレートを使用';
 
   @override
   String get customPromptHint => '画像に書き込むプロンプト（その他の設定は削除）…';
@@ -6686,6 +6799,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get quoteCreatePage => '作成画面を参照';
 
   @override
+  String get quoteCanvas => 'キャンバスを参照';
+
+  @override
+  String get quoteCanvasPrompts => '現在のキャンバスのプロンプトを参照';
+
+  @override
+  String get removeCanvasPrompts => 'このメッセージからキャンバスのプロンプトを外す';
+
+  @override
+  String thinkingLevelTooltip(String level) {
+    return '思考レベル：$level';
+  }
+
+  @override
   String get createPageEmpty => '作成画面に入力がありません';
 
   @override
@@ -7141,6 +7268,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get added => '追加';
 
   @override
+  String proposalAddedCount(int count) {
+    return '追加 $count 件';
+  }
+
+  @override
+  String proposalRemovedCount(int count) {
+    return '削除 $count 件';
+  }
+
+  @override
+  String get anlasEstimateRelayHint =>
+      '画像生成に使う Anlas の目安です。中継料金はウォレットの明細で確認できます。';
+
+  @override
   String get fullPrompt => 'プロンプト全文';
 
   @override
@@ -7148,7 +7289,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String generatedNTags(int n) {
-    return '$n 個のタグを生成';
+    return 'タグ $n 個';
   }
 
   @override
@@ -8169,10 +8310,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopTemporarilyUnavailable => '現在利用できません';
 
   @override
-  String get desktopTheRelayChargesPerImageCheckWalletTransactions =>
-      'リレーは画像ごとの課金です。実際の料金はウォレットの明細で確認できます。上部の残高から設定できます。';
-
-  @override
   String get desktopCouldNotLoadCanvasHistoryTheOriginalHistory =>
       'キャンバス履歴を読み込めませんでした。元の記録は残っています';
 
@@ -8990,7 +9127,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopTheLocalProxyAppliesToPlanaNetworkRequests =>
-      'ローカルプロキシは NovelAI、Bot、AI アシスタント、ダウンロードに適用します。クラウド中継の対象は NovelAI の公式接続のみです。';
+      'ローカルプロキシは NovelAI、AI アシスタント、ダウンロードなどの通信に適用されます。クラウド中継は NovelAI 公式エンドポイントへの接続にのみ適用されます。';
 
   @override
   String get desktopThePathAboveIsForOfficialNovelAIRequests =>
@@ -10748,4 +10885,1204 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get diagnosticCleanupPartial => '一部の診断ファイルを削除できませんでした。後でもう一度お試しください。';
+
+  @override
+  String get rulesSettingsTabHint => '参照資料・ルール・プリセット';
+
+  @override
+  String get imageImportExtractWithAi => 'AI でプロンプトを抽出';
+
+  @override
+  String get galleryExportNoFilename => '画像に使える新しいファイル名が見つかりませんでした。';
+
+  @override
+  String get galleryExportOutsideTemporary => '一時ギャラリーの外にある保存先を選択してください。';
+
+  @override
+  String get imageImportPromptsOnly => 'プロンプトのみ';
+
+  @override
+  String get imageImportWithCharacters => 'キャラも含める';
+
+  @override
+  String get imageImportFullSetup => 'すべて再現';
+
+  @override
+  String get imageImportReplaceAll => 'すべて置換';
+
+  @override
+  String get imageImportReplaceAllHint => 'すべてのセクションを消去し、選択したプロンプトをメインに書き込みます。';
+
+  @override
+  String get imageImportAddSectionHint =>
+      'メインと既存のセクションを残し、番号付きの「画像インポート」セクションを追加します。';
+
+  @override
+  String get imageImportReplaceMainHint => 'メインで選択したプロンプトだけを置き換え、他のセクションは残します。';
+
+  @override
+  String imageImportSectionName(int n) {
+    return '画像インポート$n';
+  }
+
+  @override
+  String get imageImportAlbumUnavailable => '元のギャラリーが変更されたため、現在のギャラリーを使用します。';
+
+  @override
+  String get imageImportAlbumAfter => 'インポート完了後に切り替えます。';
+
+  @override
+  String get imageImportAlbumKeep => '現在のギャラリーを使用します。';
+
+  @override
+  String get imageImportAlbumEditing => '編集中のため、現在のギャラリーを使用しました。編集後に切り替えられます。';
+
+  @override
+  String imageImportBrowseGallery(String name) {
+    return '表示中のギャラリー：$name';
+  }
+
+  @override
+  String get imageImportSaveHere => '新しい画像もここに保存します';
+
+  @override
+  String get imageImportSummary => 'インポート内容';
+
+  @override
+  String get imageImportUseAsReference => '参照画像として使う';
+
+  @override
+  String get imageImportCopyMetadata => 'すべてのメタデータをコピー';
+
+  @override
+  String imageImportPositiveSections(int n) {
+    return '正のプロンプト $n セクション';
+  }
+
+  @override
+  String imageImportParameterCount(int n) {
+    return '設定 $n 件';
+  }
+
+  @override
+  String imageImportLoraCount(int n) {
+    return 'LoRA $n 件';
+  }
+
+  @override
+  String get imageImportApplyPreset => 'プリセットを読み込む';
+
+  @override
+  String get imageImportStripPreset => 'プリセットを除去';
+
+  @override
+  String get imageImportStrip => '除去';
+
+  @override
+  String imageImportPresetRemoved(String name) {
+    return 'プリセット「$name」を除去';
+  }
+
+  @override
+  String get imageImportStripAndSwitch => '埋め込みテキストを除き、このプリセットに切り替えます';
+
+  @override
+  String get imageImportStripAndKeep => '埋め込みテキストを除き、現在のプリセットを使います';
+
+  @override
+  String imageImportSwitchAlbum(String name) {
+    return '「$name」に切り替え';
+  }
+
+  @override
+  String get imageImportReading => '画像を読み込み中…';
+
+  @override
+  String get imageImportReferenceImage => '参照画像';
+
+  @override
+  String get imageImportNoSettings =>
+      'この画像には生成設定がありません。参照画像として使うか、AI でプロンプトを抽出できます。';
+
+  @override
+  String imageImportSelectedCount(int n) {
+    return '選択した $n 件をインポート';
+  }
+
+  @override
+  String get imageImportExtracted => '抽出したタグを正のプロンプトに追加しました。';
+
+  @override
+  String get imageImportExtractTitle => 'AI プロンプト抽出結果';
+
+  @override
+  String get imageImportExtractAction => '抽出したプロンプトをインポート';
+
+  @override
+  String get imageImportNegativeIncluded => 'ネガティブプロンプトあり';
+
+  @override
+  String get imageImportSelectCharacters => 'すべてのキャラを選択';
+
+  @override
+  String get imageImportUpscaling => 'アップスケール中…';
+
+  @override
+  String get imageImportUpscaleHint => 'NAI で 2 倍に拡大 · 1～4 ポイント · 選択中のギャラリーに保存';
+
+  @override
+  String imageImportSwitchModel(String model) {
+    return '$model に切り替え';
+  }
+
+  @override
+  String imageImportModelNeedsBot(String model) {
+    return '$model に切り替えるには Bot でログインしてください。';
+  }
+
+  @override
+  String imageImportSupportedRange(String min, String max) {
+    return '対応範囲：$min～$max';
+  }
+
+  @override
+  String get imageImportUnsupportedSampler => '非対応のサンプラー';
+
+  @override
+  String get imageImportUnsupportedScheduler => '非対応のスケジューラー';
+
+  @override
+  String imageImportVibeName(int n) {
+    return 'インポートした Vibe $n';
+  }
+
+  @override
+  String get imageImportLoraMatching => '照合中…';
+
+  @override
+  String get imageImportLoraUnmatched => '未照合';
+
+  @override
+  String get imageImportLoraNameMatch => '名前が一致しました。バージョンが異なる場合があります。';
+
+  @override
+  String get imageImportLoraInLibrary => 'ライブラリに登録済み';
+
+  @override
+  String imageImportCivitaiBase(String model) {
+    return 'Civitai · ベースモデル：$model';
+  }
+
+  @override
+  String get imageImportCivitaiDownload => 'Civitai · インポート後にダウンロード';
+
+  @override
+  String get imageImportLoraNotFound => 'ライブラリと Civitai に見つかりません';
+
+  @override
+  String get imageImportLoraNoHash => 'ハッシュがないため、名前でのみ照合します。';
+
+  @override
+  String get imageImportExtractNeedsBot =>
+      'AI でプロンプトを抽出するには、マイページで Bot にログインしてください。';
+
+  @override
+  String get imageImportExtractFailed => 'プロンプトを抽出できませんでした。しばらくしてから再試行してください。';
+
+  @override
+  String get imageImportTaggerHint => 'Danbooru のタグでキャラ・画風・一般タグを識別します。';
+
+  @override
+  String get galleryExportSampleRule =>
+      '各グループでは選択した画像、お気に入り、その他の順に優先し、同じ優先度なら最新の 1 枚を残します。シードはグループ分けに使いません。';
+
+  @override
+  String get galleryExportKeep => 'ギャラリーの画像を残す';
+
+  @override
+  String get galleryExportDeleteSelected => '選択した画像を削除';
+
+  @override
+  String get galleryExportKeepSamples => '各グループに 1 枚残す';
+
+  @override
+  String get galleryExportRemoveOthers => '各グループに 1 枚残して他の画像を削除';
+
+  @override
+  String get galleryExportClearAll => '「すべての作品」を空にする';
+
+  @override
+  String get galleryExportClearDefault => '「すべての作品」を空にして、標準ギャラリーを残す';
+
+  @override
+  String get galleryExportDeleteAlbum => '画像とギャラリーを削除';
+
+  @override
+  String get galleryExportDirectoryPicker => '画像のエクスポート先を選択';
+
+  @override
+  String galleryExportConfirmQuestion(String operation) {
+    return '画像をエクスポートして「$operation」を実行しますか？';
+  }
+
+  @override
+  String galleryExportCounts(int exported, String name, int deleted) {
+    return '選択した $exported 枚をエクスポートし、「$name」から $deleted 枚を削除します。';
+  }
+
+  @override
+  String galleryExportUnselected(int n) {
+    return 'エクスポート対象に含まれない $n 枚も削除されます。';
+  }
+
+  @override
+  String galleryExportShared(int n) {
+    return '他のギャラリーにも登録されている $n 枚は、そちらからも削除されます。';
+  }
+
+  @override
+  String galleryExportSamplesRetained(int n) {
+    return 'サンプルを $n 枚残します。';
+  }
+
+  @override
+  String galleryExportMissingMetadata(int n) {
+    return '生成情報が不足している $n 枚は個別に残します。';
+  }
+
+  @override
+  String get galleryExportDeleteSuccessful =>
+      '選択した画像のうち、エクスポートに成功したものだけを削除します。';
+
+  @override
+  String get galleryExportWaitForSuccess =>
+      '選択した画像がすべて書き出された後に整理します。失敗または停止した場合、ギャラリーはそのままです。';
+
+  @override
+  String get galleryExportFixedScope => 'この標準ビューでは選択した画像だけ削除できます。';
+
+  @override
+  String get galleryExportStoppedClean => '停止しました。ギャラリーはそのままです。';
+
+  @override
+  String get galleryExportIncomplete => '一部の画像を書き出せなかったため、ギャラリーの整理を中止しました。';
+
+  @override
+  String get galleryExportGalleryChanged =>
+      'ギャラリーが変更されました。選択内容を確認してから、もう一度整理してください。';
+
+  @override
+  String get galleryExportGenerationActive =>
+      'このギャラリーには生成中の画像があるため、ギャラリーを残しました。';
+
+  @override
+  String galleryExportPartialDelete(int deleted, int remaining) {
+    return '$deleted 枚を削除しました。$remaining 枚は削除できなかったため、残りの画像とギャラリーを残しました。後でもう一度お試しください。';
+  }
+
+  @override
+  String galleryExportKeptChanged(int n) {
+    return '$n 枚を削除しました。新しい画像または生成タスクがあるため、ギャラリーを残しました。';
+  }
+
+  @override
+  String get galleryExportClearedDefault => '「すべての作品」を空にし、標準ギャラリーを残しました。';
+
+  @override
+  String galleryExportDeletedNamed(String name) {
+    return '「$name」を空にして削除しました。';
+  }
+
+  @override
+  String galleryExportDeletedKept(int deleted, int kept) {
+    return '$deleted 枚を削除し、サンプルを $kept 枚残しました。';
+  }
+
+  @override
+  String galleryExportDeletedExported(int n) {
+    return 'エクスポート済みの画像を $n 枚削除しました。';
+  }
+
+  @override
+  String get galleryExportChooseDirectory => '先にエクスポート先のフォルダーを選択してください。';
+
+  @override
+  String get galleryExportPreparing => 'エクスポートの準備中';
+
+  @override
+  String get galleryExportMissingDirectory =>
+      'エクスポート先のフォルダーが見つかりません。選び直してください。';
+
+  @override
+  String get galleryExportChangedSelection => '選択した画像が変更されました。画面を閉じて選び直してください。';
+
+  @override
+  String get galleryExportWaitBeforeClear => '生成が終わってから「すべての作品」を空にしてください。';
+
+  @override
+  String get galleryExportWaitBeforeDelete => 'このギャラリーの生成タスクが完了してから削除してください。';
+
+  @override
+  String get galleryExportRunning => 'エクスポート中';
+
+  @override
+  String get galleryExportFinishing => 'エクスポートを完了しています';
+
+  @override
+  String get galleryExportStopped => '停止しました';
+
+  @override
+  String galleryExportCleanupError(int n, String error) {
+    return '$n 枚をエクスポートしましたが、ギャラリーの整理が完了しませんでした：$error';
+  }
+
+  @override
+  String galleryExportSelection(String name, int n) {
+    return '「$name」· $n 枚選択中';
+  }
+
+  @override
+  String get galleryExportFolderDate => 'エクスポート日を使う';
+
+  @override
+  String get galleryExportFolderGallery => 'ギャラリー名を使う';
+
+  @override
+  String get galleryExportOnlyHint => 'どれも選ばなければ、画像の書き出しだけを行います。';
+
+  @override
+  String get galleryExportSelectedHint => 'エクスポートに成功した選択画像を削除します。';
+
+  @override
+  String get galleryExportGroupHint => 'このギャラリーでエクスポート対象に選んでいない画像も整理されます。';
+
+  @override
+  String get galleryExportClearDefaultHint =>
+      '選択していない画像も含めてすべての画像を消去し、標準ギャラリーを残します。';
+
+  @override
+  String get galleryExportClearGalleryHint =>
+      '選択していない画像も含めて、このギャラリーのすべての画像とギャラリー自体を削除します。';
+
+  @override
+  String get galleryExportStopping => '停止中…';
+
+  @override
+  String get galleryExportStop => 'エクスポートを停止';
+
+  @override
+  String galleryExportSubmit(int n) {
+    return '$n 枚をエクスポート';
+  }
+
+  @override
+  String get galleryExportMissingImage => '元の画像ファイルが見つからないか、空です。';
+
+  @override
+  String get galleryExportWriteFailed => '書き出したファイルを検証できませんでした。';
+
+  @override
+  String get galleryExportOutsideDirectory => 'サブフォルダーは選択したフォルダー内に指定してください。';
+
+  @override
+  String get gallerySaveNewTo => '新しい画像の保存先';
+
+  @override
+  String galleryBrowseNamed(String name) {
+    return 'ギャラリーを開く：$name';
+  }
+
+  @override
+  String get galleryEmptyPhotos => 'このギャラリーにはまだ画像がありません';
+
+  @override
+  String get galleryDeleted => 'このギャラリーは削除されました';
+
+  @override
+  String get galleryBrowsing => '閲覧中';
+
+  @override
+  String get galleryLoad => 'ギャラリーを開く';
+
+  @override
+  String galleryChooseFrom(String name) {
+    return '$nameから選択';
+  }
+
+  @override
+  String get galleryUseCover => 'このカバーを使う';
+
+  @override
+  String get galleryCoverError => 'カバーを作成できませんでした。別の画像を選んでください。';
+
+  @override
+  String get galleryRemoveHere => 'このギャラリーから外す';
+
+  @override
+  String gallerySourceName(String name) {
+    return '移動元：$name';
+  }
+
+  @override
+  String get galleryAddToMany => '追加先（複数選択可）';
+
+  @override
+  String galleryAffected(int n) {
+    return '対象：$n 枚';
+  }
+
+  @override
+  String galleryOutsideSource(int n) {
+    return '移動元に含まれない画像：$n 枚';
+  }
+
+  @override
+  String get galleryAlreadyAtTarget => '選択した画像はすでに対象のギャラリーにあります。';
+
+  @override
+  String galleryCopiedCount(int n) {
+    return '$n 枚をコピーしました';
+  }
+
+  @override
+  String galleryMovedCount(int n) {
+    return '$n 枚を移動しました';
+  }
+
+  @override
+  String get galleryCopyTo => 'ギャラリーにコピー';
+
+  @override
+  String get galleryMoveTo => 'ギャラリーに移動';
+
+  @override
+  String get galleryCopyHint => '各ギャラリーに個別のコピーを保存します。コピーは「すべての画像」にも表示されます。';
+
+  @override
+  String get galleryMoveAllHint => '元のギャラリーから移動先に移します。「すべての画像」には引き続き表示されます。';
+
+  @override
+  String get galleryMoveHereHint => 'このギャラリーから選択した移動先に移します。他のギャラリーのコピーは残ります。';
+
+  @override
+  String galleryCopySelection(int n, int total) {
+    return 'コピー（$n 枚 × $total か所）';
+  }
+
+  @override
+  String galleryHistoryPick(int total) {
+    return '全 $total 枚 · クリックして選択';
+  }
+
+  @override
+  String galleryHistoryMulti(int total, int n) {
+    return '全 $total 枚中 $n 枚を選択 · クリックまたはドラッグで選択';
+  }
+
+  @override
+  String get galleryHistoryEmpty => '生成した画像はここに表示されます。';
+
+  @override
+  String galleryAddImages(int n) {
+    return '追加（$n 枚）';
+  }
+
+  @override
+  String galleryTrashRetention(int days) {
+    return '$days 日後に完全に削除されます。復元すると元の位置と現存するギャラリーに戻ります。';
+  }
+
+  @override
+  String galleryTrashDay(String day, int days) {
+    return '$dayに削除 · 残り $days 日';
+  }
+
+  @override
+  String get galleryDeleteFailedKept => '削除できませんでした。画像は残っています。';
+
+  @override
+  String galleryPurged(int n) {
+    return '$n 枚を完全に削除しました';
+  }
+
+  @override
+  String get galleryRestInTrash => '残りの画像はごみ箱にあります。';
+
+  @override
+  String get galleryTrashRestoreFailed => '復元結果を保存できませんでした。ディスクを確認して再試行してください。';
+
+  @override
+  String galleryFavoriteRestoreFailed(String error) {
+    return 'お気に入りを復元できませんでした：$error';
+  }
+
+  @override
+  String galleryClearedCount(int n) {
+    return '$n 枚を削除しました。ギャラリーは残っています。';
+  }
+
+  @override
+  String galleryClearFailed(int n, int remaining) {
+    return '$n 枚を削除しました。削除できなかった $remaining 枚は残っています。';
+  }
+
+  @override
+  String galleryDeleteContents(int n) {
+    return 'このギャラリー（画像 $n 枚）を削除しますか？';
+  }
+
+  @override
+  String galleryDeleteExclusive(int n) {
+    return 'このギャラリーだけにある $n 枚は「すべての画像」からも削除されます。';
+  }
+
+  @override
+  String galleryKeepShared(int n) {
+    return '他のギャラリーにもある $n 枚は残ります。';
+  }
+
+  @override
+  String get galleryDeleteEmpty => '空のギャラリーだけを削除します。';
+
+  @override
+  String get galleryDeleteBusy => '画像を生成中のためギャラリーを残しました。';
+
+  @override
+  String get galleryDeleteChanged => '内容が変わったためギャラリーを残しました。確認して再試行してください。';
+
+  @override
+  String get galleryDeleteFilesRemain =>
+      '一部の画像を削除できませんでした。画像とギャラリーは残っています。再試行してください。';
+
+  @override
+  String galleryDeletedReason(int n, String reason) {
+    return '$n 枚を削除しました。$reason';
+  }
+
+  @override
+  String get galleryReadingParams => '画像の設定を読み込み中…';
+
+  @override
+  String get galleryMissingSettings => '設定の記録がありません。画像をインポートするとメタデータを読み取れます。';
+
+  @override
+  String get galleryNoPositive => '正のプロンプトなし';
+
+  @override
+  String get galleryNoSettings => '生成設定の記録なし';
+
+  @override
+  String galleryModelSteps(int steps, String model) {
+    return '$steps ステップ · $model';
+  }
+
+  @override
+  String get galleryTimeUnknown => '生成日時不明';
+
+  @override
+  String galleryImageInLibrary(String name, String id) {
+    return '$name · 画像 $id';
+  }
+
+  @override
+  String get galleryClickAgain => 'もう一度クリックして削除';
+
+  @override
+  String get galleryDoubleDelete => '削除（2 回クリック）';
+
+  @override
+  String galleryJobIn(String name) {
+    return 'ジョブ · $name';
+  }
+
+  @override
+  String galleryDeleteError(String error) {
+    return '削除できませんでした：$error';
+  }
+
+  @override
+  String get galleryCopiedImage => 'ギャラリーの保存設定で画像をコピーしました。';
+
+  @override
+  String get galleryClipboardBusy => 'クリップボードを使用できません。もう一度コピーしてください。';
+
+  @override
+  String galleryBaseLoadFailed(String error) {
+    return '元画像を読み込めませんでした：$error';
+  }
+
+  @override
+  String galleryFolderFailed(String error) {
+    return 'フォルダーを選択できませんでした：$error';
+  }
+
+  @override
+  String get galleryJpgDate => 'JPEG は生成設定を除き、生成日時を保持します。';
+
+  @override
+  String get galleryStripKeepDate => '生成情報を削除し、生成日時を保持';
+
+  @override
+  String galleryClearAllBody(int n) {
+    return '全 $n 枚の画像と設定、ギャラリーへの登録を完全に削除します。「すべての画像」や他のギャラリー、エクスポート済みのファイルは残ります。';
+  }
+
+  @override
+  String galleryDeletedWithImages(int n) {
+    return 'ギャラリーと画像 $n 枚を削除しました。';
+  }
+
+  @override
+  String galleryInputTooLarge(int w, int h) {
+    return '$w×$h の画像は画像変換の上限（3,145,728 画素）を超えています。拡大前の画像か小さな画像を使ってください。下の設定は変更できます。';
+  }
+
+  @override
+  String get createKreaSchedule =>
+      'Krea 2 では通常、Karras より Simple のほうが良い結果になります。';
+
+  @override
+  String get createRandomSeedHint => 'シードを消去し、生成ごとにランダム化';
+
+  @override
+  String createTapToSet(String label, String value) {
+    return '$label：$value · クリックして変更';
+  }
+
+  @override
+  String createLoopRange(int limit) {
+    return '1～$limit の整数を入力';
+  }
+
+  @override
+  String get createLoopEstimate => '枚数を入力すると見積もりを表示します';
+
+  @override
+  String get createLoopNeedCount => '生成枚数を入力';
+
+  @override
+  String get createSizePaid => '有料';
+
+  @override
+  String get createSizeOverLimit => '上限超過';
+
+  @override
+  String get createBotAccount => 'Bot アカウント';
+
+  @override
+  String createRestoredVersion(String time) {
+    return '$time の版を復元しました';
+  }
+
+  @override
+  String createCloseCanvas(String name) {
+    return 'キャンバス「$name」を閉じる';
+  }
+
+  @override
+  String get createDisableHires => '高解像度再描画を無効にする';
+
+  @override
+  String get createEnableHires => '高解像度再描画を有効にする';
+
+  @override
+  String get createFollowSteps => 'メインのステップ数を使用';
+
+  @override
+  String createImageSizeAdjusted(int w, int h) {
+    return '元画像に合わせて解像度を $w×$h に変更しました';
+  }
+
+  @override
+  String get createPositiveReplaced => '正のプロンプトを置き換えました';
+
+  @override
+  String get createOrganizedPrompt => '整理したプロンプト';
+
+  @override
+  String createRefLimitDropped(int limit, int n) {
+    return '参照画像は $limit 枚までです。$n 枚をスキップしました。';
+  }
+
+  @override
+  String createRefLimit(int limit) {
+    return '上限は $limit 枚です。先に 1 枚削除してください。';
+  }
+
+  @override
+  String get createImportStyleRef => 'スタイル参照画像を読み込む';
+
+  @override
+  String get createStyleRefTurbo =>
+      '公式のスタイル LoRA は Turbo で学習しています。Raw ではにじみや遠近感の崩れが生じることがあります。';
+
+  @override
+  String createDragLabel(String label) {
+    return '$label · ドラッグで並べ替え';
+  }
+
+  @override
+  String get createVibePreview => 'Vibe 参照画像';
+
+  @override
+  String get createSavedInpaint => 'インペイント用に保存しました';
+
+  @override
+  String createInpaintSaveError(String error) {
+    return '選択範囲を保存できませんでした：$error';
+  }
+
+  @override
+  String get createCfgNegativeHint =>
+      'CFG が 1 のとき負のプロンプトは反映されません。使用するには CFG を 1 より大きくしてください。';
+
+  @override
+  String get createOneStyleHint =>
+      '複数の参照画像を使うと、画像内の物体まで反映される場合があります。画風だけを反映するには 1 枚を使ってください。';
+
+  @override
+  String createTokensMedium(int pos) {
+    return '正：$pos · Medium の負のプロンプトは固定です';
+  }
+
+  @override
+  String createTokens(int pos, int neg) {
+    return '正：$pos · 負：$neg';
+  }
+
+  @override
+  String get createClickRename => 'クリックして名前を変更';
+
+  @override
+  String get createDragOrder => 'ドラッグで並べ替え';
+
+  @override
+  String get createReferencePreview => '参照画像のプレビュー';
+
+  @override
+  String get createWalletBalance => 'ウォレット残高';
+
+  @override
+  String get createWalletRelay => 'ウォレットと中継';
+
+  @override
+  String get createWalletQuota => 'ウォレットと利用枠';
+
+  @override
+  String get createLegacyBilling => '旧請求明細';
+
+  @override
+  String get createViewBill => '明細を見る';
+
+  @override
+  String get createUnavailable => '取得できません';
+
+  @override
+  String get createPointBalance => 'ポイント残高';
+
+  @override
+  String createImagesPerDay(String value) {
+    return '$value 枚／日';
+  }
+
+  @override
+  String get createPlatformQuota => '全体の利用枠';
+
+  @override
+  String createQuotaBonus(String value) {
+    return '特典 +$value';
+  }
+
+  @override
+  String get createQuotaUnlimited => '現在は利用枠を消費しません。';
+
+  @override
+  String get createQuotaAdmin => '管理者には利用枠の制限がありません。';
+
+  @override
+  String createDurationMinutes(int minutes) {
+    return '$minutes 分';
+  }
+
+  @override
+  String createDurationHours(String value) {
+    return '$value 時間';
+  }
+
+  @override
+  String createDurationDays(String value) {
+    return '$value 日';
+  }
+
+  @override
+  String createLoraFavorited(String name) {
+    return '「$name」はライブラリにあるため、お気に入りに追加しました。';
+  }
+
+  @override
+  String createLoraUploaded(String name) {
+    return '「$name」をアップロードしました。LoRA 管理から追加できます。';
+  }
+
+  @override
+  String get createDownloadFailed => 'ダウンロード失敗';
+
+  @override
+  String createLoraDownloadError(String name, String error) {
+    return '「$name」をダウンロードできませんでした：$error';
+  }
+
+  @override
+  String createLoraReady(String name) {
+    return '「$name」をダウンロードしました。使用できます。';
+  }
+
+  @override
+  String createLoraAdd(String name) {
+    return '「$name」をダウンロードしました。LoRA 管理から追加できます。';
+  }
+
+  @override
+  String createLoraUploading(String name, String progress) {
+    return 'LoRA · $name をアップロード中 $progress';
+  }
+
+  @override
+  String createLoraQueued(int n) {
+    return 'LoRA · 待機中 $n 件';
+  }
+
+  @override
+  String createDownloading(String progress) {
+    return 'ダウンロード中 $progress';
+  }
+
+  @override
+  String get createLoraWaitHint => 'ダウンロード後に変更できます。メタデータの値は保存されています。';
+
+  @override
+  String createInspirationExists(String name) {
+    return '「$name」はすでにインスピレーションにあります。';
+  }
+
+  @override
+  String createPixelCount(int n) {
+    return '$n ピクセル';
+  }
+
+  @override
+  String createResizePane(String name, String dimension) {
+    return 'ドラッグで「$name」の$dimensionを変更。ダブルクリックで元に戻す。';
+  }
+
+  @override
+  String get createV5QuotaHelp =>
+      'V5 の利用枠は以前から Bot で生成していたユーザー向けです。利用申請は管理者に連絡してください。他のモデルは通常どおり使えます。';
+
+  @override
+  String createRefillTime(String value, String duration) {
+    return '1 日 $value 枚回復 · 満回復まで約 $duration';
+  }
+
+  @override
+  String createLoraPending(int n) {
+    return 'ダウンロード中の LoRA：$n 件。完了後に自動で適用されます。';
+  }
+
+  @override
+  String get unknownErrorLabel => '原因不明';
+
+  @override
+  String get createInstanceStarting => '起動中';
+
+  @override
+  String get createInstanceStopping => '停止中';
+
+  @override
+  String get createInstanceStartFailed => '起動失敗';
+
+  @override
+  String get createDedicatedStopped => '専用 · 停止中';
+
+  @override
+  String get createFreeShared => '共有（無料）';
+
+  @override
+  String get createInstanceOffline => '未起動';
+
+  @override
+  String get createDedicatedCompute => '専用 GPU';
+
+  @override
+  String get createDedicatedInstance => '専用インスタンス';
+
+  @override
+  String createHourlyRate(String price) {
+    return '$price 元／時';
+  }
+
+  @override
+  String createStartInstances(int n, String price) {
+    return '$n 台起動 · $price 元／時';
+  }
+
+  @override
+  String get createStartInstance => 'インスタンスを起動';
+
+  @override
+  String createUptimeLimit(int hours) {
+    return '最長稼働時間：$hours 時間';
+  }
+
+  @override
+  String get createInstanceRunning => '稼働中';
+
+  @override
+  String createInstanceCount(int n) {
+    return '$n 台';
+  }
+
+  @override
+  String get createBilledTime => '課金時間';
+
+  @override
+  String get createInstanceCost => '料金';
+
+  @override
+  String createStatusError(String error) {
+    return '状態を更新できませんでした：$error';
+  }
+
+  @override
+  String get createStopFailed => '停止できませんでした。後でもう一度お試しください。';
+
+  @override
+  String createStoppedCharge(String duration, String price) {
+    return '停止しました · $duration 分 · $price';
+  }
+
+  @override
+  String createStopAllCount(int n) {
+    return '全 $n 台を停止して精算';
+  }
+
+  @override
+  String get createStopPay => '停止して精算';
+
+  @override
+  String createStopNamed(String name) {
+    return '「$name」を停止しますか？';
+  }
+
+  @override
+  String createStoppedName(String name, String price) {
+    return '$name を停止しました · $price';
+  }
+
+  @override
+  String get createStopAllPay => 'すべて停止して精算';
+
+  @override
+  String createStartAnother(String name) {
+    return 'もう 1 台起動 · $name';
+  }
+
+  @override
+  String get createComputeSource => '計算リソース';
+
+  @override
+  String createVram(int n) {
+    return 'VRAM $n GB';
+  }
+
+  @override
+  String createCpuCores(int n) {
+    return 'CPU $n コア';
+  }
+
+  @override
+  String get createNoAutoStop => '自動停止しない';
+
+  @override
+  String get createFailedDestroyed => '起動に失敗し、インスタンスは自動削除されました。';
+
+  @override
+  String get createRouteDisconnected =>
+      '生成は無料の共有キューを使用中です。このインスタンスを起動すると、使われなくても料金が発生します。';
+
+  @override
+  String createBootTime(int a, int b) {
+    return '起動には約 $a 秒、最初の画像ではモデル読み込みにさらに約 $b 秒かかります。';
+  }
+
+  @override
+  String get createBootBilling => '起動時間も課金対象です。準備ができるまで生成は無料キューを使います。';
+
+  @override
+  String createStopOneBody(String duration, String price, int n) {
+    return '利用時間 $duration、料金 $price で精算します。他の $n 台は稼働を続けます。このインスタンスとデータは削除されます。';
+  }
+
+  @override
+  String createStopBody(String duration, String price, int n) {
+    return '利用時間 $duration、料金 $price で精算します。インスタンスとデータは削除されます。次の起動には約 $n 秒かかります。';
+  }
+
+  @override
+  String createStopAllNotice(int n) {
+    return 'すべてのインスタンス（$n 台）を停止します。';
+  }
+
+  @override
+  String get createAnimaTurbo => '蒸留版 · 12 ステップ · 下描き向け';
+
+  @override
+  String get createAnimaAesthetic => '画風調整版 · 36 ステップ · スタイルの試作向け';
+
+  @override
+  String get createAnimaBase => 'ベースモデル · 36 ステップ';
+
+  @override
+  String get createAnimaBeta => 'コミュニティ拡張版 · 7 月までのデータ · LoRA の効果は弱め';
+
+  @override
+  String get createKreaTurbo => '蒸留版 · 8 ステップ · 最速 · 負のプロンプト無効';
+
+  @override
+  String get createKreaRaw => 'ベースモデル · 36 ステップ · 負のプロンプト対応';
+
+  @override
+  String get galleryNameLength => 'ギャラリー名は 1～40 文字で入力してください。';
+
+  @override
+  String get galleryNameExists => '同じ名前のギャラリーがあります。';
+
+  @override
+  String get galleryFixedRename => '標準ギャラリーの名前は変更できません。';
+
+  @override
+  String get galleryFixedDelete => '標準ギャラリーは削除できません。';
+
+  @override
+  String get gallerySelectTarget => '移動先のギャラリーを選んでください。';
+
+  @override
+  String get galleryCopyChanged => '画像またはコピー先が変わりました。画像を選び直してください。';
+
+  @override
+  String get galleryCopiesRemain => '一部のコピーを削除できませんでした。後で再試行してください。';
+
+  @override
+  String get galleryFixedCover => '標準ギャラリーのカバーはアイコンです。';
+
+  @override
+  String get galleryReadOnly => 'ギャラリーを復旧するまで編集できません。';
+
+  @override
+  String get galleryMarkDisk =>
+      '画像は保存されましたが、ギャラリーの状態を書き込めませんでした。空き容量を確認してください。';
+
+  @override
+  String get galleryUnfavoriteError => 'お気に入りから外せませんでした。再試行してください。';
+
+  @override
+  String get galleryTempSourceMissing => '一時画像または生成設定を読み込めませんでした。';
+
+  @override
+  String get galleryAutoExportFailed =>
+      '画像はアプリ内に保存しました。出力先への書き出しに失敗したため、ギャラリーから再度エクスポートしてください。';
+
+  @override
+  String get gallerySelectionMissing => '選択した画像はありません。選び直してください。';
+
+  @override
+  String get galleryCopyReadFailed => '画像または設定を読み込めなかったため、コピーを中止しました。';
+
+  @override
+  String get galleryTrashSaveFailed =>
+      'ごみ箱の変更を保存できませんでした。画像は残っています。ディスクを確認してください。';
+
+  @override
+  String get galleryRestoreMissing =>
+      '元画像がないため復元できません。項目を削除するには完全削除を再試行してください。';
+
+  @override
+  String get galleryExpiredPending => '期限切れ画像の削除が完了しませんでした。後で再試行してください。';
+
+  @override
+  String get galleryCleanupBusy => '生成と保存が終わってから画像を整理してください。';
+
+  @override
+  String get createRandomCharacter => 'この作品からキャラクターをランダムに選択';
+
+  @override
+  String get createKeepInserting => '連続挿入';
+
+  @override
+  String gallerySaveNamed(String name) {
+    return '新しい画像の保存先：$name';
+  }
+
+  @override
+  String get galleryEmptyScope => 'このギャラリーには画像がありません';
+
+  @override
+  String galleryDeletedWithShared(int n, int remaining) {
+    return 'ギャラリーと画像 $n 枚を削除しました。他のギャラリーでも使う $remaining 枚は残っています。';
+  }
+
+  @override
+  String get createRefReadError => 'この参照画像を読み込めませんでした。';
+
+  @override
+  String get createNoCharacterToPick => '選択できるキャラクターがいません。';
+
+  @override
+  String createTranslateSuggestion(String q) {
+    return '「$q」を英語のタグに翻訳して挿入';
+  }
+
+  @override
+  String createInsertSuggestion(String q) {
+    return '「$q」をそのまま挿入';
+  }
+
+  @override
+  String get createSuggestKeysEmpty => '↑↓ 選択    Enter 挿入    Esc 閉じる';
+
+  @override
+  String get createSuggestKeys =>
+      '↑↓ 選択    Enter 置換    Shift+Enter 連続挿入    Tab 分類切替    Esc 閉じる';
+
+  @override
+  String get createSortByPopularity => '人気順';
+
+  @override
+  String get createSortAlphabetically => '名前順';
+
+  @override
+  String get createUpscaleSessionMissing => 'アップスケールするには Bot アカウントにログインしてください。';
+
+  @override
+  String get createSubmittingToBackend => 'リクエストを送信中…';
+
+  @override
+  String get createNaiUpscaleFailed => 'NAI のアップスケールに失敗しました';
+
+  @override
+  String get galleryZipFolderMissing => '保存先のフォルダーが見つかりません。';
+
+  @override
+  String galleryZipIncomplete(String name) {
+    return '「$name」の ZIP を作成できませんでした。一時画像は保持されています。';
+  }
+
+  @override
+  String get galleryZipSelection => '選択分';
+
+  @override
+  String get createPngConvertFailed => '画像を PNG に変換できませんでした。';
+
+  @override
+  String get createUpscaleMinimum => 'アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。';
 }

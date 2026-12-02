@@ -137,13 +137,16 @@ class AlbumsData {
   GalleryAlbum? album(String? id) =>
       albums.where((a) => a.id == id).firstOrNull;
   bool exists(String? id) => id == null || _albumIds.contains(id);
-  String name(String? id) => id == favoritesId
-      ? favoritesName
-      : id == savedGalleryId
-      ? l10nNow.statusSaved
-      : id == trashId
-      ? trashName
-      : album(id)?.name ?? allPhotosName;
+  String name(String? id, [AppLocalizations? strings]) {
+    final l = strings ?? l10nNow;
+    return switch (id) {
+      favoritesId => l.favorites,
+      savedGalleryId => l.statusSaved,
+      trashId => l.trashName,
+      _ => album(id)?.name ?? l.desktopAllImages,
+    };
+  }
+
   bool contains(String? albumId, String imageId) =>
       albumId == null ||
       (exists(albumId) && (memberships[imageId]?.contains(albumId) ?? false));

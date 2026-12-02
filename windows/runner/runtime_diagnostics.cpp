@@ -186,6 +186,15 @@ void StartRecording() {
 }
 }  // namespace
 
+std::wstring DefaultDiagnosticsProfile() {
+  PWSTR local = nullptr;
+  const auto status = SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &local);
+  std::filesystem::path result;
+  if (SUCCEEDED(status) && local) result = std::filesystem::path(local) / L"Plana app for windows";
+  CoTaskMemFree(local);
+  return result.wstring();
+}
+
 std::wstring RuntimeLogDirectory() {
   return profile.empty() ? std::wstring() : (profile / L"logs").wstring();
 }
@@ -221,11 +230,7 @@ bool InitializeRuntimeDiagnostics(const char* version, const std::wstring& profi
     app_version = version;
     profile = profile_override;
     if (profile.empty()) {
-      PWSTR local = nullptr;
-      const HRESULT status = SHGetKnownFolderPath(
-          FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &local);
-      if (SUCCEEDED(status) && local) profile = std::filesystem::path(local) / L"Plana app for windows";
-      CoTaskMemFree(local);
+      profile = DefaultDiagnosticsProfile();
       if (profile.empty()) return false;
     }
     InitializeRecentSessions(profile, version);

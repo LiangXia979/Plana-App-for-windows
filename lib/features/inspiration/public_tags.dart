@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/auth/extended_access.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,7 @@ final publicTagsProvider = FutureProvider.family<List<TagEntry>, TagCategory>((
   ref,
   cat,
 ) async {
+  if (!ref.watch(extendedAccessProvider)) return const <TagEntry>[];
   final session = await ref.watch(botSessionProvider.future);
   if (session == null) throw StateError('need-bot');
   final client = ref.read(backendClientProvider);

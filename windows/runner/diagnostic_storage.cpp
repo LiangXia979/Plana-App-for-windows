@@ -27,7 +27,7 @@ bool Active(DWORD pid) {
 DiagnosticStorage ScanDiagnosticStorage(const fs::path& profile, bool clean) {
   DiagnosticStorage usage;
   if (!PlainDirectory(profile)) return usage;
-  static const std::wregex journal(LR"(^[0-9]{18}-([0-9]{1,10})\.(run|end|seen|notified|events(\.1)?|identity|environment(\.tmp)?|window(\.1)?)$)");
+  static const std::wregex journal(LR"(^[0-9]{18}-([0-9]{1,10})\.(run|end|seen|notified|exit|heartbeat|events(\.1)?|identity|environment(\.tmp)?|window(\.1)?)$)");
   static const std::wregex dart(LR"(^dart-[0-9]+-([0-9]{1,10})-[0-9]+(-s[0-9]{18}-[0-9]{1,10})?\.log(\.1)?$)");
   static const std::wregex nativeLog(LR"(^native-[0-9]{8}-[0-9]{6}-[0-9]{3}-([0-9]{1,10})\.log$)");
   static const std::wregex dump(LR"(^native-[0-9]{8}-[0-9]{6}-[0-9]{3}-([0-9]{1,10})\.dmp$)");

@@ -62,6 +62,10 @@ const ManualAuthor = (() => {
     input.addEventListener('input', () => update(input.value));
     return field(label, input);
   }
+  function mediaPath(block) {
+    const folder = block.type === 'image' && /^guide-[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|gif)$/.test(block.file) ? 'assets' : 'media';
+    return folder + '/' + encodeURIComponent(block.file);
+  }
   function figure(block) {
     const wrap = node('figure', null, 'manual-media');
     const movie = block.type === 'video';
@@ -79,7 +83,8 @@ const ManualAuthor = (() => {
       const msg = movie ? '视频暂时无法播放，请检查素材或视频编码。' : '图片暂时无法加载，请检查素材文件。';
       wrap.replaceChildren(node('p', msg));
     }, { once: true });
-    asset.src = 'https://media.plana.invalid/' + encodeURIComponent(block.file);
+    const path = mediaPath(block);
+    asset.src = path.startsWith('assets/') ? path : 'https://media.plana.invalid/' + encodeURIComponent(block.file);
     wrap.append(asset);
     if (block.caption) wrap.append(node('figcaption', block.caption));
     return wrap;
@@ -248,7 +253,7 @@ const ManualAuthor = (() => {
     if (busy || !draft) return;
     setBusy(true, '正在保存…');
     try {
-      const saved = await request('save', { page: draft });
+      const saved = await request('save', { page: api.prepareSave(draft) });
       await finish();
       api.savePage(saved);
       api.toast('已保存到本机手册');
@@ -305,5 +310,5 @@ const ManualAuthor = (() => {
       return [];
     }
   }
-  return { init, figure, request };
+  return { init, figure, request, mediaPath };
 })();

@@ -856,7 +856,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
       title: context.l10n.filterByModel,
       anchor: _modelAnchor,
       current: _modelFilter,
-      options: galleryModelFilterOptions(results, byId),
+      options: galleryModelFilterOptions(results, byId, context.l10n),
       onPick: (v) => setState(() => _modelFilter = v),
     );
   }
@@ -1671,7 +1671,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     final albums = ref.read(albumsProvider);
     final albumName =
         albums.album(albumId)?.name ??
-        (isDailyAlbum(albumId) ? albumId!.substring(4) : albums.name(albumId));
+        (isDailyAlbum(albumId)
+            ? albumId!.substring(4)
+            : albums.name(albumId, context.l10n));
     setState(() {
       _saving = true;
       _saveDone = 0;
@@ -2180,8 +2182,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                                                   desktopLibraryProvider,
                                                 ),
                                                 albums,
+                                                context.l10n,
                                               )
-                                            : albums.name(scope)),
+                                            : albums.name(scope, context.l10n)),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: context.texts.titleMedium!.copyWith(

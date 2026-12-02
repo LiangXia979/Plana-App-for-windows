@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/auth/extended_access.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -71,14 +72,18 @@ class ProfilePage extends ConsumerWidget {
                 _EntryCard(
                   icon: Icons.manage_accounts_outlined,
                   title: l10nNow.accountAccess,
-                  subtitle: l10nNow.accountAccessSub,
+                  subtitle: ref.watch(extendedAccessProvider)
+                      ? l10nNow.accountAccessSub
+                      : l10nNow.directAccountSummary,
                   onTap: () => push(const AccountPage()),
                 ),
                 const SizedBox(height: 10),
                 _EntryCard(
                   icon: Icons.query_stats,
                   title: l10nNow.stats,
-                  subtitle: l10nNow.statsSub,
+                  subtitle: ref.watch(extendedAccessProvider)
+                      ? l10nNow.statsSub
+                      : l10nNow.stats,
                   onTap: () => push(const StatsPage()),
                 ),
                 const SizedBox(height: 10),

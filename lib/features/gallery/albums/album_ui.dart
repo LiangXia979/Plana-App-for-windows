@@ -57,7 +57,7 @@ class GallerySaveTargetRow extends ConsumerWidget {
         onPressed: () => showAlbumLibrary(context, saveOnly: true),
         icon: const Icon(Icons.drive_file_move_outline, size: 17),
         label: Text(
-          '${compact ? '新图' : '新图保存到'}：$label ▾',
+          '${compact ? context.l10n.desktopNewImages : context.l10n.gallerySaveNewTo} · $label ▾',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -85,7 +85,9 @@ class GalleryContextBar extends ConsumerWidget {
               child: _GalleryContextPill(
                 label: l10nNow.desktopBrowse,
                 albumName: albums.name(scope),
-                semanticLabel: '浏览图库：${albums.name(scope)}',
+                semanticLabel: context.l10n.galleryBrowseNamed(
+                  albums.name(scope, context.l10n),
+                ),
                 icon: Icons.photo_library_outlined,
                 onPressed: () => showAlbumLibrary(context),
               ),
@@ -95,7 +97,9 @@ class GalleryContextBar extends ConsumerWidget {
               child: _GalleryContextPill(
                 label: l10nNow.desktopNewImages,
                 albumName: albums.name(target.albumId),
-                semanticLabel: '新图保存到：${albums.name(target.albumId)}',
+                semanticLabel: context.l10n.gallerySaveNamed(
+                  albums.name(target.albumId, context.l10n),
+                ),
                 icon: Icons.drive_file_move_outline,
                 onPressed: () => showAlbumLibrary(context, saveOnly: true),
               ),
@@ -219,7 +223,11 @@ class _AlbumNameDialogState extends ConsumerState<_AlbumNameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.album == null ? '新建图库' : '重命名图库'),
+    title: Text(
+      widget.album == null
+          ? context.l10n.desktopNewGallery
+          : context.l10n.renameAlbum,
+    ),
     content: TextField(
       controller: _name,
       autofocus: true,
@@ -352,7 +360,7 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('删除「${data.name(id)}」？'),
+        title: Text(context.l10n.deleteAlbumQ(data.name(id, context.l10n))),
         content: Text(l10nNow.desktopImagesRemainInAllImagesAndAnyOther),
         actions: [
           TextButton(
@@ -511,8 +519,8 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
                     _preview
                         ? data.name(_id)
                         : widget.saveOnly
-                        ? '新图保存到'
-                        : '选择图库',
+                        ? context.l10n.gallerySaveNewTo
+                        : context.l10n.desktopChooseGallery,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.texts.titleLarge?.copyWith(
@@ -545,7 +553,11 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
                                 size: 48,
                               ),
                               const SizedBox(height: 12),
-                              Text(valid ? '这个图库还没有照片' : '图库已被删除'),
+                              Text(
+                                valid
+                                    ? context.l10n.galleryEmptyPhotos
+                                    : context.l10n.galleryDeleted,
+                              ),
                               if (_id != null && valid)
                                 TextButton(
                                   onPressed: () async {
@@ -666,7 +678,12 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
                                 ],
                               ),
                               Text(
-                                '$count 张${browse == id ? ' · 正在浏览' : ''}${save == id ? ' · 新图保存' : ''}',
+                                [
+                                  context.l10n.desktopImageCount(count),
+                                  if (browse == id)
+                                    context.l10n.galleryBrowsing,
+                                  if (save == id) context.l10n.gallerySaveNewTo,
+                                ].join(' · '),
                                 maxLines: 2,
                                 style: context.texts.bodySmall?.copyWith(
                                   color: context.scheme.onSurfaceVariant,
@@ -710,7 +727,11 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
                               ? Icons.drive_file_move_outline
                               : Icons.photo_library_outlined,
                         ),
-                        label: Text(widget.saveOnly ? '新图保存到这里' : '加载图库'),
+                        label: Text(
+                          widget.saveOnly
+                              ? context.l10n.newImagesSaveHere
+                              : context.l10n.galleryLoad,
+                        ),
                       ),
                     ),
                   ],
@@ -756,7 +777,13 @@ class _AlbumPhotoPickerState extends ConsumerState<_AlbumPhotoPicker> {
         )
         .toList();
     return Scaffold(
-      appBar: AppBar(title: Text('从${data.name(widget.albumId)}选择')),
+      appBar: AppBar(
+        title: Text(
+          context.l10n.galleryChooseFrom(
+            data.name(widget.albumId, context.l10n),
+          ),
+        ),
+      ),
       body: Column(
         children: [
           Padding(
@@ -906,7 +933,11 @@ class _CoverCropState extends State<_CoverCrop> {
                       }
                     }
                   },
-            child: Text(_busy ? '保存中…' : '使用此封面'),
+            child: Text(
+              _busy
+                  ? context.l10n.savingEllipsis
+                  : context.l10n.galleryUseCover,
+            ),
           ),
         ],
       ),

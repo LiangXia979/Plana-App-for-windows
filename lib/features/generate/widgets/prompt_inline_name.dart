@@ -1,3 +1,4 @@
+import '../../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -168,8 +169,7 @@ class _PromptInlineNameState extends ConsumerState<PromptInlineName> {
       final label = Tooltip(
         message:
             '${widget.displayName != null && widget.displayName != widget.name ? '${widget.name}\n' : ''}'
-            '${widget.onSelect == null ? '单击重命名' : '选择分区'}'
-            '${widget.reorderIndex == null ? '' : ' · 按住拖动排序'}',
+            '${[widget.onSelect == null ? context.l10n.createClickRename : context.l10n.selectSection, if (widget.reorderIndex != null) context.l10n.createDragOrder].join(' · ')}',
         child: InkWell(
           key: ValueKey(widget.identifier),
           onTap: widget.onSelect ?? _start,

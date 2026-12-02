@@ -15,6 +15,7 @@
 library;
 
 import 'dart:async';
+import '../../core/auth/extended_access.dart';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/platform/clipboard_image.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/horizontal_scroll_strip.dart';
 import '../../core/ui/image_drop.dart';
 import '../../core/util/haptics.dart';
 import '../../core/util/image_pick.dart';
@@ -87,6 +89,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = ScrollController();
+  final _optionScroll = ScrollController();
   late final _navigation = ConversationNavigationController(_scroll);
   final _pending = <PickedImage>[];
   bool _sending = false;
@@ -141,6 +144,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     _inputFocus.dispose();
     _navigation.dispose();
     _scroll.dispose();
+    _optionScroll.dispose();
     super.dispose();
   }
 
@@ -547,7 +551,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Row(
             children: [
-              Expanded(child: const AssistantModelDropdown()),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, space) => AssistantModelDropdown(
+                    imageIconOnly:
+                        space.maxWidth <
+                        MediaQuery.textScalerOf(context).scale(180),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: context.l10n.assistantSettings,
                 onPressed: () => showAssistantSettings(context),
@@ -770,10 +782,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 queued: true,
                 queuedImages: q.images,
                 fontSize: fontSize,
-                onLongPress: () => _queuedMenu(q),
-                onMenu: ref.watch(desktopModeProvider)
-                    ? (position) => _queuedMenu(q, position: position)
-                    : null,
+                onMenu: (position) => _queuedMenu(q, position),
               ),
             ),
           );
@@ -821,10 +830,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               live: m.id == liveId,
               inlineDetails: ref.watch(desktopModeProvider) && !widget.embedded,
               fontSize: fontSize,
-              onLongPress: () => _menu(m),
-              onMenu: ref.watch(desktopModeProvider)
-                  ? (position) => _menu(m, position: position)
-                  : null,
+              onMenu: (position) => _menu(m, position),
               onRetry: retryable ? () => _retryFrom(ask!.id) : null,
               handoffSecs: handoff,
             ),
@@ -834,11 +840,58 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  /// 桌面右键/按钮与手机长按共用同一组消息操作。
-  Future<void> _menu(AssistantMsg m, {Offset? position}) async {
+  Future<String?> _showMessageActions(
+    List<(String, String, IconData, bool)> choices,
+    Offset globalPosition, {
+    required bool desktop,
+  }) {
+    if (desktop) {
+      final overlay =
+          Navigator.of(context).overlay!.context.findRenderObject()!
+              as RenderBox;
+      final anchor = overlay.globalToLocal(globalPosition) & Size.zero;
+      return showMenu<String>(
+        context: context,
+        position: RelativeRect.fromSize(anchor, overlay.size),
+        items: [
+          for (final (value, label, icon, enabled) in choices)
+            PopupMenuItem(
+              value: value,
+              enabled: enabled,
+              child: Row(
+                children: [
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 12),
+                  Text(label),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+    Haptics.medium();
+    return showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (value, label, icon, enabled) in choices)
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                enabled: enabled,
+                onTap: enabled ? () => Navigator.pop(context, value) : null,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _menu(AssistantMsg m, Offset position) async {
     if (m.role == MsgRole.error) return;
     final desktop = ref.read(desktopModeProvider);
-    if (!desktop) Haptics.medium();
     final n = ref.read(assistantProvider.notifier);
     final isUser = m.role == MsgRole.user;
     final running = ref.read(assistantProvider).running;
@@ -860,52 +913,11 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         !running && ask != null,
       ),
     ];
-    final overlay =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final point = position == null
-        ? overlay.size.center(Offset.zero)
-        : overlay.globalToLocal(position);
-    final action = desktop
-        ? await showMenu<String>(
-            context: context,
-            position: RelativeRect.fromSize(
-              Rect.fromLTWH(point.dx, point.dy, 0, 0),
-              overlay.size,
-            ),
-            items: [
-              for (final choice in choices)
-                PopupMenuItem(
-                  value: choice.$1,
-                  enabled: choice.$4,
-                  child: Row(
-                    children: [
-                      Icon(choice.$3, size: 20),
-                      const SizedBox(width: 12),
-                      Text(choice.$2),
-                    ],
-                  ),
-                ),
-            ],
-          )
-        : await showModalBottomSheet<String>(
-            context: context,
-            builder: (context) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final choice in choices)
-                    ListTile(
-                      leading: Icon(choice.$3),
-                      title: Text(choice.$2),
-                      enabled: choice.$4,
-                      onTap: choice.$4
-                          ? () => Navigator.pop(context, choice.$1)
-                          : null,
-                    ),
-                ],
-              ),
-            ),
-          );
+    final action = await _showMessageActions(
+      choices,
+      position,
+      desktop: desktop,
+    );
     // 长按之前输入框有过焦点的话,弹层一关 Flutter 会把焦点还给它、把键盘顶出来 ——
     // 用户只是来点个菜单。只有「编辑」是真要打字,那一条下面自己要焦点。
     if (!desktop && action != 'edit') dropFocusSoon();
@@ -940,60 +952,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     }
   }
 
-  Future<void> _queuedMenu(QueuedAsk q, {Offset? position}) async {
+  Future<void> _queuedMenu(QueuedAsk q, Offset position) async {
     final desktop = ref.read(desktopModeProvider);
-    if (!desktop) Haptics.medium();
     final choices = [
       ('copy', context.l10n.copyContent, Icons.copy_outlined, true),
       ('edit', context.l10n.desktopEditMessage, Icons.edit_outlined, true),
       ('cancel', context.l10n.cancelSend, Icons.close, true),
     ];
-    final overlay =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final point = position == null
-        ? overlay.size.center(Offset.zero)
-        : overlay.globalToLocal(position);
-    final action = desktop
-        ? await showMenu<String>(
-            context: context,
-            position: RelativeRect.fromSize(
-              Rect.fromLTWH(point.dx, point.dy, 0, 0),
-              overlay.size,
-            ),
-            items: [
-              for (final choice in choices)
-                PopupMenuItem(
-                  value: choice.$1,
-                  enabled: choice.$4,
-                  child: Row(
-                    children: [
-                      Icon(choice.$3, size: 20),
-                      const SizedBox(width: 12),
-                      Text(choice.$2),
-                    ],
-                  ),
-                ),
-            ],
-          )
-        : await showModalBottomSheet<String>(
-            context: context,
-            builder: (context) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final choice in choices)
-                    ListTile(
-                      leading: Icon(choice.$3),
-                      title: Text(choice.$2),
-                      enabled: choice.$4,
-                      onTap: choice.$4
-                          ? () => Navigator.pop(context, choice.$1)
-                          : null,
-                    ),
-                ],
-              ),
-            ),
-          );
+    final action = await _showMessageActions(
+      choices,
+      position,
+      desktop: desktop,
+    );
     if (!mounted || action == null) return;
     if (!desktop && action != 'edit') dropFocusSoon();
     final n = ref.read(assistantProvider.notifier);
@@ -1064,10 +1034,16 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   ///
   /// 单独占一行而不是塞进输入框左边那排图标里:芯片带文字,开没开一眼能读出来;
   /// 图标只能靠颜色表示状态,而这排里的东西按错了是要花钱或者改画布的。
-  /// 横向可滚,以后再加选项直接往后排,不会把输入框挤窄。
-  Widget _optionRow(bool hasCanvas) {
+  Widget _optionRow(
+    AssistantState st, {
+    required bool hasCanvas,
+    required bool sidebar,
+  }) {
     final image = ref.watch(assistantImageModelProvider);
-    if (image != null) return _imageOptionRow(image);
+    if (image != null) {
+      return _optionLayout(_imageOptions(image, st), sidebar: sidebar);
+    }
+    final l = context.l10n;
     final thinkLevels = ref.watch(assistantThinkLevelsProvider);
     // 能开哪几个模式跟着这个模型在用的预设走。还没取到时先不拦 —— 发的时候会再核一遍
     final family = rulesFamilyOf(
@@ -1077,168 +1053,147 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
     final supported = ref.watch(assistantModesProvider(family)).value;
     bool usable(AssistantMode m) => supported == null || supported.contains(m);
-    final picked = ref.watch(assistantProvider.select((s) => s.mode));
     // 选着的模式这份预设没写(比如 NAI5 的对话里选了漫画,又换成了 4.5):
     // 显示成「无」,发出去也什么都不加;换回来还是漫画
-    final shown = usable(picked) ? picked : AssistantMode.normal;
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            // 读画布是**一次性**的:按一次只管这一条,发完就掉(见 [_withCanvas])。
-            //
-            // 所以它是一枚**附件芯片**而不是开关:按上去多一件东西、带个 ✕ 能摘掉,
-            // 和上面那张待发的图是同一种东西。开关那版(FilterChip 的选中态)读起来
-            // 像个常驻模式,而它偏偏发一次就没了 —— 样式和行为对不上,用户只会
-            // 以为自己关掉过。
-            InputChip(
-              selected: _withCanvas,
-              showCheckmark: false,
-              visualDensity: VisualDensity.compact,
-              // 这一排的芯片都不撑到 48 的点按区:撑的话芯片上下各多出一截透明的边,
-              // 输入框上面平白空出一大条
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              avatar: Icon(
-                _withCanvas ? Icons.draw : Icons.draw_outlined,
-                size: 16,
-              ),
-              // 附上之后改叫「创作页」:带没带已经由填色和 ✕ 说清了,
-              // 再留着动词反而像还没按。
-              //
-              // 两态都不报「23 个 tag · 2 个角色」—— 那串数字读一遍才知道说的是
-              // 什么,而这枚芯片要回答的只有「这条带不带」;想确认内容切过去看。
-              label: Text(
-                _withCanvas
-                    ? context.l10n.createPage
-                    : context.l10n.quoteCreatePage,
-              ),
-              onDeleted: _withCanvas
-                  ? () => setState(() => _withCanvas = false)
-                  : null,
-              // 画布空着时**不置灰**:灰按钮按下去没反应,用户只会以为坏了。
-              // 照常可点,点了说一句为什么。
-              onPressed: () {
-                if (_withCanvas) {
-                  setState(() => _withCanvas = false);
-                  return;
-                }
-                if (!hasCanvas) {
-                  hintSnack(
-                    context,
-                    context.l10n.createPageEmpty,
-                    icon: Icons.draw_outlined,
-                  );
-                  return;
-                }
-                setState(() => _withCanvas = true);
-              },
-            ),
-            const SizedBox(width: 8),
-            _modeChip(family, shown: shown, usable: usable),
-            if (widget.embedded &&
-                ref.watch(assistantProvider).canChooseTemporary) ...[
-              const SizedBox(width: 8),
-              _temporaryButton(ref.watch(assistantProvider)),
-            ],
-            if (widget.embedded &&
-                ref.watch(assistantProvider).temporary &&
-                !ref.watch(assistantProvider).canChooseTemporary) ...[
-              const SizedBox(width: 8),
-              Tooltip(
-                message: context
-                    .l10n
-                    .desktopThisChatIsExcludedFromConversationHistory,
-                child: Text(context.l10n.desktopTemporaryChat),
-              ),
-            ],
-            if (thinkLevels.length > 1) ...[
-              const SizedBox(width: 8),
-              _thinkChip(thinkLevels),
-            ],
-          ],
+    final shown = usable(st.mode) ? st.mode : AssistantMode.normal;
+    return _optionLayout([
+      // 读画布是**一次性**的:按一次只管这一条,发完就掉(见 [_withCanvas])。
+      //
+      // 所以它是一枚**附件芯片**而不是开关:按上去多一件东西、带个 ✕ 能摘掉,
+      // 和上面那张待发的图是同一种东西。开关那版(FilterChip 的选中态)读起来
+      // 像个常驻模式,而它偏偏发一次就没了 —— 样式和行为对不上,用户只会
+      // 以为自己关掉过。
+      InputChip(
+        key: const ValueKey('assistant-option-canvas'),
+        selected: _withCanvas,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        labelPadding: sidebar
+            ? const EdgeInsets.symmetric(horizontal: 4)
+            : null,
+        tooltip: _withCanvas ? l.removeCanvasPrompts : l.quoteCanvasPrompts,
+        deleteButtonTooltipMessage: l.removeCanvasPrompts,
+        // 这一排的芯片都不撑到 48 的点按区:撑的话芯片上下各多出一截透明的边,
+        // 输入框上面平白空出一大条
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        avatar: Icon(_withCanvas ? Icons.draw : Icons.draw_outlined, size: 16),
+        // 侧栏用同一个短标签，选中状态和移除按钮表示本条消息已附上画布。
+        label: Text(
+          sidebar
+              ? l.quoteCanvas
+              : (_withCanvas ? l.createPage : l.quoteCreatePage),
         ),
+        onDeleted: _withCanvas
+            ? () => setState(() => _withCanvas = false)
+            : null,
+        // 画布空着时**不置灰**:灰按钮按下去没反应,用户只会以为坏了。
+        // 照常可点,点了说一句为什么。
+        onPressed: () {
+          if (_withCanvas) {
+            setState(() => _withCanvas = false);
+            return;
+          }
+          if (!hasCanvas) {
+            hintSnack(
+              context,
+              context.l10n.createPageEmpty,
+              icon: Icons.draw_outlined,
+            );
+            return;
+          }
+          setState(() => _withCanvas = true);
+        },
       ),
-    );
+      _modeChip(family, shown: shown, usable: usable, sidebar: sidebar),
+      if (thinkLevels.length > 1) _thinkChip(thinkLevels, sidebar: sidebar),
+      if (widget.embedded && st.canChooseTemporary) _temporaryButton(st),
+      if (widget.embedded && st.temporary && !st.canChooseTemporary)
+        Tooltip(
+          message:
+              context.l10n.desktopThisChatIsExcludedFromConversationHistory,
+          child: Text(context.l10n.desktopTemporaryChat),
+        ),
+    ], sidebar: sidebar);
   }
 
-  Widget _imageOptionRow(ImageModelChoice m) {
+  Widget _optionLayout(List<Widget> buttons, {required bool sidebar}) =>
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Listener(
+          key: const ValueKey('assistant-composer-options'),
+          onPointerSignal: (event) =>
+              scrollHorizontallyWithWheel(event, _optionScroll),
+          child: SingleChildScrollView(
+            primary: false,
+            controller: _optionScroll,
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: sidebar ? 6 : 8, children: buttons),
+          ),
+        ),
+      );
+
+  List<Widget> _imageOptions(ImageModelChoice m, AssistantState st) {
     final s =
         ref.watch(assistantSettingsProvider).value ?? const AssistantSettings();
     final n = ref.read(assistantSettingsProvider.notifier);
     final size = m.sizes.contains(s.imageSize) ? s.imageSize : '';
     final aspect = m.aspects.contains(s.imageAspect) ? s.imageAspect : '';
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _imageOptionChip(
-              icon: Icons.photo_size_select_large_outlined,
-              label: context.l10n.resolutionChip(
-                size.isEmpty ? context.l10n.imageAuto : size,
-              ),
-              on: size.isNotEmpty,
-              enabled: m.sizes.isNotEmpty,
-              onTap: (anchor) async {
-                final v = await showImageOptionMenu(
-                  anchor,
-                  title: context.l10n.resolution,
-                  options: m.sizes,
-                  current: size,
-                );
-                if (v != null) await n.patch((x) => x.copyWith(imageSize: v));
-              },
-            ),
-            const SizedBox(width: 8),
-            _imageOptionChip(
-              icon: Icons.aspect_ratio,
-              label: context.l10n.aspectChip(
-                aspect.isEmpty ? context.l10n.imageAuto : aspect,
-              ),
-              on: aspect.isNotEmpty,
-              enabled: m.aspects.isNotEmpty,
-              onTap: (anchor) async {
-                final v = await showImageOptionMenu(
-                  anchor,
-                  title: context.l10n.aspectLabel,
-                  options: m.aspects,
-                  current: aspect,
-                );
-                if (v != null) await n.patch((x) => x.copyWith(imageAspect: v));
-              },
-            ),
-            const SizedBox(width: 8),
-            _imageOptionChip(
-              icon: Icons.burst_mode_outlined,
-              label: context.l10n.imagesN(s.imageCount),
-              on: s.imageCount > 1,
-              enabled: true,
-              onTap: (anchor) async {
-                final v = await showImageOptionMenu(
-                  anchor,
-                  title: context.l10n.imageCount,
-                  options: [for (var i = 1; i <= kMaxImageCount; i++) '$i'],
-                  current: '${s.imageCount}',
-                  auto: false,
-                  labelOf: (v) => context.l10n.imagesN(int.parse(v)),
-                );
-                if (v != null) {
-                  await n.patch((x) => x.copyWith(imageCount: int.parse(v)));
-                }
-              },
-            ),
-            if (widget.embedded &&
-                ref.watch(assistantProvider).canChooseTemporary) ...[
-              const SizedBox(width: 8),
-              _temporaryButton(ref.watch(assistantProvider)),
-            ],
-          ],
+    return [
+      _imageOptionChip(
+        icon: Icons.photo_size_select_large_outlined,
+        label: context.l10n.resolutionChip(
+          size.isEmpty ? context.l10n.imageAuto : size,
         ),
+        on: size.isNotEmpty,
+        enabled: m.sizes.isNotEmpty,
+        onTap: (anchor) async {
+          final v = await showImageOptionMenu(
+            anchor,
+            title: context.l10n.resolution,
+            options: m.sizes,
+            current: size,
+          );
+          if (v != null) await n.patch((x) => x.copyWith(imageSize: v));
+        },
       ),
-    );
+      _imageOptionChip(
+        icon: Icons.aspect_ratio,
+        label: context.l10n.aspectChip(
+          aspect.isEmpty ? context.l10n.imageAuto : aspect,
+        ),
+        on: aspect.isNotEmpty,
+        enabled: m.aspects.isNotEmpty,
+        onTap: (anchor) async {
+          final v = await showImageOptionMenu(
+            anchor,
+            title: context.l10n.aspectLabel,
+            options: m.aspects,
+            current: aspect,
+          );
+          if (v != null) await n.patch((x) => x.copyWith(imageAspect: v));
+        },
+      ),
+      _imageOptionChip(
+        icon: Icons.burst_mode_outlined,
+        label: context.l10n.imagesN(s.imageCount),
+        on: s.imageCount > 1,
+        enabled: true,
+        onTap: (anchor) async {
+          final v = await showImageOptionMenu(
+            anchor,
+            title: context.l10n.imageCount,
+            options: [for (var i = 1; i <= kMaxImageCount; i++) '$i'],
+            current: '${s.imageCount}',
+            auto: false,
+            labelOf: (v) => context.l10n.imagesN(int.parse(v)),
+          );
+          if (v != null) {
+            await n.patch((x) => x.copyWith(imageCount: int.parse(v)));
+          }
+        },
+      ),
+      if (widget.embedded && st.canChooseTemporary) _temporaryButton(st),
+    ];
   }
 
   Widget _imageOptionChip({
@@ -1317,14 +1272,20 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     RulesFamily family, {
     required AssistantMode shown,
     required bool Function(AssistantMode) usable,
+    required bool sidebar,
   }) {
     final on = shown != AssistantMode.normal;
     return Builder(
       builder: (anchor) => FilterChip(
         // 「无」不算开着:那一档什么都不加
         selected: on,
+        key: const ValueKey('assistant-option-mode'),
         showCheckmark: false,
         visualDensity: VisualDensity.compact,
+        labelPadding: sidebar
+            ? const EdgeInsets.symmetric(horizontal: 4)
+            : null,
+        tooltip: context.l10n.chatMode,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         avatar: Icon(
           // 关着用 layers,别用 tune —— 顶栏「助手设置」已经是 tune 了
@@ -1332,7 +1293,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           size: 16,
         ),
         // 开着就只写模式名;关着写「模式」,「模式 无」读着别扭
-        label: Text(on ? assistantModeLabel(shown) : context.l10n.modeLabel),
+        label: Text(
+          on ? assistantModeLabel(shown, context.l10n) : context.l10n.modeLabel,
+        ),
         onSelected: (_) => _pickMode(anchor, family, shown, usable),
       ),
     );
@@ -1354,7 +1317,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       if (!latest.contains(picked)) {
         hintSnack(
           context,
-          context.l10n.rulesNoMode(assistantModeLabel(picked)),
+          context.l10n.rulesNoMode(assistantModeLabel(picked, context.l10n)),
           icon: assistantModeIcon(picked),
         );
         return;
@@ -1368,22 +1331,28 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   }
 
   /// 在按钮上方选择当前模型支持的思考档位。
-  Widget _thinkChip(List<ThinkLevel> choices) {
+  Widget _thinkChip(List<ThinkLevel> choices, {required bool sidebar}) {
     final saved =
         ref.watch(assistantSettingsProvider).value?.thinkLevel ??
         ThinkLevel.auto;
     final level = choices.contains(saved) ? saved : ThinkLevel.auto;
+    final label = thinkLevelLabel(level, context.l10n);
     return Builder(
       builder: (anchor) => FilterChip(
+        key: const ValueKey('assistant-option-thinking'),
         selected: level != ThinkLevel.auto,
         showCheckmark: false,
         visualDensity: VisualDensity.compact,
+        labelPadding: sidebar
+            ? const EdgeInsets.symmetric(horizontal: 4)
+            : null,
+        tooltip: context.l10n.thinkingLevelTooltip(label),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         avatar: Icon(
           level == ThinkLevel.off ? Icons.lightbulb_outline : Icons.lightbulb,
           size: 16,
         ),
-        label: Text(context.l10n.thinkChip(thinkLevelLabel(level))),
+        label: Text(sidebar ? label : context.l10n.thinkChip(label)),
         onSelected: (_) async {
           final picked = await showThinkSheet(
             anchor,
@@ -1561,7 +1530,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 ],
               ),
             ),
-          if (enabled) _optionRow(hasCanvas),
+          if (enabled) _optionRow(st, hasCanvas: hasCanvas, sidebar: sidebar),
           if (desktopMain)
             Material(
               key: const ValueKey('assistant-composer'),
@@ -1746,9 +1715,11 @@ class _Gate extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              context
-                  .l10n
-                  .desktopWithoutBotAuthorizationChooseAnAvailableFreeModel,
+              ref.watch(extendedAccessProvider)
+                  ? context
+                        .l10n
+                        .desktopWithoutBotAuthorizationChooseAnAvailableFreeModel
+                  : context.l10n.chooseFreeOrCustomEndpoint,
               textAlign: TextAlign.center,
               style: context.texts.bodySmall!.copyWith(
                 color: scheme.onSurfaceVariant,
@@ -1760,12 +1731,14 @@ class _Gate extends ConsumerWidget {
               onPressed: () => showModelSheet(context),
               child: Text(context.l10n.selectEndpoint),
             ),
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: () =>
-                  ref.read(shellIndexProvider.notifier).select(kTabProfile),
-              child: Text(context.l10n.desktopAuthorizeBot),
-            ),
+            if (ref.watch(extendedAccessProvider)) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () =>
+                    ref.read(shellIndexProvider.notifier).select(kTabProfile),
+                child: Text(context.l10n.desktopAuthorizeBot),
+              ),
+            ],
           ],
         ),
       ),
@@ -1858,13 +1831,12 @@ class _MessageEditDialogState extends State<_MessageEditDialog> {
 class _MsgTile extends ConsumerWidget {
   const _MsgTile({
     required this.msg,
-    required this.onLongPress,
+    required this.onMenu,
     required this.fontSize,
     this.prev,
     this.live = false,
     this.inlineDetails = false,
     this.onRetry,
-    this.onMenu,
     this.handoffSecs,
     this.queued = false,
     this.queuedImages = const [],
@@ -1876,8 +1848,10 @@ class _MsgTile extends ConsumerWidget {
 
   /// 上一份提议 —— 结果条拿它当差异基线。
   final DrawProposal? prev;
-  final VoidCallback onLongPress;
-  final ValueChanged<Offset>? onMenu;
+  final ValueChanged<Offset> onMenu;
+
+  void _onLongPressStart(LongPressStartDetails details) =>
+      onMenu(details.globalPosition);
 
   /// 报错上那颗「重试」。null = 不给(见 `_list` 里的条件)。
   final VoidCallback? onRetry;
@@ -1896,6 +1870,8 @@ class _MsgTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = context.scheme;
+    final desktopMenu =
+        ref.watch(desktopModeProvider) && msg.role != MsgRole.error;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
@@ -1906,9 +1882,9 @@ class _MsgTile extends ConsumerWidget {
           GestureDetector(
             key: ValueKey('assistant-message-${msg.id}'),
             behavior: HitTestBehavior.translucent,
-            onSecondaryTapDown: onMenu == null || msg.role == MsgRole.error
-                ? null
-                : (details) => onMenu!(details.globalPosition),
+            onSecondaryTapDown: desktopMenu
+                ? (details) => onMenu(details.globalPosition)
+                : null,
             child: switch (msg.role) {
               MsgRole.user => AnimatedOpacity(
                 opacity: queued ? .55 : 1,
@@ -1919,7 +1895,7 @@ class _MsgTile extends ConsumerWidget {
               MsgRole.error => _error(context, scheme),
             },
           ),
-          if (onMenu != null && msg.role != MsgRole.error)
+          if (desktopMenu)
             Padding(
               // Keep the user-message action clear of the 44 px edge index.
               padding: EdgeInsets.only(
@@ -1938,7 +1914,7 @@ class _MsgTile extends ConsumerWidget {
                   icon: const Icon(Icons.more_horiz, size: 18),
                   onPressed: () {
                     final box = buttonContext.findRenderObject()! as RenderBox;
-                    onMenu!(box.localToGlobal(Offset(0, box.size.height)));
+                    onMenu(box.localToGlobal(Offset(0, box.size.height)));
                   },
                 ),
               ),
@@ -1963,7 +1939,7 @@ class _MsgTile extends ConsumerWidget {
                   for (var i = 0; i < queuedImages.length; i++)
                     GestureDetector(
                       key: ValueKey('assistant-queued-image-${msg.id}-$i'),
-                      onLongPress: onLongPress,
+                      onLongPressStart: _onLongPressStart,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: Image.memory(
@@ -2009,7 +1985,7 @@ class _MsgTile extends ConsumerWidget {
             ),
           if (msg.text.isNotEmpty)
             GestureDetector(
-              onLongPress: onLongPress,
+              onLongPressStart: _onLongPressStart,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: MediaQuery.sizeOf(context).width * .8,
@@ -2081,7 +2057,7 @@ class _MsgTile extends ConsumerWidget {
           const SizedBox(height: 8),
         ],
         GestureDetector(
-          onLongPress: onLongPress,
+          onLongPressStart: _onLongPressStart,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxW),
             child: Container(
@@ -2143,7 +2119,7 @@ class _MsgTile extends ConsumerWidget {
                       alignment: Alignment.topLeft,
                       child: live
                           ? Padding(
-                              padding: const EdgeInsets.only(top: 4),
+                              padding: const EdgeInsets.only(top: 8),
                               child: ProposalActions(msg: msg, dense: true),
                             )
                           : const SizedBox(width: double.infinity),

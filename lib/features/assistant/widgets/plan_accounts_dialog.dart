@@ -11,6 +11,14 @@ import 'assistant_tag.dart';
 import 'catalog_model_picker.dart';
 
 const planUsageUrl = 'https://chatgpt.com/settings/usage';
+
+String _workspaceTypeLabel(AppLocalizations l, PlanWorkspaceType type) =>
+    switch (type) {
+      PlanWorkspaceType.personal => l.planPersonalWorkspace,
+      PlanWorkspaceType.team => l.planTeamWorkspace,
+      PlanWorkspaceType.unspecified => l.notSet,
+    };
+
 Future<void> _link(BuildContext context, String url) async {
   if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) &&
       context.mounted) {
@@ -286,18 +294,61 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
     if (mounted) await _pickModels(connected);
   });
 
-  Future<void> _rename(PlanProfile p) async {
-    var label = p.label;
-    final value = await showDialog<String>(
+  Future<void> _editDetails(PlanProfile p) async {
+    final l = context.l10n;
+    var label = p.displayLabel;
+    var workspaceType = p.workspaceType;
+    var planTier = p.planTier;
+    final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(ctx.l10n.planAccountLabel),
-        content: TextFormField(
-          initialValue: label,
-          autofocus: true,
-          maxLength: 64,
-          onChanged: (s) => label = s,
-          onFieldSubmitted: (s) => Navigator.pop(ctx, s),
+        scrollable: true,
+        title: Text(l.planEditWorkspace),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              TextFormField(
+                initialValue: p.displayLabel,
+                autofocus: true,
+                maxLength: 64,
+                decoration: InputDecoration(labelText: l.planAccountLabel),
+                textInputAction: TextInputAction.next,
+                onChanged: (s) => label = s,
+              ),
+              DropdownButtonFormField<PlanWorkspaceType>(
+                initialValue: p.workspaceType,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l.planWorkspaceType),
+                items: [
+                  for (final type in PlanWorkspaceType.values)
+                    DropdownMenuItem(
+                      value: type,
+                      child: Text(_workspaceTypeLabel(l, type)),
+                    ),
+                ],
+                onChanged: (type) =>
+                    workspaceType = type ?? PlanWorkspaceType.unspecified,
+              ),
+              TextFormField(
+                initialValue: p.planTier,
+                maxLength: 48,
+                decoration: InputDecoration(
+                  labelText: l.subscriptionTier,
+                  hintText: 'Plus / Pro / Business',
+                ),
+                onChanged: (s) => planTier = s,
+                onFieldSubmitted: (_) => Navigator.pop(ctx, true),
+              ),
+              Text(
+                l.planLocalNotesHint,
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -305,13 +356,22 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
             child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, label),
+            onPressed: () => Navigator.pop(ctx, true),
             child: Text(ctx.l10n.save),
           ),
         ],
       ),
     );
-    if (value != null && mounted) await _work(() => store.rename(p.id, value));
+    if (save == true && mounted) {
+      await _work(
+        () => store.updateDetails(
+          p.id,
+          label: label,
+          workspaceType: workspaceType,
+          planTier: planTier,
+        ),
+      );
+    }
   }
 
   bool showSelected = true;
@@ -324,8 +384,8 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
       children: [
         IconButton(
           icon: const Icon(Icons.edit_outlined),
-          tooltip: l.rename,
-          onPressed: busy ? null : () => _rename(profile),
+          tooltip: l.planEditWorkspace,
+          onPressed: busy ? null : () => _editDetails(profile),
         ),
         IconButton(
           icon: const Icon(Icons.refresh),
@@ -347,6 +407,11 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
           ),
       ],
     );
+    final notes = [
+      if (profile.workspaceType != PlanWorkspaceType.unspecified)
+        _workspaceTypeLabel(l, profile.workspaceType),
+      if (profile.planTier.isNotEmpty) profile.planTier,
+    ];
     final identity = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -363,10 +428,18 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
             if (active) AssistantTag(l.planActive),
           ],
         ),
-        if (profile.connected && profile.email.isNotEmpty)
-          Text(profile.email)
-        else if (!profile.connected)
-          Text(l.planRelogin),
+        if (profile.connected &&
+            profile.email.isNotEmpty &&
+            profile.email != profile.displayLabel)
+          Text(profile.email),
+        if (notes.isNotEmpty || profile.connected)
+          Text(
+            notes.isEmpty
+                ? l.planNotesEmpty
+                : l.planLocalNotes(notes.join(' · ')),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        if (!profile.connected) Text(l.planRelogin),
       ],
     );
     return Padding(

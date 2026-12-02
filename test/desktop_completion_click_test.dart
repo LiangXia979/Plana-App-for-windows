@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
@@ -93,6 +94,7 @@ void main() {
     WidgetTester tester,
     bool chips, {
     double topInset = 0,
+    Locale locale = const Locale('zh'),
   }) async {
     stores = AppStores.ephemeral();
     service = _Completion();
@@ -131,6 +133,9 @@ void main() {
           key: capture,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
+            locale: locale,
+            supportedLocales: kSupportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
             theme: theme.copyWith(
               textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
             ),
@@ -320,6 +325,28 @@ void main() {
         await tester.pump(const Duration(seconds: 2));
       },
     );
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ja')]) {
+    testWidgets('prompt suggestions and keyboard hints follow $locale', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(locale);
+      await mount(tester, true, locale: locale);
+      await typeQuery(tester, 'bl');
+      expect(find.text('${l.all} 3'), findsOneWidget);
+      expect(find.text(l.createSortByPopularity), findsOneWidget);
+      await tester.tap(find.text(l.createSortByPopularity));
+      await tester.pumpAndSettle();
+      expect(find.text(l.createSortAlphabetically), findsOneWidget);
+      await typeQuery(tester, 'green');
+      expect(find.text(l.createTranslateSuggestion('green')), findsOneWidget);
+      expect(find.text(l.createInsertSuggestion('green')), findsOneWidget);
+      expect(find.text(l.createSuggestKeysEmpty), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
   }
 
   for (final asBlocks in [true, false]) {

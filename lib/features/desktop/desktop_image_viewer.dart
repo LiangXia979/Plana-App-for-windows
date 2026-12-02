@@ -216,11 +216,11 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
       children: [
         SelectableText(
           !_hasFrame
-              ? '正在读取作品参数…'
+              ? context.l10n.galleryReadingParams
               : input == null
-              ? '这张作品没有保存参数快照，可通过导入读取图片元数据。'
+              ? context.l10n.galleryMissingSettings
               : input.prompt.isEmpty
-              ? '未填写正面提示词'
+              ? context.l10n.galleryNoPositive
               : input.prompt,
           style: const TextStyle(fontSize: 13, height: 1.8),
         ),
@@ -281,8 +281,13 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                   const SizedBox(height: 8),
                   Text(
                     input == null
-                        ? (_hasFrame ? '未保存生成参数' : '正在读取生成参数…')
-                        : '${input.params.activeSteps} 步 · ${input.params.model}',
+                        ? (_hasFrame
+                              ? context.l10n.galleryNoSettings
+                              : context.l10n.galleryReadingParams)
+                        : context.l10n.galleryModelSteps(
+                            input.params.activeSteps,
+                            input.params.model,
+                          ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: context.scheme.onSurfaceVariant),
@@ -292,7 +297,7 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                     children: [
                       Expanded(
                         child: SelectableText(
-                          '种子  ${result.seed}',
+                          '${context.l10n.seed}  ${result.seed}',
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
@@ -318,7 +323,7 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                   ),
                   Text(
                     date == null
-                        ? '生成时间未知'
+                        ? context.l10n.galleryTimeUnknown
                         : '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} '
                               '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
                     style: TextStyle(
@@ -428,7 +433,10 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                           children: [
                             Expanded(
                               child: Text(
-                                '${widget.libraryName} · 作品 ${result.id.replaceFirst('gen', '')}',
+                                context.l10n.galleryImageInLibrary(
+                                  widget.libraryName,
+                                  result.id.replaceFirst('gen', ''),
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
