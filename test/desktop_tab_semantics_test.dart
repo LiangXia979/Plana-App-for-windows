@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
@@ -15,18 +16,34 @@ import 'package:plana_app/features/gallery/widgets/film_strip.dart';
 import 'package:plana_app/features/generate/widgets/anlas_panel.dart';
 import 'package:plana_app/main.dart';
 
-// Verify the traversal tree actually sent to the desktop engine. Widget
-// finders alone cannot see disconnected nodes in an incremental update.
+// Verify the traversal tree and per-batch custom actions actually sent to the
+// desktop engine. Widget finders alone cannot see disconnected nodes or missing
+// custom actions in an incremental update.
 class _TraversalBinding extends AutomatedTestWidgetsFlutterBinding {
   final children = <int, List<int>>{};
   final errors = <String>[];
+  final seenCustomActions = <int>{};
   String phase = 'startup';
 
   @override
   ui.SemanticsUpdateBuilder createSemanticsUpdateBuilder() =>
       _TraversalBuilder(super.createSemanticsUpdateBuilder(), this);
 
-  void check(Map<int, List<int>> batch) {
+  void check(
+    Map<int, List<int>> batch,
+    Map<int, List<int>> nodeCustomActions,
+    Set<int> batchCustomActions,
+  ) {
+    seenCustomActions.addAll(batchCustomActions);
+    for (final entry in nodeCustomActions.entries) {
+      for (final actionId in entry.value) {
+        if (!batchCustomActions.contains(actionId)) {
+          errors.add(
+            '$phase: node ${entry.key} references missing custom action $actionId',
+          );
+        }
+      }
+    }
     if (batch.isEmpty) return;
     children.addAll(batch);
     final reachable = <int>{};
@@ -58,13 +75,23 @@ class _TraversalBuilder implements ui.SemanticsUpdateBuilder {
   final ui.SemanticsUpdateBuilder delegate;
   final _TraversalBinding binding;
   final _batch = <int, List<int>>{};
+  final _nodeCustomActions = <int, List<int>>{};
+  final _batchCustomActions = <int>{};
 
-  // Forward all SDK metadata untouched while observing only traversal edges.
+  // Forward all SDK metadata untouched while observing traversal edges and
+  // per-batch custom action references.
   @override
   dynamic noSuchMethod(Invocation call) {
     if (call.memberName != #updateNode) return super.noSuchMethod(call);
     final args = call.namedArguments;
-    _batch[args[#id] as int] = args[#childrenInTraversalOrder] as List<int>;
+    final id = args[#id] as int;
+    _batch[id] = args[#childrenInTraversalOrder] as List<int>;
+    final actions = args[#actions] as int;
+    final additional = args[#additionalActions] as List<int>;
+    if ((actions & ui.SemanticsAction.customAction.index) != 0 &&
+        additional.isNotEmpty) {
+      _nodeCustomActions[id] = additional;
+    }
     return Function.apply(delegate.updateNode, call.positionalArguments, args);
   }
 
@@ -74,16 +101,19 @@ class _TraversalBuilder implements ui.SemanticsUpdateBuilder {
     String? label,
     String? hint,
     int overrideId = -1,
-  }) => delegate.updateCustomAction(
-    id: id,
-    label: label,
-    hint: hint,
-    overrideId: overrideId,
-  );
+  }) {
+    _batchCustomActions.add(id);
+    delegate.updateCustomAction(
+      id: id,
+      label: label,
+      hint: hint,
+      overrideId: overrideId,
+    );
+  }
 
   @override
   ui.SemanticsUpdate build() {
-    binding.check(_batch);
+    binding.check(_batch, _nodeCustomActions, _batchCustomActions);
     return delegate.build();
   }
 }
@@ -139,6 +169,77 @@ void main() {
     );
     expect(binding.errors, isEmpty);
   });
+  testWidgets(
+    'reattached nodes replay custom semantics actions in the same batch',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final parentIdentifier = Object();
+        const parentKey = ValueKey('custom-action-parent');
+        const childKey = ValueKey('custom-action-child');
+        const moveUp = CustomSemanticsAction(label: '上移');
+        final customActions = <CustomSemanticsAction, VoidCallback>{
+          moveUp: () {},
+        };
+        final item = Semantics(
+          container: true,
+          label: '可排序项',
+          customSemanticsActions: customActions,
+          child: const SizedBox.square(dimension: 30),
+        );
+        Future<void> frame(bool hasParent) => tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(
+              children: [
+                if (hasParent)
+                  Semantics(
+                    key: parentKey,
+                    container: true,
+                    traversalParentIdentifier: parentIdentifier,
+                    child: const SizedBox.square(dimension: 30),
+                  ),
+                Semantics(
+                  key: childKey,
+                  container: true,
+                  traversalChildIdentifier: parentIdentifier,
+                  child: item,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        binding.children.clear();
+        binding.errors.clear();
+        binding.seenCustomActions.clear();
+        binding.phase = 'detached-initial';
+        await frame(false);
+        expect(binding.errors, isEmpty);
+
+        binding.seenCustomActions.clear();
+        binding.phase = 'attach-first';
+        await frame(true);
+        expect(binding.errors, isEmpty);
+        expect(binding.seenCustomActions, isNotEmpty);
+
+        binding.seenCustomActions.clear();
+        binding.phase = 'detach';
+        await frame(false);
+        expect(binding.errors, isEmpty);
+
+        // Reattaching replays cached descendant nodes without Flutter marking
+        // them dirty; their custom actions must be re-emitted in the same batch.
+        binding.seenCustomActions.clear();
+        binding.phase = 'reattach';
+        await frame(true);
+        expect(binding.errors, isEmpty);
+        expect(binding.seenCustomActions, isNotEmpty);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
   for (final (total, history) in [(504, 7), (1500, 1500)]) {
     testWidgets(
       'gallery to creation keeps Windows traversal connected ($total images)',
