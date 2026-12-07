@@ -75,7 +75,7 @@ List<OcBrowseItem> matchingOcCharacters(
               negative: f.negative,
               images: const <String>[],
             ),
-        ]);
+        ], keepFormIds: source.isAaalice || source.managed);
         if (matchingOcCards(
           cards,
           query: query,
@@ -202,9 +202,10 @@ class ExternalOcBrowser extends ConsumerStatefulWidget {
     required this.embedded,
     required this.limit,
     required this.scope,
-    required this.onPrompt,
+    this.onPrompt,
+    this.picker,
     this.onCharacters,
-  });
+  }) : assert(onPrompt != null || picker != null);
   final List<OcBrowseItem> items;
   final List<OcSource> sources;
   final String scope, query;
@@ -214,7 +215,8 @@ class ExternalOcBrowser extends ConsumerStatefulWidget {
   final TagSort sort;
   final bool matchAny, embedded;
   final int limit;
-  final Future<void> Function(List<TagEntry>) onPrompt;
+  final Future<void> Function(List<TagEntry>)? onPrompt;
+  final ({Set<String> selected, ValueChanged<TagEntry> toggle})? picker;
   final Future<void> Function(List<TagEntry>)? onCharacters;
   @override
   ConsumerState<ExternalOcBrowser> createState() => _ExternalOcBrowserState();
@@ -339,11 +341,21 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
     }
   }
 
-  void _pick(TagEntry entry) => setState(() {
-    if (_selected.remove(entry.id) == null && _selected.length < widget.limit) {
-      _selected[entry.id] = entry;
+  Set<String> get _pickedIds =>
+      widget.picker?.selected ?? _selected.keys.toSet();
+
+  void _pick(TagEntry entry) {
+    if (widget.picker case final picker?) {
+      picker.toggle(entry);
+    } else {
+      setState(() {
+        if (_selected.remove(entry.id) == null &&
+            _selected.length < widget.limit) {
+          _selected[entry.id] = entry;
+        }
+      });
     }
-  });
+  }
 
   Future<void> _open(TagEntry entry, List<TagEntry> entries) async {
     final choice = await showDialog<TagEntry>(
@@ -353,7 +365,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
         initialEntry: entry,
         scope: widget.scope,
         categoryLabel: tagCategoryDef(TagCategory.character).label,
-        selected: _selected.keys.toSet(),
+        selected: _pickedIds,
         previewOf: (e) => e.previewUrl,
         isMasked: (_) => false,
         reveal: (_) {},
@@ -482,7 +494,9 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
             preview: e.previewUrl,
             width: width,
             masked: false,
-            selected: _selected.containsKey(e.id),
+            selected:
+                widget.picker?.selected.contains(e.id) ??
+                _selected.containsKey(e.id),
             providerDecorator: decorate,
             onSelect: () => _pick(e),
             onFavorite: () =>
@@ -649,18 +663,31 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                 },
               );
               return GalleryDragSelection(
-                enabled: true,
+                enabled: widget.picker == null || widget.limit > 1,
+                handleEscape: widget.picker == null,
                 mouseOnly: true,
                 scrollController: _scroll,
                 order: [for (final e in order) e.id],
                 maxSelected: widget.limit,
-                selected: _selected.keys.toSet(),
-                onChanged: (next) => setState(() {
-                  _selected.removeWhere((id, _) => !next.contains(id));
-                  for (final e in order) {
-                    if (next.contains(e.id)) _selected[e.id] = e;
+                selected: _pickedIds,
+                onChanged: (next) {
+                  if (widget.picker case final picker?) {
+                    final byId = {for (final e in order) e.id: e};
+                    for (final id in [
+                      ...picker.selected.difference(next),
+                      ...next.difference(picker.selected),
+                    ]) {
+                      if (byId[id] case final e?) picker.toggle(e);
+                    }
+                  } else {
+                    setState(() {
+                      _selected.removeWhere((id, _) => !next.contains(id));
+                      for (final e in order) {
+                        if (next.contains(e.id)) _selected[e.id] = e;
+                      }
+                    });
                   }
-                }),
+                },
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(
                     context,
@@ -685,7 +712,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
               primary: InspirationApplyActions(
                 count: _selected.length,
                 busy: _applying,
-                onPrompt: () => _apply(widget.onPrompt),
+                onPrompt: () => _apply(widget.onPrompt!),
                 onCharacters: onCharacters,
               ),
             )
@@ -695,7 +722,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
               count: _selected.length,
               busy: _applying,
               onClear: () => setState(_selected.clear),
-              onPrompt: () => _apply(widget.onPrompt),
+              onPrompt: () => _apply(widget.onPrompt!),
               onCharacters: onCharacters,
             ),
       ],

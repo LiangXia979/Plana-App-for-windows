@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/desktop_output_store.dart';
 import 'package:plana_app/features/gallery/models.dart';
 
+import 'support/legacy_output_fixture.dart';
+
 void main() {
   late Directory temp;
   late DesktopOutputStore store;
@@ -31,9 +33,9 @@ void main() {
     'legacy metadata, collision suffixes and all managed folders are cleaned; manual exports survive',
     () async {
       final files = [
-        await store.save(original),
-        await store.save(original),
-        await store.save(original, albumId: 'some-album'),
+        await store.saveLegacy(original),
+        await store.saveLegacy(original),
+        await store.saveLegacy(original, albumId: 'some-album'),
       ];
       final sidecar = File(files.first.path.replaceAll('.png', '.json'));
       final legacy =
@@ -67,13 +69,13 @@ void main() {
   test(
     'guarded deletion leaves files untouched, delayed save cannot resurrect a deleted output',
     () async {
-      final saved = store.save(original);
+      final saved = store.saveLegacy(original);
       final rejected = store.deleteResults([original], canDelete: (_) => false);
       final file = await saved;
       expect(await rejected, isEmpty);
       expect(await file.exists(), isTrue);
       expect(await store.deleteResults([original]), {'gen1'});
-      await expectLater(store.save(original), throwsStateError);
+      await expectLater(store.saveLegacy(original), throwsStateError);
       expect(await file.exists(), isFalse);
     },
   );
@@ -81,7 +83,7 @@ void main() {
   test(
     'matching name with another identity is retained and another image is unaffected',
     () async {
-      final file = await store.save(original);
+      final file = await store.saveLegacy(original);
       final sidecar = File(file.path.replaceAll('.png', '.json'));
       final metadata =
           jsonDecode(await sidecar.readAsString()) as Map<String, dynamic>;
@@ -95,7 +97,7 @@ void main() {
         createdAt: original.createdAt,
         bytes: original.bytes,
       );
-      final otherFile = await store.save(other);
+      final otherFile = await store.saveLegacy(other);
       expect(await store.deleteResults([original]), {'gen1'});
       expect(await file.exists(), isTrue);
       expect(await sidecar.exists(), isTrue);
@@ -106,7 +108,7 @@ void main() {
   test(
     'unreadable matching sidecar stops deletion and keeps the PNG for retry',
     () async {
-      final file = await store.save(original);
+      final file = await store.saveLegacy(original);
       final sidecar = File(file.path.replaceAll('.png', '.json'));
       await sidecar.writeAsString('{broken');
       await expectLater(store.deleteResults([original]), throwsStateError);

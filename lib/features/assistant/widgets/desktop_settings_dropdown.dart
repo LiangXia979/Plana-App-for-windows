@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// A flat settings field with a menu anchored below its full width.
+/// A full-width settings menu that can open above a field near the window edge.
 class DesktopSettingsDropdown<T> extends StatelessWidget {
   const DesktopSettingsDropdown({
     super.key,
@@ -110,15 +110,27 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
   void _open() {
     if (!widget.enabled) return;
     final box = _anchor.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize) {
+    final overlay =
+        Overlay.of(context, rootOverlay: true).context.findRenderObject()
+            as RenderBox?;
+    Offset? position;
+    if (box != null && box.hasSize && overlay != null && overlay.hasSize) {
       final media = MediaQuery.of(context);
-      final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
-      final room = media.size.height - media.padding.bottom - bottom - 14;
-      // Keep the menu below the field and scroll when space is limited.
-      // At the very bottom of a small window, allow Flutter's edge fallback.
-      setState(() => _menuHeight = room >= 64 ? math.min(280, room) : 280);
+      final top = box.localToGlobal(Offset.zero, ancestor: overlay).dy;
+      final bottomEdge =
+          overlay.size.height - media.padding.bottom - media.viewInsets.bottom;
+      final below = bottomEdge - top - box.size.height - 14;
+      final above = top - media.padding.top - media.viewInsets.top - 14;
+      final openAbove = below < 180 && above > below;
+      final room = openAbove ? above : below;
+      setState(() => _menuHeight = room > 8 ? math.min(280, room) : 280);
+      if (openAbove && room > 8) {
+        // MenuAnchor flips a menu at the lower edge to the top of its field
+        // using its actual laid-out height, including short and scaled menus.
+        position = Offset(0, bottomEdge - top);
+      }
     }
-    _menu.open();
+    _menu.open(position: position);
   }
 
   @override

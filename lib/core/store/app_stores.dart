@@ -84,10 +84,11 @@ class AppStores {
       root,
       onSaveError: (_) => saveError.value = '工作台保存失败，修改仍在内存，请检查磁盘后重试',
     );
+    final gallery = GalleryStore(blobs, root);
     return AppStores._(
       blobs,
       workspace,
-      GalleryStore(blobs, root),
+      gallery,
       KeyLedgerStore(root),
       AssistantStore(
         blobs,
@@ -103,7 +104,10 @@ class AppStores {
         onSaveError: (_) => saveError.value = '译名缓存保存失败，修改仍在内存，请检查磁盘后重试',
       ),
       AlbumStore(root),
-      DesktopOutputStore(Directory('${root.path}/outputs')),
+      DesktopOutputStore(
+        Directory('${root.path}/outputs'),
+        publicOriginal: gallery.publicOriginal,
+      ),
       saveError,
       CanvasHistoryStore(
         workspace,
@@ -200,20 +204,27 @@ class AppStores {
     final legacyOutputRoots = <Directory>[];
     final outputLocationIssues = <String>[];
     if (rootOverride == null && Platform.isWindows) {
-      legacyOutputRoots.add(outputRoot);
-      legacyOutputRoots.add(
-        legacyExecutableWorksDirectory(executablePath: executablePath),
-      );
-      outputRoot = desktopWorksDirectory(executablePath: executablePath);
-      final locations = await registerDesktopWorksRoot(root, outputRoot);
-      legacyOutputRoots.addAll(locations.previous);
-      outputLocationIssues.addAll(locations.issues);
-      try {
-        final documents = await getApplicationDocumentsDirectory();
-        legacyOutputRoots.add(legacyDesktopWorksDirectory(documents));
-      } catch (_) {
-        // The gallery is still in AppData; an unavailable old folder is not an
-        // empty gallery and must not redirect new works back to C:.
+      final customPath = prefs.get('desktop_output_directory');
+      if (customPath != null && Directory(customPath).isAbsolute) {
+        // A user-selected archive receives future exports in place.
+        // Keep it out of installation migrations in both directions.
+        outputRoot = Directory(customPath);
+      } else {
+        legacyOutputRoots.add(outputRoot);
+        legacyOutputRoots.add(
+          legacyExecutableWorksDirectory(executablePath: executablePath),
+        );
+        outputRoot = desktopWorksDirectory(executablePath: executablePath);
+        final locations = await registerDesktopWorksRoot(root, outputRoot);
+        legacyOutputRoots.addAll(locations.previous);
+        outputLocationIssues.addAll(locations.issues);
+        try {
+          final documents = await getApplicationDocumentsDirectory();
+          legacyOutputRoots.add(legacyDesktopWorksDirectory(documents));
+        } catch (_) {
+          // The gallery is still in AppData; an unavailable old folder is not an
+          // empty gallery and must not redirect new works back to C:.
+        }
       }
     }
     return AppStores._(
@@ -228,6 +239,7 @@ class AppStores {
       DesktopOutputStore(
         outputRoot,
         legacyRoots: legacyOutputRoots,
+        publicOriginal: gallery.publicOriginal,
         locationIssues: outputLocationIssues,
       ),
       saveError,

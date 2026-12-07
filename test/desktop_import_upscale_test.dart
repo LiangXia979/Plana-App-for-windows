@@ -23,6 +23,7 @@ import 'package:plana_app/features/gallery/upscale_nai.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/import/import_panel.dart';
+import 'package:plana_app/features/shell/shell_state.dart';
 
 import 'support/pump_until.dart';
 
@@ -164,6 +165,7 @@ void main() {
       );
       await tester.tap(key('desktop-import-upscale'));
       await drain(tester, () => upscale.calls.isNotEmpty);
+      expect(container.read(shellIndexProvider), kTabCreate);
       final submitted = upscale.calls.single;
       expect((submitted.width, submitted.height), (64, 96));
       final decoded = img.decodePng(submitted.bytes)!;
@@ -178,6 +180,7 @@ void main() {
         tester.widget<OutlinedButton>(key('desktop-import-upscale')).onPressed,
         isNull,
       );
+      container.read(shellIndexProvider.notifier).select(kTabInspiration);
       upscale.pending.complete((png: output, width: 128, height: 192));
       await drain(
         tester,
@@ -185,7 +188,8 @@ void main() {
             container.read(galleryProvider).results.isNotEmpty &&
             container.read(generationProvider).jobs.isEmpty,
       );
-      final result = container.read(galleryProvider).results.single;
+      final result = container.read(libraryImagesProvider).single;
+      expect(container.read(shellIndexProvider), kTabInspiration);
       expect(result.badge, ResultBadge.upscaled2x);
       expect((result.width, result.height), (128, 192));
       expect(result.hasInput, isFalse);
@@ -290,7 +294,7 @@ void main() {
         tester,
         () => container.read(generationProvider).jobs.isEmpty,
       );
-      expect(container.read(galleryProvider).results, hasLength(1));
+      expect(container.read(libraryImagesProvider), hasLength(1));
       await finish(tester);
     },
   );

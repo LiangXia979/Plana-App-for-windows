@@ -460,7 +460,7 @@ class _PromptPresetManagePageState
                       runSpacing: 4,
                       children: [
                         Text(
-                          '${l.modelPresetShared} · ${custom.length}',
+                          l.customPresets,
                           style: context.texts.titleSmall!.copyWith(
                             fontWeight: FontWeight.w700,
                           ),

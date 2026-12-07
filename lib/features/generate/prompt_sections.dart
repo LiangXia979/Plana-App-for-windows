@@ -1,3 +1,4 @@
+import '../../core/util/prompt_block.dart';
 import '../../core/util/prompt_tokens.dart' show cleanPromptToken;
 import '../editor/editor_models.dart'
     show
@@ -862,6 +863,125 @@ List<PromptSection> restoreSection(
       : [...list];
   out.insert(index.clamp(0, out.length), removed);
   return normalizeSections(out);
+}
+
+const _emptyStyle = PromptSection(id: 'fixed-style', name: '画风', artist: true);
+
+PromptSection? primaryStyle(List<PromptSection> rows) =>
+    rows.where((s) => s.artist && s.enabled).firstOrNull ??
+    rows.where((s) => s.artist).firstOrNull;
+
+/// Retain hand-edited legacy sections; one style participates in generation.
+List<PromptSection> fixedStyleRows(
+  List<PromptSection> rows, {
+  PromptSection? replacement,
+}) {
+  final previous = primaryStyle(rows);
+  final style = replacement ?? previous ?? _emptyStyle;
+  final main =
+      rows.where((r) => r.isMain).firstOrNull ?? const PromptSection.main();
+  if (replacement == null &&
+      rows.length >= 2 &&
+      identical(rows.first, style) &&
+      identical(rows[1], main) &&
+      !rows
+          .skip(2)
+          .any(
+            (r) => r.id == style.id || r.isMain || (r.artist && r.enabled),
+          )) {
+    return rows;
+  }
+  return [
+    style,
+    main,
+    for (final row in rows)
+      if (!row.isMain && row != previous && row.id != style.id)
+        if (row.artist && row.enabled) row.copyWith(enabled: false) else row,
+  ];
+}
+
+/// Remove a complete library fragment, including a fold or weight around it.
+/// Other weights, disabled tags, line breaks and fold markers stay editable.
+String withoutLibraryCopy(String field, String source) {
+  if (source.trim().isEmpty || field.isEmpty) return field;
+  final spans = PromptBlock.libraryCopies(field, source).toList();
+  for (final fold in parseFolds(field)) {
+    final body = field.substring(fold.bodyStart, fold.bodyEnd);
+    if (PromptBlock.libraryCopies(
+      body.trim(),
+      source,
+    ).any((s) => s.$1 == 0 && s.$2 == body.trim().length)) {
+      spans.removeWhere((s) => s.$1 >= fold.start && s.$2 <= fold.end);
+      spans.add((fold.start, fold.end));
+    }
+  }
+  spans.sort((a, b) => b.$1.compareTo(a.$1));
+  var result = field;
+  for (final (a, b) in spans) {
+    final left = result.substring(0, a).replaceFirst(RegExp(r'[,，\s]+$'), '');
+    final right = result.substring(b).replaceFirst(RegExp(r'^[,，\s]+'), '');
+    result = [
+      if (left.isNotEmpty) left,
+      if (right.isNotEmpty) right,
+    ].join(', ');
+  }
+  return result;
+}
+
+GenerateState applyFixedStyle(
+  GenerateState state,
+  TagEntry entry, {
+  required bool asBlocks,
+}) {
+  if (entry.positive.trim().isEmpty && entry.negative.trim().isEmpty) {
+    return state;
+  }
+  final previous = primaryStyle(state.sections);
+  final row = withEntrySections(
+    const [],
+    '',
+    [entry],
+    newId: () => previous?.id ?? _emptyStyle.id,
+    asBlocks: asBlocks,
+  ).last;
+  if (!row.artist) return state;
+  String clean(String field) {
+    if (previous != null) field = withoutLibraryCopy(field, previous.positive);
+    return withoutLibraryCopy(field, row.positive);
+  }
+
+  CharacterPrompt cleanCharacter(CharacterPrompt c) {
+    final original = pickEditorText(c.positiveRaw, c.positive);
+    final raw = clean(original);
+    if (raw == original) return c;
+    final plain = outputOf(raw);
+    return c.copyWith(
+      positive: plain,
+      positiveRaw: draftOf(raw, plain),
+      foldLinks: validPromptFoldLinks(
+        raw,
+        pickEditorText(c.negativeRaw, c.negative),
+        c.foldLinks,
+      ),
+    );
+  }
+
+  final pos = clean(pickEditorText(state.promptRaw, state.prompt));
+  final plain = outputOf(pos);
+  return state.copyWith(
+    sections: fixedStyleRows(state.sections, replacement: row),
+    promptPresetId: providerOfModel(state.params.model) == GenProvider.nai
+        ? entry.stylePromptPresetId
+        : null,
+    prompt: plain,
+    promptRaw: draftOf(pos, plain),
+    promptFoldLinks: validPromptFoldLinks(
+      pos,
+      pickEditorText(state.negativePromptRaw, state.negativePrompt),
+      state.promptFoldLinks,
+    ),
+    characters: state.characters.map(cleanCharacter).toList(),
+  );
 }
 
 /// 为每个条目新建同名分区，按导入顺序追加。正负两侧的草稿都遵循 [asBlocks]。

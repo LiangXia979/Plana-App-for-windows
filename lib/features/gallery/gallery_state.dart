@@ -1,13 +1,13 @@
 import '../generate/section_layout.dart';
 import 'dart:typed_data';
 import 'dart:async';
+import 'package:flutter/foundation.dart' show setEquals;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
 import '../../core/store/inpaint_history_cleanup.dart';
 import '../../core/platform/desktop.dart';
-import '../../core/store/date_album.dart';
 import '../../core/store/storage_settings.dart';
 import '../../core/platform/generation_trace.dart';
 import '../generate/models.dart' show GenerateState;
@@ -15,6 +15,7 @@ import '../generate/generation_controller.dart'
     show genNoticeProvider, generationProvider;
 import 'albums/album_models.dart';
 import 'albums/album_state.dart';
+import 'desktop_image_save.dart' show desktopAutoSaveProvider;
 import 'gallery_search.dart';
 import 'temporary_gallery_state.dart';
 import 'gallery_dates.dart';
@@ -98,6 +99,8 @@ class GalleryState {
   final List<TrashedImage> trash;
 
   bool get isEmpty => results.isEmpty;
+  List<TrashedImage> get libraryTrash =>
+      trash.where((entry) => !entry.image.isHistoryEntry).toList();
 
   /// 当前选中项;selectedId 失效时回退到最新一张。
   ResultImage? get selected {
@@ -120,10 +123,51 @@ class GalleryState {
 }
 
 class GalleryNotifier extends Notifier<GalleryState> {
+  Future<void>? _sharedRefresh;
+  Set<String> _missingShared = const {};
+  bool hasOriginal(String id) => !_missingShared.contains(id);
+
+  Future<void> refreshSharedWorks() {
+    final stores = ref.read(appStoresProvider);
+    if (stores.prefs.get('desktop_output_directory') == null) return Future.value();
+    return _sharedRefresh ??= _serializeChange(() async {
+      final delta = await stores.gallery.syncSharedWorks(stores.desktopOutput.root,
+          {for (final r in state.results) r.id}, {for (final t in state.trash) t.image.id});
+      if (delta == null || !ref.mounted) return;
+      for (final id in delta.changed) {
+        ref.invalidate(galleryImageProvider(id));
+        ref.invalidate(galleryThumbProvider(id));
+        ref.invalidate(galleryInputProvider(id));
+      }
+      final visibilityChanged = !setEquals(_missingShared, delta.missing);
+      _missingShared = delta.missing;
+      if (delta.updates.isEmpty && !visibilityChanged) return;
+      final byId = {for (final r in state.results) r.id: r};
+      for (final record in delta.updates) {
+        final old = byId[record.id];
+        byId[record.id] = record.stripped().withFavorite(old?.favorite ?? false).withSaved(old?.saved ?? false);
+        if (record.input case final input?) {
+          ref.read(gallerySearchProvider.notifier).put(record.id, input);
+        } else if (old?.hasInput == true) {
+          ref.read(gallerySearchProvider.notifier).removeAll([record.id]);
+        }
+      }
+      final results = byId.values.toList()..sort((a,b) => b.createdAt.compareTo(a.createdAt));
+      state = state.copyWith(results: results);
+      if (delta.updates.isNotEmpty) {
+        _persistIndex();
+        await stores.gallery.flushIndex();
+      }
+    }).onError<Exception>((error, _) {
+      stores.reportSaveError('共享作品文件夹暂时无法刷新：$error');
+    }).whenComplete(() { _sharedRefresh = null; });
+  }
+
   int _seq = 0;
   int _selectionRevision = 0;
   int _clearRevision = 0;
   int get selectionRevision => _selectionRevision;
+  final _pendingHistory = <String>{};
   final _writes = <String, Future<void>>{};
   Future<void> _changes = Future.value();
 
@@ -148,7 +192,10 @@ class GalleryNotifier extends Notifier<GalleryState> {
       if (next.hasValue) unawaited(enforceCap());
     });
     Future.microtask(() {
-      if (ref.mounted) unawaited(purgeExpiredTrash());
+      if (ref.mounted) {
+        unawaited(enforceCap());
+        unawaited(purgeExpiredTrash());
+      }
     });
     return GalleryState(
       results: store.initialResults,
@@ -157,29 +204,42 @@ class GalleryNotifier extends Notifier<GalleryState> {
     );
   }
 
-  /// 上限以外的旧作品只清理未经用户保存的图片。
+  /// History expires independently of archived works; in-flight results finish saving first.
   Future<void> enforceCap() async {
-    final cap = ref.read(storageSettingsProvider).value?.galleryCap ?? 0;
-    if (cap <= 0 || state.results.length <= cap) return;
-    final results = state.results;
-    final drop = [
-      for (final r in results.skip(cap))
-        if (!r.saved && !r.fromTemporaryGallery) r.id,
+    final settings = ref.read(storageSettingsProvider).value;
+    if (settings == null) return;
+    final histories = state.results.where((r) => r.isHistoryEntry);
+    final works = state.results.where((r) => !r.isHistoryEntry);
+    final expired = [
+      for (final r in histories.skip(settings.historyCap))
+        if (!_pendingHistory.contains(r.id)) r.id,
+      if (settings.galleryCap > 0)
+        for (final r in works.skip(settings.galleryCap))
+          if (!r.saved && !r.fromTemporaryGallery) r.id,
     ];
-    if (drop.isEmpty) return;
-    await deleteResultsVerified(
-      drop,
-      canDelete: (id) {
-        if (!ref.mounted) return false;
-        final currentCap =
-            ref.read(storageSettingsProvider).value?.galleryCap ?? 0;
-        if (currentCap == cap && identical(state.results, results)) return true;
-        return currentCap > 0 &&
-            state.results
-                .skip(currentCap)
-                .any((r) => r.id == id && !r.saved && !r.fromTemporaryGallery);
-      },
-    );
+    if (expired.isNotEmpty) {
+      await deleteResultsVerified(
+        expired,
+        canDelete: (id) {
+          final current = ref.read(storageSettingsProvider).value;
+          if (current == null) return false;
+          if (ResultImage.isHistoryId(id)) {
+            return !_pendingHistory.contains(id) &&
+                state.results
+                    .where((r) => r.isHistoryEntry)
+                    .skip(current.historyCap)
+                    .any((r) => r.id == id);
+          }
+          return current.galleryCap > 0 &&
+              state.results
+                  .where((r) => !r.isHistoryEntry)
+                  .skip(current.galleryCap)
+                  .any(
+                    (r) => r.id == id && !r.saved && !r.fromTemporaryGallery,
+                  );
+        },
+      );
+    }
   }
 
   void _persistIndex() {
@@ -283,7 +343,10 @@ class GalleryNotifier extends Notifier<GalleryState> {
         final input = existing == null
             ? await stores.gallery.readInput(id)
             : null;
-        final needsBytes = existing == null || destination != null;
+        final fileInGallery = collect || destination != null;
+        final needsBytes =
+            existing == null ||
+            fileInGallery && stores.gallery.publicOriginal(id) == null;
         if (needsBytes) {
           final bytes = await stores.gallery.readImage(id);
           if (bytes == null ||
@@ -291,7 +354,14 @@ class GalleryNotifier extends Notifier<GalleryState> {
             throw StateError(l10nNow.galleryTempSourceMissing);
           }
           permanent = permanent.withContent(bytes, input);
-          if (existing == null) await stores.gallery.persistResult(permanent);
+          if (fileInGallery) {
+            await stores.gallery.saveDesktopWork(
+              permanent,
+              stores.desktopOutput,
+            );
+          } else if (existing == null) {
+            await stores.gallery.persistResult(permanent);
+          }
         }
         final next = permanent.stripped();
         final others = state.results;
@@ -317,12 +387,8 @@ class GalleryNotifier extends Notifier<GalleryState> {
         if (destination != null) {
           final album = destination.albumId;
           if (album != null) {
-            if (isDailyAlbum(album)) {
-              await ref.read(albumsProvider.notifier).ensureDailyAlbum(album);
-            }
             await ref.read(albumsProvider.notifier).organize({id}, {album});
           }
-          await stores.desktopOutput.save(permanent, albumId: album);
         }
         return next;
       },
@@ -345,6 +411,14 @@ class GalleryNotifier extends Notifier<GalleryState> {
     _persistIndex();
   }
 
+  Future<void> _saveOriginal(ResultImage image) {
+    final stores = ref.read(appStoresProvider);
+    if (image.isHistoryEntry || !ref.read(desktopModeProvider)) {
+      return stores.gallery.persistResult(image);
+    }
+    return stores.gallery.saveDesktopWork(image, stores.desktopOutput);
+  }
+
   /// 生成链路产出真实结果:前插并选中,同时落盘(原图/缩略图/参数快照)。
   ResultImage addResult({
     required Uint8List bytes,
@@ -365,10 +439,11 @@ class GalleryNotifier extends Notifier<GalleryState> {
     /// 是否顺带选中新图。并行出图时只有「画布正跟着的那条」才该抢选中 ——
     /// 后台某一条出完就把用户正看的图换掉,是并行最容易踩的坑。
     bool select = true,
+    bool history = false,
   }) {
     final snap = input == null ? null : gallerySnapshotOf(input);
     final r = ResultImage(
-      id: 'gen${_seq++}',
+      id: history ? 'history_${_seq++}' : 'gen${_seq++}',
       width: width,
       height: height,
       seed: seed,
@@ -399,7 +474,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
     );
     // 蒙版不再按图存盘:它跟着创作页的重绘状态走(见 InpaintJob.grid),
     // 所以这里也没有「产物继承源图蒙版」这回事了。
-    final write = ref.read(appStoresProvider).gallery.persistResult(r);
+    final write = _saveOriginal(r);
     _writes[r.id] = write;
     // addResult 仍供旧调用方同步使用；错误由异步入库接口报告。
     unawaited(
@@ -409,7 +484,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
       ),
     );
     _persistIndex();
-    unawaited(enforceCap());
+    if (!history) unawaited(enforceCap());
     return r;
   }
 
@@ -429,7 +504,9 @@ class GalleryNotifier extends Notifier<GalleryState> {
     bool Function()? canSelect,
     bool notify = true,
     ResultImage? retryResult,
+    bool generated = false,
   }) async {
+    final history = generated && ref.read(desktopModeProvider);
     final revision = _selectionRevision;
     final canvas = target.canvasId;
     if (canvas != null) {
@@ -476,27 +553,42 @@ class GalleryNotifier extends Notifier<GalleryState> {
           inpaintFrom: inpaintFrom,
           batchIndex: batchIndex,
           select: false,
+          history: history,
         );
     final store = ref.read(appStoresProvider).gallery;
+    if (history) _pendingHistory.add(r.id);
     if (retryResult != null) {
-      _writes[r.id] = store.persistResult(r);
+      _writes[r.id] = _saveOriginal(r);
     }
     try {
       await _writes[r.id];
       await store.flushIndex();
     } catch (_) {
+      _pendingHistory.remove(r.id);
       unawaited(_writes.remove(r.id)?.catchError((Object _) {}));
       rethrow;
     }
-    if (!ref.mounted || !state.results.any((e) => e.id == r.id)) return r;
+    if (!ref.mounted || !state.results.any((e) => e.id == r.id)) {
+      _pendingHistory.remove(r.id);
+      return r;
+    }
+    var displayId = r.id;
     var actual = target;
-    if (target.albumId != null) {
-      try {
-        if (ref.read(desktopModeProvider) && isDailyAlbum(target.albumId)) {
-          await ref
-              .read(albumsProvider.notifier)
-              .ensureDailyAlbum(target.albumId!);
+    if (history) {
+      if (ref.read(desktopAutoSaveProvider)) {
+        try {
+          displayId = await saveHistoryToLibrary(r.id, target: target);
+        } catch (_) {
+          if (ref.mounted) {
+            ref
+                .read(genNoticeProvider.notifier)
+                .show('已保留生图历史，自动保存到图库失败。可以点击「保存」重试。');
+          }
         }
+      }
+      _pendingHistory.remove(r.id);
+    } else if (target.albumId != null) {
+      try {
         await ref
             .read(albumsProvider.notifier)
             .organize({r.id}, {target.albumId!});
@@ -509,40 +601,122 @@ class GalleryNotifier extends Notifier<GalleryState> {
         ref.read(genNoticeProvider.notifier).show(l10nNow.savedAllAlbumFailed);
       }
     }
-    if (!ref.mounted || !state.results.any((e) => e.id == r.id)) return r;
-    final inScope = ref
-        .read(albumsProvider)
-        .contains(ref.read(galleryBrowseAlbumProvider), r.id);
+    if (!ref.mounted) return r;
+    final historyView = history && !ref.read(desktopAutoSaveProvider);
+    if (historyView) displayId = r.id;
+    final displayed = state.results.where((e) => e.id == displayId).firstOrNull;
+    if (displayed == null) return r;
+    final albums = ref.read(albumsProvider);
+    final inScope =
+        historyView ||
+        (!displayed.isHistoryEntry &&
+            albums.contains(ref.read(galleryBrowseAlbumProvider), displayId));
+    if (history &&
+        displayId != r.id &&
+        !albums.contains(target.albumId, displayId)) {
+      actual = const GallerySaveTarget.all();
+    }
     if (select &&
         revision == _selectionRevision &&
         (canSelect?.call() ?? true)) {
       if (inScope) {
-        this.select(r.id);
+        this.select(displayId);
       } else {
-        ref.read(galleryResultPreviewProvider.notifier).show(r.id, actual);
+        ref.read(galleryResultPreviewProvider.notifier).show(displayId, actual);
       }
     } else if (notify && !inScope) {
-      ref.read(gallerySavedNoticeProvider.notifier).show(r.id, actual);
+      ref.read(gallerySavedNoticeProvider.notifier).show(displayId, actual);
     }
-    if (ref.read(desktopModeProvider)) {
+    if (history) await enforceCap();
+    return r;
+  }
+
+  /// History and its saved work have separate lifetimes. Repeated saves of
+  /// the same history entry reuse the live work, including after a restart.
+  Future<String> saveHistoryToLibrary(String id, {GallerySaveTarget? target}) {
+    final GallerySaveTarget destination =
+        target ?? ref.read(gallerySaveTargetProvider);
+    return _serializeChange(() async {
+      final source = state.results
+          .where((r) => r.id == id && r.isHistoryEntry)
+          .firstOrNull;
+      if (source == null) throw StateError('这张历史图已不存在');
+      final stores = ref.read(appStoresProvider);
+      final albumId = destination.albumId;
+      final album = ref.read(albumsProvider).exists(albumId) ? albumId : null;
+      final inTrash = state.trash
+          .where((t) => t.image.savedFromHistory == id)
+          .firstOrNull;
+      if (inTrash != null) {
+        final workId = inTrash.image.id;
+        state = state.copyWith(
+          results: _restoredOrder({workId}),
+          trash: state.trash.where((t) => t.image.id != workId).toList(),
+        );
+        _persistIndex();
+      }
+      final saved = state.results
+          .where((r) => r.savedFromHistory == id)
+          .firstOrNull;
+      if (saved != null) {
+        if (album != null &&
+            !ref.read(albumsProvider).contains(album, saved.id)) {
+          await ref.read(albumsProvider.notifier).organize({saved.id}, {album});
+        }
+        await stores.gallery.flushIndex();
+        return saved.id;
+      }
+      final bytes = source.bytes ?? await stores.gallery.readImage(id);
+      final input = source.input ?? await stores.gallery.readInput(id);
+      if (bytes == null || (source.hasInput && input == null)) {
+        throw StateError('无法读取历史原图或生成参数');
+      }
+      final work = ResultImage(
+        id: 'gen${_seq++}',
+        savedFromHistory: id,
+        saved: true,
+        bytes: bytes,
+        input: input,
+        width: source.width,
+        height: source.height,
+        seed: source.seed,
+        badge: source.badge,
+        createdAt: source.createdAt,
+        batchIndex: source.batchIndex,
+        inpaintFrom: source.inpaintFrom,
+        operation: source.operation,
+        inpaintHistoryCleared: source.inpaintHistoryCleared,
+      );
       try {
-        await ref
-            .read(appStoresProvider)
-            .desktopOutput
-            .save(r, albumId: actual.albumId);
+        await stores.gallery.saveDesktopWork(
+          work,
+          stores.desktopOutput,
+          historyId: id,
+        );
       } catch (_) {
-        GenerationTrace.current?.mark('storage-warning', {
-          'reason': 'output-export',
-          'inGallery': true,
-        });
-        if (ref.mounted && state.results.any((e) => e.id == r.id)) {
+        await stores.gallery.deleteResultFilesVerified([work.id]);
+        rethrow;
+      }
+      // The just-generated history already owns these in-memory bytes. Its
+      // gallery view can display the same frame immediately.
+      final display = source.bytes == null ? work.stripped() : work;
+      state = state.copyWith(results: [display, ...state.results]);
+      _persistIndex();
+      if (input != null) {
+        ref.read(gallerySearchProvider.notifier).put(work.id, input);
+      }
+      await stores.gallery.flushIndex();
+      if (album != null) {
+        try {
+          await ref.read(albumsProvider.notifier).organize({work.id}, {album});
+        } catch (_) {
           ref
               .read(genNoticeProvider.notifier)
-              .show(l10nNow.galleryAutoExportFailed);
+              .show(l10nNow.savedAllAlbumFailed);
         }
       }
-    }
-    return r;
+      return work.id;
+    });
   }
 
   /// Physical copies have their own ID, original PNG, thumbnail and parameter
@@ -601,10 +775,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
           copies.add(copy);
           destinations[copy.id] = target;
           _persistIndex(); // Reserve IDs even if saving fails or is interrupted.
-          await stores.gallery.persistResult(copy);
-          if (ref.read(desktopModeProvider)) {
-            await stores.desktopOutput.save(copy, albumId: target);
-          }
+          await _saveOriginal(copy);
         }
       }
       if (!stillValid()) throw StateError(l10nNow.galleryCopyChanged);
@@ -691,7 +862,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
         for (final image in images) {
           if (image.bytes != null &&
               !await store.imageFileForPreview(image.id).exists()) {
-            await store.persistResult(image);
+            await _saveOriginal(image);
           }
         }
         if (!ref.mounted) return <String>{};
@@ -760,30 +931,45 @@ class GalleryNotifier extends Notifier<GalleryState> {
     ];
   }
 
-  Future<int> restoreTrash(Iterable<String> ids) => _serializeChange(() async {
-    if (!ref.mounted) return 0;
-    final want = ids.toSet();
-    final back = state.trash.where((t) => want.contains(t.image.id)).toList();
-    if (back.isEmpty) return 0;
-    final store = ref.read(appStoresProvider).gallery;
-    for (final t in back) {
-      if (!await store.imageFileForPreview(t.image.id).exists()) {
-        throw StateError(l10nNow.galleryRestoreMissing);
-      }
-    }
-    if (!ref.mounted) return 0;
-    final results = _restoredOrder(want);
-    state = state.copyWith(
-      results: results,
-      trash: [
-        for (final t in state.trash)
-          if (!want.contains(t.image.id)) t,
-      ],
-    );
-    _persistIndex();
-    await store.flushIndex();
-    return back.length;
-  });
+  Future<int> restoreTrash(Iterable<String> ids) =>
+      _serializeChange(() async {
+        if (!ref.mounted) return 0;
+        final want = ids.toSet();
+        final back = state.trash
+            .where((t) => want.contains(t.image.id))
+            .toList();
+        if (back.isEmpty) return 0;
+        final store = ref.read(appStoresProvider).gallery;
+        for (final t in back) {
+          if (!await store.imageFileForPreview(t.image.id).exists()) {
+            throw StateError(l10nNow.galleryRestoreMissing);
+          }
+        }
+        if (ref.read(desktopModeProvider)) {
+          for (final entry in back) {
+            final image = entry.image;
+            if (!image.isHistoryEntry &&
+                store.publicOriginal(image.id) == null) {
+              await _saveOriginal(image);
+            }
+          }
+        }
+        if (!ref.mounted) return 0;
+        final results = _restoredOrder(want);
+        state = state.copyWith(
+          results: results,
+          trash: [
+            for (final t in state.trash)
+              if (!want.contains(t.image.id)) t,
+          ],
+        );
+        _persistIndex();
+        await store.flushIndex();
+        return back.length;
+      }).then((count) async {
+        if (count > 0 && ref.mounted) await enforceCap();
+        return count;
+      });
 
   Future<Set<String>> purgeTrash(Iterable<String> ids, {DateTime? expiredAt}) =>
       _serializeChange(() async {
@@ -857,22 +1043,39 @@ class GalleryNotifier extends Notifier<GalleryState> {
     bool Function(String id)? canDelete,
   }) async {
     final stores = ref.read(appStoresProvider);
-    Future<Set<String>> delete() async {
+    Future<Set<String>> remove() async {
       await stores.gallery.idle;
-      final managedDeleted = await stores.desktopOutput.deleteResults(
-        images,
-        canDelete: canDelete,
+      final works = images.where((r) => !r.isHistoryEntry).toList();
+      final ready = await stores.gallery.preparePublicPurge(
+        works.map((r) => r.id),
       );
-      return stores.gallery.deleteResultFilesVerified(
+      if (ready.isNotEmpty) {
+        await stores.gallery.retainHistoryBeforePurge({
+          for (final r in images)
+            if ((r.isHistoryEntry || ready.contains(r.id)) &&
+                canDelete?.call(r.id) != false)
+              r.id,
+        });
+      }
+      final managedDeleted = {
+        for (final r in images)
+          if (r.isHistoryEntry) r.id,
+        if (ready.isNotEmpty)
+          ...await stores.desktopOutput.deleteResults(
+            works.where((r) => ready.contains(r.id)).toList(),
+            canDelete: canDelete,
+          ),
+      };
+      final deleted = await stores.gallery.deleteResultFilesVerified(
         managedDeleted.toList(),
         canDelete: canDelete,
       );
+      return deleted;
     }
 
-    final temp = stores.temporaryGallery;
-    return images.any((r) => temp.contains(r.id))
-        ? temp.deletePermanent(delete)
-        : delete();
+    return images.any((r) => r.fromTemporaryGallery)
+        ? stores.temporaryGallery.deletePermanent(remove)
+        : remove();
   }
 
   void _removeResults(
@@ -981,13 +1184,17 @@ class GalleryNotifier extends Notifier<GalleryState> {
     final store = ref.read(appStoresProvider).gallery;
     final albums = ref.read(albumsProvider.notifier);
     _selectionRevision++;
-    await deleteResultsVerified(state.results.map((r) => r.id).toList());
+    await deleteResultsVerified(
+      state.results.where((r) => !r.isHistoryEntry).map((r) => r.id).toList(),
+    );
     if (!ref.mounted) return;
-    await purgeTrash(state.trash.map((t) => t.image.id).toList());
-    if (!ref.mounted || state.results.isNotEmpty || state.trash.isNotEmpty) {
+    await purgeTrash(state.libraryTrash.map((t) => t.image.id).toList());
+    if (!ref.mounted ||
+        state.results.any((r) => !r.isHistoryEntry) ||
+        state.libraryTrash.isNotEmpty) {
       throw StateError(l10nNow.galleryDeleteFilesRemain);
     }
-    ref.read(gallerySearchProvider.notifier).clear();
+    if (state.results.isEmpty) ref.read(gallerySearchProvider.notifier).clear();
     await albums.clearAll();
     await store.flushIndex();
   }

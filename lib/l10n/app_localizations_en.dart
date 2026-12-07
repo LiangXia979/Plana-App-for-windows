@@ -427,6 +427,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collapsePromptOption => 'Collapsible prompt cards';
 
   @override
+  String get compactSizePresets => 'Compact size presets';
+
+  @override
+  String get compactSizePresetsHint =>
+      'Use two columns of compact cards in Choose Aspect Ratio → Mine. Turn off for the classic three-column layout.';
+
+  @override
   String get collapsePromptOptionHint =>
       'Allow the main, section and character prompt cards to collapse.';
 
@@ -1580,6 +1587,72 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter the workspace type and plan shown in ChatGPT. These labels are saved on this device.';
 
   @override
+  String get planQuotaLink => 'Link Codex usage';
+
+  @override
+  String planQuotaConfirm(String name) {
+    return 'Link this Codex workspace to “$name” in Plana?';
+  }
+
+  @override
+  String get planQuotaUnlink => 'Unlink Codex usage';
+
+  @override
+  String get planQuotaWeekly => 'Weekly';
+
+  @override
+  String get planQuotaBalance => 'Current plan balance';
+
+  @override
+  String get planQuotaRefresh => 'Refresh usage';
+
+  @override
+  String get planQuotaFiveHours => '5-hour';
+
+  @override
+  String planQuotaRemaining(String window, String percent) {
+    return '$window: $percent left';
+  }
+
+  @override
+  String planQuotaResetsIn(String duration) {
+    return 'resets in $duration';
+  }
+
+  @override
+  String planQuotaDaysHours(int days, int hours) {
+    return '${days}d ${hours}h';
+  }
+
+  @override
+  String planQuotaHoursMinutes(int hours, int minutes) {
+    return '${hours}h ${minutes}m';
+  }
+
+  @override
+  String get planQuotaResetPending => 'Awaiting updated quota';
+
+  @override
+  String get planQuotaNotInstalled => 'Codex wasn’t found on this device';
+
+  @override
+  String get planQuotaSignedOut => 'Sign in to ChatGPT in Codex on this device';
+
+  @override
+  String get planQuotaUnverified =>
+      'Codex didn’t return a verifiable workspace ID';
+
+  @override
+  String get planQuotaWrongWorkspace =>
+      'The Codex account or workspace doesn’t match';
+
+  @override
+  String get planQuotaUnavailable => 'Codex usage is currently unavailable';
+
+  @override
+  String get planQuotaOpenWeb => 'View Codex usage online';
+
+  @override
   String get catalogUnknown => 'Unclassified · select to assign this use';
 
   @override
@@ -2316,7 +2389,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get externalOcUrl => 'Library URL';
 
   @override
-  String get externalOcFile => 'Local JSON file';
+  String get externalOcFile => 'Local library (JSON / Aaalice)';
 
   @override
   String get externalOcName => 'Display name (optional)';
@@ -8150,7 +8223,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopNewImagesAreSavedToTheGalleryYou =>
-      'New images are saved to the gallery you are viewing.';
+      'New works join the selected gallery. Files are organized by creation date in the works folder.';
 
   @override
   String get desktopOpenOutputFolder => 'Open output folder';
@@ -12924,4 +12997,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get createUpscaleMinimum =>
       'Upscaling requires an image at least 16 × 16 pixels.';
+
+  @override
+  String get presetFurryFocus => 'Furry focus';
+
+  @override
+  String get worksDirectory => 'Works folder';
+
+  @override
+  String get customPresets => 'Custom presets';
+
+  @override
+  String get officialMediumNegativePosition =>
+      'Medium uses Heavy and ignores your negative prompt';
+
+  @override
+  String get presetHumanFocus => 'Human focus';
+
+  @override
+  String get myLegacyArtistStrings => 'Legacy artist strings';
+
+  @override
+  String get officialPositivePreset => 'Official positive preset';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      'When on, new images are saved to the selected gallery and shown in the filmstrip. When off, the filmstrip shows history. Select Save to keep a work.';
+
+  @override
+  String get officialPositivePosition =>
+      'End of the base prompt, before Text: or a | separator';
+
+  @override
+  String get combinedPresetActive => 'Combined preset active';
+
+  @override
+  String get myArtistStrings => 'Artist strings';
+
+  @override
+  String get officialNegativePreset => 'Official negative preset';
+
+  @override
+  String get generationHistoryLimit => 'Generation history limit';
+
+  @override
+  String get myMixedStyles => 'Mixed styles';
+
+  @override
+  String get appDataAndCacheHint => 'Includes Plana app data and cache.';
+
+  @override
+  String get fixedStyleSubjectHint =>
+      'Replace the style and its linked preset together. AI writes to the subject and character fields.';
+
+  @override
+  String get generationHistory => 'History';
+
+  @override
+  String get officialNegativePosition => 'Before your negative prompt';
+
+  @override
+  String get autoSaveToWorksFolder => 'Auto-save to gallery';
+
+  @override
+  String get fixedStyleSubject => 'Fixed style and subject';
+
+  @override
+  String get generationHistoryLimitHint =>
+      'The oldest history images are removed when this limit is exceeded. Saved gallery works are kept.';
 }

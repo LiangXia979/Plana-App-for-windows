@@ -81,6 +81,7 @@ class ResultImage {
     this.inpaintFrom,
     this.inpaintHistoryCleared = false,
     this.favorite = false,
+    this.savedFromHistory,
     this.saved = false,
     bool? hasInput,
   }) : hasInput = hasInput ?? input != null;
@@ -97,6 +98,10 @@ class ResultImage {
   final String? inpaintFrom;
   final bool inpaintHistoryCleared;
   final bool favorite;
+  final String? savedFromHistory;
+
+  static bool isHistoryId(String id) => id.startsWith('history_');
+  bool get isHistoryEntry => isHistoryId(id);
   final bool saved;
   bool get fromTemporaryGallery => id.startsWith('temp_');
 
@@ -147,6 +152,7 @@ class ResultImage {
           inpaintFrom: inpaintFrom,
           inpaintHistoryCleared: inpaintHistoryCleared,
           favorite: favorite,
+          savedFromHistory: savedFromHistory,
           saved: saved,
           hasInput: hasInput,
           operation: operation,
@@ -165,6 +171,7 @@ class ResultImage {
     inpaintFrom: inpaintFrom,
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite,
+    savedFromHistory: savedFromHistory,
     saved: saved,
     bytes: bytes,
     input: input,
@@ -185,6 +192,7 @@ class ResultImage {
     hasInput: hasInput,
     inpaintHistoryCleared: true,
     favorite: favorite,
+    savedFromHistory: savedFromHistory,
     saved: saved,
   );
 
@@ -204,6 +212,7 @@ class ResultImage {
         inpaintFrom: inpaintFrom,
         inpaintHistoryCleared: inpaintHistoryCleared,
         favorite: favorite,
+    savedFromHistory: savedFromHistory,
         saved: saved,
         hasInput: hasInput,
         operation: operation,
@@ -226,6 +235,7 @@ class ResultImage {
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite ?? this.favorite,
     saved: saved ?? this.saved,
+    savedFromHistory: savedFromHistory,
     operation: operation,
   );
 }

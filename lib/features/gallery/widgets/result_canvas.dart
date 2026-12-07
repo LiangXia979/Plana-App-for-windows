@@ -3,6 +3,7 @@ import '../albums/album_state.dart';
 import '../albums/album_models.dart';
 import '../albums/album_ui.dart';
 import 'dart:async';
+import '../../desktop/desktop_library_state.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import '../../../core/platform/desktop.dart';
@@ -35,6 +36,7 @@ import '../../../core/store/app_stores.dart';
 import '../../../core/util/haptics.dart';
 import '../../../core/util/image_ops.dart';
 import '../gallery_state.dart';
+import 'gallery_output_folder_button.dart';
 import '../models.dart';
 import '../save_pipeline.dart';
 import '../phone_gallery_save.dart';
@@ -815,24 +817,37 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                       ),
                     ),
                     SizedBox(width: compact ? 2 : 5),
-                    Tooltip(
-                      message: directory == null
-                          ? context.l10n.chooseSaveFolder
-                          : '${context.l10n.saveFolderStatus(directory)}\n${context.l10n.clickFolderHint}',
-                      child: TextButton(
-                        key: const ValueKey('canvas-save-folder'),
-                        style: toolStyle,
-                        onPressed: _saving || _choosingDirectory
-                            ? null
-                            : () => _chooseDirectory(),
-                        child: Icon(
-                          directory == null
-                              ? Icons.folder_open_outlined
-                              : Icons.folder_outlined,
-                          size: 18,
+                    if (temporary != null ||
+                        widget.result != null &&
+                            (result.isHistoryEntry ||
+                                ref
+                                        .read(appStoresProvider)
+                                        .gallery
+                                        .publicOriginal(result.id) !=
+                                    null))
+                      GalleryOutputFolderButton(
+                        canvasStyle: toolStyle,
+                        compact: compact || temporary != null,
+                      )
+                    else
+                      Tooltip(
+                        message: directory == null
+                            ? context.l10n.chooseSaveFolder
+                            : '${context.l10n.saveFolderStatus(directory)}\n${context.l10n.clickFolderHint}',
+                        child: TextButton(
+                          key: const ValueKey('canvas-save-folder'),
+                          style: toolStyle,
+                          onPressed: _saving || _choosingDirectory
+                              ? null
+                              : () => _chooseDirectory(),
+                          child: Icon(
+                            directory == null
+                                ? Icons.folder_open_outlined
+                                : Icons.folder_outlined,
+                            size: 18,
+                          ),
                         ),
                       ),
-                    ),
                     SizedBox(width: compact ? 2 : 5),
                     Tooltip(
                       message: context.l10n.desktopCopyImage,
@@ -1134,6 +1149,38 @@ class _ActionRailState extends ConsumerState<ResultActions> {
     final temporary = ref.read(appStoresProvider).temporaryGallery;
     final release = temporary.holdImage(image.id);
     try {
+      if (temporary.contains(image.id)) {
+        await gallery.retainTemporary(
+          image.id,
+          collect: true,
+          destination: ref.read(desktopLibraryProvider).target,
+        );
+        if (context.mounted)
+          hintSnack(context, '已保存到图库', icon: Icons.check_circle_outline);
+        return;
+      }
+      if (image.isHistoryEntry) {
+        await ref.read(galleryProvider.notifier).saveHistoryToLibrary(image.id);
+        if (context.mounted)
+          hintSnack(context, '已保存到图库', icon: Icons.check_circle_outline);
+        return;
+      }
+      final original = ref
+          .read(appStoresProvider)
+          .gallery
+          .publicOriginal(image.id);
+      if (original != null) {
+        if (!await original.exists())
+          throw StateError('找不到图库原图 ${original.path}');
+        if (context.mounted) {
+          hintSnack(
+            context,
+            '已保存到 ${original.path}',
+            icon: Icons.check_circle_outline,
+          );
+        }
+        return;
+      }
       final directory =
           ref.read(desktopSaveDirectoryProvider) ?? await _chooseDirectory();
       if (!context.mounted || directory == null) return;

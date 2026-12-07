@@ -1,3 +1,4 @@
+import '../inspiration/external/oc_manager.dart';
 import '../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ enum _Section {
   network(Icons.settings_ethernet, NetworkSettingsPage()),
   dataImport(Icons.import_export, BackupPage()),
   generation(Icons.tune, GenSettingsPage()),
+  ocManagement(Icons.badge_outlined, OcManagerPage()),
   presets(Icons.bookmark_outline, PromptPresetManagePage()),
   appearance(Icons.color_lens_outlined, AppearancePage()),
   storage(Icons.storage_outlined, StoragePage()),
@@ -35,6 +37,7 @@ enum _Section {
     _Section.dataImport => l.desktopBackupAndImport,
     _Section.generation => l.generationSettings,
     _Section.presets => l.promptPresets,
+    _Section.ocManagement => 'OC 管理',
     _Section.appearance => l.desktopAppearanceAndExperience,
     _Section.storage => l.storage,
     _Section.tools => l.toolbox,
@@ -45,7 +48,9 @@ enum _Section {
     _Section.account ||
     _Section.network ||
     _Section.dataImport => l.desktopAccountsAndServices,
-    _Section.generation || _Section.presets => l.desktopCreationPreferences,
+    _Section.generation ||
+    _Section.ocManagement ||
+    _Section.presets => l.desktopCreationPreferences,
     _ => l.desktopApplication,
   };
   final IconData icon;

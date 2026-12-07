@@ -348,9 +348,11 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                           (o) => o.copyWith(noDraw: v),
                                         ),
                                       ),
+                                      _fixedStyleSetting(context, s, n),
                                       _DesktopImportChoice(
-                                        enabled: !s.noDraw,
-                                        value: s.importTo,
+                                        enabled:
+                                            !s.noDraw && !s.fixedStyleSubject,
+                                        value: s.effectiveImport,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(importTo: v),
                                         ),
@@ -484,6 +486,18 @@ class _DesktopSettingsPanel extends ConsumerWidget {
   }
 }
 
+Widget _fixedStyleSetting(
+  BuildContext context,
+  AssistantSettings s,
+  AssistantSettingsNotifier n,
+) => SettingRow(
+  icon: Icons.view_agenda_outlined,
+  title: context.l10n.fixedStyleSubject,
+  desc: context.l10n.fixedStyleSubjectHint,
+  value: s.fixedStyleSubject,
+  onChanged: (v) => n.patch((o) => o.copyWith(fixedStyleSubject: v)),
+);
+
 Widget _negativeSetting(
   BuildContext context,
   AssistantSettings s,
@@ -602,12 +616,13 @@ class _SettingsSheet extends ConsumerWidget {
             value: s.noDraw,
             onChanged: (v) => n.patch((o) => o.copyWith(noDraw: v)),
           ),
+          _fixedStyleSetting(context, s, n),
           SettingChoiceRow<SectionImport>(
             icon: Icons.splitscreen_outlined,
             title: context.l10n.importMode,
             desc: context.l10n.importDestHint,
-            enabled: !s.noDraw,
-            value: s.importTo,
+            enabled: !s.noDraw && !s.fixedStyleSubject,
+            value: s.effectiveImport,
             options: SectionImport.values,
             labelOf: sectionImportLabel,
             onChanged: (v) => n.patch((o) => o.copyWith(importTo: v)),

@@ -868,6 +868,18 @@ abstract class AppLocalizations {
   /// **'提示词卡片折叠'**
   String get collapsePromptOption;
 
+  /// No description provided for @compactSizePresets.
+  ///
+  /// In zh, this message translates to:
+  /// **'紧凑比例预设'**
+  String get compactSizePresets;
+
+  /// No description provided for @compactSizePresetsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「选择比例 → 我的」使用双列横卡。关闭时使用经典三列大卡。'**
+  String get compactSizePresetsHint;
+
   /// No description provided for @collapsePromptOptionHint.
   ///
   /// In zh, this message translates to:
@@ -2752,6 +2764,114 @@ abstract class AppLocalizations {
   /// **'请按 ChatGPT 中显示的工作区类型和订阅等级填写。标注仅保存在此设备。'**
   String get planLocalNotesHint;
 
+  /// No description provided for @planQuotaLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'关联 Codex 额度'**
+  String get planQuotaLink;
+
+  /// No description provided for @planQuotaConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将下面的 Codex 工作区关联到 Plana 的「{name}」？'**
+  String planQuotaConfirm(String name);
+
+  /// No description provided for @planQuotaUnlink.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消额度关联'**
+  String get planQuotaUnlink;
+
+  /// No description provided for @planQuotaWeekly.
+  ///
+  /// In zh, this message translates to:
+  /// **'周额度'**
+  String get planQuotaWeekly;
+
+  /// No description provided for @planQuotaBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前套餐余量'**
+  String get planQuotaBalance;
+
+  /// No description provided for @planQuotaRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新用量'**
+  String get planQuotaRefresh;
+
+  /// No description provided for @planQuotaFiveHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'5 小时额度'**
+  String get planQuotaFiveHours;
+
+  /// No description provided for @planQuotaRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'{window}剩余 {percent}'**
+  String planQuotaRemaining(String window, String percent);
+
+  /// No description provided for @planQuotaResetsIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{duration}后重置'**
+  String planQuotaResetsIn(String duration);
+
+  /// No description provided for @planQuotaDaysHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天 {hours} 小时'**
+  String planQuotaDaysHours(int days, int hours);
+
+  /// No description provided for @planQuotaHoursMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{hours} 小时 {minutes} 分钟'**
+  String planQuotaHoursMinutes(int hours, int minutes);
+
+  /// No description provided for @planQuotaResetPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待额度更新'**
+  String get planQuotaResetPending;
+
+  /// No description provided for @planQuotaNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到本机 Codex'**
+  String get planQuotaNotInstalled;
+
+  /// No description provided for @planQuotaSignedOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在本机 Codex 登录 ChatGPT'**
+  String get planQuotaSignedOut;
+
+  /// No description provided for @planQuotaUnverified.
+  ///
+  /// In zh, this message translates to:
+  /// **'Codex 未提供可核对的工作区标识'**
+  String get planQuotaUnverified;
+
+  /// No description provided for @planQuotaWrongWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 Codex 的账号或工作区不匹配'**
+  String get planQuotaWrongWorkspace;
+
+  /// No description provided for @planQuotaUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法读取 Codex 额度'**
+  String get planQuotaUnavailable;
+
+  /// No description provided for @planQuotaOpenWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看官方额度页'**
+  String get planQuotaOpenWeb;
+
   /// No description provided for @catalogUnknown.
   ///
   /// In zh, this message translates to:
@@ -4069,7 +4189,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalOcFile.
   ///
   /// In zh, this message translates to:
-  /// **'本地 JSON 文件'**
+  /// **'本地资料库（JSON / Aaalice 词库）'**
   String get externalOcFile;
 
   /// No description provided for @externalOcName.
@@ -13399,7 +13519,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopNewImagesAreSavedToTheGalleryYou.
   ///
   /// In zh, this message translates to:
-  /// **'当前图库同时用于浏览和保存新图。'**
+  /// **'新图归入选中的图库，原图按生成日期存入作品文件夹。'**
   String get desktopNewImagesAreSavedToTheGalleryYou;
 
   /// No description provided for @desktopOpenOutputFolder.
@@ -21387,6 +21507,132 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'超分辨率需要图片宽高均不少于 16 像素'**
   String get createUpscaleMinimum;
+
+  /// No description provided for @presetFurryFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'兽人专注'**
+  String get presetFurryFocus;
+
+  /// No description provided for @worksDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品文件夹'**
+  String get worksDirectory;
+
+  /// No description provided for @customPresets.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义预设'**
+  String get customPresets;
+
+  /// No description provided for @officialMediumNegativePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'Medium 固定使用 Heavy，忽略手写负面词'**
+  String get officialMediumNegativePosition;
+
+  /// No description provided for @presetHumanFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'人物专注'**
+  String get presetHumanFocus;
+
+  /// No description provided for @myLegacyArtistStrings.
+  ///
+  /// In zh, this message translates to:
+  /// **'旧画师串'**
+  String get myLegacyArtistStrings;
+
+  /// No description provided for @officialPositivePreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方正面预设'**
+  String get officialPositivePreset;
+
+  /// No description provided for @autoSaveToWorksFolderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。'**
+  String get autoSaveToWorksFolderHint;
+
+  /// No description provided for @officialPositivePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'主提示词末尾，在 Text: 或分段符 | 之前'**
+  String get officialPositivePosition;
+
+  /// No description provided for @combinedPresetActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前使用组合预设'**
+  String get combinedPresetActive;
+
+  /// No description provided for @myArtistStrings.
+  ///
+  /// In zh, this message translates to:
+  /// **'画师串'**
+  String get myArtistStrings;
+
+  /// No description provided for @officialNegativePreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方负面预设'**
+  String get officialNegativePreset;
+
+  /// No description provided for @generationHistoryLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'生图历史保留上限'**
+  String get generationHistoryLimit;
+
+  /// No description provided for @myMixedStyles.
+  ///
+  /// In zh, this message translates to:
+  /// **'混合风格串'**
+  String get myMixedStyles;
+
+  /// No description provided for @appDataAndCacheHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅统计 Plana 的应用数据和缓存。'**
+  String get appDataAndCacheHint;
+
+  /// No description provided for @fixedStyleSubjectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'换串时替换画风并应用关联预设，AI 写入主体和各角色栏。'**
+  String get fixedStyleSubjectHint;
+
+  /// No description provided for @generationHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史记录'**
+  String get generationHistory;
+
+  /// No description provided for @officialNegativePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'手写负面提示词之前'**
+  String get officialNegativePosition;
+
+  /// No description provided for @autoSaveToWorksFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动保存到图库'**
+  String get autoSaveToWorksFolder;
+
+  /// No description provided for @fixedStyleSubject.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定画风＋主体'**
+  String get fixedStyleSubject;
+
+  /// No description provided for @generationHistoryLimitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'超出上限会删除最早的历史图，已存入图库的作品会保留。'**
+  String get generationHistoryLimitHint;
 }
 
 class _AppLocalizationsDelegate

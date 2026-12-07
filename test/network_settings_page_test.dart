@@ -31,6 +31,7 @@ void main() {
   var fallbackDrops = 0;
   final tested = <NetworkProxySettings>[];
   final capture = GlobalKey();
+  final softwareSelector = find.byKey(const ValueKey('network-proxy-software'));
   setUpAll(loadDesktopCaptureFonts);
   setUp(() async {
     root = await Directory.systemTemp.createTemp('plana_network_ui_');
@@ -481,14 +482,35 @@ void main() {
   );
 
   testWidgets(
-    'manual software label persists without changing transport address',
+    'software menu opens under its field and applies the chosen label on save',
     (tester) async {
       await mount(tester);
       await toggle(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<ProxySoftware>));
+      await tester.ensureVisible(softwareSelector);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('代理软件').last);
+      await tester.tap(softwareSelector);
       await tester.pumpAndSettle();
+      final field = tester.getRect(softwareSelector);
+      final auto = find.widgetWithText(MenuItemButton, '自动识别');
+      final firstOption = tester.getRect(auto);
+      expect(field.width, 320);
+      expect(firstOption.left, closeTo(field.left, 2));
+      expect(firstOption.width, closeTo(field.width, 2));
+      expect(firstOption.top, greaterThanOrEqualTo(field.bottom));
+      expect(find.widgetWithText(MenuItemButton, 'Clash'), findsOneWidget);
+      await captureDesktop(tester, capture, 'network-proxy-software-menu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(auto, findsNothing);
+      await tester.tap(softwareSelector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, '代理软件'));
+      await tester.pumpAndSettle();
+      expect(container.read(networkProxyProvider).software, ProxySoftware.auto);
+      expect(
+        find.descendant(of: softwareSelector, matching: find.text('代理软件')),
+        findsOneWidget,
+      );
       await save(tester);
       expect(
         container.read(networkProxyProvider).software,
@@ -560,7 +582,7 @@ void main() {
       expect(field, findsOneWidget);
       expect(find.text('粘贴识别'), findsNothing);
       expect(find.text('保存并应用'), findsNothing);
-      expect(find.byType(DropdownButtonFormField<ProxySoftware>), findsNothing);
+      expect(softwareSelector, findsNothing);
       await captureDesktop(tester, capture, 'network-proxy-collapsed');
       await toggle(tester);
       expect(container.read(networkProxyProvider).enabled, isTrue);
@@ -569,9 +591,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('保存并应用'), findsOneWidget);
       await tester.tap(find.widgetWithText(CheckboxListTile, '本机与局域网直连'));
-      await tester.tap(find.byType(DropdownButtonFormField<ProxySoftware>));
+      await tester.tap(softwareSelector);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('代理软件').last);
+      await tester.tap(find.widgetWithText(MenuItemButton, '代理软件'));
       await tester.pumpAndSettle();
       await tester.tap(expand);
       await tester.pumpAndSettle();

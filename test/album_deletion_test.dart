@@ -140,7 +140,7 @@ void main() {
     images: container.read(galleryProvider).results,
   );
   bool exists(String id) =>
-      File('${root.path}/gallery/images/$id.png').existsSync();
+      stores.gallery.imageFileForPreview(id).existsSync();
 
   Future<String> addImage() async {
     final image = gallery.addResult(

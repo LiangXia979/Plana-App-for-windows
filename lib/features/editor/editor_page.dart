@@ -132,6 +132,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _muting = false;
   String _prevText = '';
   TextSelection _prevSel = const TextSelection.collapsed(offset: -1);
+  TextRange _lastComposing = TextRange.empty;
   String? _syncedText;
   String _query = '';
   SuggestResult _result = const SuggestResult();
@@ -422,31 +423,33 @@ class _EditorPageState extends ConsumerState<EditorPage>
   void _reroute() => _chipMode ? _syncChipCursor() : _routeCursor();
 
   void _onCtrl() {
+    final value = _controller.value;
+    final previousComposing = _lastComposing;
+    _lastComposing = value.composing;
     if (_muting) return;
+    final prevSel = _prevSel;
+    _prevSel = value.selection;
+    final moved =
+        _prevSel.baseOffset != prevSel.baseOffset ||
+        _prevSel.extentOffset != prevSel.extentOffset;
+    final text = value.text;
+    // Windows IMEs send a final editing state that only clears the composing
+    // range. The current query (including any pending lookup) still applies.
+    if (text == _prevText && !moved) return;
     if (_inspectedFold != null) {
       setState(() {
         _inspectedFold = null;
         _foldAnchor = null;
       });
     }
-    final prevSel = _prevSel;
-    _prevSel = _controller.selection;
-    if ((widget.embedded || widget.floatingPanels) &&
-        !_chipMode &&
-        _prevSel != prevSel) {
+    if ((widget.embedded || widget.floatingPanels) && !_chipMode && moved) {
       setState(() => _panelAnchorRevision++);
     }
-    final text = _controller.text;
     // 改字或挪光标 = 手回到了正文上:滚动时收起的顶栏与面板放回来。
     // 只比落点不比整个选区 —— 输入法会发只改 affinity 的选区更新,那不是手动的。
     // 拖手柄途中不放:顶栏一撑开正文就在手指底下平移(见 [_setCursorDragging]),
     // 松手那一下再放。
-    if (!_cursorDragging &&
-        (text != _prevText ||
-            _prevSel.baseOffset != prevSel.baseOffset ||
-            _prevSel.extentOffset != prevSel.extentOffset)) {
-      _setChromeHidden(false);
-    }
+    if (!_cursorDragging) _setChromeHidden(false);
     if (text != _prevText) {
       if (_guardFoldEdit(text)) return; // 折叠被啃 → 改判为整只删,已自行落地
       _prevText = text;
@@ -455,11 +458,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
       _routeTyping(); // 打字一律走补全
       _feedTranslation(text, caret: _typingCaret);
     } else {
-      // 光标挪了:打字时扣下的那枚若已不在光标下,这一喂就补上。
-      // 只比落点 —— 输入法只改 composing 的那种通知不算挪。
-      if (_prevSel.baseOffset != prevSel.baseOffset ||
-          _prevSel.extentOffset != prevSel.extentOffset) {
-        _feedTranslation(text, caret: _typingCaret);
+      _feedTranslation(text, caret: _typingCaret);
+      if (isImeCaretUpdate(value, previousComposing)) {
+        _routeTyping();
+        return;
       }
       // 双击/长按选词 → 扩到整枚词条;改完选区会再进一次监听走 _routeCursor
       if (_captureTagSelection(prevSel)) return;
@@ -1129,6 +1131,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
     final body = chipInputBody(raw);
     final wasEmpty = _prevInputBody.isEmpty;
     _prevInputBody = body;
+    if (_input.value.isComposingRangeValid &&
+        !_input.value.composing.isCollapsed) {
+      // Rewriting the input to restore its leading pad would cancel the IME.
+      _scheduleQuery();
+      return;
+    }
     if (!raw.startsWith(kChipInputPad)) {
       _setInputBody(body);
       // 之前本来就是空的才算退格。之前有字(全选删掉、整段替换)只是普通清空。

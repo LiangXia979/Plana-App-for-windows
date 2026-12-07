@@ -409,6 +409,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get collapsePromptOption => 'プロンプトカードの折りたたみ';
 
   @override
+  String get compactSizePresets => 'サイズプリセットのコンパクト表示';
+
+  @override
+  String get compactSizePresetsHint =>
+      '「アスペクト比を選択 → マイサイズ」を横長カードの2列で表示します。オフにすると従来の3列表示に戻ります。';
+
+  @override
   String get collapsePromptOptionHint =>
       'メイン・セクション・キャラクターのプロンプトカードを折りたためるようにします。';
 
@@ -1502,6 +1509,70 @@ class AppLocalizationsJa extends AppLocalizations {
       'ChatGPT に表示されるワークスペースの種類とプランを入力してください。ラベルはこの端末に保存されます。';
 
   @override
+  String get planQuotaLink => 'Codex の利用枠を連携';
+
+  @override
+  String planQuotaConfirm(String name) {
+    return 'この Codex ワークスペースを Plana の「$name」に連携しますか？';
+  }
+
+  @override
+  String get planQuotaUnlink => '利用枠の連携を解除';
+
+  @override
+  String get planQuotaWeekly => '週間枠';
+
+  @override
+  String get planQuotaBalance => '現在のプランの残り利用枠';
+
+  @override
+  String get planQuotaRefresh => '利用状況を更新';
+
+  @override
+  String get planQuotaFiveHours => '5 時間枠';
+
+  @override
+  String planQuotaRemaining(String window, String percent) {
+    return '$windowの残り $percent';
+  }
+
+  @override
+  String planQuotaResetsIn(String duration) {
+    return '$duration後にリセット';
+  }
+
+  @override
+  String planQuotaDaysHours(int days, int hours) {
+    return '$days日 $hours時間';
+  }
+
+  @override
+  String planQuotaHoursMinutes(int hours, int minutes) {
+    return '$hours時間 $minutes分';
+  }
+
+  @override
+  String get planQuotaResetPending => '利用枠の更新待ち';
+
+  @override
+  String get planQuotaNotInstalled => 'この端末に Codex が見つかりません';
+
+  @override
+  String get planQuotaSignedOut => 'この端末の Codex で ChatGPT にログインしてください';
+
+  @override
+  String get planQuotaUnverified => 'Codex からワークスペース ID を取得できませんでした';
+
+  @override
+  String get planQuotaWrongWorkspace => 'Codex のアカウントまたはワークスペースが一致しません';
+
+  @override
+  String get planQuotaUnavailable => 'Codex の利用枠を取得できません';
+
+  @override
+  String get planQuotaOpenWeb => '公式の利用状況を開く';
+
+  @override
   String get catalogUnknown => '未分類 · 選択して用途を指定';
 
   @override
@@ -2209,7 +2280,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get externalOcUrl => 'ライブラリ URL';
 
   @override
-  String get externalOcFile => 'ローカル JSON ファイル';
+  String get externalOcFile => 'ローカル資料庫（JSON / Aaalice）';
 
   @override
   String get externalOcName => '表示名（任意）';
@@ -12085,4 +12156,71 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get createUpscaleMinimum => 'アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。';
+
+  @override
+  String get presetFurryFocus => 'ケモノ重視';
+
+  @override
+  String get worksDirectory => '作品フォルダー';
+
+  @override
+  String get customPresets => 'カスタムプリセット';
+
+  @override
+  String get officialMediumNegativePosition =>
+      'Medium は Heavy 固定。手入力のネガティブは適用されません';
+
+  @override
+  String get presetHumanFocus => '人物重視';
+
+  @override
+  String get myLegacyArtistStrings => '旧絵師串';
+
+  @override
+  String get officialPositivePreset => '公式の正のプリセット';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      'オンでは選択中のギャラリーに保存し、下部にその作品を表示します。オフでは生成履歴を表示し、「保存」で作品を追加します。';
+
+  @override
+  String get officialPositivePosition => '基本プロンプトの末尾（Text: または区切りの | の前）';
+
+  @override
+  String get combinedPresetActive => '組み合わせプリセットを使用中';
+
+  @override
+  String get myArtistStrings => '絵師串';
+
+  @override
+  String get officialNegativePreset => '公式の負のプリセット';
+
+  @override
+  String get generationHistoryLimit => '生成履歴の保存上限';
+
+  @override
+  String get myMixedStyles => 'ミックススタイル';
+
+  @override
+  String get appDataAndCacheHint => 'Plana のアプリデータとキャッシュの使用量です。';
+
+  @override
+  String get fixedStyleSubjectHint =>
+      '画風と対応するプリセットを一緒に切り替え、AI は主体と各キャラクター欄に書き込みます。';
+
+  @override
+  String get generationHistory => '生成履歴';
+
+  @override
+  String get officialNegativePosition => '手入力のネガティブプロンプトの前';
+
+  @override
+  String get autoSaveToWorksFolder => 'ギャラリーに自動保存';
+
+  @override
+  String get fixedStyleSubject => '画風と主体を固定';
+
+  @override
+  String get generationHistoryLimitHint =>
+      '上限を超えると古い履歴から削除します。ギャラリーに保存した作品は残ります。';
 }

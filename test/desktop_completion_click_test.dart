@@ -41,27 +41,44 @@ class _Styles extends TagLibrary {
 }
 
 class _Completion extends Fake implements TagCompletion {
+  final queries = <String>[];
+  final pending = <String, Completer<SuggestResult>>{};
   @override
-  Future<SuggestResult> query(String raw) async => raw == 'bl'
-      ? const SuggestResult(
-          works: [
-            Suggestion(
-              text: 'blue archive',
-              kind: SuggestionKind.work,
-              count: 10,
-            ),
-          ],
-          tags: [
-            Suggestion(
-              text: 'blue sky',
-              trans: '蓝天',
-              kind: SuggestionKind.tag,
-              count: 30,
-            ),
-            Suggestion(text: 'blue bird', kind: SuggestionKind.tag, count: 20),
-          ],
-        )
-      : const SuggestResult();
+  Future<SuggestResult> query(String raw) async {
+    queries.add(raw);
+    if (pending[raw] case final lookup?) return lookup.future;
+    if (raw == '猫耳') {
+      return const SuggestResult(
+        tags: [
+          Suggestion(text: 'cat ears', trans: '猫耳', kind: SuggestionKind.tag),
+        ],
+      );
+    }
+    return raw == 'bl'
+        ? const SuggestResult(
+            works: [
+              Suggestion(
+                text: 'blue archive',
+                kind: SuggestionKind.work,
+                count: 10,
+              ),
+            ],
+            tags: [
+              Suggestion(
+                text: 'blue sky',
+                trans: '蓝天',
+                kind: SuggestionKind.tag,
+                count: 30,
+              ),
+              Suggestion(
+                text: 'blue bird',
+                kind: SuggestionKind.tag,
+                count: 20,
+              ),
+            ],
+          )
+        : const SuggestResult();
+  }
 
   Completer<String?>? translation;
   @override
@@ -417,6 +434,130 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 2));
   });
+
+  for (final chips in [false, true]) {
+    testWidgets(
+      'committed Chinese replaces the composing query and survives a late response (chips=$chips)',
+      (tester) async {
+        await mount(tester, chips);
+        await tester.showKeyboard(field());
+        final latePinyin = service.pending["m'm"] = Completer<SuggestResult>();
+        void edit(String text, int offset, TextRange composing) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: offset),
+              composing: composing,
+            ),
+          );
+        }
+
+        edit("m'm", 3, const TextRange(start: 0, end: 3));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+        expect(service.queries, contains("m'm"));
+        expect(
+          tester.widget<TextField>(field()).controller!.value.composing,
+          const TextRange(start: 0, end: 3),
+        );
+        edit('猫耳', 2, const TextRange(start: 0, end: 2));
+        await tester.pump();
+        edit('猫耳', 2, TextRange.empty);
+        await tester.pump(const Duration(milliseconds: 310));
+        await tester.pump();
+        latePinyin.complete(
+          const SuggestResult(
+            tags: [Suggestion(text: 'open mouth', kind: SuggestionKind.tag)],
+          ),
+        );
+        await tester.pumpAndSettle();
+        final candidate = find.byKey(
+          const ValueKey('completion-row-tag-cat ears'),
+        );
+        expect(candidate, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('completion-row-tag-open mouth')),
+          findsNothing,
+        );
+        expect(service.queries.where((q) => q == '猫耳'), hasLength(1));
+        await mouseClick(tester, candidate);
+        expect(container.read(generateProvider).prompt, contains('cat ears'));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+      },
+    );
+  }
+  testWidgets('chips commit an IME delimiter only when composition ends', (
+    tester,
+  ) async {
+    await mount(tester, true);
+    await tester.showKeyboard(field());
+    const draft = '$kChipInputPad猫耳，';
+    final composing = TextEditingValue(
+      text: draft,
+      selection: TextSelection.collapsed(offset: draft.length),
+      composing: TextRange(start: kChipInputPad.length, end: draft.length),
+    );
+    tester.testTextInput.updateEditingValue(composing);
+    await tester.pump();
+    expect(container.read(generateProvider).prompt, 'solo');
+    tester.testTextInput.updateEditingValue(
+      composing.copyWith(composing: TextRange.empty),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(generateProvider).prompt, 'solo, 猫耳');
+    expect(
+      chipInputBody(tester.widget<TextField>(field()).controller!.text),
+      '',
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  for (final moveBeforeCommit in [false, true]) {
+    testWidgets(
+      'IME caret queries the whole candidate before a manual move dismisses it (pre-commit move=$moveBeforeCommit)',
+      (tester) async {
+        await mount(tester, false);
+        await tester.showKeyboard(field());
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: '猫耳',
+            selection: TextSelection.collapsed(offset: 0),
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        await tester.pump();
+        if (moveBeforeCommit) {
+          tester.testTextInput.updateEditingValue(
+            const TextEditingValue(
+              text: '猫耳',
+              selection: TextSelection.collapsed(offset: 2),
+              composing: TextRange(start: 0, end: 2),
+            ),
+          );
+          await tester.pump();
+        }
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: '猫耳',
+            selection: TextSelection.collapsed(offset: 2),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 310));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('completion-row-tag-cat ears')),
+          findsOneWidget,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pumpAndSettle();
+        expect(find.byType(DesktopCompletionMenu), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+      },
+    );
+  }
 
   testWidgets(
     'IME composing keeps Enter for the candidate and Escape then closes completion',

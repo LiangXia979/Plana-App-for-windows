@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show RendererBinding;
-import 'package:flutter/semantics.dart' show SemanticsNode, SemanticsOwner;
+import 'package:flutter/semantics.dart' show SemanticsOwner;
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 
 class PlanaWindowsBinding extends WidgetsFlutterBinding
@@ -27,25 +27,61 @@ mixin WindowsSemanticsBinding on RendererBinding {
   }
 }
 
+typedef WindowsSemanticsNodeWriter =
+    void Function(
+      SemanticsUpdateBuilder builder,
+      Int32List traversal,
+      Int32List hitTest,
+      Int32List actions,
+    );
 typedef _Node = ({
-  Int32List children,
-  void Function(SemanticsUpdateBuilder, Int32List) write,
+  Int32List traversal,
+  Int32List hitTest,
+  Int32List actions,
+  WindowsSemanticsNodeWriter write,
 });
+typedef _Action = ({String? label, String? hint, int overrideId});
 
 class WindowsSemanticsTree {
   final _nodes = <int, _Node>{};
+  final _actions = <int, _Action>{};
+  final _changedActions = <int>{};
   Map<int, int> _parents = {};
   Map<int, List<int>> _children = {};
+  Map<int, Int32List> _hitChildren = {};
   final _changed = <int>{};
 
   void update(
-    int id,
-    Int32List children,
-    void Function(SemanticsUpdateBuilder, Int32List) write,
-  ) {
-    _nodes[id] = (children: children, write: write);
+    int id, {
+    required Int32List traversal,
+    required Int32List hitTest,
+    required Int32List actions,
+    required WindowsSemanticsNodeWriter write,
+  }) {
+    _nodes[id] = (
+      traversal: traversal,
+      hitTest: hitTest,
+      actions: actions,
+      write: write,
+    );
     _changed.add(id);
   }
+
+  void updateCustomAction({
+    required int id,
+    String? label,
+    String? hint,
+    int overrideId = -1,
+  }) {
+    final definition = (label: label, hint: hint, overrideId: overrideId);
+    if (_actions[id] != definition) {
+      _actions[id] = definition;
+      _changedActions.add(id);
+    }
+  }
+
+  static Int32List _filterIds(Int32List ids, bool Function(int) keep) =>
+      ids.every(keep) ? ids : Int32List.fromList(ids.where(keep).toList());
 
   void commit(SemanticsUpdateBuilder delegate, bool Function(int) attached) {
     _nodes.removeWhere((id, _) => !attached(id));
@@ -57,24 +93,58 @@ class WindowsSemanticsTree {
       parents[id] = parent;
       final rebuild = reattached || _parents[id] != parent;
       final connected = <int>[];
-      for (final child in node.children) {
+      for (final child in node.traversal) {
         if (!parents.containsKey(child) && _nodes.containsKey(child)) {
           connected.add(child);
           visit(child, id, rebuild);
         }
       }
       children[id] = connected;
-      if (rebuild ||
-          _changed.contains(id) ||
-          !listEquals(connected, _children[id])) {
-        node.write(delegate, Int32List.fromList(connected));
-      }
+      if (rebuild || !listEquals(connected, _children[id])) _changed.add(id);
     }
 
     if (_nodes.containsKey(0)) visit(0, -1, false);
+    final hitChildren = <int, Int32List>{};
+    final sentActions = <int>{};
+    for (final entry in children.entries) {
+      final id = entry.key;
+      final node = _nodes[id]!;
+      // A portal can paint under a different parent from its traversal parent.
+      // Keep its physical order as long as the target is in the submitted tree.
+      final hitTest = _filterIds(node.hitTest, parents.containsKey);
+      hitChildren[id] = hitTest;
+      if (!_changed.contains(id) &&
+          listEquals(hitTest, _hitChildren[id]) &&
+          !node.actions.any(_changedActions.contains)) {
+        continue;
+      }
+      final actions = _filterIds(node.actions, _actions.containsKey);
+      // Windows resolves custom action descriptions within this update. A
+      // replayed node needs the definitions again, even if Flutter didn't
+      // mark it dirty when it assembled this frame.
+      for (final actionId in actions) {
+        if (sentActions.add(actionId)) {
+          final def = _actions[actionId]!;
+          delegate.updateCustomAction(
+            id: actionId,
+            label: def.label,
+            hint: def.hint,
+            overrideId: def.overrideId,
+          );
+        }
+      }
+      node.write(delegate, Int32List.fromList(entry.value), hitTest, actions);
+    }
+    if (_actions.isNotEmpty) {
+      // Retain definitions for attached portals that can reappear in a later frame.
+      final retained = <int>{for (final node in _nodes.values) ...node.actions};
+      _actions.removeWhere((id, _) => !retained.contains(id));
+    }
     _parents = parents;
     _children = children;
+    _hitChildren = hitChildren;
     _changed.clear();
+    _changedActions.clear();
   }
 }
 
@@ -87,20 +157,7 @@ class _WindowsUpdate implements SemanticsUpdateBuilder {
 
   @override
   SemanticsUpdate build() {
-    // 3.44 exposes the physical tree through visitChildren. A portal can
-    // remain attached here while temporarily absent from traversal order.
-    final root = owner.rootSemanticsNode;
-    if (root != null) {
-      final attached = <int>{};
-      bool collect(SemanticsNode node) {
-        attached.add(node.id);
-        node.visitChildren(collect);
-        return true;
-      }
-
-      collect(root);
-      tree.commit(delegate, attached.contains);
-    }
+    tree.commit(delegate, (id) => owner.getSemanticsNode(id) != null);
     return delegate.build();
   }
 
@@ -110,7 +167,7 @@ class _WindowsUpdate implements SemanticsUpdateBuilder {
     String? label,
     String? hint,
     int overrideId = -1,
-  }) => delegate.updateCustomAction(
+  }) => tree.updateCustomAction(
     id: id,
     label: label,
     hint: hint,
@@ -165,11 +222,15 @@ class _WindowsUpdate implements SemanticsUpdateBuilder {
   }) {
     tree.update(
       id,
-      childrenInTraversalOrder,
-      (builder, connected) => builder.updateNode(
+      traversal: childrenInTraversalOrder,
+      hitTest: childrenInHitTestOrder,
+      actions: additionalActions,
+      write: (builder, traversal, hitTest, validActions) => builder.updateNode(
         id: id,
         flags: flags,
-        actions: actions,
+        actions: validActions.isEmpty
+            ? actions & ~SemanticsAction.customAction.index
+            : actions,
         maxValueLength: maxValueLength,
         currentValueLength: currentValueLength,
         textSelectionBase: textSelectionBase,
@@ -197,9 +258,9 @@ class _WindowsUpdate implements SemanticsUpdateBuilder {
         textDirection: textDirection,
         transform: transform,
         hitTestTransform: hitTestTransform,
-        childrenInTraversalOrder: connected,
-        childrenInHitTestOrder: childrenInHitTestOrder,
-        additionalActions: additionalActions,
+        childrenInTraversalOrder: traversal,
+        childrenInHitTestOrder: hitTest,
+        additionalActions: validActions,
         headingLevel: headingLevel,
         linkUrl: linkUrl,
         role: role,

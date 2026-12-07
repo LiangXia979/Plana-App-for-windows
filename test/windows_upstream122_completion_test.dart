@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,6 +71,41 @@ void main() {
     expect((await tc.query('blue hair')).tags.first.text, 'blue hair');
     expect((await tc.query('雪猫')).ocs.single.insertText, 'blue hair, cat ears');
     expect(requests, 0);
+  });
+
+  test('中文上屏后离线可用译名搜标签、角色与作品', () async {
+    final tc = completion(
+      source: CompletionSource.danbooru,
+      client: MockClient((_) async {
+        fail('Offline lookup made an HTTP request');
+      }),
+    );
+    expect((await tc.query('猫耳')).tags.first.text, 'cat ears');
+    expect((await tc.query('猫')).tags.first.text, 'cat');
+    final cats = await tc.query('猫猫');
+    expect(cats.characters.any((s) => s.text.startsWith('maomao')), isTrue);
+    expect(cats.works.any((s) => s.text == 'tokyo mew mew'), isTrue);
+  });
+
+  test('增强中文搜索失败时回退到词库，恢复后使用在线语义结果', () async {
+    var online = false;
+    final tc = completion(
+      client: MockClient((request) async {
+        expect(request.url.path, endsWith('/api/tags/search'));
+        if (!online) return http.Response('offline', 503);
+        return http.Response(
+          jsonEncode({
+            'results': [
+              {'tag': 'feline_ears', 'count': 200, 'category': 'General'},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    expect((await tc.query('猫耳')).tags.first.text, 'cat ears');
+    online = true;
+    expect((await tc.query('猫耳')).tags.single.text, 'feline ears');
   });
 
   for (final query in ['雪猫', 'qqxxzzqq']) {

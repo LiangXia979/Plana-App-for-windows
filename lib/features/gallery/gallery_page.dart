@@ -16,10 +16,11 @@ import '../../core/theme/app_theme.dart';
 import '../generate/generation_controller.dart';
 import '../generate/generate_state.dart';
 import '../desktop/desktop_library_picker.dart';
-import '../desktop/desktop_library_state.dart';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../inpaint/inpaint_overlay.dart';
 import 'gallery_state.dart';
+import 'desktop_image_save.dart' show desktopAutoSaveProvider;
+import '../desktop/desktop_library_state.dart';
 import 'temporary_gallery_actions.dart';
 import 'temporary_batch_menu.dart';
 import 'temporary_gallery_state.dart';
@@ -329,7 +330,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
         if (files == null || !mounted) return;
         hintSnack(context, context.l10n.temporarySavedPath(files.single.path));
       } else {
-        final album = destination.capture(DateTime.now());
+        final album = destination.target;
         var count = 0;
         for (final id in selected) {
           if (!store.contains(id)) continue;
@@ -552,36 +553,50 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
 
   void _toggleHistory() => setState(() => _historyOpen = !_historyOpen);
 
-  Widget _historyHeader(int count, {int? total}) => Row(
-    key: const ValueKey('desktop-history-header'),
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      IconButton(
-        visualDensity: VisualDensity.compact,
-        tooltip: _historyOpen
-            ? context.l10n.codexWideHideHistory
-            : context.l10n.expandHistoryUi,
-        onPressed: _toggleHistory,
-        icon: Icon(
-          _historyOpen ? Icons.expand_more : Icons.expand_less,
-          size: 18,
-        ),
-      ),
-      Text(
-        total != null && total != count
-            ? context.l10n.historyPartUi(count, total)
-            : context.l10n.historyCountUi(count),
-        style: context.texts.bodySmall,
-      ),
-      if (widget.libraryControl != null)
-        Flexible(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: widget.libraryControl,
+  Widget _historyHeader(int count, {int? total}) {
+    final temporary = ref.watch(temporaryCanvasProvider) != null;
+    final label = ref.watch(desktopAutoSaveProvider)
+        ? desktopLibraryLabel(
+            ref.watch(desktopLibraryProvider),
+            ref.watch(albumsProvider),
+          )
+        : context.l10n.generationHistory;
+    final caption = temporary
+        ? (total != null && total != count
+              ? context.l10n.historyPartUi(count, total)
+              : context.l10n.historyCountUi(count))
+        : (total != null && total != count
+              ? '$label · $count / $total'
+              : '$label · $count');
+    return Row(
+      key: const ValueKey('desktop-history-header'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: _historyOpen
+              ? context.l10n.codexWideHideHistory
+              : context.l10n.expandHistoryUi,
+          onPressed: _toggleHistory,
+          icon: Icon(
+            _historyOpen ? Icons.expand_more : Icons.expand_less,
+            size: 18,
           ),
         ),
-    ],
-  );
+        InkWell(
+          onTap: _historyOpen ? null : _toggleHistory,
+          child: Text(caption, style: context.texts.bodySmall),
+        ),
+        if (widget.libraryControl != null)
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: widget.libraryControl,
+            ),
+          ),
+      ],
+    );
+  }
 
   /// 跳页只能在帧后做(build 里动 controller 会打断本帧布局)。空窗这一两帧
   /// 由 build 里的「顶图层」盖着,看不出断层。
@@ -1025,7 +1040,9 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                         ),
                         Expanded(
                           child: Text(
-                            context.l10n.savedToAlbum(
+                            previewImage.isHistoryEntry
+                                ? context.l10n.generationHistory
+                                : context.l10n.savedToAlbum(
                               ref
                                   .watch(albumsProvider)
                                   .name(preview!.target.albumId, context.l10n),
@@ -1040,7 +1057,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                               .browse(
                                 ref
                                         .read(albumsProvider)
-                                        .exists(preview.target.albumId)
+                                        .exists(preview!.target.albumId)
                                     ? preview.target.albumId
                                     : null,
                               ),

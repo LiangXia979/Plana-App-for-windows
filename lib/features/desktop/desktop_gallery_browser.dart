@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../../l10n/l10n.dart';
 import 'dart:math' as math;
@@ -14,11 +15,11 @@ import '../gallery/widgets/gallery_trash_content.dart';
 import '../gallery/albums/album_ui.dart' show AlbumCoverImage, showAlbumName;
 import '../gallery/gallery_date_filter.dart';
 import '../gallery/gallery_search.dart';
-import '../gallery/gallery_state.dart';
 import '../gallery/widgets/gallery_date_sheet.dart';
 import '../gallery/widgets/gallery_grid_sheet.dart';
 import '../gallery/widgets/gallery_output_folder_button.dart';
 import '../gallery/widgets/gallery_toolbar_button.dart';
+import '../gallery/gallery_state.dart' show galleryProvider;
 import '../generate/generation_controller.dart';
 import 'desktop_album_menu.dart';
 import 'desktop_library_state.dart';
@@ -60,6 +61,7 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
   }
 
   void _open(String? albumId) {
+    if (albumId == null) unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
     // 切库影响浏览和后续生成；已提交任务继续跟随并保存到原目标。
     if (!isFixedGallery(albumId) &&
         ref.read(desktopLibraryProvider).albumId != albumId) {
@@ -191,7 +193,7 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
       );
     }
 
-    final all = ref.watch(galleryProvider).results;
+    final all = ref.watch(libraryImagesProvider);
     final now = DateTime.now();
     final terms = searchTerms(_search.text);
     final summaries = ref.watch(albumSummariesProvider);

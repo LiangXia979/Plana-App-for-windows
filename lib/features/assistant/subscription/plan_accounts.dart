@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import '../../../core/auth/secure_storage.dart';
 import '../agent_model.dart' show assistantModelPrefProvider;
+import 'codex_quota.dart';
 import 'plan_oauth.dart';
 
 typedef PlanChoice = ({String client, String model});
@@ -44,6 +45,7 @@ class PlanProfile {
           PlanWorkspaceType.values.asNameMap()[data['localWorkspaceType']] ??
           PlanWorkspaceType.unspecified,
       planTier = data['localPlanTier'] as String? ?? '',
+      codexWorkspaceId = data['codexWorkspaceId'] as String?,
       connected = data['grant'] != null,
       models = Map<String, String>.from(data['models'] as Map? ?? {}),
       selected = (data['selected'] as List? ?? const [])
@@ -53,10 +55,21 @@ class PlanProfile {
         for (final e in (data['reasoning'] as Map? ?? {}).entries)
           if (e.key is String && e.value is List)
             e.key as String: (e.value as List).whereType<String>().toSet(),
-      };
+      } {
+    cachedQuota = CodexQuota.fromCache(data['codexQuota'], quotaBinding);
+  }
   final String id, email, label;
   final PlanWorkspaceType workspaceType;
   final String planTier;
+  final String? codexWorkspaceId;
+  late final CodexQuota? cachedQuota;
+  QuotaBinding? get quotaBinding => connected && codexWorkspaceId != null
+      ? (
+          profileId: id,
+          email: email.trim().toLowerCase(),
+          workspaceId: codexWorkspaceId!,
+        )
+      : null;
   final bool connected;
   final Map<String, String> models;
   final Map<String, Set<String>> reasoning;
@@ -283,6 +296,7 @@ class PlanStore {
     required String label,
     required PlanWorkspaceType workspaceType,
     required String planTier,
+    String? unlinkCodexWorkspaceId,
   }) => _locked((data) async {
     final profile = data['profiles'][id] as Map?;
     if (profile == null) return;
@@ -294,6 +308,12 @@ class PlanStore {
         : name;
     profile['localWorkspaceType'] = workspaceType.name;
     profile['localPlanTier'] = planTier.trim();
+    if (unlinkCodexWorkspaceId != null &&
+        profile['codexWorkspaceId'] == unlinkCodexWorkspaceId) {
+      profile.remove('codexWorkspaceId');
+      profile.remove('codexQuota');
+      profile.remove('codexQuotaCheckedAt');
+    }
     await _save(data);
   });
 
@@ -301,6 +321,43 @@ class PlanStore {
     if (!enabled) _stopRequests(data['active'] as String?);
     data['enabled'] = enabled;
     await _save(data);
+  });
+
+  Future<bool> saveCodexQuota(
+    QuotaBinding binding,
+    CodexQuota? quota, {
+    required DateTime checkedAt,
+    bool link = false,
+  }) => _locked((data) async {
+    final profile = data['profiles'][binding.profileId] as Map?;
+    if (data['active'] != binding.profileId ||
+        profile == null ||
+        profile['grant'] == null ||
+        binding.email.isEmpty ||
+        binding.workspaceId.trim().isEmpty ||
+        (profile['email'] as String).trim().toLowerCase() != binding.email) {
+      return false;
+    }
+    final boundWorkspace = profile['codexWorkspaceId'];
+    final firstLink = link && boundWorkspace == null && quota != null;
+    if (!firstLink && boundWorkspace != binding.workspaceId) return false;
+    if (quota != null &&
+        (quota.accountId != binding.workspaceId ||
+            !quota.matchesEmail(binding.email))) {
+      return false;
+    }
+    final time = checkedAt.microsecondsSinceEpoch;
+    final previous = profile['codexQuotaCheckedAt'];
+    if (previous is int && previous > time) return false;
+    profile['codexWorkspaceId'] = binding.workspaceId;
+    profile['codexQuotaCheckedAt'] = time;
+    if (quota == null) {
+      profile.remove('codexQuota');
+    } else {
+      profile['codexQuota'] = quota.toCache();
+    }
+    await _save(data);
+    return true;
   });
 
   Future<PlanProfile> selectModels(String id, Set<String> selected) =>
@@ -398,6 +455,9 @@ class PlanStore {
     profile.remove('grant');
     profile.remove('models');
     profile.remove('reasoning');
+    profile.remove('codexWorkspaceId');
+    profile.remove('codexQuota');
+    profile.remove('codexQuotaCheckedAt');
     if (data['active'] == id) data.remove('active');
     await _save(data);
     return ok;

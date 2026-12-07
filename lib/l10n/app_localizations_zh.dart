@@ -399,6 +399,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get collapsePromptOption => '提示词卡片折叠';
 
   @override
+  String get compactSizePresets => '紧凑比例预设';
+
+  @override
+  String get compactSizePresetsHint => '在「选择比例 → 我的」使用双列横卡。关闭时使用经典三列大卡。';
+
+  @override
   String get collapsePromptOptionHint => '允许折叠主体、分区和角色提示词，关闭后卡片始终展开';
 
   @override
@@ -1476,6 +1482,70 @@ class AppLocalizationsZh extends AppLocalizations {
   String get planLocalNotesHint => '请按 ChatGPT 中显示的工作区类型和订阅等级填写。标注仅保存在此设备。';
 
   @override
+  String get planQuotaLink => '关联 Codex 额度';
+
+  @override
+  String planQuotaConfirm(String name) {
+    return '将下面的 Codex 工作区关联到 Plana 的「$name」？';
+  }
+
+  @override
+  String get planQuotaUnlink => '取消额度关联';
+
+  @override
+  String get planQuotaWeekly => '周额度';
+
+  @override
+  String get planQuotaBalance => '当前套餐余量';
+
+  @override
+  String get planQuotaRefresh => '刷新用量';
+
+  @override
+  String get planQuotaFiveHours => '5 小时额度';
+
+  @override
+  String planQuotaRemaining(String window, String percent) {
+    return '$window剩余 $percent';
+  }
+
+  @override
+  String planQuotaResetsIn(String duration) {
+    return '$duration后重置';
+  }
+
+  @override
+  String planQuotaDaysHours(int days, int hours) {
+    return '$days 天 $hours 小时';
+  }
+
+  @override
+  String planQuotaHoursMinutes(int hours, int minutes) {
+    return '$hours 小时 $minutes 分钟';
+  }
+
+  @override
+  String get planQuotaResetPending => '等待额度更新';
+
+  @override
+  String get planQuotaNotInstalled => '未找到本机 Codex';
+
+  @override
+  String get planQuotaSignedOut => '请先在本机 Codex 登录 ChatGPT';
+
+  @override
+  String get planQuotaUnverified => 'Codex 未提供可核对的工作区标识';
+
+  @override
+  String get planQuotaWrongWorkspace => '本机 Codex 的账号或工作区不匹配';
+
+  @override
+  String get planQuotaUnavailable => '暂时无法读取 Codex 额度';
+
+  @override
+  String get planQuotaOpenWeb => '查看官方额度页';
+
+  @override
   String get catalogUnknown => '未分类 · 勾选以指定用途';
 
   @override
@@ -2180,7 +2250,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalOcUrl => '资料库网址';
 
   @override
-  String get externalOcFile => '本地 JSON 文件';
+  String get externalOcFile => '本地资料库（JSON / Aaalice 词库）';
 
   @override
   String get externalOcName => '显示名称（可选）';
@@ -7524,7 +7594,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopImageSettingsReloaded => '已重新读取图片中的参数';
 
   @override
-  String get desktopNewImagesAreSavedToTheGalleryYou => '当前图库同时用于浏览和保存新图。';
+  String get desktopNewImagesAreSavedToTheGalleryYou =>
+      '新图归入选中的图库，原图按生成日期存入作品文件夹。';
 
   @override
   String get desktopOpenOutputFolder => '打开输出文件夹';
@@ -11951,4 +12022,68 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get createUpscaleMinimum => '超分辨率需要图片宽高均不少于 16 像素';
+
+  @override
+  String get presetFurryFocus => '兽人专注';
+
+  @override
+  String get worksDirectory => '作品文件夹';
+
+  @override
+  String get customPresets => '自定义预设';
+
+  @override
+  String get officialMediumNegativePosition => 'Medium 固定使用 Heavy，忽略手写负面词';
+
+  @override
+  String get presetHumanFocus => '人物专注';
+
+  @override
+  String get myLegacyArtistStrings => '旧画师串';
+
+  @override
+  String get officialPositivePreset => '官方正面预设';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      '开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。';
+
+  @override
+  String get officialPositivePosition => '主提示词末尾，在 Text: 或分段符 | 之前';
+
+  @override
+  String get combinedPresetActive => '当前使用组合预设';
+
+  @override
+  String get myArtistStrings => '画师串';
+
+  @override
+  String get officialNegativePreset => '官方负面预设';
+
+  @override
+  String get generationHistoryLimit => '生图历史保留上限';
+
+  @override
+  String get myMixedStyles => '混合风格串';
+
+  @override
+  String get appDataAndCacheHint => '仅统计 Plana 的应用数据和缓存。';
+
+  @override
+  String get fixedStyleSubjectHint => '换串时替换画风并应用关联预设，AI 写入主体和各角色栏。';
+
+  @override
+  String get generationHistory => '历史记录';
+
+  @override
+  String get officialNegativePosition => '手写负面提示词之前';
+
+  @override
+  String get autoSaveToWorksFolder => '自动保存到图库';
+
+  @override
+  String get fixedStyleSubject => '固定画风＋主体';
+
+  @override
+  String get generationHistoryLimitHint => '超出上限会删除最早的历史图，已存入图库的作品会保留。';
 }

@@ -334,9 +334,12 @@ void main() {
   );
 
   testWidgets(
-    'quick browsing can leave an empty automatic library after its launcher is disposed',
+    'quick browsing can leave an empty custom library after its launcher is disposed',
     (tester) async {
       await mount(tester);
+      final emptyAlbum = await tester.runAsync(
+        () => container.read(albumsProvider.notifier).create('空图库'),
+      );
       await open(tester);
       final switchLibrary = find.descendant(
         of: key('desktop-quick-gallery'),
@@ -345,13 +348,10 @@ void main() {
       for (var i = 0; i < 2; i++) {
         await tester.tap(switchLibrary);
         await tester.pumpAndSettle();
-        await tester.tap(key('desktop-album-auto'));
+        await tester.tap(key('desktop-album-$emptyAlbum'));
         await tester.pumpAndSettle();
         expect(key('empty-canvas'), findsOneWidget);
-        expect(
-          find.text(container.read(desktopLibraryProvider).day),
-          findsOneWidget,
-        );
+        expect(find.text('空图库'), findsOneWidget);
         expect(key('desktop-quick-gallery'), findsOneWidget);
         expect(key('quick-gallery-image-sample0'), findsNothing);
         await tester.tap(switchLibrary);

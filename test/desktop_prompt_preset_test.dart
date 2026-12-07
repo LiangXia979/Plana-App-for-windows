@@ -14,6 +14,7 @@ import 'package:plana_app/features/editor/widgets/chip_flow_view.dart';
 import 'package:plana_app/features/editor/widgets/inline_editor_chrome.dart';
 import 'package:plana_app/features/editor/widgets/prompt_preset_menu_button.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
+import 'package:plana_app/features/generate/models.dart' show NaiEffort;
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/preset_manage_page.dart';
 import 'package:plana_app/features/generate/prompt_presets.dart';
@@ -341,6 +342,33 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('official positive and negative can be selected independently', (
+    tester,
+  ) async {
+    gen.setModel('NAI 5.0 Full');
+    gen.setPromptPreset('none');
+    await mount(tester);
+    await open(tester);
+    expect(find.text('自定义预设'), findsOneWidget);
+    expect(find.text('主提示词末尾，在 Text: 或分段符 | 之前'), findsOneWidget);
+    expect(find.text('手写负面提示词之前'), findsOneWidget);
+    await tap(tester, key('preset-positive-standard'));
+    expect(
+      OfficialPromptChoice.forModel('NAI 5.0 Full', presets.activeId)?.positive,
+      'standard',
+    );
+    await tap(tester, key('preset-negative-light'));
+    expect(
+      OfficialPromptChoice.forModel('NAI 5.0 Full', presets.activeId)?.negative,
+      'light',
+    );
+    gen.setNaiEffort(NaiEffort.medium);
+    await tester.pumpAndSettle();
+    expect(find.text('Medium 固定使用 Heavy，忽略手写负面词'), findsOneWidget);
+    expect(find.text('手写负面提示词之前'), findsNothing);
+    await finish(tester);
+  });
 
   for (final size in [(310.0, 1.0), (220.0, 1.4)]) {
     testWidgets(

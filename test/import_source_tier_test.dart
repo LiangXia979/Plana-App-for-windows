@@ -159,7 +159,9 @@ void main() {
           'Comment':
               '{"prompt":"sample","director_reference_strength_values":[1]}',
         });
-        expect((await extractImageMetadata(png))?.source, 'NovelAI V5');
+        final source = (await extractImageMetadata(png))!.source;
+        expect(source, 'NovelAI V5');
+        expect(naiModelFromMetadata(source), isNull);
       },
     );
 

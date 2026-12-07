@@ -172,6 +172,8 @@
   "hideAiTopHint": "オフにすると上部ナビゲーションの AI アシスタントを非表示にします。",
   "showAssistantSub": "オフにすると下部ナビゲーションの AI アシスタントを非表示にします。",
   "collapsePromptOption": "プロンプトカードの折りたたみ",
+  "compactSizePresets": "サイズプリセットのコンパクト表示",
+  "compactSizePresetsHint": "「アスペクト比を選択 → マイサイズ」を横長カードの2列で表示します。オフにすると従来の3列表示に戻ります。",
   "collapsePromptOptionHint": "メイン・セクション・キャラクターのプロンプトカードを折りたためるようにします。",
   "compactCharCards": "コンパクトなキャラクターカード",
   "compactRolesHint": "顔画像を隠し、名前・位置・プロンプトを表示します。",
@@ -2677,6 +2679,24 @@
   "planNotesEmpty": "ワークスペースの種類とプランは未設定",
   "planLocalNotes": "端末のラベル · {notes}",
   "planLocalNotesHint": "ChatGPT に表示されるワークスペースの種類とプランを入力してください。ラベルはこの端末に保存されます。",
+  "planQuotaLink": "Codex の利用枠を連携",
+  "planQuotaConfirm": "この Codex ワークスペースを Plana の「{name}」に連携しますか？",
+  "planQuotaUnlink": "利用枠の連携を解除",
+  "planQuotaWeekly": "週間枠",
+  "planQuotaFiveHours": "5 時間枠",
+  "planQuotaBalance": "現在のプランの残り利用枠",
+  "planQuotaRefresh": "利用状況を更新",
+  "planQuotaRemaining": "{window}の残り {percent}",
+  "planQuotaResetsIn": "{duration}後にリセット",
+  "planQuotaDaysHours": "{days}日 {hours}時間",
+  "planQuotaHoursMinutes": "{hours}時間 {minutes}分",
+  "planQuotaResetPending": "利用枠の更新待ち",
+  "planQuotaNotInstalled": "この端末に Codex が見つかりません",
+  "planQuotaSignedOut": "この端末の Codex で ChatGPT にログインしてください",
+  "planQuotaUnverified": "Codex からワークスペース ID を取得できませんでした",
+  "planQuotaWrongWorkspace": "Codex のアカウントまたはワークスペースが一致しません",
+  "planQuotaUnavailable": "Codex の利用枠を取得できません",
+  "planQuotaOpenWeb": "公式の利用状況を開く",
   "catalogUnknown": "未分類 · 選択して用途を指定",
   "catalogAssigned": "手動で指定済み",
   "catalogRemote": "プロバイダーの情報",
@@ -2694,7 +2714,7 @@
   "externalOcLibraries": "外部ライブラリ",
   "externalOcImportHint": "URL またはローカル JSON からキャラクターライブラリを追加",
   "externalOcUrl": "ライブラリ URL",
-  "externalOcFile": "ローカル JSON ファイル",
+  "externalOcFile": "ローカル資料庫（JSON / Aaalice）",
   "externalOcName": "表示名（任意）",
   "externalOcPassword": "閲覧パスワード（必要な場合）",
   "externalOcConnect": "接続",
@@ -2937,12 +2957,30 @@
   "codexWideHistory": "履歴を見る",
   "codexWideHideHistory": "履歴を閉じる",
   "rulesDropUnsupported": "{file}：YAML または JSON 形式のルールプリセットを選んでください",
-  "@rulesDropUnsupported": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnsupported": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "rulesDropUnreadable": "{file} を読み込めませんでした",
-  "@rulesDropUnreadable": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnreadable": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "presetPageIntro": "生成時にプリセットの正負のプロンプトが指定の位置に追加されます。内蔵プリセットは読み取り専用です。右上から新規作成できます。",
   "metadataRemoveBatchImage": "このバッチから {name} を外す",
-  "@metadataRemoveBatchImage": {"placeholders": {"name": {"type": "String"}}},
+  "@metadataRemoveBatchImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "proxyExpandDetails": "プロキシの詳細設定を開く",
   "proxyCollapseDetails": "プロキシの詳細設定を閉じる",
   "modelPresetMemory": "モデル別に選択を記憶",
@@ -2974,12 +3012,30 @@
   "promptPresetSelectJson": "JSON 形式のプリセットファイルを選択してください",
   "promptPresetFileTooLarge": "プリセットファイルの上限は 1 件あたり 5 MB です",
   "promptPresetsImported": "プリセットを {count} 件読み込みました。同じ ID の項目は更新しました。",
-  "@promptPresetsImported": {"placeholders": {"count": {"type": "int"}}},
+  "@promptPresetsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "promptPresetSaveFailed": "プリセットを保存できませんでした。空き容量とファイルの権限を確認してから、もう一度お試しください。",
   "emptyTemporaryPrompt": "このブロックの{side}プロンプトは空です。ここに入力して追加できます。",
-  "@emptyTemporaryPrompt": {"placeholders": {"side": {"type": "String"}}},
+  "@emptyTemporaryPrompt": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
   "releaseToAction": "ドロップして{action}",
-  "@releaseToAction": {"placeholders": {"action": {"type": "String"}}},
+  "@releaseToAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "codexWideRelated": "{category} · {count} 件",
   "@codexWideRelated": {
     "placeholders": {
@@ -3603,5 +3659,26 @@
   "galleryZipIncomplete": "「{name}」の ZIP を作成できませんでした。一時画像は保持されています。",
   "galleryZipSelection": "選択分",
   "createPngConvertFailed": "画像を PNG に変換できませんでした。",
-  "createUpscaleMinimum": "アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。"
+  "createUpscaleMinimum": "アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。",
+  "presetFurryFocus": "ケモノ重視",
+  "worksDirectory": "作品フォルダー",
+  "customPresets": "カスタムプリセット",
+  "officialMediumNegativePosition": "Medium は Heavy 固定。手入力のネガティブは適用されません",
+  "presetHumanFocus": "人物重視",
+  "myLegacyArtistStrings": "旧絵師串",
+  "officialPositivePreset": "公式の正のプリセット",
+  "autoSaveToWorksFolderHint": "オンでは選択中のギャラリーに保存し、下部にその作品を表示します。オフでは生成履歴を表示し、「保存」で作品を追加します。",
+  "officialPositivePosition": "基本プロンプトの末尾（Text: または区切りの | の前）",
+  "combinedPresetActive": "組み合わせプリセットを使用中",
+  "myArtistStrings": "絵師串",
+  "officialNegativePreset": "公式の負のプリセット",
+  "generationHistoryLimit": "生成履歴の保存上限",
+  "myMixedStyles": "ミックススタイル",
+  "appDataAndCacheHint": "Plana のアプリデータとキャッシュの使用量です。",
+  "fixedStyleSubjectHint": "画風と対応するプリセットを一緒に切り替え、AI は主体と各キャラクター欄に書き込みます。",
+  "generationHistory": "生成履歴",
+  "officialNegativePosition": "手入力のネガティブプロンプトの前",
+  "autoSaveToWorksFolder": "ギャラリーに自動保存",
+  "fixedStyleSubject": "画風と主体を固定",
+  "generationHistoryLimitHint": "上限を超えると古い履歴から削除します。ギャラリーに保存した作品は残ります。"
 }

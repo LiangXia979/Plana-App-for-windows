@@ -1,3 +1,4 @@
+import '../../../core/auth/extended_access.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,9 +12,12 @@ import '../../../core/auth/secure_storage.dart';
 import '../../../core/net/network_proxy.dart';
 import '../../../core/store/app_stores.dart';
 import '../../../core/store/atomic_file.dart';
+import '../../../core/store/ui_prefs.dart';
 import '../../../core/util/runtime_diagnostics.dart';
 import '../tag_models.dart';
 import '../../assistant/assistant_settings.dart';
+import 'aaalice_oc.dart';
+import 'managed_catalog.dart';
 import 'oc_blocks.dart';
 import 'oc_catalog.dart';
 
@@ -27,12 +31,16 @@ class OcSource {
     this.catalog,
     this.guest, {
     this.added = const {},
+    this.managed = false,
+    this.stableId,
   });
   factory OcSource.fromJson(OcJson j) => OcSource(
     Uri.parse(j['location'] as String),
     j['label'] as String,
     OcCatalog.parse(j['catalog']),
     j['guest'] == true,
+    managed: j["managed"] == true,
+    stableId: j["sourceId"] as String?,
     added: {
       if (j['added'] case final Map dates)
         for (final e in dates.entries)
@@ -46,7 +54,12 @@ class OcSource {
   final bool guest;
   final Map<String, int> added;
   int timeOf(OcCharacter c) => c.updatedAt > 0 ? c.updatedAt : added[c.id] ?? 0;
-  late final String id = ocKey(location.toString());
+  final bool managed;
+  final String? stableId;
+  late final String id = stableId ?? ocKey(location.toString());
+  bool get isAaalice =>
+      location.isScheme('file') &&
+      location.path.toLowerCase().endsWith('.hive');
 
   Iterable<String> tagsWithEdits(
     Map<String, List<String>> overrides, {
@@ -167,11 +180,15 @@ class OcRepository {
   final _mutations = <String, Future<void>>{};
   final _checkedHour = <String, int>{};
   Timer? _refreshTimer;
+  Timer? _localTimer;
+  final _localStamps = <String, DateTime>{};
+  bool _localReading = false;
   bool _closed = false;
 
   void close() {
     _closed = true;
     _refreshTimer?.cancel();
+    _localTimer?.cancel();
     _client.close(force: true);
     unawaited(_changes.close());
   }
@@ -211,6 +228,15 @@ class OcRepository {
       Duration.millisecondsPerHour;
 
   void _schedule(List<OcSource> sources, {bool catchUp = true}) {
+    _localTimer?.cancel();
+    final local = sources.where((s) => s.isAaalice).toList();
+    if (!_closed && local.isNotEmpty) {
+      unawaited(_refreshLocal(local));
+      _localTimer = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => _refreshLocal(local),
+      );
+    }
     _refreshTimer?.cancel();
     if (_closed || !sources.any((s) => s.guest && s.catalog.atlas)) return;
     final current = now();
@@ -237,6 +263,59 @@ class OcRepository {
       },
     );
   }
+
+  Future<void> _refreshLocal(List<OcSource> local) async {
+    if (_localReading || _closed) return;
+    _localReading = true;
+    try {
+      for (final source in local) {
+        try {
+          final modified = await File.fromUri(source.location).lastModified();
+          if (_localStamps[source.id] == modified) continue;
+          await _update(source.id, () async {
+            if (_closed || !await _file(source.id, 'source.json').exists()) {
+              return;
+            }
+            await _connect(source.location, hourly: true);
+            _localStamps[source.id] = modified;
+          });
+        } on FileSystemException {
+          // The old launcher may replace the file during compaction.
+        } on FormatException {
+          // Keep displaying the last complete library and retry the next tick.
+        }
+      }
+    } finally {
+      _localReading = false;
+    }
+  }
+
+  ManagedCatalog? _manager;
+  Future<ManagedCatalog> openManager({bool reload = false}) async {
+    if (!reload && _manager != null) return _manager!;
+    final items = await sources();
+    final previous =
+        items.where((s) => s.managed).firstOrNull ??
+        items.where((s) => s.isAaalice).firstOrNull;
+    final id = previous?.id ?? ocKey('plana:local-oc');
+    return _update(id, () async {
+      if (!reload && _manager != null) return _manager!;
+      final store = await ManagedCatalog.open(
+        _file(id, 'source.json'),
+        id,
+        hive: previous?.isAaalice == true
+            ? File.fromUri(previous!.location)
+            : null,
+      );
+      if (!_closed) _changes.add(null);
+      return _manager = store;
+    });
+  }
+
+  Future<void> saveManager(ManagedCatalog store) => _update(store.id, () async {
+    await store.save();
+    if (!_closed) _changes.add(null);
+  });
 
   Future<void> refreshDue() async {
     final hour = _hour(now());
@@ -269,10 +348,14 @@ class OcRepository {
         final file = File(p.join(entity.path, 'source.json'));
         if (!await file.exists()) continue;
         try {
-          final source = OcSource.fromJson(
-            jsonDecode(await file.readAsString()) as OcJson,
-          );
-          if (p.basename(entity.path) == source.id) {
+          final id = p.basename(entity.path);
+          // A refresh immediately after opening the managed catalog can overlap
+          // its favorites migration. Windows cannot replace an open snapshot.
+          final contents = id == _manager?.id
+              ? await _update(id, file.readAsString)
+              : await file.readAsString();
+          final source = OcSource.fromJson(jsonDecode(contents) as OcJson);
+          if (id == source.id) {
             if (source.guest && !_checkedHour.containsKey(source.id)) {
               _checkedHour[source.id] = _hour(await file.lastModified());
             }
@@ -334,6 +417,7 @@ class OcRepository {
       try {
         final record = jsonDecode(await snapshot.readAsString()) as OcJson;
         previous = OcSource.fromJson(record);
+        if (previous.managed) return previous;
         oldCatalog = record['catalog'];
       } on FormatException {
         // A fresh import can repair an older or damaged index.
@@ -347,12 +431,17 @@ class OcRepository {
     if (location.isScheme('file')) {
       trace.enter(_OcStage.readFile);
       final file = File.fromUri(location);
-      if (await file.length() > 24 << 20) {
-        throw const OcAccessError._('JSON 文件过大', 'sizeLimit');
+      if (location.path.toLowerCase().endsWith('.hive')) {
+        raw = aaaliceOcCatalog(await file.readAsBytes());
+      } else {
+        if (await file.length() > 24 << 20) {
+          throw const OcAccessError('JSON 文件过大');
+        }
+        raw = jsonDecode(
+          (await file.readAsString()).replaceFirst('\uFEFF', ''),
+        );
       }
-      final text = await file.readAsString();
       trace.enter(_OcStage.parseCatalog);
-      raw = jsonDecode(text.replaceFirst('\uFEFF', ''));
       catalog = OcCatalog.parse(raw);
     } else {
       trace.enter(_OcStage.address);
@@ -464,6 +553,7 @@ class OcRepository {
     await deleteSecret(source.id);
     if (source.guest) await deleteSecret('session_${source.id}');
     _checkedHour.remove(source.id);
+    _localStamps.remove(source.id);
     final dir = _file(source.id, 'source.json').parent;
     if (await dir.exists()) await dir.delete(recursive: true);
     if (!_changes.isClosed) _changes.add(null);
@@ -539,7 +629,12 @@ class OcRepository {
         images: withImages ? f.images : const [],
       ));
     }
-    final entries = groupOcForms(source.id, character, details);
+    final entries = groupOcForms(
+      source.id,
+      character,
+      details,
+      keepFormIds: source.isAaalice || source.managed,
+    );
     if (!withImages) return entries;
     final resolved = <TagEntry>[];
     for (final entry in entries) {
@@ -670,6 +765,38 @@ final ocSourcesProvider = FutureProvider<List<OcSource>>((ref) async {
   return sources;
 });
 
+const characterScopeKey = 'characterLibraryScope';
+const allExternalLibraries = 'all-external';
+
+extension CharacterLibraryScopes on List<OcSource> {
+  String scopeAt(int index) => switch (index) {
+    0 => 'mine',
+    1 => 'public',
+    _ when index == length + 2 => allExternalLibraries,
+    _ => this[index - 2].id,
+  };
+
+  List<OcSource> sourcesFor(String? scope) => scope == allExternalLibraries
+      ? this
+      : where((s) => s.id == scope).toList();
+}
+
+/// The character browser and all Create pickers follow the same source.
+final characterLibraryScopeProvider = Provider<String>((ref) {
+  final saved = ref.watch(
+    uiPrefsProvider.select((p) => p.lastPages[characterScopeKey]),
+  );
+  final sources = ref.watch(ocSourcesProvider).value ?? const <OcSource>[];
+  if (saved == 'mine' ||
+      (saved == 'public' && ref.watch(extendedAccessProvider)) ||
+      (saved == allExternalLibraries && sources.isNotEmpty) ||
+      sources.any((s) => s.id == saved)) {
+    return saved!;
+  }
+  return sources.where((s) => s.isAaalice || s.managed).firstOrNull?.id ??
+      'mine';
+});
+
 final ocFavoritesProvider = NotifierProvider<OcFavorites, Set<String>>(
   OcFavorites.new,
 );
@@ -692,6 +819,13 @@ class OcFavorites extends Notifier<Set<String>> {
   Future<void> toggle(String id) {
     final next = {...state};
     if (!next.remove(id)) next.add(id);
+    return _persist(next);
+  }
+
+  Future<void> include(Set<String> imported) => state.containsAll(imported)
+      ? Future.value()
+      : _persist({...state, ...imported});
+  Future<void> _persist(Set<String> next) {
     state = next;
     final file = ref.read(ocRepositoryProvider).favoritesFile;
     final write = _writes.then(

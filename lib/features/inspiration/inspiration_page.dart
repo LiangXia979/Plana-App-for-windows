@@ -111,11 +111,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   final _categoryScroll = ScrollController();
   final _scopeScroll = ScrollController();
   List<OcSource> _sources = const [];
-  static const _allExternal = 'all-external';
-  String? _sourceId, _lastRemote;
-  List<OcSource> get _activeSources => _sourceId == _allExternal
-      ? _sources
-      : _sources.where((s) => s.id == _sourceId).toList();
+  String? _characterScope, _lastRemote;
+  List<OcSource> get _activeSources => _sources.sourcesFor(_characterScope);
   bool get _publicAvailable =>
       _def.hasPublic && ref.read(extendedAccessProvider);
   bool get _isExternal => _activeSources.isNotEmpty;
@@ -127,7 +124,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         }.toList()..sort())
       : lib.knownTags(_cat);
   int get _remoteIndex {
-    if (_lastRemote == _allExternal && _sources.isNotEmpty) {
+    if (_lastRemote == allExternalLibraries && _sources.isNotEmpty) {
       return _sources.length + 2;
     }
     final index = _sources.indexWhere((s) => s.id == _lastRemote);
@@ -159,19 +156,14 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   void _chooseScope(int index) {
     if (index == 1 && !_publicAvailable) return;
-    final id = index < 2
-        ? null
-        : index == _sources.length + 2
-        ? _allExternal
-        : _sources[index - 2].id;
-    setState(() {
-      if (_sourceId != id || (index < 2 && _tabIndex != index)) {
-        _authorFilter = null;
-      }
-      _sourceId = id;
-      if (index > 0) _lastRemote = id;
-    });
-    if (index < 2) _tab.animateTo(index);
+    if (_characterScope != null) {
+      ref
+          .read(uiPrefsProvider.notifier)
+          .setLastPage(characterScopeKey, _sources.scopeAt(index));
+    } else {
+      setState(() => _authorFilter = null);
+      _tab.animateTo(index);
+    }
   }
 
   List<OcBrowseItem> _externalItems(TagLibraryState lib) =>
@@ -188,13 +180,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         blocks: _externalBlocks,
       );
   Widget _external(TagLibraryState lib) => ExternalOcBrowser(
-    key: ValueKey(_sourceId),
+    key: ValueKey(_characterScope),
     items: _externalItems(lib),
     tagOverrides: lib.externalTags,
     sources: _activeSources,
     query: _search,
     author: _authorFilter,
-    scope: _sourceId == _allExternal
+    scope: _characterScope == allExternalLibraries
         ? context.l10n.allExternalLibraries
         : _activeSources.first.label,
     sort: _sortMode,
@@ -258,7 +250,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   /// 批量操作进行中(禁重入)。
   bool _busy = false;
 
-  int _tabIndex = 0;
+  int _animatedTab = 0;
+  int get _tabIndex => _characterScope == null
+      ? _animatedTab
+      : _characterScope == 'public'
+      ? 1
+      : 0;
 
   @override
   void initState() {
@@ -266,7 +263,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     // 只在整数位变化时 setState(筛选行随 scope 显隐)。
     _tab.animation!.addListener(() {
       final i = _tab.animation!.value.round();
-      if (i != _tabIndex && mounted) setState(() => _tabIndex = i);
+      if (i != _animatedTab && mounted) setState(() => _animatedTab = i);
     });
   }
 
@@ -321,7 +318,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     // 挂上控制器时从新分类的账上落位(见 [MemoScrollController])。
     setState(() {
       _cat = c;
-      _sourceId = null;
+      _characterScope = null;
       _lastRemote = null;
       _search = '';
       _searchController.clear();
@@ -534,6 +531,10 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   Future<void> _afterConfirm(List<TagEntry> used, String message) async {
     // 写进的是此刻的当前画布,提示条里的「套用」也按它回写
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
+    if (_cat == TagCategory.artist &&
+        !ref.read(generateProvider.notifier).fixedStyleSubject) {
+      applyStylePromptPreset(ref, used);
+    }
     final libraryIds = [
       for (final e in used)
         if (!e.id.startsWith('ext:')) e.id,
@@ -603,7 +604,14 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   ]) async {
     final entries = external ?? _resolveSelected(lib);
     if (entries.isEmpty) return;
-    ref.read(generateProvider.notifier).addEntrySections(entries);
+    final gen = ref.read(generateProvider.notifier);
+    if (_cat == TagCategory.artist && gen.fixedStyleSubject) {
+      final style = entries.last;
+      gen.addEntrySections([style]);
+      await _afterConfirm([style], '已应用画风「${style.name}」');
+      return;
+    }
+    gen.addEntrySections(entries);
     await _afterConfirm(entries, '已加入 ${entries.length} 个提示词分区');
   }
 
@@ -642,9 +650,17 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         _selected.clear();
       }
     });
-    _sources = _cat == TagCategory.character && ref.watch(desktopModeProvider)
+    final shared =
+        _cat == TagCategory.character && ref.watch(desktopModeProvider);
+    _sources = shared
         ? ref.watch(ocSourcesProvider).value ?? const []
         : const [];
+    final scope = shared ? ref.watch(characterLibraryScopeProvider) : null;
+    if (scope != _characterScope) {
+      _authorFilter = null;
+      _characterScope = scope;
+      if (scope != 'mine') _lastRemote = scope;
+    }
     _externalBlocks = _sources.isEmpty ? const {} : ref.watch(ocBlocksProvider);
     _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
     if (ref.watch(desktopModeProvider) && !widget.embedded) {
@@ -686,6 +702,18 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       child: ExcludeFocus(excluding: !on, child: child),
     ),
   );
+
+  Widget _libraryTabs(TagLibraryState lib) {
+    if (_characterScope != null) {
+      return _characterScope == 'public' ? _publicTab(lib) : _mineTab(lib);
+    }
+    if (!_publicAvailable) return _mineTab(lib);
+    return TabBarView(
+      controller: _tab,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [_mineTab(lib), _publicTab(lib)],
+    );
+  }
 
   Widget _tagBody(ColorScheme scheme, TagLibraryState lib, TagCategoryDef def) {
     return Column(
@@ -814,15 +842,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           // (与场景/其他分类行为一致),scope 切换走分段控件点按。
           child: _isExternal
               ? _external(lib)
-              : pinchLayer(
-                  child: _publicAvailable
-                      ? TabBarView(
-                          controller: _tab,
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [_mineTab(lib), _publicTab(lib)],
-                        )
-                      : _mineTab(lib),
-                ),
+              : pinchLayer(child: _libraryTabs(lib)),
         ),
       ],
     );
@@ -1203,7 +1223,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                                 label: item.label,
                                 icon: Icons.collections_bookmark_outlined,
                                 index: i + 2,
-                                selected: _sourceId == item.id,
+                                selected: _characterScope == item.id,
                               ),
                             ),
                         ],
@@ -1254,17 +1274,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: _filterChips(lib),
                   ),
-                Expanded(
-                  child: external
-                      ? _external(lib)
-                      : _publicAvailable
-                      ? TabBarView(
-                          controller: _tab,
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [_mineTab(lib), _publicTab(lib)],
-                        )
-                      : _mineTab(lib),
-                ),
+                Expanded(child: external ? _external(lib) : _libraryTabs(lib)),
               ],
             ),
       bottomNavigationBar: _codex || external || _sel.isEmpty
@@ -1854,8 +1864,29 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       for (final e in list)
         if (e.origin == TagOrigin.favorited && e.isFavorite) e,
     ];
+    final styles = <PersonalStyleGroup, List<TagEntry>>{};
+    if (_cat == TagCategory.artist) {
+      for (final entry in mine) {
+        (styles[PersonalStyleGroup.of(entry)] ??= []).add(entry);
+      }
+    }
     final groups = <_Group>[
-      if (mine.isNotEmpty)
+      if (_cat == TagCategory.artist) ...[
+        for (final group in PersonalStyleGroup.values)
+          if (styles[group] case final items?)
+            (
+              header: _sectionHeader(
+                switch (group) {
+                  PersonalStyleGroup.artist => Icons.brush_outlined,
+                  PersonalStyleGroup.mixed => Icons.layers_outlined,
+                  PersonalStyleGroup.legacy => Icons.history,
+                },
+                group.label,
+                items.length,
+              ),
+              items: items,
+            ),
+      ] else if (mine.isNotEmpty)
         (
           header: _sectionHeader(
             Icons.favorite,

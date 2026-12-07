@@ -167,6 +167,31 @@ void main() {
   }
 
   testWidgets(
+    'compact saved size layout is optional and remembers its appearance switch',
+    (tester) async {
+      await mountAppearance(tester);
+      final toggle = key('appearance-compact-size-presets');
+      await revealFromTop(tester, toggle);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(key('appearance-collapse-prompts')).dy,
+        lessThan(tester.getTopLeft(toggle).dy),
+      );
+      expect(
+        tester.getTopLeft(key('appearance-quick-inspiration')).dy,
+        greaterThan(tester.getTopLeft(toggle).dy),
+      );
+      expect(container.read(themeSettingsProvider).compactSizePresets, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect((await reloadTheme(tester)).compactSizePresets, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect((await reloadTheme(tester)).compactSizePresets, isFalse);
+    },
+  );
+
+  testWidgets(
     'font setting updates the app, keeps drafts and survives reload',
     (tester) async {
       await mount(tester);

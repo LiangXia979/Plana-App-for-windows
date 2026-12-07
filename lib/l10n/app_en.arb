@@ -127,6 +127,8 @@
   "navBarUi": "Navigation bar",
   "hideAiTopHint": "Turn off to hide AI Assistant from the top navigation.",
   "collapsePromptOption": "Collapsible prompt cards",
+  "compactSizePresets": "Compact size presets",
+  "compactSizePresetsHint": "Use two columns of compact cards in Choose Aspect Ratio → Mine. Turn off for the classic three-column layout.",
   "collapsePromptOptionHint": "Allow the main, section and character prompt cards to collapse.",
   "compactRolesHint": "Hide portraits and show names, positions and prompts.",
   "botUnauthorizedUi": "Not authorized",
@@ -441,6 +443,24 @@
   "planNotesEmpty": "Workspace type and plan not labeled",
   "planLocalNotes": "Local label · {notes}",
   "planLocalNotesHint": "Enter the workspace type and plan shown in ChatGPT. These labels are saved on this device.",
+  "planQuotaLink": "Link Codex usage",
+  "planQuotaConfirm": "Link this Codex workspace to “{name}” in Plana?",
+  "planQuotaUnlink": "Unlink Codex usage",
+  "planQuotaWeekly": "Weekly",
+  "planQuotaBalance": "Current plan balance",
+  "planQuotaRefresh": "Refresh usage",
+  "planQuotaFiveHours": "5-hour",
+  "planQuotaRemaining": "{window}: {percent} left",
+  "planQuotaResetsIn": "resets in {duration}",
+  "planQuotaDaysHours": "{days}d {hours}h",
+  "planQuotaHoursMinutes": "{hours}h {minutes}m",
+  "planQuotaResetPending": "Awaiting updated quota",
+  "planQuotaNotInstalled": "Codex wasn’t found on this device",
+  "planQuotaSignedOut": "Sign in to ChatGPT in Codex on this device",
+  "planQuotaUnverified": "Codex didn’t return a verifiable workspace ID",
+  "planQuotaWrongWorkspace": "The Codex account or workspace doesn’t match",
+  "planQuotaUnavailable": "Codex usage is currently unavailable",
+  "planQuotaOpenWeb": "View Codex usage online",
   "catalogUnknown": "Unclassified · select to assign this use",
   "catalogAssigned": "Manually assigned",
   "catalogRemote": "Provider metadata",
@@ -661,7 +681,7 @@
   "externalOcLibraries": "External libraries",
   "externalOcImportHint": "Add a character library from a URL or a local JSON file",
   "externalOcUrl": "Library URL",
-  "externalOcFile": "Local JSON file",
+  "externalOcFile": "Local library (JSON / Aaalice)",
   "externalOcName": "Display name (optional)",
   "externalOcPassword": "Visitor password (if required)",
   "externalOcConnect": "Connect",
@@ -2265,7 +2285,7 @@
   "desktopExportedFiles": "Exported files",
   "desktopAuthorized": "Authorized",
   "desktopImageSettingsReloaded": "Image settings reloaded",
-  "desktopNewImagesAreSavedToTheGalleryYou": "New images are saved to the gallery you are viewing.",
+  "desktopNewImagesAreSavedToTheGalleryYou": "New works join the selected gallery. Files are organized by creation date in the works folder.",
   "desktopOpenOutputFolder": "Open output folder",
   "desktopExtensions": "Extensions",
   "desktopBatchProcessing": "Batch processing",
@@ -2990,11 +3010,29 @@
   "codexWideHistory": "View history",
   "codexWideHideHistory": "Close history",
   "rulesDropUnsupported": "Choose a YAML or JSON rule preset for import ({file}).",
-  "@rulesDropUnsupported": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnsupported": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "rulesDropUnreadable": "Could not read {file}.",
-  "@rulesDropUnreadable": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnreadable": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "metadataRemoveBatchImage": "Remove {name} from this batch",
-  "@metadataRemoveBatchImage": {"placeholders": {"name": {"type": "String"}}},
+  "@metadataRemoveBatchImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "proxyExpandDetails": "Expand proxy details",
   "proxyCollapseDetails": "Collapse proxy details",
   "modelPresetMemory": "Selections are saved per model",
@@ -3026,12 +3064,30 @@
   "promptPresetSelectJson": "Choose a JSON preset file",
   "promptPresetFileTooLarge": "Each preset file must be 5 MB or smaller",
   "promptPresetsImported": "Imported {count, plural, =1{1 preset} other{{count} presets}}. Matching IDs were updated.",
-  "@promptPresetsImported": {"placeholders": {"count": {"type": "int"}}},
+  "@promptPresetsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "promptPresetSaveFailed": "Could not save the presets. Check available space and file permissions, then try again.",
   "emptyTemporaryPrompt": "{side} prompt is empty. Type here to add tags.",
-  "@emptyTemporaryPrompt": {"placeholders": {"side": {"type": "String"}}},
+  "@emptyTemporaryPrompt": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
   "releaseToAction": "Drop to {action}",
-  "@releaseToAction": {"placeholders": {"action": {"type": "String"}}},
+  "@releaseToAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "codexWideRelated": "{category} · {count} matching entries",
   "@codexWideRelated": {
     "placeholders": {
@@ -3666,5 +3722,26 @@
   "galleryZipIncomplete": "The ZIP for “{name}” is incomplete. Temporary images have been kept.",
   "galleryZipSelection": "Selected",
   "createPngConvertFailed": "The image could not be converted to PNG.",
-  "createUpscaleMinimum": "Upscaling requires an image at least 16 × 16 pixels."
+  "createUpscaleMinimum": "Upscaling requires an image at least 16 × 16 pixels.",
+  "presetFurryFocus": "Furry focus",
+  "worksDirectory": "Works folder",
+  "customPresets": "Custom presets",
+  "officialMediumNegativePosition": "Medium uses Heavy and ignores your negative prompt",
+  "presetHumanFocus": "Human focus",
+  "myLegacyArtistStrings": "Legacy artist strings",
+  "officialPositivePreset": "Official positive preset",
+  "autoSaveToWorksFolderHint": "When on, new images are saved to the selected gallery and shown in the filmstrip. When off, the filmstrip shows history. Select Save to keep a work.",
+  "officialPositivePosition": "End of the base prompt, before Text: or a | separator",
+  "combinedPresetActive": "Combined preset active",
+  "myArtistStrings": "Artist strings",
+  "officialNegativePreset": "Official negative preset",
+  "generationHistoryLimit": "Generation history limit",
+  "myMixedStyles": "Mixed styles",
+  "appDataAndCacheHint": "Includes Plana app data and cache.",
+  "fixedStyleSubjectHint": "Replace the style and its linked preset together. AI writes to the subject and character fields.",
+  "generationHistory": "History",
+  "officialNegativePosition": "Before your negative prompt",
+  "autoSaveToWorksFolder": "Auto-save to gallery",
+  "fixedStyleSubject": "Fixed style and subject",
+  "generationHistoryLimitHint": "The oldest history images are removed when this limit is exceeded. Saved gallery works are kept."
 }

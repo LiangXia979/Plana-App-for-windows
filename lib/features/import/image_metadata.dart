@@ -67,6 +67,32 @@ class VibeMeta {
   final bool needsLocalMatch;
 }
 
+/// metadata sampler API id → 本机展示名(对齐 models.dart `samplers`)。
+const metadataSamplers = <String, String>{
+  'k_euler_ancestral': 'Euler Ancestral',
+  'k_euler': 'Euler',
+  'k_dpmpp_2s_ancestral': 'DPM++ 2S A',
+  'k_dpmpp_2m_sde': 'DPM++ 2M SDE',
+  'k_dpmpp_2m': 'DPM++ 2M',
+  'k_dpmpp_sde': 'DPM++ SDE',
+};
+
+/// 来源名 → 本机模型展示名(v3 无对应,返回 null 保持当前不变;对齐 web 移动端)。
+/// V5 那档不能按字面找 Curated —— 它的 source 串里根本不写档次,判据见
+/// [naiSourceIsV5Full]。
+String? naiModelFromMetadata(String source) {
+  final s = source.toLowerCase();
+  if (s.contains('v5')) {
+    if (naiSourceIsV5Full(source)) return 'NAI 5.0 Full';
+    return s.contains('curated') ? 'NAI 5.0 Curated' : null;
+  }
+  if (s.contains('v4.5 curated')) return 'NAI 4.5 Curated';
+  if (s.contains('v4.5')) return 'NAI 4.5 Full';
+  if (s.contains('v4 curated')) return 'NAI 4.0 Curated';
+  if (s.contains('v4')) return 'NAI 4.0 Full';
+  return null;
+}
+
 /// 元数据里的一个角色提示词(含可选坐标与角色负向)。
 class CharacterMeta {
   const CharacterMeta({

@@ -3,7 +3,6 @@ import 'dart:async';
 import '../../core/platform/diagnostic_operation.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/platform/generation_trace.dart';
-import '../desktop/desktop_library_state.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -227,6 +226,8 @@ class GenNoticeNotifier extends Notifier<String?> {
 
 /// 一条任务的运行时句柄(不进 UI 状态:中止令牌和 Key 槽位对渲染没意义)。
 class _JobRun {
+  void Function(Uint8List)? thumbnail;
+  void Function(List<String>)? onStored;
   CanvasOrigin? origin;
   _JobRun(this.abort, this.presets);
 
@@ -469,8 +470,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     run.abort.abort();
   }
 
-  /// 图库 NAI 超分:和出图一样挂任务卡、接管画布(源图作预览,只有阶段文案),
-  /// 池空时切到图库。成图入库;失败同出图。取消:等位时直接撤;请求已发出则丢弃结果。
+  /// NAI 超分在当前页面提交。任务卡以原图作预览，完成后保存到提交时选中的图库。
   Future<void> upscale({
     required Uint8List source,
     required int width,
@@ -495,7 +495,6 @@ class GenerationNotifier extends Notifier<GenPool> {
       preview: source,
       note: l10nNow.preparingEllipsis,
     );
-    final firstOfBatch = state.jobs.isEmpty;
     final abort = GenAbort();
     _upscales[job.id] = abort;
     _focusRevision++;
@@ -504,9 +503,6 @@ class GenerationNotifier extends Notifier<GenPool> {
       selectedId: job.id,
       clearError: true,
     );
-    if (firstOfBatch && !_inFlow) {
-      ref.read(shellIndexProvider.notifier).select(kTabGallery);
-    }
     final diagnostic = DiagnosticOperation(DiagnosticKind.upscale)
       ..start(DiagnosticPhase.prepare);
     try {
@@ -525,6 +521,7 @@ class GenerationNotifier extends Notifier<GenPool> {
       await ref
           .read(galleryProvider.notifier)
           .addResultToGallery(
+            generated: true,
             target: galleryTarget,
             canSelect: canSelect,
             bytes: r.png,
@@ -612,15 +609,49 @@ class GenerationNotifier extends Notifier<GenPool> {
     () => _generate(
       galleryTarget: galleryTarget,
       using: using,
+      onThumbnail: null,
       stay: stay,
       onJob: onJob,
       origin: origin,
     ),
   );
 
+  Future<GenOutcome> generateForCodex({
+    required GenerateState using,
+    required void Function(String) onJob,
+    required void Function(List<String>) onStored,
+  }) => GenerationTrace.run(
+    () => _generate(
+      galleryTarget: null,
+      using: using,
+      stay: true,
+      onThumbnail: null,
+      onJob: onJob,
+      onStored: onStored,
+      origin: currentCanvasOrigin(),
+    ),
+  );
+
+  Future<GenOutcome> generateThumbnail({
+    required GenerateState using,
+    required void Function(String) onJob,
+    required void Function(Uint8List) onThumbnail,
+  }) => GenerationTrace.run(
+    () => _generate(
+      using: using,
+      onThumbnail: onThumbnail,
+      onJob: onJob,
+      stay: true,
+      galleryTarget: null,
+      origin: null,
+    ),
+  );
+
   Future<GenOutcome> _generate({
     required GallerySaveTarget? galleryTarget,
     required GenerateState? using,
+    required void Function(Uint8List)? onThumbnail,
+    void Function(List<String>)? onStored,
     required bool stay,
     required void Function(String jobId)? onJob,
     required CanvasOrigin? origin,
@@ -672,13 +703,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         ? paste
         : null;
     final job = GenJob(
-      galleryTarget:
-          galleryTarget ??
-          (ref.read(desktopModeProvider) &&
-                  ref.read(gallerySaveTargetProvider).canvasId == null &&
-                  ref.read(desktopLibraryProvider).automatic
-              ? ref.read(desktopLibraryProvider).capture(DateTime.now())
-              : ref.read(gallerySaveTargetProvider)),
+      galleryTarget: galleryTarget ?? ref.read(gallerySaveTargetProvider),
       id: 'job${_seq++}',
       kind: s.inpaint != null ? GenJobKind.inpaint : GenJobKind.normal,
       stage: GenJobStage.waiting,
@@ -702,12 +727,16 @@ class GenerationNotifier extends Notifier<GenPool> {
             ),
     );
     final run = _JobRun(GenAbort(), ref.read(promptPresetsProvider.future))
+      ..onStored = onStored
+      ..thumbnail = onThumbnail
       ..origin = origin ?? (using == null ? currentCanvasOrigin() : null);
-    _focusRevision++;
+    if (onThumbnail == null) _focusRevision++;
     _runs[job.id] = run;
     state = state.copyWith(
       jobs: [...state.jobs, job],
-      selectedId: job.id, // 新提交的这条接管画布(与并行前「点了就看着它」一致)
+      selectedId: onThumbnail == null
+          ? job.id
+          : state.selectedId, // 新提交的这条接管画布(与并行前「点了就看着它」一致)
       clearError: true,
     );
     onJob?.call(job.id);
@@ -1619,6 +1648,12 @@ class GenerationNotifier extends Notifier<GenPool> {
       'bytes': batch.fold<int>(0, (n, image) => n + image.length),
     });
     if (batch.isEmpty) return;
+    final thumbnail = _runs[jobId]?.thumbnail;
+    if (thumbnail != null) {
+      thumbnail(batch.first);
+      _remove(jobId);
+      return;
+    }
     if (s.inpaint != null) await _expectSendSize(s, batch.first);
     // 画布正跟着这条 → 出图后把画布交给成图;跟着别的(或在看历史)→ 只前插、
     // **不夺焦点**。并行之后这条最要紧:后台某一张出完就把你正看着的画面换掉,
@@ -1671,6 +1706,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         'saved': savedIds.length,
         'expected': batch.length,
       });
+      if (savedIds.isNotEmpty) _runs[jobId]?.onStored?.call(savedIds);
       if (origin != null &&
           savedIds.isNotEmpty &&
           galleryTarget.canvasId == null) {
@@ -1788,6 +1824,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     final r = await ref
         .read(galleryProvider.notifier)
         .addResultToGallery(
+          generated: true,
           target: galleryTarget,
           canSelect: canSelect,
           notify: batchIndex <= 0,

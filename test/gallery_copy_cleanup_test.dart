@@ -213,8 +213,11 @@ void main() {
       await Directory(png.path).create(); // Portable locked-file surrogate.
       expect(await gallery.deleteResultsVerified([original.id]), isEmpty);
       expect(c.read(galleryProvider).results.single.id, original.id);
-      expect(await stores.gallery.readImage(original.id), bytes);
-      expect(await File(png.path.replaceAll('.png', '.json')).exists(), isTrue);
+      expect(await stores.gallery.readImage(original.id), isNull);
+      expect(
+        await File(png.path.replaceAll('.png', '.json')).exists(),
+        isFalse,
+      );
       await Directory(png.path).delete();
       await png.writeAsBytes(bytes);
       expect(await gallery.deleteResultsVerified([original.id]), {original.id});
@@ -224,10 +227,7 @@ void main() {
         isFalse,
       );
       expect(c.read(galleryProvider).results, isEmpty);
-      await expectLater(
-        stores.desktopOutput.save(original, albumId: source),
-        throwsStateError,
-      );
+      await expectLater(stores.desktopOutput.save(original), throwsStateError);
     },
   );
 
@@ -235,11 +235,12 @@ void main() {
     'copy failure rolls back new files and records, keeps source and selected image',
     () async {
       final targetFolder = stores.desktopOutput.folderFor(
-        target,
-        DateTime.now(),
+        DateTime.fromMillisecondsSinceEpoch(original.createdAt),
       );
-      await targetFolder.parent.create(recursive: true);
-      await File(targetFolder.path).writeAsString('block directory');
+      final parked = await targetFolder.rename('${targetFolder.path}.hold');
+      final blocker = await File(
+        targetFolder.path,
+      ).writeAsString('block directory');
       await expectLater(
         albums.transfer(
           {original.id},
@@ -249,6 +250,8 @@ void main() {
         ),
         throwsA(isA<FileSystemException>()),
       );
+      await blocker.delete();
+      await parked.rename(targetFolder.path);
       expect(c.read(galleryProvider).results.single.id, original.id);
       expect(c.read(galleryProvider).selectedId, original.id);
       expect(await stores.gallery.readImage(original.id), original.bytes);

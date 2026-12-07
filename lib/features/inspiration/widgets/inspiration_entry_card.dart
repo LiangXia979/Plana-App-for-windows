@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/net/remote_image.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/desktop_popover.dart';
 import '../../../l10n/l10n.dart';
 import '../../desktop/library_controls.dart';
 import '../../generate/widgets/reference_image_preview.dart';
@@ -66,6 +67,7 @@ class _InspirationPromptDialogState extends State<InspirationPromptDialog> {
     final images = widget.browseImages ? entry.previews : const <String>[];
     final url = images.isEmpty ? widget.previewOf(entry) : images[imageIndex];
     final preview = TagCardPreview(
+      localRevision: entry.createdAt,
       url: url,
       name: entry.name,
       mosaic: masked,
@@ -90,7 +92,7 @@ class _InspirationPromptDialogState extends State<InspirationPromptDialog> {
                           url,
                           version: RemoteImageStore.versionOf(url),
                         )
-                      : FileImage(File(url)),
+                      : RevisedFileImage(File(url), entry.createdAt),
                 ),
                 child: preview,
               ),
@@ -349,12 +351,9 @@ Future<void> showInspirationCardMenu(
       ],
     ),
   );
-  final overlay =
-      Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-  final point = overlay.globalToLocal(position);
-  final chosen = await showMenu<InspirationEntryAction>(
-    context: context,
-    position: RelativeRect.fromSize(point & Size.zero, overlay.size),
+  final chosen = await showDesktopPointerMenu<InspirationEntryAction>(
+    context,
+    position,
     items: [
       if (onMenu != null) ...[
         item(Icons.edit_outlined, l.edit, action: InspirationEntryAction.edit),

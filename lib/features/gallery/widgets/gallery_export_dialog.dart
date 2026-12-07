@@ -71,12 +71,13 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
   }
 
   List<ResultImage> _scopeImages() {
+    if (widget.selected.firstOrNull?.isHistoryEntry == true) return ref.read(generationHistoryViewProvider).results;
     final albums = ref.read(albumsProvider);
     final id = widget.albumId;
     if (!isFixedGallery(id) && !albums.exists(id)) {
       throw StateError(context.l10n.albumDeleted);
     }
-    return albums.imagesIn(id, ref.read(galleryProvider).results);
+    return albums.imagesIn(id, ref.read(libraryImagesProvider));
   }
 
   String _operation(AppLocalizations l, GalleryExportCleanup mode) =>

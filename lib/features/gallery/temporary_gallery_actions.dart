@@ -290,10 +290,7 @@ class _TemporaryFilmActionsState extends ConsumerState<TemporaryFilmActions> {
                   if (choice == null || !mounted) return;
                   await ref
                       .read(galleryProvider.notifier)
-                      .retainTemporary(
-                        image.id,
-                        destination: choice.capture(DateTime.now()),
-                      );
+                      .retainTemporary(image.id, destination: choice.target);
                   if (context.mounted) {
                     hintSnack(context, context.l10n.temporaryFiled);
                   }

@@ -14,12 +14,9 @@ class GalleryOutputFolderNotifier extends Notifier<bool> {
   @override
   bool build() => false;
 
-  Future<void> open({String? albumId}) async {
+  Future<void> open() async {
     if (state) return;
-    final directory = ref
-        .read(appStoresProvider)
-        .desktopOutput
-        .browseFolder(albumId);
+    final root = ref.read(appStoresProvider).desktopOutput.root;
     final launcher = ref.read(desktopDirectoryLauncherProvider);
     var current = true;
     state = true;
@@ -27,7 +24,7 @@ class GalleryOutputFolderNotifier extends Notifier<bool> {
       // Legacy migration already runs as boot maintenance. Opening the folder
       // must not wait for a whole archive, pending save, or offline old path.
       await launcher
-          .open(directory, isCurrent: () => current && ref.mounted)
+          .open(root, isCurrent: () => current && ref.mounted)
           .timeout(const Duration(seconds: 10));
     } finally {
       // A timed-out filesystem preparation must not launch a late window.

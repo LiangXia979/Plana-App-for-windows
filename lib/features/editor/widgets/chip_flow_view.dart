@@ -196,6 +196,50 @@ class ChipFlowViewState extends State<ChipFlowView>
     with TickerProviderStateMixin {
   double get _primaryFontSize => widget.fontSize * widget.primaryFontScale;
 
+  late TextEditingValue _lastInputValue;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastInputValue = widget.input.value;
+    widget.input.addListener(_onInputValue);
+  }
+
+  @override
+  void didUpdateWidget(ChipFlowView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.input != widget.input) {
+      oldWidget.input.removeListener(_onInputValue);
+      _lastInputValue = widget.input.value;
+      widget.input.addListener(_onInputValue);
+    }
+  }
+
+  void _onInputValue() {
+    final input = widget.input;
+    final value = input.value;
+    final previous = _lastInputValue;
+    _lastInputValue = value;
+    // TextField.onChanged skips a commit that only clears the IME range.
+    // Finish any deferred comma after EditableText completes its batch edit.
+    if (previous.composing.isCollapsed ||
+        !value.composing.isCollapsed ||
+        previous.text != value.text ||
+        !value.text.contains(RegExp(r'[,，\n]'))) {
+      return;
+    }
+    scheduleMicrotask(() {
+      if (mounted &&
+          widget.showInput &&
+          widget.input == input &&
+          widget.inputFocus.hasFocus &&
+          input.value.composing.isCollapsed &&
+          input.text == value.text) {
+        widget.onInputChanged(input.text);
+      }
+    });
+  }
+
   final GlobalKey _stackKey = GlobalKey();
   final List<GlobalKey> _chipKeys = [];
   final Map<int, GlobalKey> _bandKeys = {}; // 组首成员下标 → 组框
@@ -547,6 +591,7 @@ class ChipFlowViewState extends State<ChipFlowView>
 
   @override
   void dispose() {
+    widget.input.removeListener(_onInputValue);
     _dragScroll?.cancel();
     _stopWatchingMouse();
     _moveAnim.dispose();

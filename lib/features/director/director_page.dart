@@ -11,6 +11,7 @@ import '../../core/ui/image_drop.dart';
 import '../../core/util/image_pick.dart';
 import '../assistant/widgets/desktop_settings_dropdown.dart';
 import '../gallery/albums/album_state.dart';
+import '../gallery/gallery_state.dart';
 import '../gallery/desktop_image_save.dart';
 import '../gallery/models.dart';
 import '../gallery/result_clipboard.dart';
@@ -119,6 +120,11 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
     final store = ref.read(appStoresProvider).gallery;
     final settings = ref.read(saveSettingsProvider.future);
     try {
+      if (image.isHistoryEntry) {
+        await ref.read(galleryProvider.notifier).saveHistoryToLibrary(image.id);
+        if (mounted) hintSnack(context, '已保存到图库');
+        return;
+      }
       final directory =
           ref.read(desktopSaveDirectoryProvider) ??
           await FilePicker.platform.getDirectoryPath(dialogTitle: '保存导演工具结果');
@@ -133,7 +139,12 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
       );
       if (mounted) hintSnack(context, '已保存：${file.path}');
     } catch (error) {
-      if (mounted) hintSnack(context, l10nNow.desktopCouldNotSaveCheckFolderPermissionsAndAvailable);
+      if (mounted) {
+        hintSnack(
+          context,
+          l10nNow.desktopCouldNotSaveCheckFolderPermissionsAndAvailable,
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -143,7 +154,7 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(directorProvider);
     final access = ref.watch(directorAccessProvider);
-    final history = ref.watch(galleryViewProvider).results;
+    final history = ref.watch(generationHistoryViewProvider).results;
     final album = ref.watch(galleryBrowseAlbumProvider);
     final albumName = ref.watch(albumsProvider).name(album);
     final scheme = Theme.of(context).colorScheme;
@@ -197,12 +208,29 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
                   vertical: 7,
                 ),
                 color: scheme.surfaceContainerLow,
-                child: Text(
-                  state.options.tool.local
-                      ? '本机像素网格整理'
-                      : access.reason ?? '${access.label} · 使用当前主账户',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        state.message.isNotEmpty
+                            ? state.message
+                            : state.options.tool.local
+                            ? '本机像素网格整理'
+                            : access.reason ?? '${access.label} · 使用当前主账户',
+                        key: const ValueKey('director-status'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: state.failed
+                            ? TextStyle(color: scheme.error)
+                            : null,
+                      ),
+                    ),
+                    if (state.hasPendingSave && !state.busy)
+                      TextButton(
+                        onPressed: controller.retrySave,
+                        child: Text(l10nNow.desktopRetrySave),
+                      ),
+                  ],
                 ),
               ),
               Expanded(
@@ -217,39 +245,61 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _drop(
-                          pasteDefault: true,
-                          child: DirectorPreview(
-                            key: const ValueKey('director-source'),
-                            identity: source?.id,
-                            title: l10nNow.desktopInputImages,
-                            bytes: source?.bytes,
-                            width: source?.width,
-                            height: source?.height,
-                            subtitle: source?.name ?? '选择文件、粘贴，或将右侧历史拖到这里',
-                            empty: '添加要修改的图片',
-                            footer: source == null
-                                ? null
-                                : _sourceFooter(source, state.options),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: DirectorPreview(
-                          key: const ValueKey('director-result'),
-                          identity: preview?.id,
-                          title: l10nNow.desktopResultAndHistoryPreview,
-                          bytes: previewBytes,
-                          width: preview?.width,
-                          height: preview?.height,
-                          subtitle: preview?.operation == null
-                              ? '点击右侧历史可预览'
-                              : '${directorVariantLabel(preview!.operation!.variant)} · 来源：${preview.operation!.sourceName}',
-                          empty: preview == null ? '转换结果会显示在这里' : '正在读取图片…',
-                          footer: preview == null
-                              ? null
-                              : _resultFooter(preview, state),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: _previewRow(
+                                _drop(
+                                  pasteDefault: true,
+                                  child: DirectorPreview(
+                                    key: const ValueKey('director-source'),
+                                    identity: source?.id,
+                                    title: l10nNow.desktopInputImages,
+                                    bytes: source?.bytes,
+                                    empty: '添加要修改的图片',
+                                  ),
+                                ),
+                                DirectorPreview(
+                                  key: const ValueKey('director-result'),
+                                  identity: preview?.id,
+                                  title: l10nNow.desktopResultAndHistoryPreview,
+                                  bytes: previewBytes,
+                                  empty: preview == null
+                                      ? '转换结果会显示在这里'
+                                      : '正在读取图片…',
+                                ),
+                              ),
+                            ),
+                            // Both footers occupy the height of the taller caption/actions.
+                            IntrinsicHeight(
+                              child: _previewRow(
+                                _drop(
+                                  child: _previewFooter(
+                                    context,
+                                    source == null
+                                        ? '选择文件、粘贴，或将右侧历史拖到这里'
+                                        : '${source.width} × ${source.height} · ${source.name}',
+                                    source == null
+                                        ? null
+                                        : _sourceFooter(source, state.options),
+                                  ),
+                                ),
+                                _previewFooter(
+                                  context,
+                                  [
+                                    if (preview != null)
+                                      '${preview.width} × ${preview.height}',
+                                    preview?.operation == null
+                                        ? '点击右侧历史可预览'
+                                        : '${directorVariantLabel(preview!.operation!.variant)} · 来源：${preview.operation!.sourceName}',
+                                  ].join(' · '),
+                                  preview == null
+                                      ? null
+                                      : _resultFooter(preview, state),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -364,34 +414,6 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              state.message.isEmpty
-                                  ? _priceHint(state, access)
-                                  : state.message,
-                              key: const ValueKey('director-status'),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: state.failed
-                                    ? scheme.error
-                                    : scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          if (state.hasPendingSave && !state.busy)
-                            TextButton(
-                              onPressed: controller.retrySave,
-                              child: Text(l10nNow.desktopRetrySave),
-                            ),
                         ],
                       ),
                     ),
@@ -643,7 +665,8 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
             label: Text(l10nNow.copy),
           ),
           Tooltip(
-            message: l10nNow.desktopUsesYourGallerySaveSettingsJPGFillsTransparent,
+            message:
+                l10nNow.desktopUsesYourGallerySaveSettingsJPGFillsTransparent,
             child: TextButton.icon(
               onPressed: _saving ? null : () => _save(preview),
               icon: const Icon(Icons.download_outlined, size: 18),
@@ -674,6 +697,15 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
       tool == DirectorTool.colorize ||
       tool.local;
 
+  Widget _parameterField(String label, double width, Widget field) => SizedBox(
+    width: width,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Text(label), const SizedBox(height: 4), field],
+    ),
+  );
+
   Widget _dropdown<T>(
     String id,
     String label,
@@ -682,23 +714,16 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
     String Function(T) labelOf,
     ValueChanged<T> onChanged, {
     double width = 160,
-  }) => SizedBox(
-    width: width,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label),
-        const SizedBox(height: 4),
-        DesktopSettingsDropdown<T>(
-          id: id,
-          label: label,
-          value: value,
-          options: values,
-          labelOf: labelOf,
-          onChanged: onChanged,
-        ),
-      ],
+  }) => _parameterField(
+    label,
+    width,
+    DesktopSettingsDropdown<T>(
+      id: id,
+      label: label,
+      value: value,
+      options: values,
+      labelOf: labelOf,
+      onChanged: onChanged,
     ),
   );
 
@@ -777,7 +802,6 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
     return Wrap(
       spacing: 12,
       runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.end,
       children: [
         if (options.tool == DirectorTool.emotion)
           _dropdown(
@@ -798,20 +822,30 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
               : '$v',
           (v) => controller.options(options.copyWith(defry: v)),
         ),
-        SizedBox(
-          width: 330,
-          child: TextField(
-            controller: _prompt,
-            maxLength: 10000,
-            minLines: 1,
-            maxLines: 2,
-            decoration: InputDecoration(
-              labelText: l10nNow.desktopPromptOptional,
-              border: OutlineInputBorder(),
-              counterText: '',
-            ),
-            onChanged: (v) => controller.options(
-              ref.read(directorProvider).options.copyWith(prompt: v),
+        _parameterField(
+          l10nNow.desktopPromptOptional,
+          330,
+          Semantics(
+            label: l10nNow.desktopPromptOptional,
+            child: TextField(
+              key: const ValueKey('director-prompt'),
+              controller: _prompt,
+              maxLength: 10000,
+              minLines: 1,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                isDense: true,
+                constraints: BoxConstraints(minHeight: 44),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
+              onChanged: (v) => controller.options(
+                ref.read(directorProvider).options.copyWith(prompt: v),
+              ),
             ),
           ),
         ),
@@ -820,6 +854,59 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
   }
 }
 
+Widget _previewRow(Widget source, Widget result) => Row(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    Expanded(child: source),
+    const SizedBox(width: 8),
+    Expanded(child: result),
+  ],
+);
+
+Widget _previewBand(BuildContext context, Widget child, {bool footer = false}) {
+  final colors = Theme.of(context).colorScheme;
+  final side = BorderSide(color: colors.outlineVariant);
+  const radius = Radius.circular(12);
+  return Container(
+    decoration: BoxDecoration(
+      color: colors.surface,
+      borderRadius: footer
+          ? const BorderRadius.vertical(bottom: radius)
+          : const BorderRadius.vertical(top: radius),
+      border: Border(
+        left: side,
+        right: side,
+        top: footer ? BorderSide.none : side,
+        bottom: footer ? side : BorderSide.none,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+}
+
+Widget _previewFooter(BuildContext context, String subtitle, Widget? actions) =>
+    _previewBand(
+      context,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              subtitle,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+            if (actions != null) ...[const SizedBox(height: 4), actions],
+          ],
+        ),
+      ),
+      footer: true,
+    );
+
 /// Independent view transforms: selecting a history image resets only its pane.
 class DirectorPreview extends StatefulWidget {
   const DirectorPreview({
@@ -827,17 +914,11 @@ class DirectorPreview extends StatefulWidget {
     required this.identity,
     required this.title,
     required this.bytes,
-    required this.width,
-    required this.height,
-    required this.subtitle,
     required this.empty,
-    this.footer,
   });
   final String? identity;
-  final String title, subtitle, empty;
+  final String title, empty;
   final Uint8List? bytes;
-  final int? width, height;
-  final Widget? footer;
   @override
   State<DirectorPreview> createState() => _DirectorPreviewState();
 }
@@ -861,14 +942,9 @@ class _DirectorPreviewState extends State<DirectorPreview> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
+    return _previewBand(
+      context,
+      Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
@@ -917,22 +993,6 @@ class _DirectorPreviewState extends State<DirectorPreview> {
                     ),
                   ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-            child: Text(
-              widget.width == null
-                  ? widget.subtitle
-                  : '${widget.width} × ${widget.height} · ${widget.subtitle}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
-          if (widget.footer != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-              child: widget.footer!,
-            ),
         ],
       ),
     );

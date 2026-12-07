@@ -2,6 +2,8 @@
 /// 这段对话最终攒出多少 tag —— 那是用户回头找它的真正理由。
 library;
 
+import 'dart:ui' show SemanticsRole;
+
 import '../../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -202,6 +204,8 @@ class _AssistantHistoryPanelState extends ConsumerState<AssistantHistoryPanel> {
   }
 }
 
+enum _SessionAction { pin, rename, delete }
+
 class _DesktopSessionRow extends StatelessWidget {
   const _DesktopSessionRow({
     super.key,
@@ -219,48 +223,74 @@ class _DesktopSessionRow extends StatelessWidget {
   final VoidCallback onPin;
   final ValueChanged<String> onRename;
 
-  Future<void> _menu(BuildContext anchor) async {
-    final action = await showDesktopPopover<String>(
-      anchor,
-      width: 200,
-      maxHeight: 160,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const ValueKey('assistant-session-rename'),
-              leading: const Icon(Icons.drive_file_rename_outline, size: 20),
-              title: Text(context.l10n.rename),
-              onTap: () => Navigator.pop(context, 'rename'),
-            ),
-            ListTile(
-              key: const ValueKey('assistant-session-delete'),
-              leading: Icon(
-                Icons.delete_outline,
-                size: 20,
-                color: context.scheme.error,
-              ),
-              title: Text(
-                context.l10n.delete,
-                style: TextStyle(color: context.scheme.error),
-              ),
-              onTap: () => Navigator.pop(context, 'delete'),
-            ),
-          ],
+  Future<void> _menu(BuildContext anchor, [Offset? pointer]) async {
+    final l = anchor.l10n;
+    final items = [
+      for (final (action, label, icon) in [
+        (
+          _SessionAction.pin,
+          session.meta.pinned ? l.unpinUi : l.pinUi,
+          session.meta.pinned ? Icons.push_pin : Icons.push_pin_outlined,
         ),
-      ),
-    );
+        (_SessionAction.rename, l.rename, Icons.drive_file_rename_outline),
+        (_SessionAction.delete, l.delete, Icons.delete_outline),
+      ])
+        PopupMenuItem(
+          key: ValueKey('assistant-session-${action.name}'),
+          value: action,
+          height: 40,
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: action == _SessionAction.delete
+                    ? anchor.scheme.error
+                    : null,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  label,
+                  style: action == _SessionAction.delete
+                      ? TextStyle(color: anchor.scheme.error)
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+    final action = pointer != null
+        ? await showDesktopPointerMenu(anchor, pointer, items: items)
+        : await showDesktopPopover<_SessionAction>(
+            anchor,
+            width: 200,
+            maxHeight: 180,
+            builder: (_) => Semantics(
+              role: SemanticsRole.menu,
+              explicitChildNodes: true,
+              label: anchor.l10n.desktopConversationActions,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(mainAxisSize: MainAxisSize.min, children: items),
+              ),
+            ),
+          );
     if (!anchor.mounted) return;
-    if (action == 'delete') {
-      onDelete();
-    } else if (action == 'rename') {
-      final name = await showDialog<String>(
-        context: anchor,
-        builder: (_) => _RenameConversation(title: session.title),
-      );
-      if (name != null && anchor.mounted) onRename(name);
+    switch (action) {
+      case _SessionAction.pin:
+        onPin();
+      case _SessionAction.rename:
+        final name = await showDialog<String>(
+          context: anchor,
+          builder: (_) => _RenameConversation(title: session.title),
+        );
+        if (name != null && anchor.mounted) onRename(name);
+      case _SessionAction.delete:
+        onDelete();
+      case null:
+        break;
     }
   }
 
@@ -277,6 +307,7 @@ class _DesktopSessionRow extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onOpen,
+            onSecondaryTapDown: (event) => _menu(context, event.globalPosition),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
               child: Row(

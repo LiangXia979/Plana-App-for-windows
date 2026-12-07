@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -296,6 +297,151 @@ void main() {
   );
 
   testWidgets(
+    'leaving an endpoint protects only outstanding input, including restored service drafts',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'assistant_endpoints': jsonEncode([ep.toJson()]),
+      });
+      final c = ProviderContainer(
+        overrides: [
+          agentModelsProvider.overrideWith((_) async => const AgentModelList()),
+          assistantBotAuthorizedProvider.overrideWithValue(false),
+          planaImageChannelsProvider.overrideWith(
+            (_) async => (channels: <PlanaImageChannel>[], authorized: false),
+          ),
+          endpointDiscoveryProvider.overrideWithValue((_) async => {}),
+        ],
+      );
+      addTearDown(c.dispose);
+      tester.view.physicalSize = const Size(1300, 950);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await c.read(customEndpointsProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: const MaterialApp(home: Scaffold(body: Text('Home'))),
+        ),
+      );
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      final prompt = find.text('放弃修改?');
+      Finder input(String hint) => find
+          .byWidgetPredicate(
+            (w) => w is TextField && w.decoration?.hintText == hint,
+          )
+          .first;
+      final url = input('https://example.com/v1');
+
+      Future<void> open([String id = '']) async {
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(builder: (_) => EndpointsPage(editId: id)),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> service(String name) =>
+          tap(find.widgetWithText(ChoiceChip, name));
+      Future<void> back({bool warn = false}) async {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(prompt, warn ? findsOneWidget : findsNothing);
+        if (warn) {
+          await tap(find.text('取消'));
+          expect(find.byType(EndpointsPage), findsOneWidget);
+        } else {
+          expect(find.text('Home'), findsOneWidget);
+        }
+      }
+
+      await open();
+      await service('自定义');
+      await tap(find.text('高级设置'));
+      await back();
+      await open();
+      await service('Gemini');
+      await service('OpenAI');
+      await back();
+
+      await open();
+      await service('自定义');
+      await tester.enterText(url, 'https://relay.invalid/v1');
+      await tester.pump();
+      await back(warn: true);
+      // A width change can move the form between the sidebar and stacked layouts.
+      tester.view.physicalSize = const Size(710, 950);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(url).controller!.text,
+        'https://relay.invalid/v1',
+      );
+      tester.view.physicalSize = const Size(1300, 950);
+      await tester.pumpAndSettle();
+      await tester.enterText(url, '');
+      await back();
+
+      await open();
+      await service('DeepSeek');
+      await tap(find.text('高级设置'));
+      final headers = input('一行一条,如 X-Title: Plana');
+      await tester.enterText(headers, 'Unfinished header');
+      await service('Gemini');
+      await back(warn: true);
+      await service('DeepSeek');
+      expect(
+        tester.widget<TextField>(headers).controller!.text,
+        'Unfinished header',
+      );
+      await tester.enterText(headers, '');
+      await tester.enterText(input('模型 ID'), 'draft-model');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await back(warn: true);
+      await tap(find.byTooltip('移除'));
+      await back();
+
+      await open('one');
+      await back();
+      await open('one');
+      await tester.enterText(url, '');
+      await back(warn: true);
+      await tester.enterText(url, ep.baseUrl);
+      await back();
+      await open('one');
+      await tap(find.byTooltip('移除').first);
+      await back(warn: true);
+      await tester.enterText(input('模型 ID'), ep.model);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await back();
+      await open();
+      await tester.enterText(input('模型 ID'), 'uncommitted');
+      await tap(find.widgetWithText(ListTile, 'ChatGPT 订阅'));
+      expect(prompt, findsOneWidget);
+      await tap(find.text('放弃'));
+      await back();
+      await open('one');
+      await tester.enterText(url, 'https://unsaved.invalid');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(find.text('放弃'));
+      expect(find.text('Home'), findsOneWidget);
+      expect(
+        c.read(customEndpointsProvider).requireValue.single.baseUrl,
+        ep.baseUrl,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
     'both endpoints can be enabled, disabled choices leave the real menu, custom request paths survive blur',
     (tester) async {
       FlutterSecureStorage.setMockInitialValues({
@@ -341,6 +487,13 @@ void main() {
       await tester.tap(menu);
       await tester.pumpAndSettle();
       Finder choice(String k) => find.byKey(ValueKey('assistant-model-$k'));
+      expect(find.text('编辑接口'), findsNothing);
+      expect(find.byType(SubmenuButton), findsNothing);
+      expect(find.text('管理接口与订阅'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('assistant-chatgpt-accounts')),
+        findsOneWidget,
+      );
       expect(choice('custom:one/chat-id'), findsOneWidget);
       final pic = choice('image:custom:two/image-id');
       expect(

@@ -39,8 +39,7 @@ class DesktopAlbumMenuController {
       final canRename = albumId != null && !readOnly;
       final canDelete =
           !readOnly &&
-          (albumId != null ||
-              container.read(galleryProvider).results.isNotEmpty);
+          (albumId != null || container.read(libraryImagesProvider).isNotEmpty);
       final overlay =
           Navigator.of(context).overlay!.context.findRenderObject()
               as RenderBox;
@@ -123,13 +122,15 @@ class DesktopAlbumMenuController {
         .jobs
         .any((job) => albumId == null || job.galleryTarget.albumId == albumId);
     if (hasGeneration()) {
-      hintSnack(context, l10nNow.desktopWaitForGenerationToFinishBeforeDeletingThis);
+      hintSnack(
+        context,
+        l10nNow.desktopWaitForGenerationToFinishBeforeDeletingThis,
+      );
       return;
     }
     if (albumId == null) {
       final ids = container
-          .read(galleryProvider)
-          .results
+          .read(libraryImagesProvider)
           .map((r) => r.id)
           .toList();
       if (ids.isEmpty) return;
@@ -141,7 +142,10 @@ class DesktopAlbumMenuController {
       );
       if (!confirmed || !context.mounted) return;
       if (hasGeneration()) {
-        hintSnack(context, l10nNow.desktopImagesWereKeptBecauseGenerationIsStillRunning);
+        hintSnack(
+          context,
+          l10nNow.desktopImagesWereKeptBecauseGenerationIsStillRunning,
+        );
         return;
       }
       final deleted = await container
@@ -167,7 +171,7 @@ class DesktopAlbumMenuController {
     final plan = AlbumDeletionPlan.capture(
       albumId: albumId,
       albums: albums,
-      images: container.read(galleryProvider).results,
+      images: container.read(libraryImagesProvider),
     );
     final confirmed = await confirmDialog(
       context,
@@ -208,7 +212,7 @@ class DesktopAlbumMenuController {
       return;
     }
     final selected = container.read(desktopLibraryProvider);
-    if (!selected.automatic && selected.albumId == albumId) {
+    if (selected.albumId == albumId) {
       container.read(desktopLibraryProvider.notifier).choose(null);
       container.read(generationProvider.notifier).select(null);
       container.read(galleryResultPreviewProvider.notifier).clear();

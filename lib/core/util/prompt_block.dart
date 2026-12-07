@@ -217,6 +217,12 @@ class PromptBlock {
     return body.isNotEmpty && _librarySpans(field, body, false).isNotEmpty;
   }
 
+  /// Complete source copies, including any outer weight around the whole entry.
+  static Iterable<(int, int)> libraryCopies(String field, String source) {
+    final body = source.replaceAll(_libraryDelimiters, '');
+    return body.isEmpty ? const [] : _librarySpans(field, body, false);
+  }
+
   static Iterable<(int, int)> _librarySpans(
     String field,
     String body,

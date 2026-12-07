@@ -1632,6 +1632,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
       await ref
           .read(galleryProvider.notifier)
           .addResultToGallery(
+            generated: true,
             target: galleryTarget,
             bytes: png,
             width: img.width,

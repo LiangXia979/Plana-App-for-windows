@@ -80,13 +80,22 @@ class _StoragePageState extends ConsumerState<StoragePage> {
 
   Future<void> _refresh() async {
     setState(() => _scanning = true);
-    final rep = await scanStorage();
+    final rep = await _scanStorage();
     await _scanInpaintHistory();
     if (!mounted) return;
     setState(() {
       _report = rep;
       _scanning = false;
     });
+  }
+
+  Future<StorageReport> _scanStorage() {
+    final stores = ref.read(appStoresProvider);
+    final output = stores.desktopOutput;
+    return scanStorage(
+      desktopOutputRoots: [output.root, ...output.legacyRoots],
+      historyDirectory: stores.gallery.historyDirectory,
+    );
   }
 
   Future<void> _scanInpaintHistory() async {
@@ -122,7 +131,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       // 等 store 的串行删除链走完再重扫,数字才准
       await ref.read(appStoresProvider).gallery.idle;
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      final rep = await scanStorage();
+      final rep = await _scanStorage();
       await _scanInpaintHistory();
       if (!mounted) return;
       final freed = before - _bytesOf(rep, keys);
@@ -226,12 +235,16 @@ class _StoragePageState extends ConsumerState<StoragePage> {
           key,
         ], () => ref.read(tagLibraryProvider.notifier).clearLocalPreviews());
       case 'gallery':
-        final n = _report?['gallery']?.count;
+        final n = ref
+            .read(galleryProvider)
+            .results
+            .where((r) => !r.isHistoryEntry)
+            .length;
         final ok = await confirmDialog(
           context,
           title: l10nNow.desktopClearAllGalleryData,
           message:
-              '将删除全部${n == null ? '' : ' $n 张'}作品与参数快照，以及自建图库和封面，不可恢复。'
+              '将删除全部 $n 张作品与参数快照，以及自建图库和封面，不可恢复。'
               '已保存到系统相册的图片不受影响。',
           confirmLabel: '清空',
         );
@@ -315,7 +328,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       final result = await ref
           .read(galleryProvider.notifier)
           .clearInpaintHistory();
-      final rep = await scanStorage();
+      final rep = await _scanStorage();
       await _scanInpaintHistory();
       if (!mounted) return;
       setState(() {
@@ -435,15 +448,14 @@ class _TotalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      fmtBytes(report.totalBytes),
+                      fmtBytes(report.appBytes),
                       style: context.texts.headlineSmall!.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      l10nNow
-                          .desktopIncludesPlanaDataCacheAndAutomaticallySavedImages,
+                      l10nNow.appDataAndCacheHint,
                       style: context.texts.bodySmall!.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -453,15 +465,16 @@ class _TotalCard extends StatelessWidget {
                       spacing: 14,
                       runSpacing: 4,
                       children: [
-                        if (report['outputs'] case final outputs?)
+                        if (report['history'] case final history?
+                            when history.bytes > 0)
                           Text(
-                            '自动保存作品 ${fmtBytes(outputs.bytes)}',
+                            '${context.l10n.generationHistory} ${fmtBytes(history.bytes)}',
                             style: context.texts.labelSmall!.copyWith(
                               color: scheme.outline,
                             ),
                           ),
                         Text(
-                          '其他 ${fmtBytes(report.otherBytes)}',
+                          context.l10n.otherSize(fmtBytes(report.otherBytes)),
                           style: context.texts.labelSmall!.copyWith(
                             color: scheme.outline,
                           ),
@@ -480,6 +493,17 @@ class _TotalCard extends StatelessWidget {
             ],
           ),
         ),
+        if (report['outputs'] case final outputs?) ...[
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(context.l10n.worksDirectory),
+            trailing: Text(
+              fmtBytes(outputs.bytes),
+              style: context.texts.titleMedium,
+            ),
+          ),
+        ],
       ],
     );
   }

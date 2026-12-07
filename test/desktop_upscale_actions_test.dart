@@ -26,6 +26,7 @@ import 'package:plana_app/features/generate/gen_jobs.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/shell/shell_state.dart';
 
 class _Canvas extends GenerateNotifier {
   @override
@@ -44,8 +45,7 @@ class _Balance extends AnlasNotifier {
 
 class _Library extends DesktopLibraryNotifier {
   @override
-  DesktopLibrarySelection build() =>
-      const DesktopLibrarySelection(choice: '', day: '2026-10-03');
+  DesktopLibrarySelection build() => const DesktopLibrarySelection();
 }
 
 class _Generation extends GenerationNotifier {
@@ -487,10 +487,13 @@ void main() {
       'desktop super-resolution executes directly and saves a distinct result with source metadata, details=$details',
       (tester) async {
         await prepare(tester);
+        final tab = details ? kTabGallery : kTabCreate;
+        container.read(shellIndexProvider.notifier).select(tab);
         upscale.pending = Completer<NaiUpscaleResult>();
         await mount(tester, details: details);
         await tester.tap(button('超分辨率'));
         await spinUntil(tester, () => upscale.calls.isNotEmpty);
+        expect(container.read(shellIndexProvider), tab);
         expect(getPanel(), findsNothing);
         expect(find.byType(BottomSheet), findsNothing);
         expect(find.byType(SegmentedButton<bool>), findsNothing);
@@ -505,10 +508,11 @@ void main() {
         await spinUntil(
           tester,
           () =>
-              container.read(galleryProvider).results.length == 3 &&
+              container.read(libraryImagesProvider).length == 3 &&
               container.read(generationProvider).jobs.isEmpty,
         );
-        final result = container.read(galleryProvider).results.first;
+        final result = container.read(libraryImagesProvider).first;
+        expect(container.read(shellIndexProvider), tab);
         expect(result.id, isNot(source.id));
         expect(result.width, 256);
         expect(result.height, 256);
@@ -516,19 +520,14 @@ void main() {
         expect(result.badge.label, '2x');
         expect(ResultBadge.upscaled.label, '4x');
         expect(result.seed, 111);
-        expect(result.input?.prompt, 'source red image');
-        expect(result.input?.negativePrompt, 'source negative');
-        expect(result.input?.params.seed, '111');
+        final input = await tester.runAsync(() => stores.gallery.readInput(result.id));
+        expect(input?.prompt, 'source red image');
+        expect(input?.negativePrompt, 'source negative');
+        expect(input?.params.seed, '111');
         expect(container.read(albumsProvider).ofImage(result.id), {albumA});
         expect(
           await tester.runAsync(() => stores.gallery.readImage(result.id)),
           output,
-        );
-        expect(
-          (await tester.runAsync(
-            () => stores.gallery.readInput(result.id),
-          ))?.prompt,
-          'source red image',
         );
         expect(
           await tester.runAsync(() => stores.gallery.readImage(source.id)),
@@ -655,7 +654,7 @@ void main() {
         expect(getPanel(), findsNothing);
         expect(key('upscale-progress'), findsNothing);
         expect(upscale.calls, isEmpty);
-        expect(container.read(galleryProvider).results, hasLength(2));
+        expect(container.read(libraryImagesProvider), hasLength(2));
         expect(container.read(galleryProvider).selectedId, source.id);
         await finish(tester);
       },
@@ -678,7 +677,7 @@ void main() {
     await spinUntil(
       tester,
       () =>
-          container.read(galleryProvider).results.length == 3 &&
+          container.read(libraryImagesProvider).length == 3 &&
           container.read(generationProvider).jobs.isEmpty,
     );
     expect(upscale.calls, hasLength(1));
@@ -703,13 +702,14 @@ void main() {
       await spinUntil(
         tester,
         () =>
-            container.read(galleryProvider).results.length == 3 &&
+            container.read(libraryImagesProvider).length == 3 &&
             container.read(generationProvider).jobs.isEmpty,
       );
-      final result = container.read(galleryProvider).results.first;
+      final result = container.read(libraryImagesProvider).first;
       expect(result.seed, source.seed);
-      expect(result.input?.prompt, 'source red image');
-      expect(result.input?.params.seed, '111');
+      final input = await tester.runAsync(() => stores.gallery.readInput(result.id));
+      expect(input?.prompt, 'source red image');
+      expect(input?.params.seed, '111');
       expect(upscale.calls.single.bytes, red);
       expect(container.read(albumsProvider).ofImage(result.id), {albumA});
       expect(container.read(galleryProvider).selectedId, other.id);

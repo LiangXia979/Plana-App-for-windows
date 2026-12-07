@@ -290,6 +290,19 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
     final isCharacter = entry.category == TagCategory.character;
     final insertInPlace =
         isCharacter && HardwareKeyboard.instance.isShiftPressed;
+    final generation = ref.read(generateProvider.notifier);
+    if (generation.fixedStyleSubject && entry.category == TagCategory.artist) {
+      _editor.flushPendingWriteBack();
+      generation.addEntrySections([entry]);
+      final style = ref.read(generateProvider).sections.first;
+      _open(
+        (charId: null, sectionId: style.id),
+        positive: _positive,
+        reload: true,
+      );
+      _scaffold.currentState?.closeEndDrawer();
+      return;
+    }
     if (isCharacter && !insertInPlace) {
       _editor.flushPendingWriteBack();
       final gen = ref.read(generateProvider);

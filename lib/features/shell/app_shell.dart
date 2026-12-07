@@ -23,6 +23,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_settings.dart';
 import '../assistant/assistant_page.dart';
 import '../assistant/assistant_state.dart';
+import '../assistant/assistant_settings.dart';
+import '../assistant/widgets/intro_dialog.dart';
 import '../desktop/desktop_workspace.dart';
 import '../desktop/desktop_gallery_page.dart';
 import '../desktop/desktop_profile_page.dart';
@@ -40,6 +42,7 @@ import '../generate/generation_controller.dart';
 import '../generate/models.dart' as m;
 import '../generate/widgets/common.dart' show hintSnack;
 import '../inspiration/inspiration_page.dart';
+import '../workshop/idea_studio_screen.dart';
 import '../inpaint/inpaint_overlay.dart' show inpaintSessionProvider;
 import '../profile/profile_page.dart';
 import '../update/update_service.dart';
@@ -84,6 +87,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     _pc = PageController(initialPage: ref.read(shellIndexProvider));
     _saveError = ref.read(appStoresProvider).saveError;
     _saveError.addListener(_showSaveError);
+    if (ref.read(desktopModeProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
+      });
+    }
     if (_saveError.value != null) _showSaveError();
     // 预热鉴权/后端配置(懒加载 AsyncNotifier 的 storage 首读在此触发,
     // 否则冷启动后立刻点「生成」会在 loading 态被误判成未授权/没 token)。
@@ -99,6 +107,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     _naiStatus = ref.read(naiStatusProvider.notifier)..setForeground(true);
     _life = AppLifecycleListener(
       onResume: () {
+        if (ref.read(desktopModeProvider) && ref.read(shellIndexProvider) == kTabGallery) {
+          unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
+        }
         BotSocket.instance.setForeground(true);
         unawaited(_syncBotSocket());
       },
@@ -291,6 +302,23 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
+  Future<void> _sendWorkshopBrief(String brief) async {
+    await showAssistantIntro(context);
+    if (!mounted ||
+        ref.read(assistantSettingsProvider).value?.introDone != true) {
+      return;
+    }
+    final chat = ref.read(assistantProvider);
+    if (chat.running || chat.queue.isNotEmpty) {
+      hintSnack(context, '助手还有未完成的消息。请等当前对话处理完，再发送这张卡。');
+      return;
+    }
+    final assistant = ref.read(assistantProvider.notifier);
+    assistant.archiveCurrent();
+    ref.read(shellIndexProvider.notifier).select(kTabAssistant);
+    await assistant.submit(brief);
+  }
+
   /// 切到创作页的一刻:把「AI 页导入过、还没来看」的角标熄掉。
   ///
   /// **不再在这儿弹回执**:导入本身就是用户在结果卡上点的,当场已经弹过一次
@@ -303,7 +331,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final desktop = ref.watch(desktopModeProvider);
     if (desktop) SessionHistory.current?.observeBuiltTab(shellTabName(index));
     // 导航入口可配置，页面的逻辑下标保持固定：
-    // 移动端仍为五页，桌面工具箱追加为第六页，跨页跳转继续使用 kTab*。
+    // 移动端仍为五页，工具箱和灵感工坊追加在桌面页面列表末尾，跨页跳转继续使用 kTab*。
     // 只在画底栏和读回点击时做一次映射 —— 把下标也跟着挪的话,
     // 「生成完跳图库」「缺 token 跳我的」这些调用点全得判一遍开关。
     final showAi = ref.watch(
@@ -322,6 +350,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       kTabGallery,
       if (showAi) kTabAssistant,
       kTabInspiration,
+      if (desktop) kTabWorkshop,
       if (showTools) kTabTools,
       kTabProfile,
     ];
@@ -345,6 +374,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     // 索引变化(导航点按 / 生成后跳图库)→ 滑到对应页。
     ref.listen<int>(shellIndexProvider, (prev, next) {
       if (desktop) {
+        if (next == kTabGallery) unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
         FocusManager.instance.primaryFocus?.unfocus();
         return;
       }
@@ -486,6 +516,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         showTools
             ? DesktopToolsPage(key: _toolsKey, active: index == kTabTools)
             : const SizedBox.shrink(),
+        IdeaStudioScreen(sendBrief: showAi ? _sendWorkshopBrief : null),
       ];
       final labels = [
         context.l10n.tabCreate,
@@ -494,6 +525,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         context.l10n.tabInspiration,
         context.l10n.tabProfile,
         context.l10n.toolbox,
+        '灵感工坊',
       ];
       const icons = [
         Icons.draw_outlined,
@@ -502,6 +534,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         Icons.lightbulb_outline,
         Icons.person_outline,
         Icons.handyman_outlined,
+        Icons.style_outlined,
       ];
       return Scaffold(
         body: Column(

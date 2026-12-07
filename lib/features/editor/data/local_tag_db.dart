@@ -48,6 +48,12 @@ class LocalTagDb {
   Future<List<TagHit>> search(String query, {int limit = 15}) async =>
       (await _ready)?.search(query, limit: limit) ?? const [];
 
+  Future<List<TagHit>> searchTranslations(
+    String query, {
+    int limit = 15,
+  }) async =>
+      (await _ready)?.searchTranslations(query, limit: limit) ?? const [];
+
   /// 拼写纠错,口径同 Danbooru。见 [TagIndex.correct]。
   Future<List<TagHit>> correct(String query, {int limit = 15}) async =>
       (await _ready)?.correct(query, limit: limit) ?? const [];

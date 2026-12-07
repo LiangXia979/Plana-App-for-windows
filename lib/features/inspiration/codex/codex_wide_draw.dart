@@ -591,14 +591,26 @@ class _SpotlightState extends ConsumerState<_Spotlight> {
     final t = context.l10n;
     final section = FilledButton.tonalIcon(
       key: const ValueKey('codex-draw-import-section'),
-      onPressed: () => importCodexPrompt(context, ref, e, section: true),
+      onPressed: () => importCodexPrompt(
+        context,
+        ref,
+        e,
+        bookType: widget.record.codex.type,
+        section: true,
+      ),
       icon: const Icon(Icons.add, size: 17),
       label: Text(t.codexNewSection),
     );
     final secondary = [
       OutlinedButton.icon(
         key: const ValueKey('codex-draw-append-main'),
-        onPressed: () => importCodexPrompt(context, ref, e, section: false),
+        onPressed: () => importCodexPrompt(
+          context,
+          ref,
+          e,
+          bookType: widget.record.codex.type,
+          section: false,
+        ),
         icon: const Icon(Icons.notes_rounded, size: 16),
         label: Text(t.codexAppendMain),
       ),
@@ -795,14 +807,24 @@ class _ChoiceCard extends ConsumerWidget {
                     IconButton(
                       tooltip: t.codexNewSection,
                       icon: const Icon(Icons.playlist_add),
-                      onPressed: () =>
-                          importCodexPrompt(context, ref, e, section: true),
+                      onPressed: () => importCodexPrompt(
+                        context,
+                        ref,
+                        e,
+                        bookType: record.codex.type,
+                        section: true,
+                      ),
                     ),
                     IconButton(
                       tooltip: t.codexAppendMain,
                       icon: const Icon(Icons.notes_rounded),
-                      onPressed: () =>
-                          importCodexPrompt(context, ref, e, section: false),
+                      onPressed: () => importCodexPrompt(
+                        context,
+                        ref,
+                        e,
+                        bookType: record.codex.type,
+                        section: false,
+                      ),
                     ),
                     IconButton(
                       tooltip: t.copyPrompt,

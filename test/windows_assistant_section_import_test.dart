@@ -134,14 +134,16 @@ class _SemanticRules extends RulesLibraryNotifier {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final (legacy, semantic) in [
-    (false, false),
-    (true, false),
-    (false, true),
-    (true, true),
+  for (final (legacy, semantic, fixed) in [
+    (false, false, false),
+    (true, false, false),
+    (false, true, false),
+    (true, true, false),
+    (false, false, true),
+    (true, false, true),
   ]) {
     test(
-      'OC cover follows the source in automatic and manual imports (legacy: $legacy, semantic: $semantic)',
+      'OC cover follows the source in automatic and manual imports (legacy: $legacy, semantic: $semantic, fixed: $fixed)',
       () async {
         const oc = '1.4::blue hair, silver eyes::, {ribbon}, [boots]';
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -153,8 +155,9 @@ void main() {
           } else {
             payloads.add(await utf8.decoder.bind(req).join());
             final drawing = {
+              if (fixed) 'section': '换画风·A',
               'positive': channel
-                  ? 'garden'
+                  ? (fixed ? 'artist:foo, garden' : 'garden')
                   : '<<artist:A:artist:foo>>, garden',
               'characters': [
                 {
@@ -217,6 +220,7 @@ void main() {
                   libraryScope: LibraryScope.local,
                   autoImport: true,
                   autoGenerate: true,
+                  fixedStyleSubject: fixed,
                   ocPlaceholders: !semantic,
                   allowEditNegative: false,
                 ),
@@ -271,7 +275,9 @@ void main() {
             }
           });
           await HttpOverrides.runWithHttpOverrides(
-            () => c.read(assistantProvider.notifier).send('用礼服猫'),
+            () => c
+                .read(assistantProvider.notifier)
+                .send(fixed ? '用礼服猫和画风 A' : '用礼服猫'),
             _LocalHttp(),
           );
           await done.future.timeout(const Duration(seconds: 10));
@@ -318,7 +324,19 @@ void main() {
               '舞台装',
             );
           } else {
-            expect(draw.blocks.map((b) => b.name), [if (legacy) 'A', '礼服猫']);
+            expect(draw.blocks.map((b) => b.name), [
+              if (legacy && !fixed) 'A',
+              '礼服猫',
+            ]);
+          }
+          if (fixed) {
+            expect(payloads.single, contains('固定画风＋主体'));
+            expect(draw.selectedStyle?.id, 'a');
+            expect(draw.positive, 'garden');
+            final applied = c.read(generateProvider);
+            expect(applied.sections.map((s) => s.name), ['A', '主体']);
+            expect(composeSections(applied).prompt, 'artist:foo, garden');
+            expect(composeSections(submitted).prompt, 'artist:foo, garden');
           }
           final role = c.read(generateProvider).characters.single;
           for (final snapshot in [c.read(generateProvider), submitted]) {

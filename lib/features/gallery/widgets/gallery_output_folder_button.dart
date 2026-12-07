@@ -9,10 +9,16 @@ import '../../generate/widgets/common.dart' show hintSnack;
 import '../gallery_output_folder.dart';
 import 'gallery_toolbar_button.dart';
 
-/// The archive folder is shared by the library overview and its image browser.
+/// Opens the same works folder from the gallery or the creation toolbar.
 class GalleryOutputFolderButton extends ConsumerStatefulWidget {
-  const GalleryOutputFolderButton({super.key, this.albumId});
-  final String? albumId;
+  const GalleryOutputFolderButton({
+    super.key,
+    this.canvasStyle,
+    this.compact = false,
+  });
+
+  final ButtonStyle? canvasStyle;
+  final bool compact;
 
   @override
   ConsumerState<GalleryOutputFolderButton> createState() =>
@@ -25,30 +31,23 @@ class _GalleryOutputFolderButtonState
 
   Future<void> _open() async {
     final store = ref.read(appStoresProvider).desktopOutput;
-    final albumId = widget.albumId;
     try {
-      await ref
-          .read(galleryOutputFolderProvider.notifier)
-          .open(albumId: albumId);
+      await ref.read(galleryOutputFolderProvider.notifier).open();
       if (mounted && _visible && store.lastMigration?.hasErrors == true) {
         hintSnack(
           context,
-          context.l10n.desktopSomeOlderImagesAreStillInTheirOriginal,
+          l10nNow.desktopSomeOlderImagesAreStillInTheirOriginal,
         );
       }
     } on TimeoutException {
-      if (mounted && _visible) {
+      if (mounted && _visible)
         hintSnack(
           context,
-          context.l10n.desktopOpeningTheImagesFolderTimedOutTryAgain,
+          l10nNow.desktopOpeningTheImagesFolderTimedOutTryAgain,
         );
-      }
     } catch (_) {
       if (mounted && _visible) {
-        hintSnack(
-          context,
-          context.l10n.cannotOpenArtFolder(store.browseFolder(albumId).path),
-        );
+        hintSnack(context, '无法打开作品文件夹，请检查目录是否可用：${store.root.path}');
       }
     }
   }
@@ -56,22 +55,32 @@ class _GalleryOutputFolderButtonState
   @override
   Widget build(BuildContext context) {
     final opening = ref.watch(galleryOutputFolderProvider);
+    final onPressed = opening ? null : _open;
+    final label = opening ? '正在打开…' : '作品文件夹';
+    const key = ValueKey('desktop-gallery-folder');
     return Tooltip(
-      message: context.l10n.autoSavePath(
-        ref
-            .watch(appStoresProvider)
-            .desktopOutput
-            .browseFolder(widget.albumId)
-            .path,
-      ),
-      child: GalleryToolbarButton(
-        key: const ValueKey('desktop-gallery-folder'),
-        onPressed: opening ? null : _open,
-        icon: Icons.folder_open_outlined,
-        label: opening
-            ? context.l10n.openingFolder
-            : context.l10n.artworkFolder,
-      ),
+      message: '作品文件夹：${ref.read(appStoresProvider).desktopOutput.root.path}',
+      child: widget.canvasStyle == null
+          ? GalleryToolbarButton(
+              key: key,
+              onPressed: onPressed,
+              icon: Icons.folder_open_outlined,
+              label: label,
+            )
+          : widget.compact
+          ? TextButton(
+              key: key,
+              style: widget.canvasStyle,
+              onPressed: onPressed,
+              child: const Icon(Icons.folder_open_outlined, size: 18),
+            )
+          : TextButton.icon(
+              key: key,
+              style: widget.canvasStyle,
+              onPressed: onPressed,
+              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              label: Text(label),
+            ),
     );
   }
 }

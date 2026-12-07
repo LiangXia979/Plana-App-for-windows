@@ -831,9 +831,13 @@ void main() {
       );
       await captureDesktop(t, capture, 'studio-completion-follow');
       t.testTextInput.updateEditingValue(
-        TextEditingValue(text: typed, selection: caret),
+        TextEditingValue(
+          text: typed,
+          selection: caret.copyWith(affinity: TextAffinity.upstream),
+        ),
       );
       await t.pump();
+      expect(following, findsOneWidget);
       await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);

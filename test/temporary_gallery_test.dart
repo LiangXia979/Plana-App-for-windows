@@ -11,6 +11,7 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/gallery/temporary_gallery_export.dart';
@@ -113,15 +114,13 @@ void main() {
       final permanent = c.read(galleryProvider).results.single;
       expect(permanent.saved && permanent.favorite, isTrue);
       expect(temp.sourceFor(image.id), isNull);
-      final originals = root
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where(
-            (f) =>
-                p.basename(f.path) == '${image.id}.png' &&
-                p.basename(p.dirname(f.path)) == 'images',
-          );
-      expect(originals.length, 1);
+      expect(stores.gallery.publicOriginal(image.id)!.existsSync(), isTrue);
+      expect(
+        File(
+          p.join(root.path, 'gallery', 'images', '${image.id}.png'),
+        ).existsSync(),
+        isFalse,
+      );
       c.read(temporaryOptionsProvider.notifier).update(collectSaved: false);
       await gallery.markSaved([exportedOnly.id, favoriteOnly.id]);
       await gallery.retainTemporary(favoriteOnly.id, favorite: true);
@@ -145,6 +144,130 @@ void main() {
       expect(await stores.gallery.readImage(exportedOnly.id), isNull);
       for (final r in [image, favoriteOnly, albumEntry]) {
         expect(await stores.gallery.readImage(r.id), isNotEmpty);
+      }
+    },
+  );
+
+  test(
+    'single save and repeated batch filing across albums share one dated original after reopening',
+    () async {
+      final image = await generate(a, 42);
+      final originalBytes = await stores.gallery.readImage(image.id);
+      final first = await c.read(albumsProvider.notifier).create('甲');
+      final second = await c.read(albumsProvider.notifier).create('乙');
+      final scratch = stores.gallery.imageFileForPreview(image.id);
+      expect(scratch.existsSync(), isTrue);
+      final internal = File(
+        p.join(root.path, 'gallery', 'images', '${image.id}.png'),
+      );
+      await gallery.retainTemporary(image.id, favorite: true);
+      expect(internal.existsSync(), isTrue);
+      await Future.wait([
+        gallery.retainTemporary(
+          image.id,
+          collect: true,
+          destination: GallerySaveTarget.album(first),
+        ),
+        gallery.retainTemporary(
+          image.id,
+          destination: GallerySaveTarget.album(first),
+        ),
+        gallery.retainTemporary(
+          image.id,
+          destination: GallerySaveTarget.album(second),
+        ),
+      ]);
+      final file = stores.gallery.publicOriginal(image.id)!;
+      expect(
+        p.basename(file.path),
+        matches(RegExp(r'^\d{4}-\d{2}-\d{2}_0001\.png$')),
+      );
+      expect(
+        p.basename(file.parent.path),
+        p.basename(file.path).substring(0, 10),
+      );
+      expect(file.readAsBytesSync(), originalBytes);
+      expect([scratch.existsSync(), internal.existsSync()], [false, false]);
+      expect(
+        c.read(albumsProvider).ofImage(image.id),
+        containsAll([first, second]),
+      );
+      await stores.temporaryGallery.abandon();
+      await stores.flushForExit();
+      final next = await AppStores.open(rootOverride: root);
+      await next.temporaryGallery.open();
+      final reopened = ProviderContainer(
+        overrides: [
+          appStoresProvider.overrideWithValue(next),
+          desktopModeProvider.overrideWithValue(true),
+        ],
+      );
+      try {
+        await reopened
+            .read(galleryProvider.notifier)
+            .retainTemporary(
+              image.id,
+              destination: GallerySaveTarget.album(second),
+            );
+        expect(next.gallery.publicOriginal(image.id)!.path, file.path);
+        expect(await next.gallery.readImage(image.id), originalBytes);
+        expect(
+          file.parent.listSync().whereType<File>().map(
+            (f) => p.normalize(f.path),
+          ),
+          [p.normalize(file.path)],
+        );
+      } finally {
+        reopened.dispose();
+        await next.temporaryGallery.abandon();
+        await next.flushForExit();
+      }
+    },
+  );
+
+  test(
+    'manual history filing reuses the public original after trash, restore and restart',
+    () async {
+      await c.read(desktopAutoSaveProvider.notifier).setEnabled(false);
+      final history = await gallery.addResultToGallery(
+        bytes: png,
+        width: 3,
+        height: 2,
+        seed: 30,
+        generated: true,
+        target: const GallerySaveTarget.all(),
+      );
+      final private = stores.gallery.imageFileForPreview(history.id);
+      expect(private.existsSync(), isTrue);
+      expect(stores.gallery.publicOriginal(history.id), isNull);
+      final first = await gallery.saveHistoryToLibrary(history.id);
+      final original = stores.gallery.publicOriginal(first)!;
+      expect(private.existsSync(), isFalse);
+      expect(stores.gallery.publicOriginal(history.id)!.path, original.path);
+      await gallery.deleteResults([first]);
+      expect(await gallery.saveHistoryToLibrary(history.id), first);
+      expect(c.read(galleryProvider).trash, isEmpty);
+      await stores.flushForExit();
+      final next = await AppStores.open(rootOverride: root);
+      final reopened = ProviderContainer(
+        overrides: [
+          appStoresProvider.overrideWithValue(next),
+          desktopModeProvider.overrideWithValue(true),
+        ],
+      );
+      try {
+        expect(
+          await reopened
+              .read(galleryProvider.notifier)
+              .saveHistoryToLibrary(history.id),
+          first,
+        );
+        expect(next.gallery.publicOriginal(first)!.path, original.path);
+        expect(original.parent.listSync().whereType<File>().length, 1);
+        expect(await next.gallery.readImage(history.id), png);
+      } finally {
+        reopened.dispose();
+        await next.flushForExit();
       }
     },
   );

@@ -95,14 +95,14 @@ void main() {
       final outputBytes = await output.readAsBytes();
       await gallery.deleteResults([image.id]);
       expect(await output.exists(), isTrue);
-      expect(await metadata.exists(), isTrue);
+      expect(await metadata.exists(), isFalse);
       expect((await stores.gallery.readInput(image.id))!.prompt, 'cat 1');
       await output.delete();
       await Directory(output.path).create();
       expect(await gallery.purgeTrash([image.id]), isEmpty);
       expect(c.read(galleryProvider).trash.single.image.id, image.id);
-      expect(await stores.gallery.readImage(image.id), png);
-      expect(await metadata.exists(), isTrue);
+      expect(await stores.gallery.readImage(image.id), isNull);
+      expect(await metadata.exists(), isFalse);
       await Directory(output.path).delete();
       await output.writeAsBytes(outputBytes);
       expect(await gallery.purgeTrash([image.id]), {image.id});
@@ -122,7 +122,10 @@ void main() {
       await File('${original.path}.bak').writeAsBytes(png);
       final blocker = await Directory('${original.path}.tmp').create();
       expect(await gallery.purgeTrash([image.id]), isEmpty);
-      expect(await original.exists(), isTrue);
+      expect(
+        await stores.gallery.imageFileForPreview(image.id).exists(),
+        isTrue,
+      );
       expect(c.read(galleryProvider).trash, hasLength(1));
       await blocker.delete();
       expect(await gallery.purgeTrash([image.id]), {image.id});

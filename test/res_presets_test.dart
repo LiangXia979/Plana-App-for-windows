@@ -46,6 +46,38 @@ void main() {
     },
   );
   test(
+    'older preset names, pinning and restored positions survive reload',
+    () async {
+      await stores.prefs.write(
+        key: 'res_presets',
+        value:
+            '[{"name":"原有名称","w":1280,"h":1792},{"name":"横图","w":2048,"h":1216}]',
+      );
+      final n = c.read(resPresetsProvider.notifier);
+      expect(n.find(1280, 1792)!.name, '原有名称');
+      expect(n.find(1280, 1792)!.pinned, isFalse);
+      await n.togglePin(1280, 1792);
+      await n.rename(1280, 1792, ' 高清立绘 ');
+      final saved = n.find(1280, 1792)!;
+      await n.remove(1280, 1792);
+      await n.restore(saved, 0);
+      await n.restore(saved, 1);
+      expect(c.read(resPresetsProvider).map((p) => p.name), ['高清立绘', '横图']);
+      await stores.flushForExit();
+      final reopened = await AppStores.open(rootOverride: root);
+      final next = ProviderContainer(
+        overrides: [appStoresProvider.overrideWithValue(reopened)],
+      );
+      addTearDown(next.dispose);
+      final reloaded = next.read(resPresetsProvider.notifier);
+      expect(reloaded.find(1280, 1792)!.pinned, isTrue);
+      expect(reloaded.find(1280, 1792)!.name, '高清立绘');
+      await reloaded.rename(1280, 1792, '  ');
+      expect(reloaded.find(1280, 1792)!.name, '竖图');
+      await reopened.flushForExit();
+    },
+  );
+  test(
     'failed settings write retains preset and blocks exit until retry succeeds',
     () async {
       final settings = File('${root.path}/settings.json');

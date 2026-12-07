@@ -442,7 +442,7 @@ void main() {
       _expectComposed(saving.preview!, [0, 0, 255]);
       albums.release.complete();
       expect(await generation, GenOutcome.ok);
-      final result = container.read(galleryProvider).results.single;
+      final result = container.read(galleryProvider).results.singleWhere((r) => r.isHistoryEntry);
       expect((result.width, result.height), (512, 768));
       expect(result.bytes, saving.preview);
       expect(container.read(generationProvider).jobs, isEmpty);
@@ -451,7 +451,7 @@ void main() {
       await stores.albums.idle;
 
       final reopened = await AppStores.open(rootOverride: root);
-      final restoredResult = reopened.gallery.initialResults.single;
+      final restoredResult = reopened.gallery.initialResults.singleWhere((r) => r.isHistoryEntry);
       expect(restoredResult.hasInpaintComparison, isTrue);
       final savedState = (await reopened.gallery.readInput(restoredResult.id))!;
       final finalBytes = (await reopened.gallery.readImage(restoredResult.id))!;

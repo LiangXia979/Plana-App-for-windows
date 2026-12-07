@@ -122,7 +122,12 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         if (p.tag?.entry.category == TagCategory.artist) p.tag!.entry,
     ];
     if (artists.isNotEmpty && context.mounted) {
-      await offerStyleRecipe(context, ref, artists, canvasId: canvasId);
+      await offerStyleRecipe(
+        context,
+        ref,
+        notifier.fixedStyleSubject ? [artists.last] : artists,
+        canvasId: canvasId,
+      );
     }
   }
 

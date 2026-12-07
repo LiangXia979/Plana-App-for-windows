@@ -1,3 +1,4 @@
+import 'package:plana_app/core/store/storage_settings.dart';
 import 'package:plana_app/features/profile/backup_page.dart';
 import 'support/pump_until.dart';
 import 'dart:io';
@@ -14,6 +15,7 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/desktop/desktop_profile_page.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/inspiration/tag_editor_page.dart';
@@ -44,7 +46,7 @@ void main() {
       ('monospace', r'C:\Windows\Fonts\consola.ttf'),
       (
         'MaterialIcons',
-        r'D:\Android\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf',
+        '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/MaterialIcons-Regular.otf',
       ),
     ]) {
       final file = File(font.$2);
@@ -195,6 +197,43 @@ void main() {
   );
 
   testWidgets(
+    'OC manager edits independently and narrow layout keeps search and forms accessible',
+    (tester) async {
+      await mount(tester, const DesktopProfilePage());
+      await tester.tap(key('profile-section-ocManagement'));
+      await pumpUntil(
+        tester,
+        () => find.byTooltip('新建角色').evaluate().isNotEmpty,
+      );
+      expect(find.text('本地角色库为空'), findsOneWidget);
+      await tester.tap(find.text('创建第一个角色'));
+      await tester.pumpAndSettle();
+      final editors = find.byType(TextFormField);
+      await tester.enterText(editors.at(0), '小雪');
+      await tester.enterText(editors.at(5), 'white hair');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await pumpUntil(tester, () => find.text('编辑资料').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('white hair'), findsOneWidget);
+      await tester.tap(find.text('添加形态'));
+      await tester.pumpAndSettle();
+      await tester.enterText(editors.at(3), '小雪（夏日）');
+      await tester.enterText(editors.at(5), 'sun hat');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await pumpUntil(
+        tester,
+        () =>
+            find.text('小雪（夏日）').evaluate().length >= 2 &&
+            find.byType(AlertDialog).evaluate().isEmpty,
+      );
+      tester.view.physicalSize = const Size(650, 650);
+      await tester.pumpAndSettle();
+      expect(find.text('小雪（夏日）'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'profile keeps its sidebar, nested routes and tool drafts across categories and resize',
     (tester) async {
       c
@@ -328,6 +367,20 @@ void main() {
 
       final l = l10nNow;
       await section(tester, 'appearance');
+      await reveal(l.autoSaveToWorksFolder);
+      final autoSave = key('gallery-auto-save');
+      await Scrollable.ensureVisible(tester.element(autoSave), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(c.read(desktopAutoSaveProvider), isTrue);
+      await tester.tap(autoSave);
+      await tester.pumpAndSettle();
+      expect(c.read(desktopAutoSaveProvider), isFalse);
+      await tester.tap(key('gallery-history-limit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '120');
+      await tester.tap(find.text(l.ok));
+      await tester.pumpAndSettle();
+      expect(c.read(storageSettingsProvider).value!.historyCap, 120);
       await reveal(l.publicLibraryBlocklist);
       final title = renderedStyle(l.desktopCodexHoverPreview);
       final subtitle = renderedStyle(l.desktopCodexImageHoverHint);
@@ -345,6 +398,7 @@ void main() {
         checkRow(l.copyDiagnostics, l.copyDiagnosticsHint);
       }
       await section(tester, 'generation');
+      expect(key('gallery-auto-save'), findsNothing);
       await reveal(l.customMetadata);
       checkRow(l.customMetadata, l.toolboxMetadataSource);
       await section(tester, 'dataImport');

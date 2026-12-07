@@ -261,7 +261,13 @@ class _OfficialPresetCardState extends State<_OfficialPresetCard> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        _PresetBadge(positive ? l.placementEnd : l.placementStart),
+        _PresetBadge(
+          positive
+              ? l.officialPositivePosition
+              : widget.medium
+              ? l.officialMediumNegativePosition
+              : l.officialNegativePosition,
+        ),
       ],
     );
     final pills = Wrap(

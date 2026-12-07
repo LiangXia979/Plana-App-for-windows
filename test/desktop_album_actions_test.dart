@@ -209,44 +209,42 @@ void main() {
     expect(key('album-cover-source-dialog'), findsOneWidget);
   }
 
-  testWidgets(
-    'right click keeps selection and reuses album name validation',
-    (tester) async {
-      await withBrowser(tester, () async {
-        await rightClick(tester, 'a');
-        expect(container.read(desktopGalleryLocationProvider).overview, isTrue);
-        expect(container.read(desktopLibraryProvider).albumId, 'a');
-        expect(container.read(galleryProvider).selectedId, 'one');
-        await tester.tap(key('desktop-library-rename'));
-        await tester.pumpAndSettle();
-        final field = find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        );
-        await tester.enterText(field, '其他');
-        await tester.tap(find.widgetWithText(FilledButton, '保存'));
-        await tester.pumpAndSettle();
-        expect(find.text('这个图库名称已存在'), findsOneWidget);
-        await tester.enterText(field, '新的名字');
-        await tester.tap(find.widgetWithText(FilledButton, '保存'));
-        await waitFor(
-          tester,
-          () =>
-              container.read(albumsProvider).name('a') == '新的名字' &&
-              find.byType(AlertDialog).evaluate().isEmpty,
-          'rename finishes and closes dialog',
-        );
-        final restored = await tester.runAsync(() async {
-          final store = AlbumStore(root);
-          await store.load(liveImages: {'one', 'two'});
-          return store;
-        });
-        expect(restored!.data.name('a'), '新的名字');
-        expect(container.read(galleryProvider).selectedId, 'one');
+  testWidgets('right click keeps selection and reuses album name validation', (
+    tester,
+  ) async {
+    await withBrowser(tester, () async {
+      await rightClick(tester, 'a');
+      expect(container.read(desktopGalleryLocationProvider).overview, isTrue);
+      expect(container.read(desktopLibraryProvider).albumId, 'a');
+      expect(container.read(galleryProvider).selectedId, 'one');
+      await tester.tap(key('desktop-library-rename'));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, '其他');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('这个图库名称已存在'), findsOneWidget);
+      await tester.enterText(field, '新的名字');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await waitFor(
+        tester,
+        () =>
+            container.read(albumsProvider).name('a') == '新的名字' &&
+            find.byType(AlertDialog).evaluate().isEmpty,
+        'rename finishes and closes dialog',
+      );
+      final restored = await tester.runAsync(() async {
+        final store = AlbumStore(root);
+        await store.load(liveImages: {'one', 'two'});
+        return store;
       });
-    },
-    timeout: const Timeout(Duration(seconds: 30)),
-  );
+      expect(restored!.data.name('a'), '新的名字');
+      expect(container.read(galleryProvider).selectedId, 'one');
+    });
+  }, timeout: const Timeout(Duration(seconds: 30)));
 
   testWidgets(
     'deleting a shared-only album confirms count and retains shared images elsewhere',
@@ -291,8 +289,9 @@ void main() {
     'renamed daily albums use their saved title in every desktop view',
     (tester) async {
       await withBrowser(tester, () async {
-        const id = 'day_2026-10-02';
-        unawaited(container.read(albumsProvider.notifier).ensureDailyAlbum(id));
+        final id = (await tester.runAsync(
+          () => container.read(albumsProvider.notifier).create('2026-10-02'),
+        ))!;
         await waitFor(
           tester,
           () => key('desktop-library-card-$id').evaluate().isNotEmpty,
@@ -318,25 +317,12 @@ void main() {
         );
         final albums = container.read(albumsProvider);
         expect(
-          desktopLibraryLabel(
-            const DesktopLibrarySelection(day: '2026-10-02'),
-            albums,
-          ),
+          desktopLibraryLabel(DesktopLibrarySelection(choice: id), albums),
           '秋日猫猫',
         );
         expect(
-          desktopLibraryLabel(
-            const DesktopLibrarySelection(choice: id, day: '2026-10-03'),
-            albums,
-          ),
-          '秋日猫猫',
-        );
-        expect(
-          desktopLibraryLabel(
-            const DesktopLibrarySelection(day: '2026-10-03'),
-            albums,
-          ),
-          '2026-10-03',
+          desktopLibraryLabel(const DesktopLibrarySelection(), albums),
+          '全部作品',
         );
         await tester.tap(key('desktop-library-card-$id'));
         await tester.pump(const Duration(milliseconds: 300));
@@ -433,55 +419,71 @@ void main() {
   );
 
   for (final source in ['current', 'history']) {
-    testWidgets(
-      '$source cover selection is scoped and survives restart',
-      (tester) async {
-        await withBrowser(tester, () async {
-          await sources(tester, 'a');
-          await tester.tap(key('album-cover-$source'));
-          await tester.pump(const Duration(milliseconds: 300));
-          expect(key('history-image-picker'), findsOneWidget);
-          expect(key('history-image-one'), findsOneWidget);
-          expect(
-            key('history-image-two'),
-            source == 'current' ? findsNothing : findsOneWidget,
-          );
-          final selectedId = source == 'current' ? 'one' : 'two';
-          await tester.tap(key('history-image-$selectedId'));
-          await tester.pump(const Duration(milliseconds: 300));
-          expect(key('album-cover-crop-dialog'), findsOneWidget);
-          await tester.tap(key('album-cover-save'));
-          await waitFor(
-            tester,
-            () =>
-                container.read(albumsProvider).cover('a') != null &&
-                find.text('封面已更新').evaluate().isNotEmpty,
-            'cover is cropped and persisted',
-          );
-          final cover = container.read(albumsProvider).cover('a')!;
-          expect(cover.sourceImageId, selectedId);
-          final restored = await tester.runAsync(() async {
-            final store = AlbumStore(root);
-            await store.load(liveImages: {'one', 'two'});
-            return (store.data.cover('a'), await store.readCover(cover.key));
+    testWidgets('$source cover selection is scoped and survives restart', (
+      tester,
+    ) async {
+      await withBrowser(tester, () async {
+        if (source == 'history') {
+          await tester.runAsync(() async {
+            container
+                .read(galleryProvider.notifier)
+                .addResult(
+                  bytes: _png(20, 240),
+                  width: 80,
+                  height: 120,
+                  seed: 3,
+                  history: true,
+                  select: false,
+                );
+            await stores.gallery.idle;
           });
-          expect(restored!.$1!.key, cover.key);
-          final decoded = img.decodePng(restored.$2!)!;
-          expect((decoded.width, decoded.height), (512, 512));
-          expect(decoded.getPixel(200, 200).a, inInclusiveRange(126, 130));
-          expect(container.read(desktopLibraryProvider).albumId, 'a');
-          expect(container.read(galleryProvider).selectedId, 'one');
-          expect(
-            find.descendant(
-              of: key('desktop-library-card-a'),
-              matching: find.byType(AlbumCoverImage),
-            ),
-            findsOneWidget,
-          );
+        }
+        await sources(tester, 'a');
+        await tester.tap(key('album-cover-$source'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(key('history-image-picker'), findsOneWidget);
+        final selectedId = source == 'current'
+            ? 'one'
+            : container
+                  .read(galleryProvider)
+                  .results
+                  .singleWhere((r) => r.isHistoryEntry)
+                  .id;
+        expect(key('history-image-$selectedId'), findsOneWidget);
+        expect(key('history-image-two'), findsNothing);
+        await tester.tap(key('history-image-$selectedId'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(key('album-cover-crop-dialog'), findsOneWidget);
+        await tester.tap(key('album-cover-save'));
+        await waitFor(
+          tester,
+          () =>
+              container.read(albumsProvider).cover('a') != null &&
+              find.text('封面已更新').evaluate().isNotEmpty,
+          'cover is cropped and persisted',
+        );
+        final cover = container.read(albumsProvider).cover('a')!;
+        expect(cover.sourceImageId, selectedId);
+        final restored = await tester.runAsync(() async {
+          final store = AlbumStore(root);
+          await store.load(liveImages: {'one', 'two', selectedId});
+          return (store.data.cover('a'), await store.readCover(cover.key));
         });
-      },
-      timeout: const Timeout(Duration(seconds: 30)),
-    );
+        expect(restored!.$1!.key, cover.key);
+        final decoded = img.decodePng(restored.$2!)!;
+        expect((decoded.width, decoded.height), (512, 512));
+        expect(decoded.getPixel(200, 200).a, inInclusiveRange(126, 130));
+        expect(container.read(desktopLibraryProvider).albumId, 'a');
+        expect(container.read(galleryProvider).selectedId, 'one');
+        expect(
+          find.descendant(
+            of: key('desktop-library-card-a'),
+            matching: find.byType(AlbumCoverImage),
+          ),
+          findsOneWidget,
+        );
+      });
+    }, timeout: const Timeout(Duration(seconds: 30)));
   }
 
   testWidgets(

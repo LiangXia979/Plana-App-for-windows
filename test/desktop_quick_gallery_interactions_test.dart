@@ -645,52 +645,45 @@ void main() {
     },
   );
 
-  testWidgets(
-    'quick automatic date export uses the date album for full cleanup',
-    (tester) async {
-      final dayAlbum = dailyAlbumId(DateTime.now());
-      final dayName = dayAlbum.substring(4);
-      late String otherAlbum;
-      late ResultImage selected;
-      late ResultImage unselected;
-      late ResultImage outside;
-      await tester.runAsync(() async {
-        await container
-            .read(albumsProvider.notifier)
-            .ensureDailyAlbum(dayAlbum);
-        otherAlbum = await container
-            .read(albumsProvider.notifier)
-            .create('保留图库');
-        selected = await addImage(seed: 3201, albumId: dayAlbum);
-        unselected = await addImage(seed: 3202, albumId: dayAlbum);
-        outside = await addImage(seed: 3203, albumId: otherAlbum);
-      });
-      container
-          .read(desktopLibraryProvider.notifier)
-          .choose(null, automatic: true);
-      await mount(tester);
-      expect(tile(outside), findsNothing);
-      await hold(tester, selected);
-      await openExport(tester);
-      expect(find.text('「$dayName」· 已选 1 张'), findsOneWidget);
-      await requestCleanup(tester, 'deleteAlbum');
-      expect(find.text('导出所选 1 张；从「$dayName」删除 2 张。'), findsOneWidget);
-      expect(find.text('其中 1 张未选择导出，也会被删除。'), findsOneWidget);
-      await confirmExport(tester);
-      expectOneExport(selected);
-      expect(liveIds(), {outside.id});
-      expect(container.read(albumsProvider).exists(dayAlbum), isFalse);
-      expect(
-        container.read(albumsProvider).contains(otherAlbum, outside.id),
-        isTrue,
-      );
-      expect(
-        await tester.runAsync(() => stores.gallery.readImage(unselected.id)),
-        isNull,
-      );
-      await finish(tester);
-    },
-  );
+  testWidgets('quick export uses the selected album for full cleanup', (
+    tester,
+  ) async {
+    late String dayAlbum;
+    const dayName = '十月精选';
+    late String otherAlbum;
+    late ResultImage selected;
+    late ResultImage unselected;
+    late ResultImage outside;
+    await tester.runAsync(() async {
+      dayAlbum = await container.read(albumsProvider.notifier).create(dayName);
+      otherAlbum = await container.read(albumsProvider.notifier).create('保留图库');
+      selected = await addImage(seed: 3201, albumId: dayAlbum);
+      unselected = await addImage(seed: 3202, albumId: dayAlbum);
+      outside = await addImage(seed: 3203, albumId: otherAlbum);
+    });
+    container.read(desktopLibraryProvider.notifier).choose(dayAlbum);
+    await mount(tester);
+    expect(tile(outside), findsNothing);
+    await hold(tester, selected);
+    await openExport(tester);
+    expect(find.text('「$dayName」· 已选 1 张'), findsOneWidget);
+    await requestCleanup(tester, 'deleteAlbum');
+    expect(find.text('导出所选 1 张；从「$dayName」删除 2 张。'), findsOneWidget);
+    expect(find.text('其中 1 张未选择导出，也会被删除。'), findsOneWidget);
+    await confirmExport(tester);
+    expectOneExport(selected);
+    expect(liveIds(), {outside.id});
+    expect(container.read(albumsProvider).exists(dayAlbum), isFalse);
+    expect(
+      container.read(albumsProvider).contains(otherAlbum, outside.id),
+      isTrue,
+    );
+    expect(
+      await tester.runAsync(() => stores.gallery.readImage(unselected.id)),
+      isNull,
+    );
+    await finish(tester);
+  });
 
   testWidgets(
     'quick All export clears unselected originals but retains containers',

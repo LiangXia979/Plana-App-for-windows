@@ -189,8 +189,9 @@ typedef OcFormData = ({String positive, String negative, List<String> images});
 List<TagEntry> groupOcForms(
   String sourceId,
   OcCharacter character,
-  List<OcFormData> details,
-) {
+  List<OcFormData> details, {
+  bool keepFormIds = false,
+}) {
   final groups = <(String, String, String), List<int>>{};
   for (var i = 0; i < details.length; i++) {
     final f = details[i];
@@ -198,7 +199,7 @@ List<TagEntry> groupOcForms(
     final key = (
       f.positive.trim(),
       f.negative.trim(),
-      f.positive.trim().isEmpty && f.negative.trim().isEmpty
+      keepFormIds || f.positive.trim().isEmpty && f.negative.trim().isEmpty
           ? character.forms[i].id
           : '',
     );
@@ -207,7 +208,7 @@ List<TagEntry> groupOcForms(
   return [
     for (final g in groups.entries)
       TagEntry(
-        id: '${character.entryPrefix(sourceId)}${ocKey(g.key.$1.isEmpty && g.key.$2.isEmpty ? jsonEncode(['form', g.key.$3]) : jsonEncode([g.key.$1, g.key.$2]))}',
+        id: '${character.entryPrefix(sourceId)}${ocKey(g.key.$3.isNotEmpty ? jsonEncode(['form', g.key.$3]) : jsonEncode([g.key.$1, g.key.$2]))}',
         category: TagCategory.character,
         name: groups.length > 1
             ? character.formLabel(character.forms[g.value.first])

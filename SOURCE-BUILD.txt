@@ -1,0 +1,11 @@
+﻿Windows source for Plana 1.2.5-windows.68+88
+Install Flutter and Visual Studio with Desktop development with C++.
+From plana-app-windows, run: flutter pub get
+Then run: powershell -ExecutionPolicy Bypass -File tool/start_windows.ps1 -BuildOnly
+For the default Google sign-in client, see WINDOWS-README.md.
+Upstream build 88 used Flutter 3.44.9 / Dart 3.12.2.
+This customized Windows build uses Flutter 3.47.7 / Dart 3.13.5.
+No embedded Google Drive OAuth client is included in this local build.
+To package the Chinese installer and portable ZIP, install Inno Setup 6.5+
+and 7-Zip, then run tool/package_windows.ps1 (see WINDOWS-README.md).
+Project license: GPL-3.0. See LICENSE and THIRD_PARTY_NOTICES.md.

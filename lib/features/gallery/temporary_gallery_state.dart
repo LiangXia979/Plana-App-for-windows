@@ -171,7 +171,7 @@ class TemporaryRevision extends Notifier<int> {
 }
 
 Provider<GalleryState> creationGalleryFor(String? canvas) =>
-    canvas == null ? galleryViewProvider : _temporaryView(canvas);
+    canvas == null ? creationFilmViewProvider : _temporaryView(canvas);
 
 final _temporaryView = Provider.autoDispose.family<GalleryState, String>((
   ref,

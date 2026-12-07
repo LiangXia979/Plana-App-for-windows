@@ -25,6 +25,18 @@ import 'package:plana_app/features/inspiration/public_tags.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 
+class _GenerationRecorder extends AssistantNotifier {
+  final images = <String>[];
+  @override
+  Future<void> generateFrom(
+    String msgId, {
+    String? canvasId,
+    bool automatic = false,
+  }) async {
+    images.add(msgId);
+  }
+}
+
 class _Session extends BotSessionNotifier {
   final ready = Completer<BotSession?>();
   @override
@@ -159,6 +171,7 @@ void main() {
         publicTagsProvider.overrideWith(
           (ref, cat) async => catalog.where((e) => e.category == cat).toList(),
         ),
+        assistantProvider.overrideWith(_GenerationRecorder.new),
         botSessionProvider.overrideWith(() => session),
         backendBaseProvider.overrideWith(
           () => _Backend('http://127.0.0.1:${server.port}'),
@@ -194,6 +207,27 @@ void main() {
     await turns.last.finish();
     await until(() => !c.read(assistantProvider).running);
   }
+
+  test(
+    'a commission sent as ordinary chat obeys text-only even with auto generation enabled',
+    () async {
+      await c
+          .read(assistantSettingsProvider.notifier)
+          .patch((s) => s.copyWith(noDraw: true, autoGenerate: true));
+      await start();
+      await completeLast();
+      n.archiveCurrent();
+      await n.submit('帮我画一张湖景。');
+      await until(() => turns.length == 2);
+      await turns.last.finish(positive: 'test, lake');
+      await until(() => !c.read(assistantProvider).running);
+      final chat = c.read(assistantProvider);
+      expect(chat.msgs.first.text, '帮我画一张湖景。');
+      expect(chat.msgs.last.promptAsText, isTrue);
+      expect(chat.sessions.single.msgs.first.text, 'first');
+      expect((n as _GenerationRecorder).images, isEmpty);
+    },
+  );
 
   test(
     'legacy lookups honor external priority, source removal and paused choices on each send',

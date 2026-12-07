@@ -9,6 +9,8 @@ import 'package:plana_app/core/store/desktop_output_location.dart';
 import 'package:plana_app/core/store/desktop_output_store.dart';
 import 'package:plana_app/features/gallery/models.dart';
 
+import 'support/legacy_output_fixture.dart';
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late Directory fixture;
@@ -91,6 +93,36 @@ void main() {
       FileSystemEntityType.link,
     );
   }
+
+  test(
+    'date-numbered works migrate without replacing an existing numbered PNG',
+    () async {
+      final original = result('gen4');
+      final work = ResultImage(
+        id: original.id,
+        savedFromHistory: 'history_3',
+        width: original.width,
+        height: original.height,
+        seed: original.seed,
+        bytes: original.bytes,
+        createdAt: original.createdAt,
+      );
+      final source = await old.saveLegacy(work);
+      expect(p.basename(source.path), '2026-10-03_0001.png');
+      final folder = current.folderFor(DateTime(2026, 10, 3));
+      await folder.create(recursive: true);
+      final foreign = File(p.join(folder.path, p.basename(source.path)));
+      await foreign.writeAsBytes([99]);
+      final report = await current.migrateLegacy();
+      expect(report.migrated, 1);
+      expect(await source.exists(), isFalse);
+      final migrated = File(p.join(folder.path, '2026-10-03_0001_1.png'));
+      expect(await migrated.readAsBytes(), work.bytes);
+      expect(await current.deleteResults([work]), {work.id});
+      expect(await migrated.exists(), isFalse);
+      expect(await foreign.readAsBytes(), [99]);
+    },
+  );
 
   test(
     'portable output follows executable and opening creates no empty directory',
@@ -179,9 +211,9 @@ void main() {
   test(
     'date and album pairs migrate from both old roots, manual files remain',
     () async {
-      final a = await old.save(result('date'));
-      final b = await old.save(result('album'), albumId: 'album_one');
-      final c = await fallback.save(result('fallback'));
+      final a = await old.saveLegacy(result('date'));
+      final b = await old.saveLegacy(result('album'), albumId: 'album_one');
+      final c = await fallback.saveLegacy(result('fallback'));
       final legacyMeta = jsonDecode(await sidecar(a).readAsString()) as Map;
       legacyMeta.remove('managedBy');
       await sidecar(a).writeAsString(jsonEncode(legacyMeta));
@@ -215,7 +247,7 @@ void main() {
         expect(await file.readAsBytes(), before[p.basename(file.path)]);
         expect(await sidecar(file).exists(), isTrue);
       }
-      expect(migrated.any((file) => file.path.contains('album_one')), isTrue);
+      expect(migrated.any((file) => file.path.contains('album_one')), isFalse);
       expect(await manual.exists(), isTrue);
       expect(await manualJson.exists(), isTrue);
       expect(await foreign.exists(), isTrue);
@@ -229,15 +261,17 @@ void main() {
     'identical completed copy resumes cleanup; different names never overwrite',
     () async {
       final image = result('same');
-      final source = await old.save(image);
-      final existing = await current.save(image);
+      final source = await old.saveLegacy(image);
+      final existing = await current.saveLegacy(image);
       var report = await current.migrateLegacy();
       expect(report.migrated, 1);
       expect(report.issues, isEmpty);
       expect(await source.exists(), isFalse);
       expect(await pngs(current.root), hasLength(1));
 
-      final secondSource = await old.save(result('same', bytes: [4, 5, 6]));
+      final secondSource = await old.saveLegacy(
+        result('same', bytes: [4, 5, 6]),
+      );
       report = await current.migrateLegacy();
       expect(report.migrated, 1);
       expect(report.issues, isEmpty);
@@ -259,8 +293,8 @@ void main() {
   test(
     'partial or unrelated destination is retained and migration chooses a new name',
     () async {
-      final source = await old.save(result('partial'));
-      final folder = current.folderFor(null, DateTime(2026, 10, 3));
+      final source = await old.saveLegacy(result('partial'));
+      final folder = current.folderFor(DateTime(2026, 10, 3));
       await folder.create(recursive: true);
       final partial = await File(
         p.join(folder.path, p.basename(source.path)),
@@ -278,7 +312,7 @@ void main() {
   test(
     'unwritable destination retains both source files and retry succeeds',
     () async {
-      final source = await old.save(result('blocked'));
+      final source = await old.saveLegacy(result('blocked'));
       await program.create(recursive: true);
       final blocker = await File(
         current.root.path,
@@ -304,8 +338,8 @@ void main() {
   test(
     'invalid matching metadata is retained and does not block a valid sibling',
     () async {
-      final bad = await old.save(result('bad'));
-      final good = await old.save(result('good'));
+      final bad = await old.saveLegacy(result('bad'));
+      final good = await old.saveLegacy(result('good'));
       await sidecar(bad).writeAsString('{broken');
       final report = await current.migrateLegacy();
       expect(report.migrated, 1);
@@ -320,7 +354,7 @@ void main() {
   test(
     'source deletion permission failure retains verified copy and retries without duplication',
     () async {
-      final source = await old.save(result('read_only'));
+      final source = await old.saveLegacy(result('read_only'));
       final protected = await Process.run('attrib.exe', ['+R', source.path]);
       expect(protected.exitCode, 0);
       try {
@@ -349,9 +383,9 @@ void main() {
     () async {
       final image = result('delete');
       final files = [
-        await old.save(image),
-        await fallback.save(image),
-        await current.save(image),
+        await old.saveLegacy(image),
+        await fallback.saveLegacy(image),
+        await current.saveLegacy(image),
       ];
       expect(
         await current.deleteResults([image], canDelete: (_) => false),
@@ -365,7 +399,7 @@ void main() {
       final report = await current.migrateLegacy();
       expect(report.migrated, 0);
       expect(report.issues, isEmpty);
-      await expectLater(current.save(image), throwsStateError);
+      await expectLater(current.saveLegacy(image), throwsStateError);
     },
   );
 
@@ -373,7 +407,7 @@ void main() {
     'migration and queued deletion cannot resurrect a deleted work',
     () async {
       final image = result('queued');
-      await old.save(image);
+      await old.saveLegacy(image);
       final migration = current.migrateLegacy();
       final deletion = current.deleteResults([image]);
       expect(await deletion, {'queued'});
@@ -388,7 +422,7 @@ void main() {
       Directory(p.join(fixture.path, 'foreign')),
     );
     final image = result('private');
-    final foreign = await outside.save(image);
+    final foreign = await outside.saveLegacy(image);
     await Directory(p.dirname(old.root.path)).create(recursive: true);
     await linkDirectory(old.root.path, outside.root);
     final linkedSource = await current.migrateLegacy();
@@ -398,7 +432,7 @@ void main() {
     expect(await foreign.readAsBytes(), [1, 2, 3]);
     expect(await sidecar(foreign).exists(), isTrue);
 
-    final source = await fallback.save(result('dest-link'));
+    final source = await fallback.saveLegacy(result('dest-link'));
     await linkDirectory(current.root.path, outside.root);
     final linkedDestination = await current.migrateLegacy();
     expect(linkedDestination.hasErrors, isTrue);
@@ -416,7 +450,7 @@ void main() {
       final outside = DesktopOutputStore(
         Directory(p.join(fixture.path, 'foreign')),
       );
-      final foreign = await outside.save(result('private'));
+      final foreign = await outside.saveLegacy(result('private'));
       await old.root.create(recursive: true);
       await linkDirectory(
         p.join(old.root.path, p.basename(foreign.parent.path)),
@@ -490,6 +524,49 @@ void main() {
   );
 
   test(
+    'an explicit archive saves new works in place and leaves old works alone',
+    () async {
+      if (!Platform.isWindows) return;
+      final archive = Directory(p.join(fixture.path, 'Art collections', '作品集'));
+      await support.create(recursive: true);
+      await File(
+        p.join(support.path, 'settings.json'),
+      ).writeAsString(jsonEncode({'desktop_output_directory': archive.path}));
+      final previous = await current.saveLegacy(result('previous'));
+      await registerDesktopWorksRoot(support, current.root);
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'getApplicationSupportDirectory'
+            ? support.path
+            : null,
+      );
+      try {
+        final app = await AppStores.open(
+          executablePath: p.join(program.path, 'Plana.exe'),
+        );
+        final output = app.desktopOutput;
+        expect(output.root.path, archive.path);
+        expect(output.legacyRoots, isEmpty);
+        expect((await output.migrateLegacy()).migrated, 0);
+        final saved = await output.save(result('new'));
+        expect(
+          p.normalize(saved.parent.path),
+          p.join(archive.path, '2026-10-03'),
+        );
+        expect(await saved.readAsBytes(), [1, 2, 3]);
+        expect(await sidecar(saved).exists(), isFalse);
+        expect(await previous.exists(), isTrue);
+        final registered = await readDesktopWorksRoots(support);
+        expect(registered.map((r) => r.path), [current.root.path]);
+        await app.flushForExit();
+      } finally {
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      }
+    },
+  );
+
+  test(
     'source upgrade migrates exe works without a previous registry',
     () async {
       if (!Platform.isWindows) return;
@@ -506,7 +583,7 @@ void main() {
       final previous = DesktopOutputStore(
         legacyExecutableWorksDirectory(executablePath: executable),
       );
-      final source = await previous.save(result('windows33'));
+      final source = await previous.saveLegacy(result('windows33'));
       const channel = MethodChannel('plugins.flutter.io/path_provider');
       binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
@@ -549,7 +626,7 @@ void main() {
       );
       final previous = DesktopOutputStore(previousRoot);
       final history = result('history');
-      final source = await previous.save(history);
+      final source = await previous.saveLegacy(history);
       final registration = await registerDesktopWorksRoot(
         support,
         previousRoot,

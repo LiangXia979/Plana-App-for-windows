@@ -60,14 +60,52 @@ class EndpointsPage extends ConsumerStatefulWidget {
   ConsumerState<EndpointsPage> createState() => _EndpointsPageState();
 }
 
-class _EndpointsPageState extends ConsumerState<EndpointsPage> {
+class _EndpointsPageState extends ConsumerState<EndpointsPage>
+    implements PopEntry<Object?> {
   /// 当前编辑的接口 id，或新建表单 [_kAdd]。
   late String _open = widget.editId ?? planHubId;
   final _pending = <String>{};
+  final _editorKey = GlobalKey();
   int _revision = 0;
 
-  /// 展开的表单里有没保存的改动。
-  bool _dirty = false;
+  // Update the route synchronously so Back also sees an edit or clear made
+  // before Flutter paints the next frame.
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier(true);
+  ModalRoute<dynamic>? _route;
+  bool get _dirty => !canPopNotifier.value;
+  set _dirty(bool value) => canPopNotifier.value = !value;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route == _route) return;
+    _route?.unregisterPopEntry(this);
+    _route = route;
+    route?.registerPopEntry(this);
+  }
+
+  @override
+  void dispose() {
+    _route?.unregisterPopEntry(this);
+    canPopNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  void onPopInvoked(bool didPop) => onPopInvokedWithResult(didPop, null);
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (!didPop && _dirty) unawaited(_confirmLeave(result));
+  }
+
+  Future<void> _confirmLeave(Object? result) async {
+    if (!await _discard() || !mounted || _route?.isCurrent != true) return;
+    _dirty = false;
+    await Navigator.of(context).maybePop(result);
+  }
 
   Future<bool> _discard() => confirmDialog(
     context,
@@ -157,7 +195,7 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage> {
   Widget _form(CustomEndpoint? source) => _EndpointForm(
     key: ValueKey((source?.id ?? _kAdd, _revision)),
     source: source,
-    onDirty: (d) => setState(() => _dirty = d),
+    onDirty: (d) => _dirty = d,
     onSaved: _saved,
   );
 
@@ -291,7 +329,7 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage> {
       );
     }
 
-    final editor = _open == planHubId
+    final detail = _open == planHubId
         ? const PlanAccountsPanel(embedded: true)
         : Card(
             margin: EdgeInsets.zero,
@@ -347,63 +385,56 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage> {
             ),
           );
 
-    return PopScope(
-      canPop: !_dirty,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop || !await _discard() || !context.mounted) return;
-        setState(() => _dirty = false);
-        Navigator.of(context).pop();
-      },
-      child: Scaffold(
-        appBar: AppBar(title: Text(context.l10n.planHub)),
-        body: saved.hasError
-            ? Center(
-                child: TextButton.icon(
-                  onPressed: () => ref.invalidate(customEndpointsProvider),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(
-                    context.l10n.desktopCouldNotReadEndpointsClickToReload,
-                  ),
+    final editor = KeyedSubtree(key: _editorKey, child: detail);
+    return Scaffold(
+      appBar: AppBar(title: Text(context.l10n.planHub)),
+      body: saved.hasError
+          ? Center(
+              child: TextButton.icon(
+                onPressed: () => ref.invalidate(customEndpointsProvider),
+                icon: const Icon(Icons.refresh),
+                label: Text(
+                  context.l10n.desktopCouldNotReadEndpointsClickToReload,
                 ),
-              )
-            : !saved.hasValue
-            ? const Center(child: CircularProgressIndicator())
-            : LayoutBuilder(
-                builder: (context, bounds) {
-                  if (bounds.maxWidth < 760) {
-                    return ListView(
-                      padding: const EdgeInsets.all(12),
-                      children: [library(), const SizedBox(height: 12), editor],
-                    );
-                  }
-                  return Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1360),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: bounds.maxWidth < 1000 ? 230 : 280,
-                              child: SingleChildScrollView(child: library()),
+              ),
+            )
+          : !saved.hasValue
+          ? const Center(child: CircularProgressIndicator())
+          : LayoutBuilder(
+              builder: (context, bounds) {
+                if (bounds.maxWidth < 760) {
+                  return ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [library(), const SizedBox(height: 12), editor],
+                  );
+                }
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1360),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: bounds.maxWidth < 1000 ? 230 : 280,
+                            child: SingleChildScrollView(child: library()),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              key: ValueKey(_open),
+                              child: editor,
                             ),
-                            const SizedBox(width: 18),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                key: ValueKey(_open),
-                                child: editor,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                },
-              ),
-      ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -451,6 +482,16 @@ class _EndpointForm extends ConsumerStatefulWidget {
   ConsumerState<_EndpointForm> createState() => _EndpointFormState();
 }
 
+typedef _ServiceDraft = ({
+  List<String> fields,
+  List<String> models,
+  List<String> imageModels,
+  AgentApiFormat format,
+  EndpointRoute wire,
+  String initial,
+  bool changed,
+});
+
 class _EndpointFormState extends ConsumerState<_EndpointForm> {
   CustomEndpoint? get _src => widget.source;
 
@@ -470,17 +511,20 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
   );
   Map<String, CatalogModel>? _catalog;
   final _assignments = <String, Map<String, EndpointModelKind>>{};
-  Map<String, EndpointModelKind> get _overrides => _assignments.putIfAbsent(
-    normalizeEndpointBase(_base.text.trim(), _format),
-    () => {},
-  );
+  String get _assignmentBase =>
+      normalizeEndpointBase(_base.text.trim(), _format);
+  final _automaticKinds = <(String, String)>{};
+  Map<String, EndpointModelKind> get _overrides =>
+      _assignments.putIfAbsent(_assignmentBase, () => {});
   String? _catalogConfig;
   String? _attemptedCatalog;
   final _fetches = <String, Future<Map<String, CatalogModel>>>{};
   DateTime? _catalogTime;
   bool _saving = false;
   bool _switching = false;
-  final _drafts = <String, CustomEndpoint>{};
+  final _drafts = <EndpointPreset?, _ServiceDraft>{};
+  late EndpointPreset? _service = _src?.preset;
+  bool get _freshService => _src == null || _service != _src!.preset;
   late final _headers = TextEditingController(
     text: formatHeaderLines(_src?.headers ?? const {}),
   );
@@ -555,7 +599,7 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
     super.initState();
     _overrides.addAll(_src?.modelOverrides ?? {});
     _snap = _texts();
-    _initial = _fingerprint();
+    _initial = _inputFingerprint();
     for (final c in _fields) {
       c.addListener(_onEdit);
     }
@@ -619,8 +663,35 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
 
   String _fingerprint() => jsonEncode(_draft().toJson()..remove('enabled'));
 
+  // Compare what can be edited, including incomplete text that cannot yet be
+  // serialized as an endpoint. Prefilled values belong to their service.
+  String _inputFingerprint() {
+    final base = _base.text.trim(), path = _path.text.trim();
+    final overrides = _overrides;
+    final assignmentBase = _assignmentBase;
+    return jsonEncode([
+      _name.text.trim(),
+      _key.text.trim(),
+      _headers.text.trim(),
+      _freshService && base.isEmpty ? _service?.base ?? '' : base,
+      _freshService && path.isEmpty
+          ? EndpointRoute.defaultFor(_format).path
+          : path,
+      _wire.name,
+      _allModels,
+      _allImageModels,
+      {
+        for (final id in overrides.keys.toList()..sort())
+          if (!_automaticKinds.contains((assignmentBase, id)))
+            id: overrides[id]!.name,
+      },
+    ]);
+  }
+
   void _changed() {
-    final d = _fingerprint() != _initial;
+    final d =
+        _inputFingerprint() != _initial ||
+        _drafts.values.any((draft) => draft.changed);
     if (d == _dirty) return;
     _dirty = d;
     widget.onDirty(d);
@@ -633,7 +704,11 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
     final now = _texts();
     if (now == _snap) return;
     _snap = now;
-    _wire = EndpointRoute.match(_path.text) ?? _wire;
+    _wire =
+        EndpointRoute.match(_path.text) ??
+        (_path.text.trim().isEmpty && _freshService
+            ? EndpointRoute.defaultFor(_format)
+            : _wire);
     setState(() => _result = null);
     _changed();
   }
@@ -745,26 +820,43 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
 
   void _switchService(EndpointPreset? preset) {
     if (preset == _preset && (preset != null || _custom)) return;
-    _drafts[_preset?.label ?? 'custom'] = _draft();
-    final restored = _drafts[preset?.label ?? 'custom'];
+    if (preset == _service) {
+      if (preset != null && _preset != preset) _base.text = preset.base;
+      if (preset == null && !_customPicked) {
+        setState(() => _customPicked = true);
+      }
+      return;
+    }
+    _drafts[_service] = (
+      fields: [for (final field in _fields) field.text],
+      models: _models,
+      imageModels: _imageModels,
+      format: _format,
+      wire: _wire,
+      initial: _initial,
+      changed: _inputFingerprint() != _initial,
+    );
+    final restored = _drafts.remove(preset);
     Haptics.selection();
     _switching = true;
     setState(() {
+      _service = preset;
       _format = restored?.format ?? preset?.format ?? AgentApiFormat.openai;
-      _wire = restored?.route ?? EndpointRoute.defaultFor(_format);
+      _wire = restored?.wire ?? EndpointRoute.defaultFor(_format);
       _customPicked = preset == null;
-      _base.text = restored?.baseUrl ?? preset?.base ?? '';
-      _path.text = restored?.apiPath ?? _wire.path;
-      _key.text = restored?.apiKey ?? '';
-      _headers.text = formatHeaderLines(restored?.headers ?? {});
-      _name.text = restored?.name ?? '';
-      _models = [...?restored?.allModels];
+      for (final (index, field) in _fields.indexed) {
+        field.text = restored?.fields[index] ?? '';
+      }
+      if (restored == null) {
+        _base.text = preset?.base ?? '';
+        _path.text = _wire.path;
+      }
+      _models = [...?restored?.models];
       _imageModels = [...?restored?.imageModels];
-      _modelInput.clear();
-      _imageInput.clear();
       _obscureKey = true;
       _result = null;
       _snap = _texts();
+      _initial = restored?.initial ?? _inputFingerprint();
     });
     _switching = false;
     _changed();
@@ -803,8 +895,11 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
     setState(() {
       final list = _listOf(image);
       if (!list.contains(m)) _setList(image, [...list, m]);
-      if (_discoveredKind(m) == null ||
-          _discoveredKind(m) == EndpointModelKind.unknown) {
+      if ((_discoveredKind(m) ?? EndpointModelKind.unknown) ==
+              EndpointModelKind.unknown &&
+          (!_overrides.containsKey(m) ||
+              _automaticKinds.contains((_assignmentBase, m)))) {
+        _automaticKinds.add((_assignmentBase, m));
         _overrides[m] = _listOf(!image).contains(m)
             ? EndpointModelKind.chatAndImage
             : image
@@ -820,6 +915,10 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
     Haptics.selection();
     setState(() {
       _setList(image, [..._listOf(image)]..remove(m));
+      if (!_listOf(!image).contains(m) &&
+          _automaticKinds.remove((_assignmentBase, m))) {
+        _overrides.remove(m);
+      }
       _result = null;
     });
     _changed();
@@ -892,6 +991,7 @@ class _EndpointFormState extends ConsumerState<_EndpointForm> {
       final other = _listOf(!image).toSet();
       for (final entry in catalog.entries) {
         if (_overrides[entry.key] == changes[entry.key]) continue;
+        _automaticKinds.remove((_assignmentBase, entry.key));
         final kind = changes[entry.key] ?? entry.value.kind;
         if (kind == EndpointModelKind.unknown) continue;
         if (!kind.supports(!image)) other.remove(entry.key);

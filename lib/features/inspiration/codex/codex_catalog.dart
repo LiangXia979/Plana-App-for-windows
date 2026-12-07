@@ -915,8 +915,13 @@ class _CodexCatalogState extends ConsumerState<CodexCatalog> {
                 IconButton(
                   tooltip: context.l10n.codexNewSection,
                   icon: const Icon(Icons.add, size: 18),
-                  onPressed: () =>
-                      importCodexPrompt(context, ref, e, section: true),
+                  onPressed: () => importCodexPrompt(
+                    context,
+                    ref,
+                    e,
+                    bookType: _meta.type,
+                    section: true,
+                  ),
                 ),
               ],
             ],

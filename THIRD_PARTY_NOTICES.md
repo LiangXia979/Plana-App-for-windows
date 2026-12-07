@@ -80,3 +80,36 @@ Windows 包使用 ONNX Runtime 1.22.0 x64，与上方 Android 自编库分别分
 ## Microsoft Edge WebView2
 
 The Windows user manual uses the Microsoft WebView2 SDK 1.0.2903.40. The SDK license and third-party notices are included in windows/runner/third_party/webview2/.
+
+## Aaalice NAI Launcher
+
+本地 OC 管理使用 Aaalice 的角色负面词解析器、立绘动作及构图词。Copyright (c) 2026 NAI Launcher Contributors，MIT License。完整许可随源码的 `lib/features/inspiration/external/AAALICE-LICENSE.txt` 提供。
+
+## 灵感工坊
+
+星座牌沿用原客户端的底图。牌面字体 Ma Shan Zheng 的 SIL Open Font License 随 `assets/workshop/OFL.txt` 提供。
+
+灵感工坊的素材引擎、抽牌流程及部分界面移植自 Aaalice NAI Launcher。其 MIT 许可如下。
+
+MIT License
+
+Copyright (c) 2026 NAI Launcher Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+

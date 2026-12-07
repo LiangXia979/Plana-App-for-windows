@@ -110,6 +110,20 @@ class TagCompletion {
     } catch (_) {
       res = const SuggestResult();
     }
+    if (cjk &&
+        source == CompletionSource.enhanced &&
+        res.tags.every((s) => s.natural) &&
+        res.characters.isEmpty &&
+        res.works.isEmpty) {
+      // A failed or empty semantic search can still find the committed text
+      // in the bundled dictionary. Allow the next online lookup to retry.
+      try {
+        final local = await _localChineseTags(q, dice: baseUrl.isNotEmpty);
+        return _group([...res.tags, ...local], res.artists, res.ocs);
+      } catch (_) {
+        return res;
+      }
+    }
     if (!res.isEmpty) _capped(_cache, key, res);
     return res;
   }
@@ -223,7 +237,7 @@ class TagCompletion {
   // 英文查离线词库,本机灵感库的角色条目中英文都并进来。
   Future<SuggestResult> _danbooru(String q, bool cjk) async {
     final tags = cjk
-        ? const <Suggestion>[]
+        ? await _localChineseTags(q, dice: false)
         : await _localEnglishTags(q, dice: false);
     final local = await (localOcs ?? Future.value(const <TagEntry>[]));
     return _group(tags, const [], ArtistOcLibrary.searchLocal(q, local));
@@ -318,6 +332,20 @@ class TagCompletion {
         ),
     ], q);
   }
+
+  Future<List<Suggestion>> _localChineseTags(
+    String q, {
+    required bool dice,
+  }) async => [
+    for (final h in await localDb.searchTranslations(q, limit: _limit))
+      _tagSuggestion(
+        _spaces(h.tag),
+        h.count,
+        h.category,
+        trans: h.zh,
+        dice: dice,
+      ),
+  ];
 
   /// 中文:语义搜词(`/api/tags/search`)。
   ///

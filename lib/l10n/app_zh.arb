@@ -26,9 +26,24 @@
   "vaultResetAction": "恢复并重设口令",
   "backupChooseSections": "选择同步内容",
   "backupSelection": "已选 {count} / {total} 项",
-  "@backupSelection": {"placeholders":{"count":{"type":"int"},"total":{"type":"int"}}},
+  "@backupSelection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "backupApproximate": "约 {size}",
-  "@backupApproximate": {"placeholders":{"size":{"type":"String"}}},
+  "@backupApproximate": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "backupSelectOne": "请至少勾选 1 项",
   "backupPlanaUploadHint": "将所选分类上传至 Plana 云端，可继续在后台备份",
   "backupPlanaRestoreHint": "从 Plana 云端拉取数据，按 ID 与本机内容合并",
@@ -136,6 +151,8 @@
   "navBarUi": "导航栏",
   "hideAiTopHint": "关掉后顶部导航不再显示 AI 入口",
   "collapsePromptOption": "提示词卡片折叠",
+  "compactSizePresets": "紧凑比例预设",
+  "compactSizePresetsHint": "在「选择比例 → 我的」使用双列横卡。关闭时使用经典三列大卡。",
   "collapsePromptOptionHint": "允许折叠主体、分区和角色提示词，关闭后卡片始终展开",
   "compactRolesHint": "收起头像预览，保留名称、位置与提示词",
   "botUnauthorizedUi": "未授权",
@@ -720,22 +737,58 @@
   "metaTemplateName": "模板名称",
   "metaDuplicateTemplate": "已有同名模板",
   "metaDeleteTemplateQ": "删除「{name}」？",
-  "@metaDeleteTemplateQ": { "placeholders": { "name": { "type": "String" } } },
+  "@metaDeleteTemplateQ": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "metaTemplateUse": "修改会自动保存。图库自定义导出和批量自定义写入使用当前模板。",
   "metaApplyTemplate": "套用导出模板",
   "metaSaveAsTemplate": "存为导出模板",
   "metaAppliedTemplate": "已套用「{name}」",
-  "@metaAppliedTemplate": { "placeholders": { "name": { "type": "String" } } },
+  "@metaAppliedTemplate": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "metaTemplateActivated": "已将「{name}」设为当前导出模板",
-  "@metaTemplateActivated": { "placeholders": { "name": { "type": "String" } } },
+  "@metaTemplateActivated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "metaWriteTemplateHint": "将当前导出模板「{name}」写入所选图片",
-  "@metaWriteTemplateHint": { "placeholders": { "name": { "type": "String" } } },
+  "@metaWriteTemplateHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "metaFieldRequired": "请填写此项",
   "metaIntegerMinimum": "请输入不小于 {min} 的整数",
-  "@metaIntegerMinimum": { "placeholders": { "min": { "type": "int" } } },
+  "@metaIntegerMinimum": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
   "metaNonnegativeNumber": "请输入不小于 0 的数值",
   "metaInvalidFields": "请检查这些参数：{fields}",
-  "@metaInvalidFields": { "placeholders": { "fields": { "type": "String" } } },
+  "@metaInvalidFields": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
   "metaPreviewEmpty": "选择输入文件夹或从历史选图，在这里预览图片",
   "metaPreviewNoFiles": "没有图片，请确认路径后刷新（不含子文件夹）",
   "metaResults": "处理结果",
@@ -880,10 +933,74 @@
   "planLocalNotes": "本机标注 · {notes}",
   "@planLocalNotes": {
     "placeholders": {
-      "notes": {"type": "String"}
+      "notes": {
+        "type": "String"
+      }
     }
   },
   "planLocalNotesHint": "请按 ChatGPT 中显示的工作区类型和订阅等级填写。标注仅保存在此设备。",
+  "planQuotaLink": "关联 Codex 额度",
+  "planQuotaConfirm": "将下面的 Codex 工作区关联到 Plana 的「{name}」？",
+  "@planQuotaConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "planQuotaUnlink": "取消额度关联",
+  "planQuotaWeekly": "周额度",
+  "planQuotaBalance": "当前套餐余量",
+  "planQuotaRefresh": "刷新用量",
+  "planQuotaFiveHours": "5 小时额度",
+  "planQuotaRemaining": "{window}剩余 {percent}",
+  "@planQuotaRemaining": {
+    "placeholders": {
+      "window": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "planQuotaResetsIn": "{duration}后重置",
+  "@planQuotaResetsIn": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "planQuotaDaysHours": "{days} 天 {hours} 小时",
+  "@planQuotaDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "planQuotaHoursMinutes": "{hours} 小时 {minutes} 分钟",
+  "@planQuotaHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "planQuotaResetPending": "等待额度更新",
+  "planQuotaNotInstalled": "未找到本机 Codex",
+  "planQuotaSignedOut": "请先在本机 Codex 登录 ChatGPT",
+  "planQuotaUnverified": "Codex 未提供可核对的工作区标识",
+  "planQuotaWrongWorkspace": "本机 Codex 的账号或工作区不匹配",
+  "planQuotaUnavailable": "暂时无法读取 Codex 额度",
+  "planQuotaOpenWeb": "查看官方额度页",
   "catalogUnknown": "未分类 · 勾选以指定用途",
   "catalogAssigned": "已手动指定",
   "catalogRemote": "服务商声明",
@@ -1289,7 +1406,7 @@
   "externalOcLibraries": "外部库",
   "externalOcImportHint": "从网址或本地 JSON 添加角色库",
   "externalOcUrl": "资料库网址",
-  "externalOcFile": "本地 JSON 文件",
+  "externalOcFile": "本地资料库（JSON / Aaalice 词库）",
   "externalOcName": "显示名称（可选）",
   "externalOcPassword": "访客口令（如需要）",
   "externalOcConnect": "连接",
@@ -1339,7 +1456,16 @@
   "inspirationLibraryBlocklistHint": "公共库可按作者或条目屏蔽，外部库可按来源屏蔽角色或作者。",
   "blockOcCharacter": "屏蔽此角色",
   "driveCounts": "本机 {local} · 云端 {cloud}",
-  "@driveCounts": {"placeholders": {"local": {"type": "int"}, "cloud": {"type": "int"}}},
+  "@driveCounts": {
+    "placeholders": {
+      "local": {
+        "type": "int"
+      },
+      "cloud": {
+        "type": "int"
+      }
+    }
+  },
   "driveSmartBackup": "智能合并备份",
   "driveMergeHint": "会合并电脑和云端各自新增的条目，并将云端新增或更新的内容带回电脑。两端都改了同一条时采用电脑版本。",
   "driveReplaceTitle": "以本机覆盖所选云端内容",
@@ -4853,7 +4979,9 @@
   "thinkingLevelTooltip": "思考等级：{level}",
   "@thinkingLevelTooltip": {
     "placeholders": {
-      "level": { "type": "String" }
+      "level": {
+        "type": "String"
+      }
     }
   },
   "createPageEmpty": "创作页还没写提示词,没东西可引用",
@@ -5193,9 +5321,21 @@
   "imported": "已导入",
   "added": "新增",
   "proposalAddedCount": "新增 {count}",
-  "@proposalAddedCount": {"placeholders": {"count": {"type": "int"}}},
+  "@proposalAddedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "proposalRemovedCount": "移除 {count}",
-  "@proposalRemovedCount": {"placeholders": {"count": {"type": "int"}}},
+  "@proposalRemovedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "anlasEstimateRelayHint": "按钮显示预计 Anlas 点数。实际中转费用可在钱包账单中查看。",
   "fullPrompt": "完整提示词",
   "sameAsLastTurn": "和上一轮的提示词一样",
@@ -5324,7 +5464,7 @@
   "desktopExportedFiles": "已导出的文件",
   "desktopAuthorized": "已授权",
   "desktopImageSettingsReloaded": "已重新读取图片中的参数",
-  "desktopNewImagesAreSavedToTheGalleryYou": "当前图库同时用于浏览和保存新图。",
+  "desktopNewImagesAreSavedToTheGalleryYou": "新图归入选中的图库，原图按生成日期存入作品文件夹。",
   "desktopOpenOutputFolder": "打开输出文件夹",
   "desktopExtensions": "扩展功能",
   "desktopBatchProcessing": "批量处理",
@@ -5680,7 +5820,11 @@
   "desktopSavedAndSynced": "已保存并同步",
   "tagSavedLocallySyncFailed": "已保存到本机，公共库同步失败（{reason}）。",
   "@tagSavedLocallySyncFailed": {
-    "placeholders": { "reason": { "type": "String" } }
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
   },
   "desktopSavedAsALocalCopy": "已存为本地副本",
   "desktopUnpublishFromThePublicLibrary": "撤回公共发布",
@@ -6105,9 +6249,21 @@
   "foldAfterInspirationSaveHint": "把选中的提示词存入灵感库后，在原位置合并为一个命名块。",
   "savedWithoutFolding": "已存入灵感库。当前选区已变化或与其他块共用权重，保留原文。",
   "sidebarLocalEntries": "{n} 个本地条目",
-  "@sidebarLocalEntries": {"placeholders": {"n": {"type": "int"}}},
+  "@sidebarLocalEntries": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "codexDeckCandidates": "{count} 候选",
-  "@codexDeckCandidates": {"placeholders": {"count": {"type": "int"}}},
+  "@codexDeckCandidates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "codexDeckSeen": "已阅",
   "codexDeckNoRepeat": "不重复",
   "codexDeckReshuffle": "重洗",
@@ -6162,11 +6318,29 @@
   "codexWideHistory": "查看历史",
   "codexWideHideHistory": "收起历史",
   "rulesDropUnsupported": "{file}：请选择 YAML 或 JSON 规则预设",
-  "@rulesDropUnsupported": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnsupported": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "rulesDropUnreadable": "无法读取 {file}",
-  "@rulesDropUnreadable": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnreadable": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "metadataRemoveBatchImage": "从本批次移除 {name}",
-  "@metadataRemoveBatchImage": {"placeholders": {"name": {"type": "String"}}},
+  "@metadataRemoveBatchImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "proxyExpandDetails": "展开详细设置",
   "proxyCollapseDetails": "收起详细设置",
   "modelPresetMemory": "按模型独立记住启用状态",
@@ -6193,18 +6367,42 @@
   "modelPresetHuman": "Human Focus 人物",
   "modelPresetFurry": "Furry Focus 兽人",
   "modelPresetQualityTier": "Quality 质量词",
-  "@modelPresetReset": {"placeholders": {"model": {"type": "String"}}},
+  "@modelPresetReset": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "promptPresetDesktopImportHint": "可拖入或多选 JSON 文件导入，拖动预设可调整顺序。",
   "promptPresetTouchImportHint": "可多选 JSON 文件导入，长按预设可调整顺序。",
   "promptPresetSelectJson": "请选择 JSON 预设文件",
   "promptPresetFileTooLarge": "单个预设文件不能超过 5 MB",
   "promptPresetsImported": "已导入 {count} 个预设，相同编号已更新",
-  "@promptPresetsImported": {"placeholders": {"count": {"type": "int"}}},
+  "@promptPresetsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "promptPresetSaveFailed": "预设保存失败，请检查存储空间和文件权限后重试。",
   "emptyTemporaryPrompt": "这个块还没有{side}提示词，在这里输入即可添加",
-  "@emptyTemporaryPrompt": {"placeholders": {"side": {"type": "String"}}},
+  "@emptyTemporaryPrompt": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
   "releaseToAction": "松开以{action}",
-  "@releaseToAction": {"placeholders": {"action": {"type": "String"}}},
+  "@releaseToAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "codexWideRelated": "同属 {category} · {count} 条词条",
   "@codexWideRelated": {
     "placeholders": {
@@ -6270,9 +6468,21 @@
   "orderChanged": "位置不同",
   "identical": "相同",
   "identicalN": "{n} 项相同",
-  "@identicalN": {"placeholders": {"n": {"type": "int"}}},
+  "@identicalN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "differentN": "{n} 项不同",
-  "@differentN": {"placeholders": {"n": {"type": "int"}}},
+  "@differentN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "retryStripImage": "最后一次重试不带图",
   "retryStripImageDesc": "最后一次失败重试时去掉附图",
   "compareSideBySide": "并排对照",
@@ -7865,5 +8075,26 @@
   },
   "galleryZipSelection": "精选",
   "createPngConvertFailed": "图片无法转换为 PNG",
-  "createUpscaleMinimum": "超分辨率需要图片宽高均不少于 16 像素"
+  "createUpscaleMinimum": "超分辨率需要图片宽高均不少于 16 像素",
+  "presetFurryFocus": "兽人专注",
+  "worksDirectory": "作品文件夹",
+  "customPresets": "自定义预设",
+  "officialMediumNegativePosition": "Medium 固定使用 Heavy，忽略手写负面词",
+  "presetHumanFocus": "人物专注",
+  "myLegacyArtistStrings": "旧画师串",
+  "officialPositivePreset": "官方正面预设",
+  "autoSaveToWorksFolderHint": "开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。",
+  "officialPositivePosition": "主提示词末尾，在 Text: 或分段符 | 之前",
+  "combinedPresetActive": "当前使用组合预设",
+  "myArtistStrings": "画师串",
+  "officialNegativePreset": "官方负面预设",
+  "generationHistoryLimit": "生图历史保留上限",
+  "myMixedStyles": "混合风格串",
+  "appDataAndCacheHint": "仅统计 Plana 的应用数据和缓存。",
+  "fixedStyleSubjectHint": "换串时替换画风并应用关联预设，AI 写入主体和各角色栏。",
+  "generationHistory": "历史记录",
+  "officialNegativePosition": "手写负面提示词之前",
+  "autoSaveToWorksFolder": "自动保存到图库",
+  "fixedStyleSubject": "固定画风＋主体",
+  "generationHistoryLimitHint": "超出上限会删除最早的历史图，已存入图库的作品会保留。"
 }

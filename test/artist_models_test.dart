@@ -8,6 +8,41 @@ import 'package:plana_app/features/inspiration/artist_models.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 
 void main() {
+  test(
+    'personal style groups respect library tags and legacy model metadata',
+    () {
+      TagEntry entry({
+        List<String> tags = const [],
+        List<String> models = const [],
+      }) => TagEntry(
+        id: 'D11',
+        category: TagCategory.artist,
+        name: 'D11',
+        tags: tags,
+        models: models,
+      );
+      expect(PersonalStyleGroup.of(entry()), PersonalStyleGroup.artist);
+      expect(
+        PersonalStyleGroup.of(entry(tags: ['混合风格串'])),
+        PersonalStyleGroup.mixed,
+      );
+      expect(
+        PersonalStyleGroup.of(entry(models: ['v4.5-full'])),
+        PersonalStyleGroup.legacy,
+      );
+      expect(
+        PersonalStyleGroup.of(entry(models: ['v4.5-full', 'v5-full'])),
+        PersonalStyleGroup.artist,
+      );
+      expect(
+        PersonalStyleGroup.of(
+          entry(tags: ['旧画师串', '画师串'], models: ['v5-full']),
+        ),
+        PersonalStyleGroup.legacy,
+      );
+    },
+  );
+
   group('normalizeArtistModels', () {
     test('丢空串、去重', () {
       expect(

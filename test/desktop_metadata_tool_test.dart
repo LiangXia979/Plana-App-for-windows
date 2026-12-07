@@ -69,7 +69,7 @@ void main() {
     if (Platform.isWindows) {
       await (FontLoader('MaterialIcons')..addFont(
             File(
-              r'D:\Android\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf',
+              '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/MaterialIcons-Regular.otf',
             ).readAsBytes().then(ByteData.sublistView),
           ))
           .load();
@@ -937,14 +937,14 @@ void main() {
     'history picker reads a single image and appends deduplicated batches without changing the gallery',
     (tester) async {
       final memoryImage = ResultImage(
-        id: 'gen101',
+        id: 'history_101',
         width: 512,
         height: 512,
         seed: 1,
         bytes: picker.bytes,
       );
       const diskImage = ResultImage(
-        id: 'gen102',
+        id: 'history_102',
         width: 512,
         height: 512,
         seed: 2,
@@ -957,28 +957,28 @@ void main() {
       await mount(tester);
       await tapIO(tester, key('metadata-history-single'));
       expect(key('history-image-picker'), findsOneWidget);
-      await tapIO(tester, key('history-image-gen101'));
+      await tapIO(tester, key('history-image-history_101'));
       expect(
         tester.widget<TextField>(key('metadata-field-prompt')).controller!.text,
         '1girl, white hair, cherry blossoms',
       );
-      expect(find.text('gen101.png'), findsOneWidget);
+      expect(find.text('history_101.png'), findsOneWidget);
       await tester.tap(find.text('批量处理'));
       await tester.pumpAndSettle();
       await tapIO(tester, key('metadata-history-batch'));
-      await tester.tap(key('history-image-gen101'));
-      await tester.tap(key('history-image-gen102'));
+      await tester.tap(key('history-image-history_101'));
+      await tester.tap(key('history-image-history_102'));
       await tester.pumpAndSettle();
       await tapIO(tester, key('history-confirm-selection'));
-      expect(key('metadata-thumbnail-gen101.png'), findsOneWidget);
-      expect(key('metadata-thumbnail-gen102.png'), findsOneWidget);
+      expect(key('metadata-thumbnail-history_101.png'), findsOneWidget);
+      expect(key('metadata-thumbnail-history_102.png'), findsOneWidget);
       expect(find.text('图片预览 · 2 张 · 已选 2'), findsOneWidget);
-      await tester.tap(find.byTooltip('从本批次移除 gen101.png'));
+      await tester.tap(find.byTooltip('从本批次移除 history_101.png'));
       await tester.pumpAndSettle();
-      expect(key('metadata-thumbnail-gen101.png'), findsNothing);
+      expect(key('metadata-thumbnail-history_101.png'), findsNothing);
       expect(find.text('图片预览 · 1 张 · 已选 1'), findsOneWidget);
       await tapIO(tester, key('metadata-history-batch'));
-      await tester.tap(key('history-image-gen101'));
+      await tester.tap(key('history-image-history_101'));
       await tester.pumpAndSettle();
       await tapIO(tester, key('history-confirm-selection'));
       expect(find.text('图片预览 · 2 张 · 已选 2'), findsOneWidget);
@@ -988,7 +988,7 @@ void main() {
       expect(find.text('已导出 2 张'), findsNothing);
       expect(find.text('图片预览 · 2 张 · 已选 2'), findsOneWidget);
       picker.directory = temp.path;
-      final output = File('${temp.path}/metadata_stripped/gen102_clean.png');
+      final output = File('${temp.path}/metadata_stripped/history_102_clean.png');
       await tapIO(tester, key('metadata-start-batch'), output: output);
       expect(find.text('已导出 2 张'), findsOneWidget);
       await tester.runAsync(() async {
@@ -1000,7 +1000,7 @@ void main() {
         );
         expect(
           await File(
-            '${temp.path}/metadata_stripped/gen101_clean.png',
+            '${temp.path}/metadata_stripped/history_101_clean.png',
           ).exists(),
           isTrue,
         );

@@ -102,15 +102,27 @@ function Find-Flutter {
 function Invoke-Flutter([string[]]$Arguments) {
     Write-LaunchLog ('flutter ' + ($Arguments -join ' '))
     $previous = $ErrorActionPreference
+    $previousEncoding = [Console]::OutputEncoding
+    $writer = $null
     try {
         # Windows PowerShell wraps native stderr in ErrorRecord objects even when
         # the tool succeeds. Use the actual process exit code as the result.
+        # Flutter writes UTF-8 to its pipes, including on a GBK console.
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $writer = [IO.StreamWriter]::new($buildLog, $true, [Text.UTF8Encoding]::new($true))
+        $writer.AutoFlush = $true
         $ErrorActionPreference = 'Continue'
-        & $script:flutterPath @Arguments 2>&1 |
-            Tee-Object -FilePath $buildLog -Append |
-            ForEach-Object { Write-Host "$_" }
+        & $script:flutterPath @Arguments 2>&1 | ForEach-Object {
+            $line = [string]$_
+            $writer.WriteLine($line)
+            Write-Host $line
+        }
         return $LASTEXITCODE
-    } finally { $ErrorActionPreference = $previous }
+    } finally {
+        if ($null -ne $writer) { $writer.Dispose() }
+        [Console]::OutputEncoding = $previousEncoding
+        $ErrorActionPreference = $previous
+    }
 }
 
 function Ensure-PluginLinks {

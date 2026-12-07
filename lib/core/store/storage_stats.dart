@@ -33,8 +33,9 @@ class StorageReport {
     required this.otherBytes,
   });
 
-  /// 应用数据总占用(支持目录 + 应用缓存 + 应用作品;不含安装包本体)。
+  /// All scanned files, including the separate works folder.
   final int totalBytes;
+  int get appBytes => totalBytes - (this['outputs']?.bytes ?? 0);
   final List<StorageCategory> categories;
 
   /// 未归类部分(debug 资产解压/系统杂项/零散配置)。
@@ -137,6 +138,8 @@ StorageReport? lastStorageReport;
 Future<StorageReport> scanStorage({
   bool? windows,
   String? executablePath,
+  Iterable<Directory>? desktopOutputRoots,
+  Directory? historyDirectory,
 }) async {
   final isWindows = windows ?? Platform.isWindows;
   final sup = await getApplicationSupportDirectory();
@@ -154,13 +157,15 @@ Future<StorageReport> scanStorage({
   if (isWindows) {
     // Only the works leaf is ours: never scan the executable's installation
     // directory. Legacy leaves remain counted until migration succeeds.
-    for (final directory in [
-      desktopWorksDirectory(executablePath: executablePath),
-      legacyExecutableWorksDirectory(executablePath: executablePath),
-      ...await readDesktopWorksRoots(sup),
-      sub('outputs'),
-      if (docs != null) legacyDesktopWorksDirectory(docs),
-    ]) {
+    for (final directory
+        in desktopOutputRoots ??
+            [
+              desktopWorksDirectory(executablePath: executablePath),
+              legacyExecutableWorksDirectory(executablePath: executablePath),
+              ...await readDesktopWorksRoots(sup),
+              sub('outputs'),
+              if (docs != null) legacyDesktopWorksDirectory(docs),
+            ]) {
       if (!isPlainOutputDirectory(directory)) continue;
       outputs.add(directory);
       documentRoots.add(directory);
@@ -170,8 +175,10 @@ Future<StorageReport> scanStorage({
     documentRoots.add(docs);
   }
 
+  final history = historyDirectory ?? sub('gallery/history');
   final disk = await Isolate.run(
-    () => _scanRoots(sup, tempRoots, documentRoots, outputs, isWindows),
+    () =>
+        _scanRoots(sup, tempRoots, documentRoots, outputs, history, isWindows),
   );
   var report = disk;
   if (isWindows && Platform.isWindows) {
@@ -204,11 +211,17 @@ Future<StorageReport> _scanRoots(
   List<FileSystemEntity> tempRoots,
   List<Directory> documentRoots,
   List<Directory> outputs,
+  Directory history,
   bool isWindows,
 ) async {
   Directory sub(String name) => Directory(p.join(sup.path, name));
   final snapshot = _StorageSnapshot();
-  for (final root in <FileSystemEntity>[sup, ...tempRoots, ...documentRoots]) {
+  for (final root in <FileSystemEntity>[
+    sup,
+    history,
+    ...tempRoots,
+    ...documentRoots,
+  ]) {
     await snapshot.read(root);
   }
 
@@ -235,6 +248,13 @@ Future<StorageReport> _scanRoots(
   ], count: snapshot.count(sub(countDirectory ?? directory), suffix: suffix));
 
   final categories = <StorageCategory>[
+    snapshot.category(
+      'history',
+      [history],
+      count:
+          snapshot.count(history, suffix: '.png') +
+          snapshot.count(history, suffix: '.webp'),
+    ),
     supportCategory(
       'gallery',
       'gallery',

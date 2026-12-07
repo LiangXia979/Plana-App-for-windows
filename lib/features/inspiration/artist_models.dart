@@ -12,6 +12,37 @@
 library;
 
 import '../../l10n/l10n.dart';
+import 'tag_models.dart';
+
+enum PersonalStyleGroup {
+  artist('画师串'),
+  mixed('混合风格串'),
+  legacy('旧画师串');
+
+  const PersonalStyleGroup(this.tag);
+  final String tag;
+
+  String get label => switch (this) {
+    artist => l10nNow.myArtistStrings,
+    mixed => l10nNow.myMixedStyles,
+    legacy => l10nNow.myLegacyArtistStrings,
+  };
+
+  static PersonalStyleGroup of(TagEntry entry) {
+    for (final group in [legacy, mixed, artist]) {
+      if (entry.tags.contains(group.tag)) return group;
+    }
+    final models = entry.models.isEmpty
+        ? [if (entry.recipe case final recipe?) recipe.model]
+        : entry.models;
+    return models.isNotEmpty &&
+            models.every(
+              (id) => findArtistModel(id)?.group == ArtistModelGroup.naiV4,
+            )
+        ? legacy
+        : artist;
+  }
+}
 
 enum ArtistModelGroup { naiV5, naiV4, anima, krea }
 

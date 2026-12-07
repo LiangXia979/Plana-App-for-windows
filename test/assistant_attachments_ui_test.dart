@@ -682,11 +682,11 @@ void main() {
     testWidgets(
       'history appends two original images to the draft without selecting or sending, embedded=$embedded',
       (tester) async {
-        final diskImage = historyItem('history-disk', bytes: pngA);
+        final diskImage = historyItem('history_disk', bytes: pngA);
         await tester.runAsync(() => stores.gallery.persistResult(diskImage));
         stores.gallery.initialResults = [
           diskImage.stripped(),
-          historyItem('history-memory', bytes: pngB),
+          historyItem('history_memory', bytes: pngB),
           historyItem('canvas-selected', bytes: pngA),
         ];
         stores.gallery.initialSelectedId = 'canvas-selected';
@@ -702,9 +702,9 @@ void main() {
         await tester.tap(key('assistant-history-images'));
         await tester.pumpAndSettle();
         expect(key('history-image-picker'), findsOneWidget);
-        await tester.tap(key('history-image-history-disk'));
+        await tester.tap(key('history-image-history_disk'));
         await tester.pumpAndSettle();
-        await tester.tap(key('history-image-history-memory'));
+        await tester.tap(key('history-image-history_memory'));
         await tester.pumpAndSettle();
         expect(find.text('添加（2 张）'), findsOneWidget);
         await tester.tap(key('history-confirm-selection'));
@@ -727,7 +727,7 @@ void main() {
     testWidgets(
       'cancelling history keeps existing attachments and text, embedded=$embedded',
       (tester) async {
-        stores.gallery.initialResults = [historyItem('history', bytes: pngA)];
+        stores.gallery.initialResults = [historyItem('history_cancel', bytes: pngA)];
         await mount(tester, embedded: embedded, sidebarWidth: 330);
         picker.files = [
           PlatformFile(name: 'existing.png', size: pngB.length, bytes: pngB),
@@ -740,7 +740,7 @@ void main() {
         );
         await tester.tap(key('assistant-history-images'));
         await tester.pumpAndSettle();
-        await tester.tap(key('history-image-history'));
+        await tester.tap(key('history-image-history_cancel'));
         await tester.pumpAndSettle();
         await tester.tap(
           find.descendant(
@@ -786,8 +786,8 @@ void main() {
       'one missing history original rejects the complete selection and preserves the draft, embedded=$embedded',
       (tester) async {
         stores.gallery.initialResults = [
-          historyItem('available', bytes: pngA),
-          historyItem('missing'),
+          historyItem('history_available', bytes: pngA),
+          historyItem('history_missing'),
         ];
         await mount(tester, embedded: embedded, sidebarWidth: 330);
         picker.files = [
@@ -821,8 +821,8 @@ void main() {
     tester,
   ) async {
     stores.gallery.initialResults = [
-      historyItem('history-a', bytes: pngA),
-      historyItem('history-b', bytes: pngB),
+      historyItem('history_a', bytes: pngA),
+      historyItem('history_b', bytes: pngB),
     ];
     await mount(tester, embedded: true, sidebarWidth: 330);
     picker.files = List.generate(
@@ -846,8 +846,8 @@ void main() {
   testWidgets('closing assistant during original loading ignores the result', (
     tester,
   ) async {
-    stores.gallery.initialResults = [historyItem('slow')];
-    final loading = historyReads['slow'] = Completer<Uint8List?>();
+    stores.gallery.initialResults = [historyItem('history_slow')];
+    final loading = historyReads['history_slow'] = Completer<Uint8List?>();
     final visibility = ValueNotifier(true);
     addTearDown(visibility.dispose);
     await mount(

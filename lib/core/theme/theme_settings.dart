@@ -76,6 +76,7 @@ class ThemeSettings {
     this.textScale = 1.0,
     this.compactCharCards = false,
     this.collapsiblePromptCards = true,
+    this.compactSizePresets = false,
     this.foldAfterInspirationSave = true,
     this.showQuickInspiration = true,
     this.foldLibraryImports = true,
@@ -121,6 +122,7 @@ class ThemeSettings {
 
   /// 桌面主体、分区和角色提示词卡允许手动折叠，默认开启。
   final bool collapsiblePromptCards;
+  final bool compactSizePresets;
   final bool foldAfterInspirationSave;
   final bool showQuickInspiration;
   final bool foldLibraryImports;
@@ -147,6 +149,7 @@ class ThemeSettings {
     double? textScale,
     bool? compactCharCards,
     bool? collapsiblePromptCards,
+    bool? compactSizePresets,
     bool? foldAfterInspirationSave,
     bool? showQuickInspiration,
     bool? foldLibraryImports,
@@ -170,6 +173,7 @@ class ThemeSettings {
     compactCharCards: compactCharCards ?? this.compactCharCards,
     collapsiblePromptCards:
         collapsiblePromptCards ?? this.collapsiblePromptCards,
+    compactSizePresets: compactSizePresets ?? this.compactSizePresets,
     foldAfterInspirationSave:
         foldAfterInspirationSave ?? this.foldAfterInspirationSave,
     showQuickInspiration: showQuickInspiration ?? this.showQuickInspiration,
@@ -201,6 +205,7 @@ class ThemeSettings {
     textScale: _textScale(j['textScale']),
     compactCharCards: j['compactCharCards'] == true,
     collapsiblePromptCards: j['collapsiblePromptCards'] != false,
+    compactSizePresets: j['compactSizePresets'] == true,
     foldAfterInspirationSave: j['foldAfterInspirationSave'] != false,
     showQuickInspiration: j['showQuickInspiration'] != false,
     foldLibraryImports: j['foldLibraryImports'] != false,
@@ -231,6 +236,7 @@ class ThemeSettings {
     'textScale': textScale,
     'compactCharCards': compactCharCards,
     'collapsiblePromptCards': collapsiblePromptCards,
+    'compactSizePresets': compactSizePresets,
     'foldAfterInspirationSave': foldAfterInspirationSave,
     'showQuickInspiration': showQuickInspiration,
     'foldLibraryImports': foldLibraryImports,
@@ -256,6 +262,7 @@ class ThemeSettings {
       other.textScale == textScale &&
       other.compactCharCards == compactCharCards &&
       other.collapsiblePromptCards == collapsiblePromptCards &&
+      other.compactSizePresets == compactSizePresets &&
       other.foldAfterInspirationSave == foldAfterInspirationSave &&
       other.showQuickInspiration == showQuickInspiration &&
       other.foldLibraryImports == foldLibraryImports &&
@@ -268,7 +275,7 @@ class ThemeSettings {
       other.inspirationMatchAnyTag == inspirationMatchAnyTag;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     mode,
     seedKey,
     language,
@@ -279,6 +286,7 @@ class ThemeSettings {
     textScale,
     compactCharCards,
     collapsiblePromptCards,
+    compactSizePresets,
     foldAfterInspirationSave,
     showQuickInspiration,
     foldLibraryImports,
@@ -289,7 +297,7 @@ class ThemeSettings {
     galleryDragFeel,
     inspirationCategoryBar,
     inspirationMatchAnyTag,
-  );
+  ]);
 }
 
 const _key = 'theme_settings';

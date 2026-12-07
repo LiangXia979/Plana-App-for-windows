@@ -379,6 +379,37 @@ void main() {
     },
   );
 
+  testWidgets('personal styles have separate sections in the desktop library', (
+    tester,
+  ) async {
+    const styles = [
+      TagEntry(id: 'a', category: TagCategory.artist, name: 'A1'),
+      TagEntry(
+        id: 'm',
+        category: TagCategory.artist,
+        name: 'A2',
+        tags: ['混合风格串'],
+      ),
+      TagEntry(
+        id: 'l',
+        category: TagCategory.artist,
+        name: 'A3',
+        models: ['v4.5-full'],
+      ),
+    ];
+    File('${temp.path}/tag_library.json').writeAsStringSync(
+      jsonEncode({'entries': styles.map((e) => e.toJson()).toList()}),
+    );
+    await mount(tester);
+    await tester.tap(key('inspiration-category-artist'));
+    await tester.pumpAndSettle();
+    for (final group in ['画师串', '混合风格串', '旧画师串']) {
+      expect(find.text(group), findsWidgets);
+    }
+    expect(find.text('我的画风'), findsNothing);
+    await finish(tester);
+  });
+
   testWidgets(
     'scene and other use the managed category names and omit sample actions',
     (tester) async {
@@ -593,10 +624,11 @@ void main() {
       expect(page('2 / 8'), findsOneWidget);
       await tester.tap(key('inspiration-enlarge-image'));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<Image>(key('reference-preview-image')).image,
-        FileImage(file),
-      );
+      final image =
+          tester.widget<Image>(key('reference-preview-image')).image
+              as FileImage;
+      expect(image.file.path, file.path);
+      expect(image.scale, 1.0);
       final viewer = find.descendant(
         of: key('reference-image-preview'),
         matching: find.byType(InteractiveViewer),
