@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/features/assistant/agent_trace.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
+import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/generate/canvas_models.dart';
 import 'package:plana_app/features/generate/models.dart';
 
@@ -69,6 +71,51 @@ void main() {
       final reopened = await AppStores.open(rootOverride: root);
       expect(reopened.assistant.initialCurrent.single.text, 'hello');
       expect(reopened.assistant.initialTraces.single.userText, 'hello');
+    },
+  );
+
+  test(
+    'a blocked original stays out of the index while other stores finish saving',
+    () async {
+      final stores = await AppStores.open(rootOverride: root);
+      final image = ResultImage(
+        id: 'sample',
+        width: 1,
+        height: 1,
+        seed: 83,
+        bytes: base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==',
+        ),
+      );
+      final blocked = Directory('${root.path}/gallery/images/sample.png.tmp')
+        ..createSync(recursive: true);
+      await expectLater(
+        stores.gallery.persistResult(image),
+        throwsA(isA<FileSystemException>()),
+      );
+      stores.gallery.scheduleIndex(
+        results: [image],
+        selectedId: image.id,
+        seq: 1,
+      );
+      stores.workspace.schedule(
+        GenerateState.initial().copyWith(prompt: 'keep me'),
+        idSeq: 101,
+      );
+      await expectLater(
+        stores.flushForExit(),
+        throwsA(isA<FileSystemException>()),
+      );
+      final whileBlocked = await AppStores.open(rootOverride: root);
+      expect(whileBlocked.workspace.initial?.prompt, 'keep me');
+      expect(whileBlocked.gallery.initialResults, isEmpty);
+      expect(whileBlocked.gallery.initialSelectedId, isNull);
+      blocked.deleteSync();
+      await stores.flushForExit();
+      final retried = await AppStores.open(rootOverride: root);
+      expect(retried.gallery.initialResults.single.seed, 83);
+      expect(retried.gallery.initialSelectedId, image.id);
+      expect(await retried.gallery.readImage(image.id), image.bytes);
     },
   );
 

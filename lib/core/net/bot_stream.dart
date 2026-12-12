@@ -331,12 +331,14 @@ Future<List<Uint8List>> streamBotTask({
   // 一个低频的存活探测。2.5s 一轮打满一次生成要二十多个请求,全是白问。
   // WS 一断立刻回到 2.5s,兜底能力不变。
   var lastPollAt = 0;
+  var polling = false;
   final poll = Timer.periodic(const Duration(milliseconds: 2500), (_) async {
-    if (completer.isCompleted) return;
+    if (completer.isCompleted || polling) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     final gap = wsSub.live ? 30000 : 2500;
     if (now - lastPollAt < gap) return;
     lastPollAt = now;
+    polling = true;
     try {
       final t = await client.getTask(sessionId: sessionId, taskId: taskId);
       pollFails = 0; // 联系上了就清零
@@ -378,6 +380,8 @@ Future<List<Uint8List>> streamBotTask({
       if (++pollFails >= maxPollFails) {
         fail(BackendException('与后端失去连接,请检查网络'));
       }
+    } finally {
+      polling = false;
     }
   });
 

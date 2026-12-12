@@ -68,13 +68,14 @@ class _ApiKeysPageState extends ConsumerState<ApiKeysPage> {
   }
 
   Future<void> _create() async {
-    final ctrl = TextEditingController();
+    var draft = '';
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10nNow.desktopCreateKey),
-        content: TextField(
-          controller: ctrl,
+        content: TextFormField(
+          initialValue: draft,
+          onChanged: (value) => draft = value,
           autofocus: true,
           maxLength: 20,
           decoration: InputDecoration(
@@ -82,7 +83,7 @@ class _ApiKeysPageState extends ConsumerState<ApiKeysPage> {
             labelText: l10nNow.desktopNameOptional,
             hintText: l10nNow.desktopForExampleTheClientThatWillUseThis,
           ),
-          onSubmitted: (v) => Navigator.pop(context, v),
+          onFieldSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
@@ -90,7 +91,7 @@ class _ApiKeysPageState extends ConsumerState<ApiKeysPage> {
             child: Text(l10nNow.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, ctrl.text),
+            onPressed: () => Navigator.pop(context, draft),
             child: Text(l10nNow.newLabel),
           ),
         ],

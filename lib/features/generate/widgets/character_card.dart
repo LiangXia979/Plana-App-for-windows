@@ -365,20 +365,21 @@ class _CharacterTileState extends ConsumerState<_CharacterTile> {
     final l = context.l10n;
     final fallback = '角色 ${index + 1}';
     final shown = promptCharacterName(l, char);
-    final ctrl = TextEditingController(text: shown);
+    var draft = shown;
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l.rename),
-        content: TextField(
-          controller: ctrl,
+        content: TextFormField(
+          initialValue: draft,
+          onChanged: (value) => draft = value,
           autofocus: true,
           decoration: InputDecoration(
             isDense: true,
             // 留空就按默认编号显示
             hintText: characterDisplayName(l, fallback),
           ),
-          onSubmitted: (v) => Navigator.pop(context, v),
+          onFieldSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
@@ -386,7 +387,7 @@ class _CharacterTileState extends ConsumerState<_CharacterTile> {
             child: Text(context.l10n.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, ctrl.text),
+            onPressed: () => Navigator.pop(context, draft),
             child: Text(context.l10n.save),
           ),
         ],

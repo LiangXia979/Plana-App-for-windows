@@ -129,7 +129,7 @@ class _StorageSnapshot {
 StorageReport? lastStorageReport;
 
 /// 全量扫描。key 清单:gallery / blobs / vibeLib / vibeEnc / charLib /
-/// imgCache / codexCache / tagPrev / models / temp / outputs (Windows)。
+/// imgCache / codexCache / tagPrev /  temp / outputs (Windows)。
 ///
 /// 分类要跟着新目录一起加 —— 漏一个,那块占用就只能沉进 [StorageReport.otherBytes]
 /// 里,用户看着「其他」莫名涨几十 MB 又找不到清理入口(法典缓存单部最大 ~11 MB,
@@ -212,19 +212,6 @@ Future<StorageReport> _scanRoots(
     await snapshot.read(root);
   }
 
-  // 超分模型:支持目录顶层的 .bin/.param。
-  // 本地超分已于 2026-08-24 整条下线,这些文件现在是**纯遗留垃圾** —— 但仍然
-  // 单独成组、由用户点一下才删:悄悄删掉用户机器上的文件不是我们该做的事。
-  final supportKey = _pathKey(sup.path);
-  final models = snapshot.files.keys
-      .where(
-        (file) =>
-            p.dirname(file) == supportKey &&
-            (file.endsWith('.bin') || file.endsWith('.param')),
-      )
-      .map(File.new)
-      .toList();
-
   StorageCategory supportCategory(
     String key,
     String directory, {
@@ -256,7 +243,6 @@ Future<StorageReport> _scanRoots(
     supportCategory('imgCache', 'img_cache'),
     supportCategory('codexCache', 'codex_cache', suffix: '.json'),
     supportCategory('tagPrev', 'tag_previews', suffix: '.jpg'),
-    snapshot.category('models', models, count: models.length),
     if (isWindows)
       snapshot.category(
         'outputs',
@@ -285,35 +271,34 @@ Future<StorageReport> _scanRoots(
   );
 }
 
-/// 删除遗留的角色库缓存 `role_tag_mapping.json`(~6.5MB)。
-///
-/// 2026-08-25 角色·作品补全全量改走上游、角色识别下线之后,这个文件再也没人
-/// 读了,但已经装过旧版的机器上它还躺在支持目录里 —— 而且不在任何一个可清理
-/// 分组里,用户自己按不掉。所以随开机维护静默删掉,和选图器缓存清扫同一档:
-/// 纯网络缓存、删了不少任何功能,不需要惊动用户(与 [clearUpscaleModels] 那种
-/// 「让用户自己按一下」的不同 —— 那些是用户当初主动下载的模型)。
-Future<void> clearRetiredRoleLexicon() async {
+/// 删除旧版角色库索引。
+Future<void> clearRetiredRoleLexicon({Directory? root}) async {
   try {
-    final sup = await getApplicationSupportDirectory();
+    final sup = root ?? await getApplicationSupportDirectory();
     final f = File('${sup.path}/role_tag_mapping.json');
     if (await f.exists()) await f.delete();
   } catch (_) {}
 }
 
-/// 删除遗留的超分模型文件。本地超分下线后它们已经没有任何用处,删了不会
-/// 少任何功能;仍然单独成组是为了让用户自己按一下,而不是替他做主。
-///
-/// 扫的是支持目录**顶层**的 `.bin`/`.param`,与 [scanStorage] 的 `models`
-/// 口径一致。blob 仓在 `blobs/` 子目录里,扫不到,不会被误删。
-Future<void> clearUpscaleModels() async {
+/// 删除支持目录顶层遗留的本地超分模型文件（`.bin` / `.param` 及临时文件）。
+/// 仅扫描顶层普通文件，不递归 `blobs/` 等子目录。
+Future<void> clearRetiredUpscaleModels({Directory? root}) async {
   try {
-    final sup = await getApplicationSupportDirectory();
+    final sup = root ?? await getApplicationSupportDirectory();
     await for (final e in sup.list(followLinks: false)) {
-      if (e is File && (e.path.endsWith('.bin') || e.path.endsWith('.param'))) {
-        try {
-          await e.delete();
-        } catch (_) {}
+      if (e is! File) continue;
+      final name = p.basename(e.path);
+      // Only the known retired model packs. Unrelated binaries in support
+      // (including files added by users or plugins) must survive maintenance.
+      if (!RegExp(
+        r'^(?:digital-art|ultrasharp|ultramix_balanced|remacri|upscayl-lite|upscayl-standard|real-esrgan|realesrgan)-4x\.(?:bin|param)(?:\.tmp)?$',
+        caseSensitive: false,
+      ).hasMatch(name)) {
+        continue;
       }
+      try {
+        await e.delete();
+      } catch (_) {}
     }
   } catch (_) {}
 }

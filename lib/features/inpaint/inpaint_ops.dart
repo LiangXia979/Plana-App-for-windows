@@ -175,22 +175,51 @@ class MaskGrid {
       gh = (imgH / 8).ceil(),
       cells = Uint8List((imgW / 8).ceil() * (imgH / 8).ceil());
 
-  MaskGrid._(this.imgW, this.imgH, this.gw, this.gh, this.cells);
+  MaskGrid._(
+    this.imgW,
+    this.imgH,
+    this.gw,
+    this.gh,
+    this.cells,
+    this._nonEmptyCount,
+  );
 
   final int imgW, imgH;
   final int gw, gh;
   final Uint8List cells;
+  int _nonEmptyCount = 0;
 
-  bool get isEmpty {
-    for (final c in cells) {
-      if (c != 0) return false;
+  bool get isEmpty => _nonEmptyCount == 0;
+
+  int _recount() {
+    var n = 0;
+    for (var i = 0; i < cells.length; i++) {
+      if (cells[i] != 0) {
+        cells[i] = 1;
+        n++;
+      }
     }
+    return _nonEmptyCount = n;
+  }
+
+  /// 设置单格状态并维护非空格计数;状态实际变化时返回 true。
+  bool setCell(int index, int value) {
+    final next = value == 0 ? 0 : 1;
+    final prevOccupied = cells[index] != 0;
+    final nextOccupied = next != 0;
+    cells[index] = next;
+    if (prevOccupied == nextOccupied) return false;
+    _nonEmptyCount += nextOccupied ? 1 : -1;
     return true;
   }
 
-  MaskGrid copy() => MaskGrid._(imgW, imgH, gw, gh, Uint8List.fromList(cells));
+  MaskGrid copy() =>
+      MaskGrid._(imgW, imgH, gw, gh, Uint8List.fromList(cells), _nonEmptyCount);
 
-  void restore(Uint8List snapshot) => cells.setAll(0, snapshot);
+  void restore(Uint8List snapshot) {
+    cells.setAll(0, snapshot);
+    _recount();
+  }
 
   /// 落盘格式:`[imgW:u32BE][imgH:u32BE][cells…]`。
   ///
@@ -213,10 +242,14 @@ class MaskGrid {
     if (bd.getUint32(0) != imgW || bd.getUint32(4) != imgH) return false;
     if (data.length - 8 != cells.length) return false;
     cells.setRange(0, cells.length, data, 8);
+    _recount();
     return true;
   }
 
-  void clear() => cells.fillRange(0, cells.length, 0);
+  void clear() {
+    cells.fillRange(0, cells.length, 0);
+    _nonEmptyCount = 0;
+  }
 
   void fill() => cells.fillRange(0, cells.length, 1);
 
@@ -249,13 +282,14 @@ class MaskGrid {
     final gx1 = math.min(gw, sx + gridCount);
     final gy1 = math.min(gh, sy + gridCount);
     for (var gy = math.max(0, sy); gy < gy1; gy++) {
+      final row = gy * gw;
       for (var gx = math.max(0, sx); gx < gx1; gx++) {
         if (shape == MaskBrushShape.circle) {
           final dx = gx - sx + .5 - gridCount / 2;
           final dy = gy - sy + .5 - gridCount / 2;
           if (dx * dx + dy * dy > gridCount * gridCount / 4) continue;
         }
-        cells[gy * gw + gx] = v;
+        setCell(row + gx, v);
       }
     }
   }
@@ -679,7 +713,7 @@ MaskGrid focusedSelection(MaskGrid grid, IntRect outer, int context) {
   for (var y = inner.y ~/ 8; y < (inner.y + inner.h) ~/ 8; y++) {
     for (var x = inner.x ~/ 8; x < (inner.x + inner.w) ~/ 8; x++) {
       if (grid.cells[y * grid.gw + x] != 0) {
-        selected.cells[y * selected.gw + x] = 1;
+        selected.setCell(y * selected.gw + x, 1);
         painted = true;
       }
     }
@@ -806,7 +840,7 @@ typedef _FocusPreparation = ({
   final requestGrid = MaskGrid(size.width, size.height);
   for (final pixel in resized) {
     if (pixel.r > 128) {
-      requestGrid.cells[(pixel.y ~/ 8) * requestGrid.gw + pixel.x ~/ 8] = 1;
+      requestGrid.setCell((pixel.y ~/ 8) * requestGrid.gw + pixel.x ~/ 8, 1);
     }
   }
   final mask = image_lib.Image(

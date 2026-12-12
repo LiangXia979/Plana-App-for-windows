@@ -12,6 +12,7 @@
 /// 用户改的和 AI 改的就分不清谁覆盖谁了。读那一头每轮现按一次,这种咬合不成立。
 library;
 
+import '../../core/net/gen_abort.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show max;
@@ -765,6 +766,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
   final _legacyAgentServers = <String>{};
 
   StreamSubscription<AgentEvent>? _sub;
+  GenAbort? _turnAbort;
+  final _generating = <String>{};
+  void _cancelTurn() {
+    _turnAbort?.abort();
+    _turnAbort = null;
+  }
+
   final _imageClients = <http.Client>{};
   http.Client? _activeImage;
   bool _preparing = false;
@@ -795,6 +803,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
         client.close();
       }
       _imageClients.clear();
+      _cancelTurn();
       _sub?.cancel();
       _sub = null;
     });
@@ -1662,11 +1671,16 @@ class AssistantNotifier extends Notifier<AssistantState> {
         );
       }
 
+      final turnAbort = GenAbort();
       Stream<AgentEvent> backendStream() async* {
         if (!_legacyAgentServers.contains(base)) {
           var received = false;
           try {
-            await for (final event in runtime.run(request, trace: trace)) {
+            await for (final event in runtime.run(
+              request,
+              trace: trace,
+              abort: turnAbort,
+            )) {
               received = true;
               yield event;
             }
@@ -1681,13 +1695,15 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
       final stream = endpoint == null
           ? backendStream()
-          : runtime.run(request, trace: trace);
+          : runtime.run(request, trace: trace, abort: turnAbort);
       // 上面几处 await(读规则、灵感库,慢的时候十几秒)期间可能已经点了停止,
       // 或者又发了一条:这一轮作废。两个流都是 listen 才发请求,在这儿拦住就不花钱,
       // 也不会把新一轮刚挂上的订阅掐掉。
       if (seq != _seq) return;
+      _cancelTurn();
       await _sub?.cancel();
       if (seq != _seq) return;
+      _turnAbort = turnAbort;
       _sub = stream.listen(
         (ev) {
           if (seq != _seq) return;
@@ -1971,6 +1987,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
   void _pushError(String msg, AssistErrorKind kind) {
     _finishTrace(msg);
+    _cancelTurn();
     _sub?.cancel();
     _sub = null;
     _set(
@@ -2203,53 +2220,70 @@ class AssistantNotifier extends Notifier<AssistantState> {
     final sent = previewSendState(msgId, canvasId: canvasId);
     if (sent == null) return;
     final inline = assistantSettingsOf(ref).inlineImage;
-    // 出图前记下库里最新那张,回来一比就知道这一单产出的是哪张。
-    // 控制器不回传 id,而这条链路一路 await 到入库才返回,所以这么比是准的。
-    final before = ref.read(galleryProvider).results.firstOrNull?.id;
-    final GenOutcome ok;
-    final history = SessionHistory.current;
-    final targetId = canvasId ?? ref.read(canvasWorkspaceProvider).activeId;
-    final op = history?.beginAssistant('assistant-generate', automatic, {
-      ..._referenceState(targetId),
-      'sent': generationReferenceCounts(sent),
-    });
-    var outcome = 'error';
+    if (!_generating.add(msgId)) return;
+    final sourceSession = state.currentSession?.id;
+    var resultIds = const <String>[];
     try {
-      ok = await GenerationTrace.fromAssistant(
-        op,
-        () => ref
-            .read(generationProvider.notifier)
-            .generate(
-              using: sent,
-              stay:
-                  inline ||
-                  (canvasId != null &&
-                      canvasId != ref.read(canvasWorkspaceProvider).activeId),
-              // 只有内联显示才跟单:不然页面已经切去图库看进度了,
-              // 对话里再画一条进度条是重复。
-              onJob: inline ? (jobId) => _trackJob(msgId, jobId) : null,
-            ),
-      );
-      outcome = ok.name;
-    } finally {
-      if (op != null && ref.mounted) {
-        history!.finishAssistant(
+      final GenOutcome ok;
+      final history = SessionHistory.current;
+      final targetId = canvasId ?? ref.read(canvasWorkspaceProvider).activeId;
+      final op = history?.beginAssistant('assistant-generate', automatic, {
+        ..._referenceState(targetId),
+        'sent': generationReferenceCounts(sent),
+      });
+      var outcome = 'error';
+      try {
+        ok = await GenerationTrace.fromAssistant(
           op,
-          'assistant-generate',
-          outcome,
-          _referenceState(targetId),
+          () => ref
+              .read(generationProvider.notifier)
+              .generate(
+                using: sent,
+                stay:
+                    inline ||
+                    (canvasId != null &&
+                        canvasId != ref.read(canvasWorkspaceProvider).activeId),
+                // 只有内联显示才跟单:不然页面已经切去图库看进度了,
+                // 对话里再画一条进度条是重复。
+                onResults: (ids) => resultIds = ids,
+                onJob: inline ? (jobId) => _trackJob(msgId, jobId) : null,
+              ),
         );
+        outcome = ok.name;
+      } finally {
+        if (op != null && ref.mounted) {
+          history!.finishAssistant(
+            op,
+            'assistant-generate',
+            outcome,
+            _referenceState(targetId),
+          );
+        }
+        _trackJob(msgId, null);
       }
-      _trackJob(msgId, null);
+      if (!ref.mounted || !inline || ok != GenOutcome.ok) return;
+      if (resultIds.isEmpty) return;
+      // A reply can finish while another conversation is visible. Only amend
+      // the actual originating message, without reopening a deleted session.
+      final current = state.currentSession?.id == sourceSession;
+      final archived = current
+          ? -1
+          : state.sessions.indexWhere((s) => s.id == sourceSession);
+      if (!current && archived < 0) return;
+      final msgs = [...(current ? state.msgs : state.sessions[archived].msgs)];
+      final i = msgs.indexWhere((m) => m.id == msgId);
+      if (i < 0) return;
+      msgs[i] = msgs[i].copyWith(imageIds: [...msgs[i].imageIds, ...resultIds]);
+      if (current) {
+        _set(state.copyWith(msgs: msgs));
+      } else {
+        final sessions = [...state.sessions];
+        sessions[archived] = sessions[archived].meta.withMessages(msgs);
+        _set(state.copyWith(sessions: sessions));
+      }
+    } finally {
+      _generating.remove(msgId);
     }
-    if (!ref.mounted || !inline || ok != GenOutcome.ok) return;
-    final now = ref.read(galleryProvider).results.firstOrNull?.id;
-    if (now == null || now == before) return;
-    final i = state.msgs.indexWhere((m) => m.id == msgId);
-    if (i < 0) return; // 出图这段时间里被截断/归档了
-    final msgs = [...state.msgs];
-    msgs[i] = msgs[i].copyWith(imageIds: [...msgs[i].imageIds, now]);
-    _set(state.copyWith(msgs: msgs));
   }
 
   /// 记 / 清「这条消息正在出哪一单」。
@@ -2289,6 +2323,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     _seq++;
     _preparing = false;
     _preparingQueueId = null;
+    _cancelTurn();
     _sub?.cancel();
     _sub = null;
     _set(
@@ -2371,6 +2406,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
     final mods =
         ref.read(genModulesProvider).value ?? const GenModuleSettings();
     return stripHiddenModules(sent, mods);
+  }
+
+  ({int cap, int dropped}) proposalCharTruncation(String msgId) {
+    final msg = state.msgs.where((m) => m.id == msgId).firstOrNull;
+    final count = msg?.draw?.characters.length ?? 0;
+    final model = ref.read(generateProvider).params.model;
+    return agentCharacterTruncation(count, model);
   }
 
   Map<String, Object> _referenceState(String targetId) {

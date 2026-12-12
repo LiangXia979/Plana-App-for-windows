@@ -393,6 +393,7 @@ class GalleryStore {
 
   Future<void> _chain = Future.value();
   Future<void> _stateChanges = Future.value();
+  final _unsavedResults = <String, ResultImage>{};
 
   /// Exit waits for user-visible trash transitions before flushing the index.
   Future<void> get pendingChanges => _stateChanges;
@@ -421,10 +422,28 @@ class GalleryStore {
   /// 调用时机是 addResult 同帧,bytes/input 一定在内存里。
   Future<void> persistResult(ResultImage r) {
     _blobs.referencesChanged();
+    return _enqueue(() => _persistResult(r));
+  }
+
+  Future<void> retryUnsavedResults() => _enqueue(() async {
+    ({Object error, StackTrace stack})? firstFailure;
+    for (final result in _unsavedResults.values.toList()) {
+      try {
+        await _persistResult(result);
+      } catch (error, stack) {
+        firstFailure ??= (error: error, stack: stack);
+      }
+    }
+    if (firstFailure != null) {
+      Error.throwWithStackTrace(firstFailure.error, firstFailure.stack);
+    }
+  });
+
+  Future<void> _persistResult(ResultImage r) async {
     final bytes = r.bytes;
-    if (bytes == null) return Future.value();
+    if (bytes == null) return;
     final input = r.input;
-    return _enqueue(() async {
+    try {
       // 全部走原子写:半截 PNG 会变成永远打不开的坏图,半截快照 JSON 会让
       // 「重新生成」读不出参数(见 atomic_file.dart)
       await writeBytesAtomic(
@@ -447,7 +466,17 @@ class GalleryStore {
           jsonEncode({'v': 1, 'refs': enc.refs.toList(), 'state': enc.json}),
         );
       }
-    });
+    } catch (_) {
+      _unsavedResults[r.id] = r;
+      rethrow;
+    }
+    if (_unsavedResults.remove(r.id) != null) {
+      scheduleIndex(
+        results: initialResults,
+        selectedId: initialSelectedId,
+        seq: seq,
+      );
+    }
   }
 
   // 索引防抖:新增/点选共用,窗口内合并成一次全量重写
@@ -503,7 +532,10 @@ class GalleryStore {
         if (items != null) {
           await _writeIndex(items, selected, seq, trash: trash);
         }
-        await writeStringAtomic(_selectionFile, selected ?? '');
+        await writeStringAtomic(
+          _selectionFile,
+          _unsavedResults.containsKey(selected) ? '' : selected ?? '',
+        );
       } catch (_) {
         // Retain a failed snapshot only if a newer edit has not superseded it.
         if (_idxRevision == revision && _idxItems == null) {
@@ -535,17 +567,23 @@ class GalleryStore {
     final index = <String, Object?>{
       'v': 1,
       'seq': seq,
-      'selectedId': ?selected,
-      'items': [for (final r in items.map(_normalizedResult)) _itemJson(r)],
+      if (selected != null && !_unsavedResults.containsKey(selected))
+        'selectedId': selected,
+      'items': [
+        for (final r in items)
+          if (!_unsavedResults.containsKey(r.id))
+            _itemJson(_normalizedResult(r)),
+      ],
       'trash': [
         for (final t in trash ?? initialTrash)
-          {
-            ..._itemJson(_normalizedResult(t.image)),
-            'dt': t.deletedAt,
-            'position': t.position,
-            'before': ?t.beforeId,
-            'after': ?t.afterId,
-          },
+          if (!_unsavedResults.containsKey(t.image.id))
+            {
+              ..._itemJson(_normalizedResult(t.image)),
+              'dt': t.deletedAt,
+              'position': t.position,
+              'before': ?t.beforeId,
+              'after': ?t.afterId,
+            },
       ],
     };
     // Small libraries can be encoded within a frame; avoid starting a worker
@@ -622,6 +660,7 @@ class GalleryStore {
           continue;
         }
         deleted.add(id);
+        _unsavedResults.remove(id);
       } catch (error) {
         logd('[gallery-store] 原图或恢复文件未能删除 $id: $error');
         continue;
@@ -654,6 +693,7 @@ class GalleryStore {
     _selectionPending = false;
     _idxTimer?.cancel();
     return _indexWrite = _enqueue(() async {
+      _unsavedResults.clear();
       for (final d in [_imagesDir, _thumbsDir, _inputsDir]) {
         try {
           await for (final ent in d.list()) {

@@ -83,8 +83,6 @@ class _AssistantModelDropdownState
       }
     }
 
-    void edit(CustomEndpoint endpoint) => manage(endpoint.id);
-
     Widget choice(
       String key,
       String name, {
@@ -229,7 +227,7 @@ class _AssistantModelDropdownState
               ),
           if (!e.usable && !e.canDraw)
             MenuItemButton(
-              onPressed: () => edit(e),
+              onPressed: () => manage(e.id),
               leadingIcon: const Icon(Icons.edit_outlined, size: 17),
               child: Text('${e.displayName} · 待完善'),
             ),
@@ -251,18 +249,6 @@ class _AssistantModelDropdownState
           for (final m in p.selectedModels.entries)
             choice(planModelKey(p.id, m.key), m.value, subtitle: p.label),
         ],
-        if (endpoints.any((e) => e.usable || e.canDraw))
-          SubmenuButton(
-            leadingIcon: const Icon(Icons.tune, size: 17),
-            menuChildren: [
-              for (final e in endpoints)
-                MenuItemButton(
-                  onPressed: () => edit(e),
-                  child: Text(e.displayName),
-                ),
-            ],
-            child: Text(l10nNow.desktopEditEndpoints),
-          ),
         MenuItemButton(
           onPressed: () => manage(planHubId),
           autofocus: current == null,

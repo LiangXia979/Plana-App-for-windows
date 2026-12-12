@@ -32,10 +32,18 @@ TextStyle tagTranslationStyle(TextStyle base) => TextStyle(
   height: 1,
 );
 
-final _widthCache = <(String, TextStyle, TextScaler), double>{};
+final _widthCache = <Object, double>{};
 
 double _textWidth(String s, TextStyle style, TextScaler scaler) {
-  final key = (s, style, scaler);
+  final fontSize = style.fontSize ?? 14.0;
+  final key = (
+    fontSize,
+    scaler.scale(fontSize),
+    style.fontWeight,
+    style.fontFamily,
+    style.letterSpacing,
+    s,
+  );
   final hit = _widthCache[key];
   if (hit != null) return hit;
   final tp = TextPainter(

@@ -97,19 +97,20 @@ class _TokenManagePageState extends ConsumerState<TokenManagePage> {
   }
 
   Future<void> _rename(NaiKey k) async {
-    final ctrl = TextEditingController(text: k.label);
+    var draft = k.label;
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.l10n.rename),
-        content: TextField(
-          controller: ctrl,
+        content: TextFormField(
+          initialValue: draft,
+          onChanged: (value) => draft = value,
           autofocus: true,
           decoration: InputDecoration(
             isDense: true,
             hintText: naiKeyTail(k.token), // 留空就按尾号显示
           ),
-          onSubmitted: (v) => Navigator.pop(context, v),
+          onFieldSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
@@ -117,7 +118,7 @@ class _TokenManagePageState extends ConsumerState<TokenManagePage> {
             child: Text(context.l10n.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, ctrl.text),
+            onPressed: () => Navigator.pop(context, draft),
             child: Text(context.l10n.save),
           ),
         ],

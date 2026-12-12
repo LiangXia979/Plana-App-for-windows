@@ -4,6 +4,8 @@
 //     要搬进列表。搬错了用户的令牌就没了,而界面只会显示「未设置」。
 //  2. **续期凭证跟着谁** —— 凭证以前是全局一份。多把 Key 下若还是全局一份,
 //     续期会拿 A 账号的凭证把 B 那把的令牌换成 A 的,用户毫无察觉。
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/auth/nai_keys.dart';
 import 'package:plana_app/core/auth/token_store.dart';
 import 'package:plana_app/core/net/nai_endpoint.dart';
+import 'package:plana_app/core/store/app_stores.dart';
 
 ProviderContainer _container() {
   final c = ProviderContainer();
@@ -27,6 +30,80 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('overlapping account changes preserve both edits', () async {
+    final container = _container();
+    final keys = await _store(container);
+    final a = (await keys.add('fixture-a'))!;
+    final b = (await keys.add('fixture-b'))!;
+    await Future.wait([
+      keys.rename(a.id, 'first'),
+      keys.rename(b.id, 'second'),
+    ]);
+    final saved = await _container().read(naiKeysStoreProvider.future);
+    expect(saved.map((key) => key.label), ['first', 'second']);
+  });
+
+  test('legacy relay migration skips official login credentials', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      'nai_access_keys':
+          '[{"id":"one","token":"a","accessKey":"renew"},{"id":"two","token":"b"}]',
+    });
+    final root = await Directory.systemTemp.createTemp('plana_key_migration_');
+    addTearDown(() => root.delete(recursive: true));
+    final stores = await AppStores.open(rootOverride: root);
+    const relay = 'https://relay.example.test';
+    await stores.prefs.write(key: kLegacyNaiEndpointKey, value: relay);
+    final container = ProviderContainer(
+      overrides: [appStoresProvider.overrideWithValue(stores)],
+    );
+    addTearDown(container.dispose);
+    final keys = await container.read(naiKeysStoreProvider.future);
+    expect(keys.first.endpoint, isEmpty);
+    expect(keys.last.endpoint, relay);
+  });
+
+  test(
+    'a damaged account list cannot be replaced by adding another account',
+    () async {
+      const partial = '[{"id":"one","token":"fixture-a"},null]';
+      FlutterSecureStorage.setMockInitialValues({'nai_access_keys': partial});
+      final root = await Directory.systemTemp.createTemp('plana_account_read_');
+      addTearDown(() => root.delete(recursive: true));
+      final stores = await AppStores.open(rootOverride: root);
+      const relay = 'https://relay.example.test';
+      await stores.prefs.write(key: kLegacyNaiEndpointKey, value: relay);
+      final container = ProviderContainer(
+        overrides: [appStoresProvider.overrideWithValue(stores)],
+      );
+      addTearDown(container.dispose);
+      final keys = await _store(container);
+      final readable = (await keys.future).single;
+      expect(readable.id, 'one');
+      expect(readable.endpoint, relay);
+      await keys.rename(readable.id, 'rename while incomplete');
+      expect(stores.saveError.value, isNotEmpty);
+      await expectLater(keys.add('fixture-b'), throwsStateError);
+      expect((await keys.future).single.label, isEmpty);
+      expect(stores.prefs.get(kLegacyNaiEndpointKey), relay);
+      expect(
+        await const FlutterSecureStorage().read(key: 'nai_access_keys'),
+        partial,
+      );
+      await const FlutterSecureStorage().write(
+        key: 'nai_access_keys',
+        value: '[{"id":"one","token":"fixture-a"}]',
+      );
+      expect((await keys.add('fixture-b'))?.token, 'fixture-b');
+      expect(stores.prefs.get(kLegacyNaiEndpointKey), isNull);
+      expect(
+        (await _container().read(
+          naiKeysStoreProvider.future,
+        )).map((k) => k.token),
+        ['fixture-a', 'fixture-b'],
+      );
+    },
+  );
 
   group('老用户迁移', () {
     test('旧的单把令牌 + 续期凭证搬进列表,旧键删掉', () async {

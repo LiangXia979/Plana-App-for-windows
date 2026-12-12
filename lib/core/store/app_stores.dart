@@ -11,7 +11,8 @@ import '../../features/gallery/gallery_store.dart';
 import '../../features/gallery/temporary_gallery.dart';
 import '../../features/gallery/albums/album_store.dart';
 import '../../features/generate/workspace_store.dart';
-import '../../features/generate/prompt_presets.dart' show ModelPresetMemory;
+import '../../features/generate/prompt_presets.dart'
+    show ModelPresetMemory, PromptPresetFile;
 import '../../features/generate/canvas_history.dart';
 import '../../features/lora/lora_stacks.dart';
 import '../../features/stats/key_ledger.dart';
@@ -61,12 +62,18 @@ class AppStores {
 
   /// 非机密设置(主题/生成参数/编辑器…),见 [PrefsStore]。
   final PrefsStore prefs;
+  late final promptPresets = PromptPresetFile(prefs.supportDirectory);
 
   /// 仅本机的译名缓存,不进入公共库或备份上传。
   final TransCacheStore transCache;
 
   /// A failed debounced write remains in memory and can be retried from the UI.
   final ValueNotifier<String?> saveError;
+
+  Future<void> clearRetiredFiles() async {
+    await clearRetiredUpscaleModels(root: prefs.supportDirectory);
+    await clearRetiredRoleLexicon(root: prefs.supportDirectory);
+  }
 
   void reportSaveError(String message) {
     saveError.value = null;
@@ -263,17 +270,40 @@ class AppStores {
     flushNow();
     await Future.wait([
       workspace.idle,
-      gallery.flushIndex(),
-      gallery.idle,
+      _finishGalleryWrites(),
       ledger.idle,
       assistant.idle,
       transCache.idle,
       albums.idle,
       desktopOutput.idle,
       prefs.idle,
+      promptPresets.flush(),
       history.idle,
       loraStacks.idle,
     ]);
+  }
+
+  /// A partial reference inventory must never authorize a deletion.
+  Future<void> collectUnusedBlobs({
+    Duration minAge = const Duration(days: 1),
+  }) async {
+    final revision = blobs.referenceRevision;
+    final live = <String>{
+      ...await history.liveRefs(),
+      ...await workspace.liveRefs(strict: true),
+      ...await gallery.liveRefs(strict: true),
+      ...await assistant.liveRefs(strict: true),
+    };
+    await blobs.gc(live, minAge: minAge, expectedRevision: revision);
+  }
+
+  Future<void> _finishGalleryWrites() async {
+    try {
+      await gallery.retryUnsavedResults();
+    } finally {
+      await gallery.flushIndex();
+      await gallery.idle;
+    }
   }
 
   /// 启动后台维护(避开首帧,延迟几秒):清选图器缓存垃圾 + 远端图缓存裁剪
@@ -288,7 +318,7 @@ class AppStores {
       await desktopOutput.migrateLegacy();
       await sweepPickerCache();
       await RemoteImageStore.trim();
-      await clearRetiredRoleLexicon();
+      await clearRetiredFiles();
       try {
         // Keep all boot-time canvases, including ones deleted this session:
         // deletion can still be undone. Newly written/loaded histories are kept.
@@ -297,14 +327,7 @@ class AppStores {
             for (final c in bootCanvases.canvases) c.id,
           }, bootTime);
         }
-        final live = <String>{
-          ...await history.liveRefs(),
-          ...await workspace.liveRefs(),
-          ...await gallery.liveRefs(),
-          // 漏了这行 = AI 助手里用户带的图在启动第 6 秒被 GC 掉
-          ...await assistant.liveRefs(),
-        };
-        await blobs.gc(live);
+        await collectUnusedBlobs();
       } catch (_) {}
     });
   }

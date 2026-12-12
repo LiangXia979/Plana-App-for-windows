@@ -1,6 +1,10 @@
 # Plana app for windows
 
-当前源码为 **1.2.5-windows.67（构建 87，测试中）**。公开下载仍提供 windows.66（构建 86）。[测试版更新说明](CHANGELOG.md) · [windows.66 下载](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
+当前源码为 **1.2.6-windows.69（构建 89，测试中）**。公开下载仍提供 windows.66（构建 86）。[测试版更新说明](CHANGELOG.md) · [windows.66 下载](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
+
+## windows.69 测试版
+
+图库支持分组与拖动排序。公共库和外部库可批量打标签或收藏。可在「我的」设置回收站保留时长、紧凑比例预设和导出模板。助手支持切换工作区并查看订阅额度。本批还修复了双参考图闪退、账号额度显示和中文补全等问题。[构建 87 至 89 更新说明](CHANGELOG.md)
 
 ## windows.66 更新
 

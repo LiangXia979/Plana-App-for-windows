@@ -748,14 +748,16 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   /// 本 App 导出的备份包:灵感库 / Vibe 自选导入,按 id 合并。
   Future<WebBackupImportOutcome?> _importLocalBackup(String path) async {
-    final file = LocalBackupFile.open(path);
+    final file = await LocalBackupFile.openAsync(path);
     try {
+      if (!mounted) return null;
       final l = context.l10n;
       final tagN = file.inspirationCount, vibeN = file.vibeCount;
       if (tagN == 0 && vibeN == 0) throw FormatException(l.fileNoEntries);
       var conflict = 0;
       if (tagN > 0) {
-        final j = file.inspiration();
+        final j = await file.readInspiration();
+        if (!mounted) return null;
         if (j != null) {
           conflict = ref
               .read(tagLibraryProvider.notifier)

@@ -63,6 +63,7 @@ class _DelayedGeneration extends GenerationNotifier {
     GenerateState? using,
     bool stay = false,
     void Function(String)? onJob,
+    void Function(List<String> resultIds)? onResults,
     CanvasOrigin? origin,
   }) async {
     onJob?.call('delayed-image');
@@ -81,6 +82,7 @@ class _DelayedGeneration extends GenerationNotifier {
           notify: false,
         );
     resultId = result.id;
+    onResults?.call([result.id]);
     return GenOutcome.ok;
   }
 }
@@ -184,6 +186,36 @@ void main() {
       n.setTemporary(false);
       n.archiveCurrent();
       expect(c!.read(assistantProvider).history.map((s) => s.id), before);
+    },
+  );
+
+  test(
+    'a late inline result belongs only to the original archived message',
+    () async {
+      stores.assistant.initialSessions = [session(1), session(2)];
+      c = ProviderContainer(
+        overrides: [
+          appStoresProvider.overrideWithValue(stores),
+          assistantSettingsProvider.overrideWith(_Settings.new),
+          generationProvider.overrideWith(_DelayedGeneration.new),
+        ],
+      );
+      await c!.read(assistantSettingsProvider.future);
+      final n = c!.read(assistantProvider.notifier);
+      n.openSession(1);
+      final pending = n.generateFrom('ai-1');
+      expect(c!.read(assistantProvider).jobs['ai-1'], 'delayed-image');
+      n.openSession(2);
+      final generation =
+          c!.read(generationProvider.notifier) as _DelayedGeneration;
+      generation.finish.complete();
+      await pending;
+      final s = c!.read(assistantProvider);
+      expect(s.currentSession!.id, 2);
+      expect(s.msgs.expand((m) => m.imageIds), isEmpty);
+      expect(s.sessions.singleWhere((e) => e.id == 1).msgs.last.imageIds, [
+        generation.resultId!,
+      ]);
     },
   );
 

@@ -152,10 +152,10 @@ ClipboardImage ReadClipboardImage(HWND owner) {
   ClipboardImage image;
   const UINT png = RegisterClipboardFormatW(L"PNG");
   const UINT mime_png = RegisterClipboardFormatW(L"image/png");
+  if (!OpenClipboardWithRetry(owner)) return image;
   const bool encoded = IsClipboardFormatAvailable(png) || IsClipboardFormatAvailable(mime_png);
   const bool bitmap = IsClipboardFormatAvailable(CF_DIBV5) || IsClipboardFormatAvailable(CF_DIB);
   const bool files = IsClipboardFormatAvailable(CF_HDROP);
-  if (!OpenClipboardWithRetry(owner)) return image;
   try {
     if (HANDLE text = GetClipboardData(CF_UNICODETEXT)) {
       if (const auto* data = static_cast<const wchar_t*>(GlobalLock(text))) {

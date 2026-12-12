@@ -34,6 +34,36 @@ HttpLlmProvider llmProviderFor(CustomEndpoint e) => switch (e.route) {
 /// 两帧之间至少隔这么久。快的模型一秒吐几十个 token,每个都推一帧等于每秒几十次整块重建。
 const _frameMs = 60;
 
+const _utf8 = Utf8Decoder(allowMalformed: true);
+
+/// 这些状态码属于客户端请求错误或鉴权失败,外层重试没有意义。
+const _nonRetryableStatuses = {400, 401, 402, 403, 404, 422};
+
+bool _validHttpUri(Uri u) =>
+    (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty;
+
+/// 识别通用 `{"error": ...}` 或 `{"type": "error", ...}` 报错对象;无错误返回 null。
+String? extractJsonError(Object? body) {
+  if (body is! Map) return null;
+  final err = body['error'];
+  if (err == null) {
+    if (body['type'] == 'error') {
+      final msg = body['message']?.toString().trim() ?? '';
+      return msg.isNotEmpty ? msg : jsonEncode(body);
+    }
+    return null;
+  }
+  if (err is String && err.trim().isNotEmpty) return err.trim();
+  if (err is Map) {
+    final msg = (err['message'] ?? err['detail'] ?? err['error'])
+        ?.toString()
+        .trim();
+    if (msg != null && msg.isNotEmpty) return msg;
+    return jsonEncode(err);
+  }
+  return '$err';
+}
+
 abstract class HttpLlmProvider implements LlmProvider {
   HttpLlmProvider(this.endpoint);
 
@@ -65,6 +95,19 @@ abstract class HttpLlmProvider implements LlmProvider {
 
   bool get newlineDelimited => false;
 
+  /// 非流式 ping 的请求体;默认同非流式 [requestBody]。
+  Map<String, dynamic> pingRequestBody(LlmRequest request) =>
+      requestBody(request, stream: false);
+
+  /// 流式响应一帧里的拒绝文本增量;默认空串。
+  String parseRefusalDelta(Object? frame) => '';
+
+  /// 流式响应一帧里的审核拦截或截断异常;正常返回 null。
+  AgentFailure? checkStreamIssue(Object? frame) => null;
+
+  /// 非流式响应里的审核拦截、拒绝或截断异常;正常返回 null。
+  AgentFailure? checkResponseIssue(Object? body) => null;
+
   /// 模型列表地址。
   Uri get modelsUri => endpoint.catalogUri;
 
@@ -92,9 +135,22 @@ abstract class HttpLlmProvider implements LlmProvider {
     required http.Client client,
     bool stream = true,
     Duration? timeout,
+  }) =>
+      _chatWithBody(request, client: client, stream: stream, timeout: timeout);
+
+  Stream<LlmText> _chatWithBody(
+    LlmRequest request, {
+    required http.Client client,
+    required bool stream,
+    Duration? timeout,
+    Map<String, dynamic>? body,
   }) async* {
     final uri = chatUri(stream: stream);
+    if (!_validHttpUri(uri)) {
+      throw AgentFailure(l10nNow.urlMustHttp, retryable: false);
+    }
     final req = http.Request('POST', uri)
+      ..followRedirects = false
       ..headers.addAll(
         endpoint.withHeaders({
           'Content-Type': 'application/json',
@@ -107,7 +163,7 @@ abstract class HttpLlmProvider implements LlmProvider {
         }),
       )
       ..bodyBytes = utf8.encode(
-        jsonEncode(requestBody(request, stream: stream)),
+        jsonEncode(body ?? requestBody(request, stream: stream)),
       );
 
     final diagnostic = DiagnosticOperation(
@@ -129,7 +185,7 @@ abstract class HttpLlmProvider implements LlmProvider {
       }
 
       Future<String> readAll(http.StreamedResponse r) =>
-          limited(r.stream.bytesToString());
+          limited(r.stream.transform(_utf8).join());
 
       final http.StreamedResponse resp;
       try {
@@ -143,7 +199,11 @@ abstract class HttpLlmProvider implements LlmProvider {
 
       diagnostic.headers(resp.statusCode);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw AgentFailure.http(resp.statusCode, await readAll(resp));
+        throw AgentFailure.http(
+          resp.statusCode,
+          endpoint.redactSecrets(await readAll(resp)),
+          retryable: !_nonRetryableStatuses.contains(resp.statusCode),
+        );
       }
       final Stream<String> lines;
       final media = (resp.headers['content-type'] ?? '').toLowerCase();
@@ -151,7 +211,7 @@ abstract class HttpLlmProvider implements LlmProvider {
           (media.contains('event-stream') ||
               (newlineDelimited && media.contains('ndjson')))) {
         final all = resp.stream
-            .transform(utf8.decoder)
+            .transform(_utf8)
             .transform(const LineSplitter());
         lines = timeout == null
             ? all
@@ -482,7 +542,7 @@ abstract class HttpLlmProvider implements LlmProvider {
     } catch (e) {
       throw AgentFailure(endpoint.redactSecrets('$e'));
     }
-    final body = utf8.decode(resp.bodyBytes);
+    final body = _utf8.convert(resp.bodyBytes);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw AgentFailure.http(resp.statusCode, endpoint.redactSecrets(body));
     }
@@ -497,14 +557,16 @@ abstract class HttpLlmProvider implements LlmProvider {
     final c = client ?? http.Client();
     final sw = Stopwatch()..start();
     try {
-      final reply = await chat(
-        const LlmRequest(
-          system: 'Reply with the single word OK.',
-          messages: [(role: 'user', content: 'ping', images: [])],
-        ),
+      const req = LlmRequest(
+        system: 'Reply with the single word OK.',
+        messages: [(role: 'user', content: 'ping', images: [])],
+      );
+      final reply = await _chatWithBody(
+        req,
         client: c,
         stream: false,
         timeout: const Duration(seconds: 120),
+        body: pingRequestBody(req),
       ).last;
       if (reply.text.trim().isEmpty) {
         throw AgentFailure(l10nNow.replyUnreadable);

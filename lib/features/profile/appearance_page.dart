@@ -248,6 +248,17 @@ class AppearancePage extends ConsumerWidget {
               ),
               if (desktop)
                 _SwitchRow(
+                  key: const ValueKey('appearance-compact-size-presets'),
+                  icon: Icons.view_column_outlined,
+                  title: context.l10n.compactSizePresets,
+                  subtitle: context.l10n.compactSizePresetsHint,
+                  value: ts.compactSizePresets,
+                  onChanged: (v) => notifier.patch(
+                    (settings) => settings.copyWith(compactSizePresets: v),
+                  ),
+                ),
+              if (desktop)
+                _SwitchRow(
                   key: const ValueKey('appearance-quick-inspiration'),
                   icon: Icons.grid_view,
                   title: context.l10n.quickInspirationButton,

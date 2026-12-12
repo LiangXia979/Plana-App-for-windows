@@ -3,14 +3,19 @@ import 'dart:convert';
 import '../runtime/prompt_assets.dart';
 import '../tools/agent_tool.dart';
 import 'native_tool_markup.dart';
+import 'reply_parser.dart' show stripHiddenTags;
 import 'tool_protocol.dart';
 
 /// ```tool_call 围栏,块内一行 JSON `{"name": ..., "arguments": {...}}`。
 final toolFence = RegExp(
-  r'```[ \t]*tool_call[ \t]*\r?\n(.*?)```',
+  r'^[ \t]*```[ \t]*tool_call[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\r?$',
+  multiLine: true,
   dotAll: true,
   caseSensitive: false,
 );
+
+/// 单跳最多处理的 tool_call 数量。
+const kMaxToolCallsPerHop = 12;
 
 /// 写坏的调用回灌时原文最多带这么多字。
 const _maxBrokenBody = 200;
@@ -43,10 +48,12 @@ class FencedToolProtocol implements ToolProtocol {
 
   @override
   ParsedToolCalls parse(String reply) {
+    final cleaned = stripHiddenTags(reply);
     final calls = <ToolCall>[];
     final broken = <BrokenToolCall>[];
     void readFences(String text) {
       for (final m in toolFence.allMatches(text)) {
+        if (calls.length + broken.length >= kMaxToolCallsPerHop) break;
         final body = m[1]!.trim();
         Object? j;
         try {
@@ -72,16 +79,21 @@ class FencedToolProtocol implements ToolProtocol {
     }
 
     var cursor = 0;
-    for (final block in nativeToolBlocks(reply)) {
-      readFences(reply.substring(cursor, block.start));
+    for (final block in nativeToolBlocks(cleaned)) {
+      readFences(cleaned.substring(cursor, block.start));
       try {
-        calls.addAll(block.decode());
+        if (calls.length + broken.length >= kMaxToolCallsPerHop) break;
+        calls.addAll(
+          block.decode().take(
+            kMaxToolCallsPerHop - calls.length - broken.length,
+          ),
+        );
       } on FormatException catch (e) {
         broken.add(BrokenToolCall(block.body, e.message));
       }
       cursor = block.end;
     }
-    readFences(reply.substring(cursor));
+    readFences(cleaned.substring(cursor));
     return ParsedToolCalls(calls, broken: broken);
   }
 

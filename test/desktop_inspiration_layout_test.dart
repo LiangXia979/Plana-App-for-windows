@@ -1006,6 +1006,36 @@ void main() {
     },
   );
 
+  testWidgets('tag sheet can still collect and tag in one write', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(key('inspiration-scope-public'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('inspiration-reveal-pub_cat'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('inspiration-select-pub_cat'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('inspiration-selection-tag'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('inspiration-collect-tag'));
+    final sheet = find.byType(BottomSheet);
+    await tester.enterText(
+      find.descendant(of: sheet, matching: find.byType(TextField)),
+      'group',
+    );
+    await tester.tap(find.descendant(of: sheet, matching: find.text('使用')));
+    await pumpUntil(
+      tester,
+      () => container
+          .read(tagLibraryProvider)
+          .requireValue
+          .entries
+          .any((e) => e.isFavorite && e.tags.contains('group')),
+    );
+    await finish(tester);
+  });
+
   testWidgets(
     'public batch tags persist privately without collecting the card',
     (tester) async {

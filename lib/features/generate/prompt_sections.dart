@@ -6,8 +6,6 @@ import '../editor/editor_models.dart'
         outputOf,
         pickEditorText,
         parseFolds,
-        parseToks,
-        deleteTok,
         setUnitsDisabled,
         stripFolds,
         topLevelUnits,
@@ -49,45 +47,22 @@ bool mainEnabled(List<PromptSection> list) => list
 
 /// 按行序把主体和启用的分区拼成一整串。[main] 是主体那一侧的词(正或负)。
 ///
-/// 正向按分区完整拼接,不同画师串／角色中的相同词也保留。
-/// 负面仍合并重复的普通词,不改动任何分区保存的原文。
+/// 正负向都按分区顺序拼接，保留各分区内的原始权重与重复词。
 String joinSections(
   List<PromptSection> sections,
   String main, {
   required bool positive,
 }) {
   if (sections.isEmpty) return main;
-  final seen = <String>{};
   return [
     for (final s in _withMain(sections))
       if (_on(s, positive: positive))
-        if (positive)
-          _clean(s.isMain ? main : s.positive)
-        else
-          _dropSeen(_clean(s.isMain ? main : s.negative), seen),
+        _clean(s.isMain ? main : (positive ? s.positive : s.negative)),
   ].where((p) => p.isNotEmpty).join(', ');
 }
 
 /// 带记号(权重、折叠、禁用、换行)的词不参与去重:拆开比对会拆坏它们。
 final _syntax = RegExp(r'[{}\[\]:~<>#|\n]');
-
-/// 去掉 [text] 里 [seen] 已有的普通词,再把这一格的普通词记进 [seen]。
-/// 同一格里自己重复的照原样留着。
-String _dropSeen(String text, Set<String> seen) {
-  if (text.isEmpty) return text;
-  final own = <String>{};
-  final kept = <String>[];
-  for (final piece in text.split(RegExp(r'[,，]'))) {
-    final key = _syntax.hasMatch(piece) ? '' : cleanPromptToken(piece);
-    if (key.isNotEmpty) {
-      if (seen.contains(key)) continue;
-      own.add(key);
-    }
-    kept.add(piece);
-  }
-  seen.addAll(own);
-  return _clean(kept.join(','));
-}
 
 /// 去重比对用的键:普通词按 [cleanPromptToken],带记号的按原样(空白归一)。
 String _wordKey(String piece) {
@@ -177,6 +152,7 @@ GenerateState importPromptsInto(
   String positive,
   String negative,
   SectionImport mode, {
+  bool preserveSectionWords = false,
   required String Function() newId,
   String sectionName = '',
   String fallbackName = 'AI',
@@ -226,7 +202,7 @@ GenerateState importPromptsInto(
       : outputOf(negSlot.remainder);
   String retained(String text, bool neg) {
     if (neg && !writeNeg) return '';
-    if (mode == SectionImport.clear) return text;
+    if (mode == SectionImport.clear || preserveSectionWords) return text;
     return dropSectionWords(
       text,
       others,
@@ -479,10 +455,8 @@ List<PromptSection> _sectionsAfterMainImport(
 }
 
 (String, String, List<PromptFoldLink>) _mergeDraftParts(
-  List<({String positive, String negative, List<PromptFoldLink> links})>
-  parts, {
-  bool deduplicate = true,
-}) {
+  List<({String positive, String negative, List<PromptFoldLink> links})> parts,
+) {
   final reservedPos = {
     for (final p in parts)
       for (final f in parseFolds(p.positive)) f.name,
@@ -492,7 +466,6 @@ List<PromptSection> _sectionsAfterMainImport(
       for (final f in parseFolds(p.negative)) f.name,
   };
   final usedPos = <String>{}, usedNeg = <String>{}, ids = <String>{};
-  final seenNeg = <String>{};
   final positives = <String>[], negatives = <String>[];
   final links = <PromptFoldLink>[];
   for (final part in parts) {
@@ -512,7 +485,7 @@ List<PromptSection> _sectionsAfterMainImport(
       reservedNeg,
     );
     final pos = positive;
-    final neg = deduplicate ? _dropSeenDraft(negative, seenNeg) : negative;
+    final neg = negative;
     if (_clean(pos).isNotEmpty) positives.add(_clean(pos));
     if (_clean(neg).isNotEmpty) negatives.add(_clean(neg));
     final posFolds = parseFolds(pos), negFolds = parseFolds(neg);
@@ -572,25 +545,6 @@ List<PromptSection> _sectionsAfterMainImport(
     raw = raw.replaceRange(start, end, name);
   }
   return (raw, names);
-}
-
-/// Remove the same ordinary duplicates as joinSections, preserving disabled
-/// tokens, weights and fold structure. Unusual syntax falls back per section.
-String _dropSeenDraft(String raw, Set<String> seen) {
-  final previous = {...seen};
-  final expected = _dropSeen(_clean(outputOf(raw)), seen);
-  var draft = raw;
-  final tokens = parseToks(draft);
-  for (final original in tokens.reversed) {
-    if (original.disabled || original.groupMult != 1) continue;
-    final piece = draft.substring(original.coreStart, original.coreEnd);
-    if (_syntax.hasMatch(piece) ||
-        !previous.contains(cleanPromptToken(piece))) {
-      continue;
-    }
-    draft = deleteTok(draft, original).$1;
-  }
-  return _clean(outputOf(draft)) == expected ? draft : expected;
 }
 
 /// 生成快照:分区拼进主提示词,快照里不再带分区。
@@ -699,6 +653,7 @@ GenerateState importSectionsInto(
       x.positive,
       neg,
       SectionImport.newSection,
+      preserveSectionWords: true,
       newId: newId,
       sectionName: x.isMain
           ? nextSectionName(
@@ -803,7 +758,7 @@ GenerateState? mergeSectionsIn(GenerateState s, Set<String> ids) {
         negative: side(x, neg(x), positive: false),
         links: x.isMain ? s.promptFoldLinks : x.foldLinks,
       ),
-  ], deduplicate: false);
+  ]);
   final p = outputOf(pDraft), n = outputOf(nDraft);
   final rest = [
     for (final x in s.sections)

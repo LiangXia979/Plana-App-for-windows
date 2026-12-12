@@ -423,19 +423,27 @@ class _LoraManagerPageState extends ConsumerState<LoraManagerPage>
   /// 失败→刷新列表,卡片上会出现重试按钮。
   void _watchPush(String lrId) {
     if (_pushTimers.containsKey(lrId)) return;
+    var checking = false;
     _pushTimers[lrId] = Timer.periodic(const Duration(seconds: 3), (t) async {
+      if (checking) return;
+      checking = true;
       final ({bool ok, String status, String? error}) st;
       try {
         st = await ref.read(backendClientProvider).loraUploadStatus(lrId);
       } catch (_) {
         return; // 网络抖一下不算数,下一轮再问
+      } finally {
+        checking = false;
       }
-      if (!mounted || st.status == 'uploading' || st.status == 'pending') {
+      if (!mounted || !t.isActive || st.status == 'uploading' || st.status == 'pending') {
         return;
       }
       t.cancel();
-      _pushTimers.remove(lrId);
-      await _loadInstalled();
+      try {
+        await _loadInstalled();
+      } finally {
+        _pushTimers.remove(lrId);
+      }
       if (!mounted) return;
       if (st.status == 'synced') {
         final ok = _autoSelect(lrId);
@@ -535,9 +543,12 @@ class _LoraManagerPageState extends ConsumerState<LoraManagerPage>
   void _watchInstall(int versionId) {
     if (_installTimers.containsKey(versionId)) return;
     var misses = 0;
+    var checking = false;
     _installTimers[versionId] = Timer.periodic(const Duration(seconds: 1), (
       t,
     ) async {
+      if (checking) return;
+      checking = true;
       List<
         ({
           int versionId,
@@ -556,8 +567,10 @@ class _LoraManagerPageState extends ConsumerState<LoraManagerPage>
         items = await ref.read(backendClientProvider).loraInstallProgress();
       } catch (_) {
         return; // 网络抖一下不算数,下一轮再问
+      } finally {
+        checking = false;
       }
-      if (!mounted) return;
+      if (!mounted || !t.isActive) return;
       final hit = items.where((e) => e.versionId == versionId).firstOrNull;
       if (hit == null) {
         // 终态过了 TTL 会被服务端清掉,所以「查不到」也可能是**成功后过了会儿**。
@@ -631,7 +644,7 @@ class _LoraManagerPageState extends ConsumerState<LoraManagerPage>
     // 刷新后可能多出「还在推送」的自家条目(比如另一端传的),接着盯
     ref.listen(installedLorasProvider(_base), (_, next) {
       final items = next.value;
-      if (items != null) _resumeWatch(items);
+      if (!next.isLoading && !next.hasError && items != null) _resumeWatch(items);
     });
     final async = ref.watch(installedLorasProvider(_base));
     final all = async.value ?? const <LoraCardInfo>[];

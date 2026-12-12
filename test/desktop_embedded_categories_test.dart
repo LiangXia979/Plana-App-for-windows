@@ -626,9 +626,28 @@ void main() {
           sidebarCapture,
           embedded ? 'oc-selection-sidebar' : 'oc-selection-home',
         );
-        await tester.tap(find.text('取消选择'));
+        final label = key('inspiration-selection-tag');
+        final collect = key('inspiration-selection-collect');
+        expect(
+          tester.getCenter(label).dx,
+          lessThan(tester.getCenter(collect).dx),
+        );
+        if (embedded) {
+          expect(
+            tester.getCenter(label).dy,
+            closeTo(tester.getCenter(collect).dy, 2),
+          );
+        }
+        final ids = cards.map((c) => c.entry.id).toSet();
+        await tester.tap(collect);
+        await pumpUntil(tester, () => find.text('取消选择').evaluate().isEmpty);
+        expect(c.read(ocFavoritesProvider), containsAll(ids));
+        await tester.tap(card);
         await tester.pumpAndSettle();
-        expect(find.text('取消选择'), findsNothing);
+        await tester.tap(collect);
+        await pumpUntil(tester, () => find.text('取消选择').evaluate().isEmpty);
+        expect(c.read(ocFavoritesProvider), containsAll(ids));
+        await tester.pumpAndSettle();
 
         if (!embedded) {
           await tester.tap(find.text('Iris · Night'));
@@ -1675,6 +1694,45 @@ void main() {
       expect(legacy.isFavorite, isTrue);
       expect(original.isFavorite, isFalse);
     },
+  );
+
+  testWidgets(
+    'public sidebar separates tags and favorites',
+    (tester) => runSidebarTest(tester, () async {
+      publicEntries.add(
+        const TagEntry(
+          id: 'pub_1',
+          publicId: '1',
+          category: TagCategory.character,
+          name: '公共角色',
+          positive: 'white hair',
+          createdBy: 'someone',
+        ),
+      );
+      await mount(tester);
+      await tester.tap(key('sidebar-scope-1'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('inspiration-card-pub_1'));
+      await tester.pumpAndSettle();
+      final tag = key('inspiration-selection-tag');
+      final collect = key('inspiration-selection-collect');
+      expect(tester.getCenter(tag).dx, lessThan(tester.getCenter(collect).dx));
+      expect(
+        tester.getCenter(tag).dy,
+        closeTo(tester.getCenter(collect).dy, 2),
+      );
+      await tester.tap(collect);
+      await pumpUntil(
+        tester,
+        () => c
+            .read(tagLibraryProvider)
+            .requireValue
+            .entries
+            .any((entry) => entry.publicId == '1' && entry.isFavorite),
+      );
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.pumpAndSettle();
+    }),
   );
 
   testWidgets(

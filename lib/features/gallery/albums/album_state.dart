@@ -165,7 +165,20 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
     }
   }
 
-  Future<String> create(String name) async {
+  void _validateGroupName(String name, {String? except}) {
+    if (name.isEmpty || name.characters.length > 40) {
+      throw StateError(l10nNow.albumGroupNameInvalid);
+    }
+    if (name == allPhotosName ||
+        name == favoritesName ||
+        name == trashName ||
+        name == l10nNow.ungroupedAlbums ||
+        state.groups.any((g) => g.id != except && g.name == name)) {
+      throw StateError(l10nNow.albumGroupNameExists);
+    }
+  }
+
+  Future<String> create(String name, {String? groupId}) async {
     name = name.trim();
     _validateName(name);
     final id = ref.read(appStoresProvider).albums.newId();
@@ -173,12 +186,16 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
       if (d.albums.any((a) => a.name == name)) {
         throw StateError(l10nNow.galleryNameExists);
       }
+      if (groupId != null && d.group(groupId) == null) {
+        throw StateError(l10nNow.albumGroupDeleted);
+      }
       return d.copyWith(
         albums: [
           GalleryAlbum(
             id: id,
             name: name,
             createdAt: DateTime.now().millisecondsSinceEpoch,
+            groupId: groupId,
           ),
           ...d.albums,
         ],
@@ -186,6 +203,76 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
     });
     return id;
   }
+
+  Future<String> createGroup(String name) async {
+    name = name.trim();
+    _validateGroupName(name);
+    final id = 'grp_${ref.read(appStoresProvider).albums.newId()}';
+    await _edit((d) {
+      if (d.groups.any((g) => g.name == name)) {
+        throw StateError(l10nNow.albumGroupNameExists);
+      }
+      return d.copyWith(
+        groups: [
+          AlbumGroup(
+            id: id,
+            name: name,
+            createdAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+          ...d.groups,
+        ],
+      );
+    });
+    return id;
+  }
+
+  Future<void> renameGroup(String id, String name) async {
+    name = name.trim();
+    _validateGroupName(name, except: id);
+    await _edit((d) {
+      if (d.group(id) == null) throw StateError(l10nNow.albumGroupDeleted);
+      if (d.groups.any((g) => g.id != id && g.name == name)) {
+        throw StateError(l10nNow.albumGroupNameExists);
+      }
+      return d.copyWith(
+        groups: [
+          for (final g in d.groups) g.id == id ? g.copyWith(name: name) : g,
+        ],
+      );
+    });
+  }
+
+  Future<void> deleteGroup(String id) async {
+    await _edit((d) => d.deleteGroup(id));
+    if (!ref.mounted) return;
+    final collapsed = ref.read(uiPrefsProvider).collapsedAlbumGroups;
+    if (collapsed.contains(id)) {
+      ref
+          .read(uiPrefsProvider.notifier)
+          .patch(
+            (p) => p.copyWith(
+              collapsedAlbumGroups: {...p.collapsedAlbumGroups}..remove(id),
+            ),
+          );
+    }
+  }
+
+  Future<int> setAlbumsGroup(Set<String> albumIds, String? groupId) async {
+    var changed = 0;
+    await _edit((d) {
+      if (groupId != null && d.group(groupId) == null) {
+        throw StateError(l10nNow.albumGroupDeleted);
+      }
+      changed = d.albums
+          .where((a) => albumIds.contains(a.id) && a.groupId != groupId)
+          .length;
+      return d.setAlbumsGroup(albumIds, groupId);
+    });
+    return changed;
+  }
+
+  Future<void> reorderGroups(List<String> order) =>
+      _edit((d) => d.reorderGroups(order));
 
   Future<void> moveTo(String albumId, String targetId) => _edit((data) {
     final albums = data.albums.toList();

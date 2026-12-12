@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show setEquals, listEquals;
 import '../../../l10n/l10n.dart';
 import '../models.dart' show ResultImage;
 
@@ -60,55 +60,90 @@ class AlbumCover {
   }
 }
 
+class AlbumGroup {
+  const AlbumGroup({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+  });
+  final String id;
+  final String name;
+  final int createdAt;
+  AlbumGroup copyWith({String? name}) =>
+      AlbumGroup(id: id, name: name ?? this.name, createdAt: createdAt);
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'createdAt': createdAt,
+  };
+}
+
 class GalleryAlbum {
   const GalleryAlbum({
     required this.id,
     required this.name,
     required this.createdAt,
     this.cover,
+    this.groupId,
   });
   final String id;
   final String name;
   final int createdAt;
   final AlbumCover? cover;
+  final String? groupId;
   GalleryAlbum copyWith({
     String? name,
     AlbumCover? cover,
     bool clearCover = false,
+    String? groupId,
+    bool clearGroup = false,
   }) => GalleryAlbum(
     id: id,
     name: name ?? this.name,
     createdAt: createdAt,
     cover: clearCover ? null : (cover ?? this.cover),
+    groupId: clearGroup ? null : (groupId ?? this.groupId),
   );
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
     'createdAt': createdAt,
     'cover': cover?.toJson(),
+    if (groupId != null) 'groupId': groupId,
   };
 }
 
 class AlbumsData {
   AlbumsData({
     Iterable<GalleryAlbum> albums = const [],
+    Iterable<AlbumGroup> groups = const [],
     Iterable<String> overviewOrder = const [],
     Map<String, Set<String>> memberships = const {},
     this.allPhotosCover,
-  }) : albums = List.unmodifiable(albums),
-       _storedOrder = List.unmodifiable(overviewOrder),
+  }) : _storedOrder = List.unmodifiable(overviewOrder),
        memberships = Map.unmodifiable({
          for (final e in memberships.entries)
            e.key: Set<String>.unmodifiable(e.value),
-       });
-  final List<GalleryAlbum> albums;
+       }) {
+    final seen = <String>{};
+    this.groups = List.unmodifiable(groups.where((g) => seen.add(g.id)));
+    this.albums = List.unmodifiable([
+      for (final a in albums)
+        a.groupId != null && !seen.contains(a.groupId)
+            ? a.copyWith(clearGroup: true)
+            : a,
+    ]);
+  }
+  late final List<GalleryAlbum> albums;
+  late final List<AlbumGroup> groups;
+  late final _albumsById = {for (final a in albums) a.id: a};
+  late final _groupsById = {for (final g in groups) g.id: g};
   final List<String> _storedOrder;
 
   /// The All Images entry always precedes these reorderable overview cards.
   late final List<String> overviewOrder = List.unmodifiable(_resolveOrder());
   final Map<String, Set<String>> memberships;
   final AlbumCover? allPhotosCover;
-  late final Set<String> _albumIds = {for (final album in albums) album.id};
 
   List<String> _resolveOrder() {
     final ids = [for (final album in albums) album.id];
@@ -134,9 +169,15 @@ class AlbumsData {
     );
   }
 
-  GalleryAlbum? album(String? id) =>
-      albums.where((a) => a.id == id).firstOrNull;
-  bool exists(String? id) => id == null || _albumIds.contains(id);
+  GalleryAlbum? album(String? id) => id == null ? null : _albumsById[id];
+  AlbumGroup? group(String? id) => id == null ? null : _groupsById[id];
+  bool groupExists(String? id) => id == null || group(id) != null;
+  String groupName(String? id) => group(id)?.name ?? l10nNow.ungroupedAlbums;
+  List<GalleryAlbum> albumsInGroup(String? groupId) => [
+    for (final a in albums)
+      if (a.groupId == groupId) a,
+  ];
+  bool exists(String? id) => id == null || _albumsById.containsKey(id);
   String name(String? id, [AppLocalizations? strings]) {
     final l = strings ?? l10nNow;
     return switch (id) {
@@ -163,12 +204,14 @@ class AlbumsData {
 
   AlbumsData copyWith({
     Iterable<GalleryAlbum>? albums,
+    Iterable<AlbumGroup>? groups,
     Iterable<String>? overviewOrder,
     Map<String, Set<String>>? memberships,
     AlbumCover? allPhotosCover,
     bool clearAllCover = false,
   }) => AlbumsData(
     albums: albums ?? this.albums,
+    groups: groups ?? this.groups,
     overviewOrder: overviewOrder ?? this.overviewOrder,
     memberships: memberships ?? this.memberships,
     allPhotosCover: clearAllCover
@@ -207,6 +250,48 @@ class AlbumsData {
       ],
       clearAllCover: removed(allPhotosCover),
     );
+  }
+
+  AlbumsData deleteGroup(String id) => group(id) == null
+      ? this
+      : copyWith(groups: groups.where((g) => g.id != id));
+
+  /// 批量将相册移入指定分组([groupId] 为 null 即移出分组)。
+  AlbumsData setAlbumsGroup(Set<String> albumIds, String? groupId) {
+    if (groupId != null && group(groupId) == null) {
+      throw StateError(l10nNow.albumGroupDeleted);
+    }
+    final changed = albums.any(
+      (a) => albumIds.contains(a.id) && a.groupId != groupId,
+    );
+    if (!changed) return this;
+    return copyWith(
+      albums: [
+        for (final a in albums)
+          albumIds.contains(a.id)
+              ? a.copyWith(groupId: groupId, clearGroup: groupId == null)
+              : a,
+      ],
+    );
+  }
+
+  /// 分组改按 [groupOrder] 排;顺序没变返回自身。
+  AlbumsData reorderGroups(List<String> groupOrder) {
+    final byId = {for (final g in groups) g.id: g};
+    final seen = <String>{};
+    final next = <AlbumGroup>[
+      for (final id in groupOrder)
+        if (byId.containsKey(id) && seen.add(id)) byId[id]!,
+      for (final g in groups)
+        if (seen.add(g.id)) g,
+    ];
+    if (listEquals(
+      [for (final g in next) g.id],
+      [for (final g in groups) g.id],
+    )) {
+      return this;
+    }
+    return copyWith(groups: next);
   }
 
   AlbumsData deleteAlbum(String id) => copyWith(
@@ -251,6 +336,7 @@ class AlbumsData {
   Map<String, Object?> toJson() => {
     'v': 1,
     'albums': [for (final a in albums) a.toJson()],
+    if (groups.isNotEmpty) 'groups': [for (final g in groups) g.toJson()],
     'overviewOrder': overviewOrder,
     'memberships': {
       for (final e in memberships.entries) e.key: e.value.toList(),
@@ -264,6 +350,31 @@ class AlbumsData {
         raw['albums'] is! List ||
         raw['memberships'] is! Map) {
       throw const FormatException('图库数据格式无效');
+    }
+    final groups = <AlbumGroup>[];
+    final groupIds = <String>{};
+    if (raw['groups'] is List) {
+      for (final g in raw['groups'] as List) {
+        if (g is! Map ||
+            g['id'] is! String ||
+            g['name'] is! String ||
+            !validGalleryId(g['id'] as String) ||
+            g['id'] == favoritesId ||
+            g['id'] == trashId ||
+            (g['name'] as String).trim().isEmpty ||
+            !groupIds.add(g['id'] as String)) {
+          continue;
+        }
+        groups.add(
+          AlbumGroup(
+            id: g['id'] as String,
+            name: g['name'] as String,
+            createdAt: g['createdAt'] is num
+                ? (g['createdAt'] as num).toInt()
+                : 0,
+          ),
+        );
+      }
     }
     final albums = <GalleryAlbum>[];
     final ids = <String>{};
@@ -283,12 +394,16 @@ class AlbumsData {
           createdAt: a['createdAt'] is num
               ? (a['createdAt'] as num).toInt()
               : 0,
+          groupId: groupIds.contains(a['groupId'])
+              ? a['groupId'] as String
+              : null,
           cover: AlbumCover.parse(a['cover']),
         ),
       );
     }
     return AlbumsData(
       albums: albums,
+      groups: groups,
       overviewOrder: raw['overviewOrder'] is List
           ? (raw['overviewOrder'] as List).whereType<String>()
           : const [],

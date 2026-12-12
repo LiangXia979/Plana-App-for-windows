@@ -26,6 +26,7 @@ import 'package:plana_app/features/generate/gen_jobs.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/shell/shell_state.dart';
 
 class _Canvas extends GenerateNotifier {
   @override
@@ -59,6 +60,7 @@ class _Generation extends GenerationNotifier {
     GenerateState? using,
     bool stay = false,
     void Function(String jobId)? onJob,
+    void Function(List<String> resultIds)? onResults,
   }) async {
     calls.add((input: using, target: galleryTarget));
     return GenOutcome.ok;
@@ -487,10 +489,13 @@ void main() {
       'desktop super-resolution executes directly and saves a distinct result with source metadata, details=$details',
       (tester) async {
         await prepare(tester);
+        final tab = details ? kTabGallery : kTabCreate;
+        container.read(shellIndexProvider.notifier).select(tab);
         upscale.pending = Completer<NaiUpscaleResult>();
         await mount(tester, details: details);
         await tester.tap(button('超分辨率'));
         await spinUntil(tester, () => upscale.calls.isNotEmpty);
+        expect(container.read(shellIndexProvider), tab);
         expect(getPanel(), findsNothing);
         expect(find.byType(BottomSheet), findsNothing);
         expect(find.byType(SegmentedButton<bool>), findsNothing);
@@ -509,6 +514,7 @@ void main() {
               container.read(generationProvider).jobs.isEmpty,
         );
         final result = container.read(galleryProvider).results.first;
+        expect(container.read(shellIndexProvider), tab);
         expect(result.id, isNot(source.id));
         expect(result.width, 256);
         expect(result.height, 256);

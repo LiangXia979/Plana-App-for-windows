@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../l10n/l10n.dart';
 import '../net/nai_endpoint.dart';
 import '../store/app_stores.dart';
 import 'secure_storage.dart';
@@ -213,22 +214,47 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
   FlutterSecureStorage get _storage => ref.read(secureStorageProvider);
 
   var _seq = 0;
+  bool _needsFullRead = false;
+  Future<void> _opChain = Future.value();
+
+  Future<T> _serialized<T>(Future<T> Function() fn) {
+    final op = _opChain.then((_) => fn());
+    _opChain = op.then<void>((_) {}, onError: (_) {});
+    return op;
+  }
 
   String _newId() => 'k${DateTime.now().microsecondsSinceEpoch}_${_seq++}';
 
   @override
   Future<List<NaiKey>> build() async {
+    _needsFullRead = true;
     try {
-      final raw = await _storage.read(key: _keysKey);
-      // 读出来也过一遍 normalize:老数据里主账号可能带着关掉的开关。
-      final list = raw != null && raw.isNotEmpty
-          ? _decode(raw)
-          : await _migrateLegacy();
-      return _normalized(await _adoptLegacyEndpoint(list));
+      return await _readKeys();
     } catch (_) {
-      // Keystore 尚未就绪 / 读取异常 —— 按「没存过」处理,不崩。
+      // The page can still open. A fresh successful read is required to add.
       return const [];
     }
+  }
+
+  Future<List<NaiKey>> _readKeys() async {
+    final raw = await _storage.read(key: _keysKey);
+    var complete = true;
+    final List<NaiKey> list;
+    if (raw == null || raw.isEmpty) {
+      list = await _migrateLegacy();
+    } else {
+      final rows = jsonDecode(raw);
+      if (rows is! List) throw const FormatException('Invalid account list');
+      list = [for (final row in rows) ?NaiKey.fromJson(row)];
+      complete = list.length == rows.length;
+    }
+    // A readable account can still be used alongside an unrecognized entry.
+    // Only a complete list may replace the original vault or finish migration.
+    final keys = _normalized(
+      await _adoptLegacyEndpoint(list, writeBack: complete),
+    );
+    _needsFullRead = !complete;
+    return keys;
   }
 
   /// 老用户升级:接口地址曾是**全局一份**的设置,现在跟着每把 Key 走。把那个
@@ -237,7 +263,10 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
   ///
   /// 一把都没存时什么都不做:没有地方可盖,清掉反而把用户填过的地址弄丢了。
   /// 写不进去也原样返回,下次启动再搬(同 [_migrateLegacy] 的顾虑)。
-  Future<List<NaiKey>> _adoptLegacyEndpoint(List<NaiKey> list) async {
+  Future<List<NaiKey>> _adoptLegacyEndpoint(
+    List<NaiKey> list, {
+    required bool writeBack,
+  }) async {
     if (list.isEmpty) return list;
     final String legacy;
     try {
@@ -250,8 +279,12 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
     if (legacy.isEmpty) return list;
     final next = [
       for (final k in list)
-        if (k.endpoint.isEmpty) k.copyWith(endpoint: legacy) else k,
+        if (k.endpoint.isEmpty && k.accessKey == null)
+          k.copyWith(endpoint: legacy)
+        else
+          k,
     ];
+    if (!writeBack) return next;
     try {
       await _storage.write(key: _keysKey, value: jsonEncode(next));
       await ref.read(prefsStoreProvider).delete(key: kLegacyNaiEndpointKey);
@@ -259,16 +292,6 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
       return list;
     }
     return next;
-  }
-
-  List<NaiKey> _decode(String raw) {
-    try {
-      final j = jsonDecode(raw);
-      if (j is! List) return const [];
-      return [for (final e in j) ?NaiKey.fromJson(e)];
-    } catch (_) {
-      return const [];
-    }
   }
 
   /// 老用户升级:把单把存法搬进列表,搬完删旧键。
@@ -318,12 +341,22 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
     ];
   }
 
-  Future<void> _persist(List<NaiKey> list) async {
+  Future<void> _persist(
+    List<NaiKey> list, {
+    bool requireSuccess = false,
+  }) async {
+    if (_needsFullRead || !state.hasValue) {
+      if (requireSuccess) throw StateError(l10nNow.saveFailed);
+      ref.read(appStoresProvider).reportSaveError(l10nNow.saveFailed);
+      return;
+    }
     final next = _normalized(list);
     try {
       await _storage.write(key: _keysKey, value: jsonEncode(next));
       state = AsyncData(next);
     } catch (e, st) {
+      _needsFullRead = true;
+      if (requireSuccess) throw StateError(l10nNow.saveFailed);
       state = AsyncError(e, st);
     }
   }
@@ -341,18 +374,27 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
     String label = '',
     String? accessKey,
     String endpoint = '',
-  }) async {
+  }) => _serialized(() async {
     final t = token.trim();
     if (t.isEmpty) return null;
-    final ep = normalizeNaiBase(endpoint);
+    if (state.isLoading || _needsFullRead) {
+      try {
+        if (state.isLoading) await future;
+        if (_needsFullRead) state = AsyncData(await _readKeys());
+      } catch (_) {
+        throw StateError(l10nNow.saveFailed);
+      }
+    }
+    if (_needsFullRead) throw StateError(l10nNow.saveFailed);
     final cur = _cur;
+    final ep = normalizeNaiBase(endpoint);
     final i = cur.indexWhere((k) => k.token == t && k.endpoint == ep);
     if (i >= 0) {
       final merged = cur[i].copyWith(
         label: label.isNotEmpty ? label : null,
         accessKey: accessKey ?? cur[i].accessKey,
       );
-      await _persist([...cur]..[i] = merged);
+      await _persist([...cur]..[i] = merged, requireSuccess: true);
       return merged;
     }
     if (cur.length >= kMaxNaiKeys) return null;
@@ -363,40 +405,52 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
       accessKey: accessKey,
       endpoint: ep,
     );
-    await _persist([...cur, k]);
+    await _persist([...cur, k], requireSuccess: true);
     return k;
-  }
+  });
 
-  Future<void> remove(String id) async => _persist([
-    for (final k in _cur)
-      if (k.id != id) k,
-  ]);
+  Future<void> remove(String id) => _serialized(() async {
+    final cur = _cur;
+    await _persist([
+      for (final k in cur)
+        if (k.id != id) k,
+    ]);
+  });
 
-  Future<void> rename(String id, String label) async => _persist([
-    for (final k in _cur)
-      if (k.id == id) k.copyWith(label: label.trim()) else k,
-  ]);
+  Future<void> rename(String id, String label) => _serialized(() async {
+    final cur = _cur;
+    await _persist([
+      for (final k in cur)
+        if (k.id == id) k.copyWith(label: label.trim()) else k,
+    ]);
+  });
 
   /// 换令牌(JWT 续期落盘)。id 不动,名字和续期凭证都留着。
-  Future<void> replaceToken(String id, String token) async => _persist([
-    for (final k in _cur)
-      if (k.id == id) k.copyWith(token: token.trim()) else k,
-  ]);
+  Future<void> replaceToken(String id, String token) => _serialized(() async {
+    final cur = _cur;
+    await _persist([
+      for (final k in cur)
+        if (k.id == id) k.copyWith(token: token.trim()) else k,
+    ]);
+  });
 
   /// 改一把的参与条件(null = 不动那一项)。主账号那把会被 [_normalized] 拨回全开。
-  Future<void> setFlags(String id, {bool? joinFree, bool? joinPaid}) async =>
-      _persist([
-        for (final k in _cur)
-          if (k.id == id)
-            k.copyWith(joinFree: joinFree, joinPaid: joinPaid)
-          else
-            k,
-      ]);
+  Future<void> setFlags(String id, {bool? joinFree, bool? joinPaid}) =>
+      _serialized(() async {
+        final cur = _cur;
+        await _persist([
+          for (final k in cur)
+            if (k.id == id)
+              k.copyWith(joinFree: joinFree, joinPaid: joinPaid)
+            else
+              k,
+        ]);
+      });
 
   /// 拖动排序。顺序是**出图取 Key 的先后**(主账号除外,它恒排头),也决定账号页
   /// 那张卡摆的是哪几块(那里只摆得下前几个)。主账号标记跟着那把 Key 走,
   /// 拖动不会换人。
-  Future<void> reorder(int from, int to) async {
+  Future<void> reorder(int from, int to) => _serialized(() async {
     final cur = _cur;
     if (from == to) return;
     if (from < 0 || from >= cur.length) return;
@@ -404,7 +458,7 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
     final next = [...cur];
     next.insert(to, next.removeAt(from));
     await _persist(next);
-  }
+  });
 
   /// 设为主账号。**不动列表顺序** —— 只是把标记挪过去(两个开关随即被强制全开,
   /// 原主账号降为副账号,见 [_normalized])。
@@ -413,18 +467,22 @@ class NaiKeysNotifier extends AsyncNotifier<List<NaiKey>> {
   /// 标签预览、续期)认它;② 出图取 Key 时它排头,点数**先被花**;
   /// ③ 它必定参与出图、必定可花点数。三件事合成一个标记,是因为用户心里本来
   /// 就只有「主要用哪个号」这一个概念。
-  Future<void> makePrimary(String id) async {
+  Future<void> makePrimary(String id) => _serialized(() async {
     final cur = _cur;
     if (!cur.any((k) => k.id == id)) return;
     await _persist([for (final k in cur) k.copyWith(primary: k.id == id)]);
-  }
+  });
 
-  Future<void> clearAll() async {
+  Future<void> clearAll() => _serialized(() async {
     try {
+      await _storage.delete(key: _legacyTokenKey);
+      await _storage.delete(key: _legacyAccessKeyKey);
       await _storage.delete(key: _keysKey);
-    } catch (_) {
-      // 删除失败也把内存态清空,避免残留显示。
+      _needsFullRead = false;
+      state = const AsyncData([]);
+    } catch (e, st) {
+      _needsFullRead = true;
+      state = AsyncError(e, st);
     }
-    state = const AsyncData([]);
-  }
+  });
 }

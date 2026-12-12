@@ -90,7 +90,7 @@ void main() {
     expect(sectionLayoutMatches(rows, '1girl, night', positive: true), isFalse);
   });
 
-  test('完全覆盖:换成勾的几格;新建分区:接在最后、已有的词不重复', () {
+  test('完全覆盖:换成勾的几格;新建分区:接在最后、保留各格原词', () {
     final rows = decodeSectionLayout(
       encodeSectionLayout(composeSections(_state()).composedSections),
     )!;
@@ -134,8 +134,8 @@ void main() {
     expect(add.prompt, 'cat');
     expect([for (final s in add.sections) s.name], ['主体', '画风', '分区 1', '场景']);
     expect(add.sections[1].artist, isTrue);
-    // smile 已在画风格里、lowres 已在画风格负面里
-    expect(add.sections[2].positive, '1girl');
-    expect(add.sections[2].negative, 'bad hands');
+    // 重复词也要保留在原始分区中。
+    expect(add.sections[2].positive, '1girl, smile');
+    expect(add.sections[2].negative, 'lowres, bad hands');
   });
 }

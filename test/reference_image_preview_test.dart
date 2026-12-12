@@ -125,6 +125,15 @@ void main() {
       );
       expect(preference, findsNothing);
       expect(find.byType(LiveParamSlider), findsOneWidget);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey(CharRefMode.both)));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(preference).value, isFalse);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey(CharRefMode.outfit)));
+      await tester.pumpAndSettle();
       container.read(generateProvider.notifier).setModel('NAI 4.5 Full');
       await tester.pumpAndSettle();
       expect(find.text('精确参考'), findsOneWidget);

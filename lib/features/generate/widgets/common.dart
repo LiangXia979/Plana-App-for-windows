@@ -565,6 +565,7 @@ class RefThumb extends StatelessWidget {
     required this.onTap,
     this.onTapUp,
     this.onTapCancel,
+    this.semanticLabel,
     this.enabled = true,
     this.width = 60,
     this.height = 60,
@@ -578,6 +579,7 @@ class RefThumb extends StatelessWidget {
   /// double-click preview. Replaces onTap without delaying the first click.
   final GestureTapUpCallback? onTapUp;
   final GestureTapCancelCallback? onTapCancel;
+  final String? semanticLabel;
   final bool enabled;
   final double width;
   final double height;
@@ -630,12 +632,21 @@ class RefThumb extends StatelessWidget {
         ),
       ),
     );
-    return onTapUp == null
+    final content = onTapUp == null
         ? thumb
         : Tooltip(
             message: l10nNow.desktopDoubleClickToEnlarge,
+            excludeFromSemantics: semanticLabel != null,
             child: MouseRegion(cursor: SystemMouseCursors.zoomIn, child: thumb),
           );
+    if (semanticLabel == null) return content;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label:
+          '$semanticLabel · ${enabled ? context.l10n.inUse : context.l10n.notEnabled}',
+      child: content,
+    );
   }
 }
 

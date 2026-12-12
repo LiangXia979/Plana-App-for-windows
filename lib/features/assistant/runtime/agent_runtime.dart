@@ -1,3 +1,4 @@
+import '../../../core/net/gen_abort.dart';
 import '../agent_trace.dart';
 import '../custom_endpoint.dart' show CustomEndpoint;
 import '../domain/agent_event.dart';
@@ -15,7 +16,11 @@ abstract interface class AgentRuntime {
   String get route;
 
   /// [trace] 由 runtime 填系统提示、消息、每一跳这些只有它看得见的细节。
-  Stream<AgentEvent> run(AgentTurnRequest request, {AgentTrace? trace});
+  Stream<AgentEvent> run(
+    AgentTurnRequest request, {
+    AgentTrace? trace,
+    GenAbort? abort,
+  });
 }
 
 /// ChatGPT 订阅由 [PlanRuntime] 直连 OpenAI。自定义接口和 Bot 后端由

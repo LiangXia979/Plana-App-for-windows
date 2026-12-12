@@ -1,3 +1,5 @@
+import 'desktop_album_groups.dart';
+import '../../core/store/ui_prefs.dart';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../../l10n/l10n.dart';
 import 'dart:math' as math;
@@ -218,14 +220,28 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
           createdAt: byAlbumId[id]?.createdAt ?? 0,
         ),
     ];
+    final collapsed = ref.watch(
+      uiPrefsProvider.select((p) => p.collapsedAlbumGroups),
+    );
     final libraries = entries.where((entry) {
       if (isFixedGallery(entry.id)) return true;
+      final groupId = byAlbumId[entry.id]?.groupId;
+      if (terms.isEmpty && collapsed.contains(groupId)) return false;
       final timeMatch =
           _date.kind == GalleryDateKind.all ||
           dateHits.contains(entry.id) ||
           (summaries[entry.id]!.count == 0 &&
               _date.matches(entry.createdAt, now));
-      return timeMatch && searchMatch(normalizeSearchText(entry.name), terms);
+      return timeMatch &&
+          searchMatch(
+            normalizeSearchText(
+              [
+                entry.name,
+                if (groupId != null) albums.groupName(groupId),
+              ].join(' '),
+            ),
+            terms,
+          );
     }).toList();
     final byId = {for (final entry in libraries) entry.id: entry};
 
@@ -303,6 +319,12 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                         ),
                         const GalleryOutputFolderButton(),
                         GalleryToolbarButton(
+                          key: const ValueKey('desktop-gallery-create-group'),
+                          onPressed: () => editAlbumGroup(context),
+                          icon: Icons.create_new_folder_outlined,
+                          label: context.l10n.newAlbumGroup,
+                        ),
+                        GalleryToolbarButton(
                           key: const ValueKey('desktop-gallery-create'),
                           onPressed: _createAlbum,
                           icon: Icons.create_new_folder_outlined,
@@ -313,7 +335,10 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                   ],
                 ),
               ),
-              const SizedBox(height: 22),
+              if (albums.groups.isNotEmpty)
+                DesktopAlbumGroups(data: albums)
+              else
+                const SizedBox(height: 22),
               Expanded(
                 child: libraries.isEmpty
                     ? Center(
@@ -334,9 +359,13 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                           key: ValueKey('desktop-library-card-${id ?? 'all'}'),
                           albumId: id,
                           title: byId[id]!.name,
-                          detail: context.l10n.desktopImageCount(
-                            summaries[id]!.count,
-                          ),
+                          detail: [
+                            context.l10n.desktopImageCount(
+                              summaries[id]!.count,
+                            ),
+                            if (byAlbumId[id]?.groupId case final group?)
+                              albums.groupName(group),
+                          ].join(' · '),
                           onTap: () => _open(id),
                           onSecondaryTapDown: (details) => _albumMenu.show(
                             context,

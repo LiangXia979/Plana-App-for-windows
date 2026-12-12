@@ -21,10 +21,13 @@ import 'atomic_file.dart';
 /// 接口刻意与 `FlutterSecureStorage` 对齐(`read` / `write` / `delete` 同名同参),
 /// 各设置模块只需换一个 provider,其余代码一行不动。
 class PrefsStore {
-  PrefsStore._(this._file, this._map, {this.onSaveError});
+  PrefsStore._(this._file, this._map, {this.onSaveError, this.loadError});
+  final Object? loadError;
+  bool get loadFailed => loadError != null;
   final void Function(Object)? onSaveError;
   bool _dirty = false;
   Object? _error;
+  Future<void> Function()? _finishMigration;
 
   final File _file;
   Directory get supportDirectory => _file.parent;
@@ -80,15 +83,19 @@ class PrefsStore {
     try {
       if (await file.exists()) {
         final j = jsonDecode(await file.readAsString());
-        if (j is Map) {
-          for (final e in j.entries) {
-            final k = e.key, v = e.value;
-            if (k is String && v is String) map[k] = v;
+        if (j is! Map) throw const FormatException('Invalid settings file');
+        for (final e in j.entries) {
+          final k = e.key, v = e.value;
+          if (k is! String || v is! String) {
+            throw const FormatException('Invalid settings entry');
           }
+          map[k] = v;
         }
       }
     } catch (e) {
-      logd('[prefs] 载入失败(按默认设置起步): $e');
+      // Leave the original intact, including on temporary read failures.
+      logd('[prefs] 设置读取失败，本次使用临时设置');
+      return PrefsStore._(file, {}, onSaveError: onSaveError, loadError: e);
     }
     final store = PrefsStore._(file, map, onSaveError: onSaveError);
     await store._migrateFromSecure(
@@ -106,23 +113,31 @@ class PrefsStore {
     Future<String?> Function(String key) legacyRead,
     Future<void> Function(String key) legacyDelete,
   ) async {
-    var moved = 0;
+    final moved = <String>[];
     for (final k in migrateKeys) {
       if (_map.containsKey(k)) continue; // 已迁过
       try {
         final v = await legacyRead(k);
         if (v == null || v.isEmpty) continue;
         _map[k] = v;
-        moved++;
-        await legacyDelete(k);
+        moved.add(k);
       } catch (_) {
         // 这一项读不出来就算了,下次启动再试;不影响其余项
       }
     }
-    if (moved > 0) {
-      logd('[prefs] 已从 secure storage 迁出 $moved 项设置');
-      await _flush();
-    }
+    if (moved.isEmpty) return;
+    _finishMigration = () async {
+      for (final key in moved.toList()) {
+        try {
+          await legacyDelete(key);
+          moved.remove(key);
+        } catch (_) {
+          // The new copy is durable. Retry old-copy cleanup on a later save.
+        }
+      }
+      if (moved.isEmpty) _finishMigration = null;
+    };
+    await _flush();
   }
 
   /// 测试用空档:不读盘、不迁移,写入落到临时目录。
@@ -165,9 +180,11 @@ class PrefsStore {
     _dirty = true;
     return _chain = _chain.then((_) async {
       try {
+        if (loadError case final error?) throw error;
         await writeStringAtomic(_file, jsonEncode(_map));
         _dirty = false;
         _error = null;
+        await _finishMigration?.call();
       } catch (e) {
         _error = e;
         _dirty = true;

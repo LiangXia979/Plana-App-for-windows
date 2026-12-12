@@ -10,10 +10,13 @@ import 'package:plana_app/core/net/backend_config.dart';
 import 'package:plana_app/core/auth/nai_keys.dart';
 import 'package:plana_app/core/auth/token_store.dart';
 import 'package:plana_app/core/net/nai_client.dart';
+import 'package:plana_app/core/net/nai_key_status.dart';
+import 'package:plana_app/features/generate/cost.dart';
+import 'package:plana_app/features/generate/models.dart';
 
 class _Mode extends AuthModeNotifier {
   _Mode(this.initial);
-  final AuthMode initial;
+  final AuthMode? initial;
   @override
   Future<AuthMode?> build() async => initial;
   @override
@@ -96,21 +99,22 @@ final _key = NotifierProvider<_Key, NaiKey>(_Key.new);
 class _Nai extends NaiClient {
   final lateRefresh = Completer<NaiSubscription>();
   final calls = <String>[];
+  NaiSubscription? result;
   @override
   Future<NaiSubscription> subscription(String token) async {
     calls.add(token);
     if (token == 'one' && calls.length > 1) return lateRefresh.future;
-    return subscriptionOf(token == 'one' ? 100 : 200);
+    return result ?? subscriptionOf(token == 'one' ? 100 : 200);
   }
 }
 
-NaiSubscription subscriptionOf(int n) => (
+NaiSubscription subscriptionOf(int n, {NaiUsage? usage}) => (
   anlas: n,
   fixedAnlas: n,
   purchasedAnlas: 0,
   isOpus: true,
   tier: 3,
-  usage: null,
+  usage: usage,
 );
 
 final _server = NotifierProvider<_Server, BackendClient>(
@@ -181,27 +185,100 @@ void main() {
     );
   }
 
+  for (final mode in [null, AuthMode.token]) {
+    test(
+      'late direct Anlas refresh cannot overwrite a different primary key ($mode)',
+      () async {
+        final nai = _Nai();
+        final c = ProviderContainer(
+          overrides: [
+            authModeProvider.overrideWith(() => _Mode(mode)),
+            primaryNaiKeyProvider.overrideWith((ref) async => ref.watch(_key)),
+            naiClientProvider('').overrideWithValue(nai),
+          ],
+        );
+        addTearDown(c.dispose);
+        expect((await c.read(anlasProvider.future))!.anlas, 100);
+        final pending = c.read(anlasProvider.notifier).refresh();
+        await until(() => nai.calls.length == 2);
+        c.read(_key.notifier).change();
+        expect((await c.read(anlasProvider.future))!.anlas, 200);
+        nai.lateRefresh.complete(subscriptionOf(999));
+        await pending;
+        expect(c.read(anlasProvider).requireValue!.anlas, 200);
+        expect(nai.calls, ['one', 'one', 'two']);
+      },
+    );
+  }
+
   test(
-    'late direct Anlas refresh cannot overwrite a different primary key',
+    'saved Opus key with no access mode supplies the home balance and estimate',
     () async {
+      const key = NaiKey(id: 'primary', token: 'fixture', primary: true);
       final nai = _Nai();
+      NaiSubscription subscription(bool exhausted) => subscriptionOf(
+        1200,
+        usage: (
+          percent: exhausted ? 0.0 : 35.0,
+          isNegative: exhausted,
+          secondsToNextPct: 0,
+          accounts: 1,
+          purchasedPercent: 0.0,
+        ),
+      );
+      nai.result = subscription(false);
       final c = ProviderContainer(
         overrides: [
-          authModeProvider.overrideWith(() => _Mode(AuthMode.token)),
-          primaryNaiKeyProvider.overrideWith((ref) async => ref.watch(_key)),
+          authModeProvider.overrideWith(() => _Mode(null)),
+          primaryNaiKeyProvider.overrideWith((ref) async => key),
           naiClientProvider('').overrideWithValue(nai),
         ],
       );
       addTearDown(c.dispose);
-      expect((await c.read(anlasProvider.future))!.anlas, 100);
-      final pending = c.read(anlasProvider.notifier).refresh();
-      await until(() => nai.calls.length == 2);
-      c.read(_key.notifier).change();
-      expect((await c.read(anlasProvider.future))!.anlas, 200);
-      nai.lateRefresh.complete(subscriptionOf(999));
-      await pending;
-      expect(c.read(anlasProvider).requireValue!.anlas, 200);
-      expect(nai.calls, ['one', 'one', 'two']);
+      final row = await c.read(naiKeyStatusProvider(naiTargetOf(key)).future);
+      expect(await c.read(anlasProvider.future), row);
+      expect(c.read(generationOpusProvider), isTrue);
+      expect(c.read(v5ChargedProvider), isFalse);
+      final params = const GenParams().copyWith(
+        model: 'NAI 5.0 Full',
+        width: 1216,
+        height: 832,
+        steps: 26,
+      );
+      int cost(List<CharRefItem> refs) => estimateCost(
+        GenerateState.initial().copyWith(params: params, charRefs: refs),
+        isOpus: c.read(generationOpusProvider),
+        v5Charged: c.read(v5ChargedProvider),
+      );
+      const refs = [CharRefItem(id: 'reference')];
+      expect([cost([]), cost(refs)], [0, 5]);
+      final before = nai.calls.length;
+      nai.result = subscription(true);
+      await c.read(anlasProvider.notifier).refresh();
+      expect(nai.calls.length, before + 1);
+      expect(c.read(anlasProvider).requireValue, nai.result);
+      expect(c.read(v5ChargedProvider), isTrue);
+      expect([cost([]), cost(refs)], [29, 34]);
+      expect(c.read(authModeProvider).requireValue, isNull);
+    },
+  );
+
+  test(
+    'an unconfigured profile leaves the balance empty without a request',
+    () async {
+      final nai = _Nai();
+      final c = ProviderContainer(
+        overrides: [
+          authModeProvider.overrideWith(() => _Mode(null)),
+          primaryNaiKeyProvider.overrideWith((ref) async => null),
+          naiClientProvider('').overrideWithValue(nai),
+        ],
+      );
+      addTearDown(c.dispose);
+      expect(await c.read(anlasProvider.future), isNull);
+      await c.read(anlasProvider.notifier).refresh();
+      expect(c.read(generationOpusProvider), isFalse);
+      expect(nai.calls, isEmpty);
     },
   );
   test(

@@ -1,3 +1,4 @@
+import 'dart:isolate' show TransferableTypedData;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -98,36 +99,14 @@ Future<Uint8List> coverResizePng(
   bool keepAlpha = false,
   double alignX = 0,
   double alignY = 0,
-}) async {
-  return withDecodedImage(src, (img) async {
-    final iw = img.width.toDouble();
-    final ih = img.height.toDouble();
-    final tw = targetW.toDouble();
-    final th = targetH.toDouble();
-    final scale = math.max(tw / iw, th / ih); // cover
-    final sw = iw * scale;
-    final sh = ih * scale;
-    final dx = (tw - sw) * (alignX.clamp(-1.0, 1.0) + 1) / 2;
-    final dy = (th - sh) * (alignY.clamp(-1.0, 1.0) + 1) / 2;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder, ui.Rect.fromLTWH(0, 0, tw, th));
-    if (!keepAlpha) {
-      canvas.drawRect(
-        ui.Rect.fromLTWH(0, 0, tw, th),
-        ui.Paint()..color = const ui.Color(0xFF000000),
-      );
-    }
-    canvas.drawImageRect(
-      img,
-      ui.Rect.fromLTWH(0, 0, iw, ih),
-      ui.Rect.fromLTWH(dx, dy, sw, sh),
-      ui.Paint()..filterQuality = ui.FilterQuality.high,
-    );
-    final picture = recorder.endRecording();
-    return pictureToPng(picture, targetW, targetH);
-  });
-}
+}) => _resizePng(
+  src,
+  canvasSize: (_) => (targetW, targetH),
+  cover: true,
+  keepAlpha: keepAlpha,
+  alignX: alignX,
+  alignY: alignY,
+);
 
 /// 缩略图短边像素。
 const kThumbShortSide = 512;
@@ -159,12 +138,8 @@ Future<({Uint8List bytes, bool jpeg})> makeThumb(Uint8List src) async {
 
 // Request the display-sized frame from the codec. This avoids uploading the
 // full original, painting a second surface and reading that surface back.
-Future<ui.Image> _decodeThumbnail(Uint8List src) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(src);
-  try {
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    try {
-      final width = descriptor.width, height = descriptor.height;
+Future<ui.Image> _decodeThumbnail(Uint8List src) =>
+    _decodeSizedImage(src, (width, height) {
       final scale = math.min(
         1.0,
         math.min(
@@ -172,9 +147,24 @@ Future<ui.Image> _decodeThumbnail(Uint8List src) async {
           kThumbShortSide * 3 / math.max(width, height),
         ),
       );
+      return (
+        math.max(1, (width * scale).round()),
+        math.max(1, (height * scale).round()),
+      );
+    });
+
+Future<ui.Image> _decodeSizedImage(
+  Uint8List src,
+  (int, int) Function(int, int) targetSize,
+) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(src);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final (width, height) = targetSize(descriptor.width, descriptor.height);
       final codec = await descriptor.instantiateCodec(
-        targetWidth: math.max(1, (width * scale).round()),
-        targetHeight: math.max(1, (height * scale).round()),
+        targetWidth: width,
+        targetHeight: height,
       );
       try {
         return (await codec.getNextFrame()).image;
@@ -240,67 +230,82 @@ Uint8List _styleRefResizeJpg((Uint8List, int, int) arg) {
 }
 
 /// 4.5 在三种尺寸的黑底画布内完整显示参考图。V5 按最近的宽高比居中裁切并保留透明度。
-Future<Uint8List> crResizePng(Uint8List src, {bool v5 = false}) async {
-  return withDecodedImage(src, (img) async {
-    final iw = img.width.toDouble();
-    final ih = img.height.toDouble();
-    final ar = iw / ih;
-    if (v5) {
-      final (width, height) = _v5ReferenceSize(ar);
-      final scale = math.max(width / iw, height / ih);
-      final sw = math.max(width, (iw * scale).round());
-      final sh = math.max(height, (ih * scale).round());
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      canvas.drawImageRect(
-        img,
-        ui.Rect.fromLTWH(0, 0, iw, ih),
-        ui.Rect.fromLTWH(
-          -((sw - width) ~/ 2).toDouble(),
-          -((sh - height) ~/ 2).toDouble(),
-          sw.toDouble(),
-          sh.toDouble(),
-        ),
-        ui.Paint()..filterQuality = ui.FilterQuality.high,
-      );
-      return pictureToPng(recorder.endRecording(), width, height);
+Future<Uint8List> crResizePng(Uint8List src, {bool v5 = false}) => _resizePng(
+  src,
+  canvasSize: v5
+      ? _v5ReferenceSize
+      : (ratio) {
+          if (ratio >= 0.8 && ratio <= 1.25) return (1472, 1472);
+          return ratio > 1 ? (1536, 1024) : (1024, 1536);
+        },
+  cover: v5,
+  keepAlpha: v5,
+  alignToPixels: v5,
+);
+
+Future<Uint8List> _resizePng(
+  Uint8List src, {
+  required (int, int) Function(double ratio) canvasSize,
+  required bool cover,
+  required bool keepAlpha,
+  bool alignToPixels = false,
+  double alignX = 0,
+  double alignY = 0,
+}) async {
+  late int width, height;
+  late ui.Rect destination;
+  final image = await _decodeSizedImage(src, (iw, ih) {
+    (width, height) = canvasSize(iw / ih);
+    final scale = cover
+        ? math.max(width / iw, height / ih)
+        : math.min(width / iw, height / ih);
+    var sw = iw * scale, sh = ih * scale;
+    if (alignToPixels) {
+      sw = math.max(width, sw.round()).toDouble();
+      sh = math.max(height, sh.round()).toDouble();
     }
-
-    int cw, ch;
-    if (ar >= 0.8 && ar <= 1.25) {
-      cw = 1472;
-      ch = 1472;
-    } else if (iw > ih) {
-      cw = 1536;
-      ch = 1024;
-    } else {
-      cw = 1024;
-      ch = 1536;
-    }
-
-    final twd = cw.toDouble();
-    final thd = ch.toDouble();
-    final scale = math.min(twd / iw, thd / ih); // contain
-    final sw = iw * scale;
-    final sh = ih * scale;
-    final dx = (twd - sw) / 2;
-    final dy = (thd - sh) / 2;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder, ui.Rect.fromLTWH(0, 0, twd, thd));
-    canvas.drawRect(
-      ui.Rect.fromLTWH(0, 0, twd, thd),
-      ui.Paint()..color = const ui.Color(0xFF000000),
+    final dx = (width - sw) * (alignX.clamp(-1.0, 1.0) + 1) / 2;
+    final dy = (height - sh) * (alignY.clamp(-1.0, 1.0) + 1) / 2;
+    destination = ui.Rect.fromLTWH(
+      alignToPixels ? dx.truncateToDouble() : dx,
+      alignToPixels ? dy.truncateToDouble() : dy,
+      sw,
+      sh,
     );
+
+    // A panorama can cover a square with only a small part of its width.
+    // Bound the sampled surface even when most of it falls outside the crop.
+    final maxPixels = math.max(1, 4 * width * height);
+    final pixelScale = math.sqrt(maxPixels / (iw * ih));
+    final longSide = math.max(4096, 2 * math.max(width, height));
+    final decode = math.min(
+      1.0,
+      math.min(scale, math.min(pixelScale, longSide / math.max(iw, ih))),
+    );
+    final dw = math.max(1, (iw * decode).round());
+    final dh = math.max(1, (ih * decode).round());
+    // Rounding the narrow dimension up can otherwise exceed the pixel budget.
+    return dw >= dh
+        ? (math.min(dw, maxPixels ~/ dh), dh)
+        : (dw, math.min(dh, maxPixels ~/ dw));
+  });
+  try {
+    final recorder = ui.PictureRecorder();
+    final bounds = ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
+    final canvas = ui.Canvas(recorder, bounds);
+    if (!keepAlpha) {
+      canvas.drawRect(bounds, ui.Paint()..color = const ui.Color(0xFF000000));
+    }
     canvas.drawImageRect(
-      img,
-      ui.Rect.fromLTWH(0, 0, iw, ih),
-      ui.Rect.fromLTWH(dx, dy, sw, sh),
+      image,
+      ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      destination,
       ui.Paint()..filterQuality = ui.FilterQuality.high,
     );
-    final picture = recorder.endRecording();
-    return pictureToPng(picture, cw, ch);
-  });
+    return await pictureToPng(recorder.endRecording(), width, height);
+  } finally {
+    image.dispose();
+  }
 }
 
 // V5 chooses the nearest log aspect ratio in its 1-megapixel, 64-pixel grid.
@@ -320,4 +325,180 @@ Future<Uint8List> crResizePng(Uint8List src, {bool v5 = false}) async {
     }
   }
   return result;
+}
+
+/// V4.5 角色参考目标画布尺寸:方形(0.8≤AR≤1.25)→1472²;横图→1536×1024;竖图→1024×1536。
+({int w, int h}) cr45CanvasSize(int width, int height) {
+  final ar = math.max(width, 1) / math.max(height, 1);
+  if (ar >= 0.8 && ar <= 1.25) return (w: 1472, h: 1472);
+  return width > height ? (w: 1536, h: 1024) : (w: 1024, h: 1536);
+}
+
+/// 交给后端缩放角色参考图时的原图最大像素预算(避免超大分辨率占用后端解码内存)。
+const kRawCharRefMaxPixels = 4096 * 4096;
+
+/// 高压缩原图(如 JPEG/WebP)的体积阈值:不高于此值且像素在预算内时直发原图,
+/// 避免本地重编码成 1MP–2MP 无损 PNG 反而变大。
+const kRawCharRefSmallBytes = 512 * 1024;
+
+/// 后端支持角色参考缩放(`char_ref_fit`)时,判断是否应跳过本地缩放直接发原图。
+bool shouldPreferRawCharRef({
+  required int srcW,
+  required int srcH,
+  required int srcBytes,
+  required bool useBucket,
+}) {
+  if (srcW <= 0 || srcH <= 0) return false;
+  final pixels = srcW * srcH;
+  if (pixels > kRawCharRefMaxPixels) return false;
+  if (srcBytes <= kRawCharRefSmallBytes) return true;
+  if (useBucket) {
+    final (w, h) = _v5ReferenceSize(srcW / srcH);
+    return pixels <= w * h;
+  }
+  final target = cr45CanvasSize(srcW, srcH);
+  return pixels <= target.w * target.h;
+}
+
+/// NAI Vibe 编码图片像素上限（4096×4096）与单边上限。
+const kVibeEncodeMaxPixels = 4096 * 4096;
+const kVibeEncodeMaxSide = 16383;
+
+/// 计算不超 [maxPixels] 与单边 [maxSide] 的等比目标尺寸；未超限返回 null。
+({int w, int h})? fitImageWithinLimits(
+  int width,
+  int height, {
+  int maxPixels = kVibeEncodeMaxPixels,
+  int maxSide = kVibeEncodeMaxSide,
+}) {
+  if (width <= 0 || height <= 0) return null;
+  if (width <= maxSide && height <= maxSide && width * height <= maxPixels) {
+    return null;
+  }
+  final scale = math.min(
+    math.sqrt(maxPixels / (width * height)),
+    math.min(maxSide / width, maxSide / height),
+  );
+  var tw = math.min(maxSide, math.max(1, (width * scale).floor()));
+  var th = math.min(maxSide, math.max(1, (height * scale).floor()));
+  while (tw * th > maxPixels) {
+    if (tw >= th && tw > 1) {
+      tw--;
+    } else if (th > 1) {
+      th--;
+    } else {
+      break;
+    }
+  }
+  return (w: tw, h: th);
+}
+
+/// 缩小超过 NAI Vibe 编码尺寸上限的图片；未超限或无法解码时原样返回。
+/// 不透明图片编码为 JPEG，带透明通道的图片保留 PNG。
+Future<Uint8List> shrinkForVibeEncode(
+  Uint8List src, {
+  int maxPixels = kVibeEncodeMaxPixels,
+  int maxSide = kVibeEncodeMaxSide,
+}) async {
+  ui.ImmutableBuffer? buffer;
+  ui.ImageDescriptor? descriptor;
+  ui.Codec? codec;
+  ui.Image? decoded;
+  ui.Image? out;
+  try {
+    buffer = await ui.ImmutableBuffer.fromUint8List(src);
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final target = fitImageWithinLimits(
+      descriptor.width,
+      descriptor.height,
+      maxPixels: maxPixels,
+      maxSide: maxSide,
+    );
+    if (target == null) return src;
+
+    codec = await descriptor.instantiateCodec(
+      targetWidth: target.w,
+      targetHeight: target.h,
+    );
+    decoded = (await codec.getNextFrame()).image;
+
+    final ui.Image finalImg;
+    final exact = fitImageWithinLimits(
+      decoded.width,
+      decoded.height,
+      maxPixels: maxPixels,
+      maxSide: maxSide,
+    );
+    if (exact == null) {
+      finalImg = decoded;
+    } else {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(
+        recorder,
+        ui.Rect.fromLTWH(0, 0, exact.w.toDouble(), exact.h.toDouble()),
+      );
+      canvas.drawImageRect(
+        decoded,
+        ui.Rect.fromLTWH(
+          0,
+          0,
+          decoded.width.toDouble(),
+          decoded.height.toDouble(),
+        ),
+        ui.Rect.fromLTWH(0, 0, exact.w.toDouble(), exact.h.toDouble()),
+        ui.Paint()..filterQuality = ui.FilterQuality.high,
+      );
+      final picture = recorder.endRecording();
+      try {
+        out = await picture.toImage(exact.w, exact.h);
+      } finally {
+        picture.dispose();
+      }
+      finalImg = out;
+    }
+
+    final raw = await finalImg.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (raw == null) return src;
+    final rgba = raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes);
+    if (!rgbaHasAlpha(rgba)) {
+      final w = finalImg.width;
+      final h = finalImg.height;
+      final transfer = TransferableTypedData.fromList([rgba]);
+      out?.dispose();
+      out = null;
+      decoded.dispose();
+      decoded = null;
+      codec.dispose();
+      codec = null;
+      descriptor.dispose();
+      descriptor = null;
+      buffer.dispose();
+      buffer = null;
+      return await compute(_encodeRgbaJpg, (transfer, w, h, 92));
+    }
+    final png = await finalImg.toByteData(format: ui.ImageByteFormat.png);
+    if (png == null) return src;
+    return png.buffer.asUint8List();
+  } catch (_) {
+    return src;
+  } finally {
+    out?.dispose();
+    decoded?.dispose();
+    codec?.dispose();
+    descriptor?.dispose();
+    buffer?.dispose();
+  }
+}
+
+Uint8List _encodeRgbaJpg((TransferableTypedData, int, int, int) arg) {
+  final (data, w, h, quality) = arg;
+  final rgba = data.materialize().asUint8List();
+  final image = img.Image.fromBytes(
+    width: w,
+    height: h,
+    bytes: rgba.buffer,
+    bytesOffset: rgba.offsetInBytes,
+    numChannels: 4,
+  );
+  return Uint8List.fromList(img.encodeJpg(image, quality: quality));
 }

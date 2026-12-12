@@ -22,12 +22,14 @@ class ReferenceStrip extends ConsumerStatefulWidget {
     required this.onSelect,
     required this.onReorder,
     this.previewTitle,
+    this.itemName,
   });
   final List<ReferencePreview> items;
   final String? selectedId;
   final ValueChanged<String> onSelect;
   final void Function(int, int) onReorder;
   final String? previewTitle;
+  final String Function(int index)? itemName;
 
   @override
   ConsumerState<ReferenceStrip> createState() => _ReferenceStripState();
@@ -265,6 +267,10 @@ class _ReferenceStripState extends ConsumerState<ReferenceStrip> {
                       child: Padding(
                         padding: const EdgeInsets.only(right: 10),
                         child: RefThumb(
+                          semanticLabel: [
+                            context.l10n.refIndex(i + 1),
+                            if (widget.itemName != null) widget.itemName!(i),
+                          ].where((s) => s.isNotEmpty).join(' · '),
                           selected: widget.items[i].id == widget.selectedId,
                           enabled: widget.items[i].enabled,
                           image: widget.items[i].image,

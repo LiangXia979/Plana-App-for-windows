@@ -450,13 +450,23 @@ Future<void> tagInspirationSelection(
   Iterable<TagEntry> publicCards = const [],
   Iterable<TagEntry> externalCards = const [],
   Iterable<String> suggestions = const [],
+  Future<void> Function(String)? collectWithTag,
 }) async {
-  final tag = await _sheet<String>(
+  final pick = await _sheet<({String tag, bool collect})>(
     context,
-    _TagPickSheet(cat, suggestions.toList()),
+    _TagPickSheet(
+      cat,
+      suggestions.toList(),
+      allowCollect: collectWithTag != null,
+    ),
   );
-  if (tag == null || !context.mounted) return;
+  if (pick == null || !context.mounted) return;
+  final tag = pick.tag;
   try {
+    if (pick.collect && collectWithTag != null) {
+      await collectWithTag(tag);
+      return;
+    }
     final count = await ref
         .read(tagLibraryProvider.notifier)
         .addSelectionTag(
@@ -485,7 +495,8 @@ Future<void> tagInspirationSelection(
 }
 
 class _TagPickSheet extends ConsumerStatefulWidget {
-  const _TagPickSheet(this.cat, this.suggestions);
+  const _TagPickSheet(this.cat, this.suggestions, {required this.allowCollect});
+  final bool allowCollect;
   final TagCategory cat;
   final List<String> suggestions;
 
@@ -494,6 +505,13 @@ class _TagPickSheet extends ConsumerStatefulWidget {
 }
 
 class _TagPickSheetState extends ConsumerState<_TagPickSheet> {
+  bool _collect = false;
+
+  void _submit(String value) {
+    final tag = value.trim();
+    if (tag.isNotEmpty) Navigator.pop(context, (tag: tag, collect: _collect));
+  }
+
   final _input = TextEditingController();
 
   @override
@@ -544,23 +562,26 @@ class _TagPickSheetState extends ConsumerState<_TagPickSheet> {
                         vertical: 8,
                       ),
                     ),
-                    onSubmitted: (v) {
-                      final t = v.trim();
-                      if (t.isNotEmpty) Navigator.pop(context, t);
-                    },
+                    onSubmitted: _submit,
                   ),
                 ),
                 const SizedBox(width: 8),
                 FilledButton.tonal(
-                  onPressed: () {
-                    final t = _input.text.trim();
-                    if (t.isNotEmpty) Navigator.pop(context, t);
-                  },
+                  onPressed: () => _submit(_input.text),
                   child: Text(context.l10n.use),
                 ),
               ],
             ),
           ),
+          if (widget.allowCollect)
+            CheckboxListTile(
+              key: const ValueKey('inspiration-collect-tag'),
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _collect,
+              dense: true,
+              title: Text(context.l10n.savePublicWithTag),
+              onChanged: (value) => setState(() => _collect = value == true),
+            ),
           if (tags.isNotEmpty)
             Flexible(
               child: SingleChildScrollView(
@@ -574,7 +595,7 @@ class _TagPickSheetState extends ConsumerState<_TagPickSheet> {
                         ActionChip(
                           label: Text(t),
                           shape: const StadiumBorder(),
-                          onPressed: () => Navigator.pop(context, t),
+                          onPressed: () => _submit(t),
                         ),
                     ],
                   ),

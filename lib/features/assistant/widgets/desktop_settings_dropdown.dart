@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// A flat settings field with a menu anchored below its full width.
+/// A full-width settings menu that can open above a field near the window edge.
 class DesktopSettingsDropdown<T> extends StatelessWidget {
   const DesktopSettingsDropdown({
     super.key,
@@ -14,6 +14,7 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChanged,
     this.enabled = true,
+    this.preferAbove = false,
     this.optionEnabled,
     this.optionNote,
   });
@@ -25,6 +26,7 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
   final String Function(T) labelOf;
   final ValueChanged<T> onChanged;
   final bool enabled;
+  final bool preferAbove;
   final bool Function(T)? optionEnabled;
   final String? Function(T)? optionNote;
 
@@ -39,6 +41,7 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
       label: label,
       summary: labelOf(value),
       enabled: enabled,
+      preferAbove: preferAbove,
       menu: (_) => [
         for (final option in options)
           MenuItemButton(
@@ -87,10 +90,12 @@ class DesktopSettingsMenu extends StatefulWidget {
     required this.summary,
     required this.menu,
     this.enabled = true,
+    this.preferAbove = false,
   });
   final String id, label, summary;
   final List<Widget> Function(double availableHeight) menu;
   final bool enabled;
+  final bool preferAbove;
   @override
   State<DesktopSettingsMenu> createState() => _DesktopSettingsMenuState();
 }
@@ -110,15 +115,29 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
   void _open() {
     if (!widget.enabled) return;
     final box = _anchor.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize) {
+    final overlay =
+        Overlay.of(context, rootOverlay: true).context.findRenderObject()
+            as RenderBox?;
+    Offset? position;
+    if (box != null && box.hasSize && overlay != null && overlay.hasSize) {
       final media = MediaQuery.of(context);
-      final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
-      final room = media.size.height - media.padding.bottom - bottom - 14;
-      // Keep the menu below the field and scroll when space is limited.
-      // At the very bottom of a small window, allow Flutter's edge fallback.
-      setState(() => _menuHeight = room >= 64 ? math.min(280, room) : 280);
+      final top = box.localToGlobal(Offset.zero, ancestor: overlay).dy;
+      final bottomEdge =
+          overlay.size.height - media.padding.bottom - media.viewInsets.bottom;
+      final below = bottomEdge - top - box.size.height - 14;
+      final above = top - media.padding.top - media.viewInsets.top - 14;
+      final openAbove = widget.preferAbove
+          ? above >= 100 || above > below
+          : below < 180 && above > below;
+      final room = openAbove ? above : below;
+      setState(() => _menuHeight = room > 8 ? math.min(280, room) : 280);
+      if (openAbove && room > 8) {
+        // MenuAnchor flips a menu at the lower edge to the top of its field
+        // using its actual laid-out height, including short and scaled menus.
+        position = Offset(0, bottomEdge - top);
+      }
     }
-    _menu.open();
+    _menu.open(position: position);
   }
 
   @override
@@ -161,7 +180,9 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
           onKeyEvent: (_, event) {
             if (widget.enabled &&
                 event is KeyDownEvent &&
-                event.logicalKey == LogicalKeyboardKey.arrowDown &&
+                (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+                    widget.preferAbove &&
+                        event.logicalKey == LogicalKeyboardKey.arrowUp) &&
                 !controller.isOpen) {
               _open();
               return KeyEventResult.handled;
@@ -206,7 +227,12 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Icon(Icons.expand_more, size: 20),
+                    Icon(
+                      widget.preferAbove
+                          ? Icons.expand_less
+                          : Icons.expand_more,
+                      size: 20,
+                    ),
                   ],
                 ),
               ),

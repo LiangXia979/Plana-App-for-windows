@@ -6,10 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/res_presets.dart';
 import 'package:plana_app/features/generate/widgets/resolution_sheet.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'support/desktop_capture.dart';
+import 'support/pump_until.dart';
 
 void main() {
   late AppStores stores;
@@ -30,12 +33,19 @@ void main() {
     stores.flushNow();
   });
   Finder key(String name) => find.byKey(ValueKey(name));
-  Future<void> mount(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 850);
+  Future<void> mount(
+    WidgetTester tester, {
+    Size viewport = const Size(1280, 850),
+    Locale locale = const Locale('zh'),
+    double textScale = 1,
+    Color? seed,
+  }) async {
+    tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     c.read(generateProvider.notifier).setSize(832, 1216);
+    final theme = AppTheme.light(seed);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
@@ -43,10 +53,16 @@ void main() {
           key: capture,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light().copyWith(
-              textTheme: AppTheme.light().textTheme.apply(
-                fontFamily: 'Microsoft YaHei',
-              ),
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery.withClampedTextScaling(
+              minScaleFactor: textScale,
+              maxScaleFactor: textScale,
+              child: child!,
+            ),
+            theme: theme.copyWith(
+              textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
             ),
             home: Scaffold(
               body: Align(
@@ -293,6 +309,226 @@ void main() {
       await finish(tester);
     },
   );
+
+  testWidgets(
+    'classic saved cards rename, pin, delete and undo from the pointer menu',
+    (tester) async {
+      final store = c.read(resPresetsProvider.notifier);
+      await tester.runAsync(() async {
+        await store.add(960, 1600);
+        await store.add(1280, 1792);
+      });
+      await mount(tester);
+      await tester.tap(find.text('我的'));
+      await tester.pumpAndSettle();
+      final card = key('1280x1792');
+      Future<void> choose(String action) async {
+        await tester.tapAt(
+          tester.getCenter(card),
+          buttons: kSecondaryMouseButton,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(c.read(resPresetsProvider), hasLength(2));
+        await tester.tap(find.text(action).hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await choose('重命名');
+      final input = key('resolution-preset-name');
+      await tester.enterText(input, '临时输入');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(store.find(1280, 1792)!.name, '竖图');
+      await choose('重命名');
+      const name = '高清立绘和双人构图使用的特别长的预设名称';
+      await tester.enterText(input, name);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      final label = tester.widget<Text>(
+        find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate((w) => w is Text && w.data == name),
+        ),
+      );
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
+      await choose('置顶');
+      expect(store.find(1280, 1792)!.pinned, isTrue);
+      expect(
+        tester.getTopLeft(card).dx,
+        lessThan(tester.getTopLeft(key('960x1600')).dx),
+      );
+      await choose('取消置顶');
+      expect(store.find(1280, 1792)!.pinned, isFalse);
+      await choose('置顶');
+      await choose('删除');
+      expect(card, findsNothing);
+      await pumpUntil(
+        tester,
+        () => find.text('撤销').hitTestable().evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      expect(store.find(1280, 1792)!.pinned, isTrue);
+      expect(store.find(1280, 1792)!.name, name);
+      expect(containerSize(c), (832, 1216));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'compact saved cards keep the header and footer fixed while filtering and scrolling',
+    (tester) async {
+      final store = c.read(resPresetsProvider.notifier);
+      await tester.runAsync(() async {
+        for (final (w, h) in [
+          (1280, 1792),
+          (2048, 1216),
+          (960, 1600),
+          (1024, 2176),
+          (1728, 1792),
+          (1088, 2304),
+          (832, 2432),
+        ]) {
+          await store.add(w, h);
+        }
+        for (var i = 6; i <= 24; i++) {
+          await store.add(64 * i, 1024);
+        }
+        await store.rename(1280, 1792, '高清立绘');
+        await store.rename(2048, 1216, '双人宽画布');
+        await store.rename(960, 1600, '手机锁屏');
+        await store.togglePin(1280, 1792);
+        await store.togglePin(2048, 1216);
+      });
+      c
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(compactSizePresets: true));
+      await mount(
+        tester,
+        viewport: const Size(380, 640),
+        seed: const Color(0xffa54168),
+      );
+      c.read(generateProvider.notifier).setSize(1280, 1792);
+      await tester.pump();
+      final tab = find.widgetWithText(TextButton, '我的');
+      expect(
+        find.descendant(of: tab, matching: find.byType(Text)),
+        findsOneWidget,
+      );
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      final first = key('1280x1792');
+      final second = key('2048x1216');
+      expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
+      expect(
+        tester.getTopLeft(first).dx,
+        lessThan(tester.getTopLeft(second).dx),
+      );
+      expect(
+        tester.getTopLeft(key('960x1600')).dy,
+        greaterThan(tester.getTopLeft(first).dy),
+      );
+      final detail = find.text('5:7 · 1280×1792');
+      expect(tester.widget<Text>(detail).maxLines, 1);
+      expect(
+        tester.getTopLeft(find.text('高清立绘')).dy,
+        lessThan(tester.getTopLeft(detail).dy),
+      );
+      await captureDesktop(tester, capture, 'resolution-compact-saved-presets');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(second));
+      await tester.pumpAndSettle();
+      for (final action in ['取消置顶', '重命名', '删除']) {
+        expect(
+          find.descendant(of: second, matching: find.byTooltip(action)),
+          findsOneWidget,
+        );
+      }
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+      final grid = key('resolution-saved-grid-all');
+      final footer = find.text('2.29 MP · 5:7');
+      final tabTop = tester.getTopLeft(tab);
+      final footerTop = tester.getTopLeft(footer);
+      await tester.drag(grid, const Offset(0, -440));
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsNothing);
+      expect(tester.getTopLeft(tab), tabTop);
+      expect(tester.getTopLeft(footer), footerTop);
+      await tester.tap(key('resolution-filter-square'));
+      await tester.pumpAndSettle();
+      expect(key('1024x1024'), findsOneWidget);
+      expect(first, findsNothing);
+      await tester.tap(key('resolution-filter-portrait'));
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsOneWidget);
+      expect(second, findsNothing);
+      await tester.tap(key('960x1600'));
+      await tester.pumpAndSettle();
+      expect(containerSize(c), (960, 1600));
+      expect(key('desktop-popover'), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  for (final locale in [const Locale('en'), const Locale('ja')]) {
+    testWidgets(
+      'compact ${locale.languageCode} cards can be renamed in a short window with enlarged type',
+      (tester) async {
+        final l = lookupAppLocalizations(locale);
+        final store = c.read(resPresetsProvider.notifier);
+        await tester.runAsync(() => store.add(960, 1600));
+        c
+            .read(themeSettingsProvider.notifier)
+            .patch((s) => s.copyWith(compactSizePresets: true));
+        await mount(
+          tester,
+          viewport: const Size(260, 256),
+          locale: locale,
+          textScale: 1.4,
+        );
+        final tab = find.widgetWithText(TextButton, l.sizeMine);
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+        expect(key('resolution-filter-all'), findsNothing);
+        final card = key('960x1600');
+        final title = find.descendant(
+          of: card,
+          matching: find.text(l.sizePortrait),
+        );
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer();
+        await mouse.moveTo(tester.getCenter(title));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(of: card, matching: find.byTooltip(l.rename)),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(key('resolution-preset-name'), '手机');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await mouse.removePointer();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byWidgetPredicate(
+              (w) => w is Text && w.data == '手机',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(store.find(960, 1600)!.name, '手机');
+        await finish(tester);
+      },
+    );
+  }
 
   testWidgets(
     'compact custom grid sits above save, status and dimension controls',

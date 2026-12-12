@@ -8,7 +8,7 @@ import '../bot_image_price.dart';
 import '../cost.dart';
 import '../gen_modules.dart';
 import '../generate_state.dart';
-import '../generation_controller.dart';
+import '../generation_controller.dart' show genStatusProvider;
 import '../loop_controller.dart';
 import '../models.dart';
 import '../vibe_encoder.dart';
@@ -243,7 +243,11 @@ class _SetupState extends ConsumerState<_Setup> {
                   }
                   final notifier = ref.read(loopStatusProvider.notifier);
                   Navigator.pop(context);
-                  unawaited(notifier.start());
+                  unawaited(
+                    notifier.start(
+                      paidConfirmed: n == 0 && (!free || relayPrice > 0),
+                    ),
+                  );
                 },
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
@@ -324,7 +328,7 @@ class _Running extends ConsumerWidget {
         // (断网最常见)这是唯一能中断请求的入口,置灰等于关掉退路。
         FilledButton.tonal(
           onPressed: loop.stopping
-              ? () => ref.read(generationProvider.notifier).cancel()
+              ? () => ref.read(loopStatusProvider.notifier).forceCancel()
               : () => ref.read(loopStatusProvider.notifier).stop(),
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),

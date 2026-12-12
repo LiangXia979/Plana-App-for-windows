@@ -374,7 +374,9 @@ void main() {
       for (
         var i = 0;
         i < 200 &&
-            (container.read(naiKeysStoreProvider).value?.isEmpty ?? true);
+            ((container.read(naiKeysStoreProvider).value?.isEmpty ?? true) ||
+                container.read(authModeProvider).value != AuthMode.token ||
+                container.read(tokenProvider).value != 'relay-key');
         i++
       ) {
         await tester.runAsync(
@@ -383,6 +385,7 @@ void main() {
         await tester.pump();
       }
       final saved = container.read(naiKeysStoreProvider).value;
+      await tester.pumpAndSettle();
       expect(saved!.single.token, 'relay-key');
       expect(saved.single.endpoint, 'https://relay.example');
       expect(key('skip'), findsNothing);

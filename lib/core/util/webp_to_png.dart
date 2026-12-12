@@ -29,6 +29,36 @@ const _textOrder = [
   'Comment',
 ];
 
+/// 允许解码的单图总像素上限。
+const kMaxImagePixels = 64000000;
+
+/// 判断宽高乘积是否在允许的像素上限内(避免整数乘法溢出)。
+bool imagePixelsWithinLimit(int w, int h, {int maxPixels = kMaxImagePixels}) =>
+    w > 0 && h > 0 && w <= maxPixels ~/ h;
+
+/// 只读 PNG IHDR 头拿宽高,不解码整图;非合法 PNG 头返回 null。
+(int, int)? pngSizeOfBytes(Uint8List b) {
+  if (b.length < 24 ||
+      b[0] != 0x89 ||
+      b[1] != 0x50 ||
+      b[2] != 0x4E ||
+      b[3] != 0x47 ||
+      b[4] != 0x0D ||
+      b[5] != 0x0A ||
+      b[6] != 0x1A ||
+      b[7] != 0x0A ||
+      b[12] != 0x49 ||
+      b[13] != 0x48 ||
+      b[14] != 0x44 ||
+      b[15] != 0x52) {
+    return null;
+  }
+  final v = ByteData.sublistView(b);
+  final w = v.getUint32(16);
+  final h = v.getUint32(20);
+  return w > 0 && h > 0 ? (w, h) : null;
+}
+
 bool isWebp(Uint8List b) =>
     b.length >= 12 &&
     b[0] == 0x52 &&
@@ -100,10 +130,15 @@ Uint8List editWebpExif(Uint8List bytes, void Function(img.ExifData) edit) {
   final chunks = BytesBuilder(copy: false);
   void chunk(String tag, Uint8List body) {
     chunks.add(ascii.encode(tag));
-    chunks.add((ByteData(4)..setUint32(0, body.length, Endian.little)).buffer.asUint8List());
+    chunks.add(
+      (ByteData(
+        4,
+      )..setUint32(0, body.length, Endian.little)).buffer.asUint8List(),
+    );
     chunks.add(body);
     if (body.length.isOdd) chunks.addByte(0);
   }
+
   if (String.fromCharCodes(bytes, 12, 16) != 'VP8X') {
     chunk(
       'VP8X',
@@ -114,8 +149,12 @@ Uint8List editWebpExif(Uint8List bytes, void Function(img.ExifData) edit) {
   for (final (id, offset, length) in _riffChunks(bytes)) {
     final body = Uint8List.sublistView(bytes, offset, offset + length);
     if (id == 'EXIF') {
-      final start = body.length >= 6 && ascii.decode(body.sublist(0,4),allowInvalid:true) == 'Exif' ? 6 : 0;
-      exif = img.ExifData.fromInputBuffer(img.InputBuffer(body,offset:start));
+      final start =
+          body.length >= 6 &&
+              ascii.decode(body.sublist(0, 4), allowInvalid: true) == 'Exif'
+          ? 6
+          : 0;
+      exif = img.ExifData.fromInputBuffer(img.InputBuffer(body, offset: start));
     } else if (id == 'VP8X') {
       final header = Uint8List.fromList(body);
       header[0] |= 0x08;
@@ -128,9 +167,11 @@ Uint8List editWebpExif(Uint8List bytes, void Function(img.ExifData) edit) {
   final encoded = img.OutputBuffer();
   exif.write(encoded);
   chunk('EXIF', encoded.getBytes());
-  final out = BytesBuilder(copy: false)..add(Uint8List.sublistView(bytes,0,12))..add(chunks.takeBytes());
+  final out = BytesBuilder(copy: false)
+    ..add(Uint8List.sublistView(bytes, 0, 12))
+    ..add(chunks.takeBytes());
   final result = out.takeBytes();
-  ByteData.sublistView(result).setUint32(4,result.length-8,Endian.little);
+  ByteData.sublistView(result).setUint32(4, result.length - 8, Endian.little);
   return result;
 }
 
@@ -144,7 +185,8 @@ Uint8List withWebpText(Uint8List webp, String key, String text) {
   final size = webpSizeOf(webp);
   if (size == null) return webp;
   final kb = latin1.encode(key);
-  final out = BytesBuilder(copy: false)..add(Uint8List.sublistView(webp, 0, 12));
+  final out = BytesBuilder(copy: false)
+    ..add(Uint8List.sublistView(webp, 0, 12));
   if (String.fromCharCodes(webp, 12, 16) != 'VP8X') {
     out
       ..add(ascii.encode('VP8X'))
@@ -164,7 +206,11 @@ Uint8List withWebpText(Uint8List webp, String key, String text) {
   final payload = [...kb, 0, ...utf8.encode(text)];
   out
     ..add(ascii.encode(_appTextChunk))
-    ..add((ByteData(4)..setUint32(0, payload.length, Endian.little)).buffer.asUint8List())
+    ..add(
+      (ByteData(
+        4,
+      )..setUint32(0, payload.length, Endian.little)).buffer.asUint8List(),
+    )
     ..add(payload)
     ..add(payload.length.isOdd ? const [0] : const []);
   final res = out.takeBytes();
@@ -192,7 +238,11 @@ Map<String, String> _readExifText(Uint8List b) {
   for (final (id, start, n) in _riffChunks(b)) {
     if (id != 'EXIF') continue;
     var t = start, len = n;
-    if (len >= 6 && b[t] == 0x45 && b[t + 1] == 0x78 && b[t + 2] == 0x69 && b[t + 3] == 0x66) {
+    if (len >= 6 &&
+        b[t] == 0x45 &&
+        b[t + 1] == 0x78 &&
+        b[t + 2] == 0x69 &&
+        b[t + 3] == 0x66) {
       t += 6; // 有的写法前面带 "Exif\0\0"
       len -= 6;
     }
@@ -237,7 +287,11 @@ Uint8List _chunk(String type, List<int> data) {
     ..add((ByteData(4)..setUint32(0, data.length)).buffer.asUint8List())
     ..add(typ)
     ..add(data)
-    ..add((ByteData(4)..setUint32(0, getCrc32(data, getCrc32(typ)))).buffer.asUint8List());
+    ..add(
+      (ByteData(
+        4,
+      )..setUint32(0, getCrc32(data, getCrc32(typ)))).buffer.asUint8List(),
+    );
   return out.takeBytes();
 }
 
@@ -263,7 +317,9 @@ Uint8List _filterRows(Uint8List px, int w, int h, int bpp) {
   final bufs = [b0, b1, b2, b3, b4];
   for (var y = 0; y < h; y++) {
     final cur = Uint8List.sublistView(px, y * stride, (y + 1) * stride);
-    final prev = y > 0 ? Uint8List.sublistView(px, (y - 1) * stride, y * stride) : zero;
+    final prev = y > 0
+        ? Uint8List.sublistView(px, (y - 1) * stride, y * stride)
+        : zero;
     var s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0;
     // 行首 bpp 个字节没有左邻:Sub 照抄、Average 只看上方、Paeth 退化成 Up
     for (var i = 0; i < bpp; i++) {
@@ -318,6 +374,9 @@ Uint8List encodePngWithText(
   bool hasAlpha,
   Map<String, String> text,
 ) {
+  if (!imagePixelsWithinLimit(w, h)) {
+    throw const FormatException('PNG 尺寸超限');
+  }
   final bpp = hasAlpha ? 4 : 3;
   var px = rgba;
   if (!hasAlpha) {
@@ -334,8 +393,10 @@ Uint8List encodePngWithText(
     ..setUint8(8, 8)
     ..setUint8(9, hasAlpha ? 6 : 2);
   // RLE 策略:只找连续重复,比默认快一倍多、体积只大 2%(后端同款)
-  final idat = ZLibEncoder(level: 6, strategy: ZLibOption.strategyRle)
-      .convert(_filterRows(px, w, h, bpp));
+  final idat = ZLibEncoder(
+    level: 6,
+    strategy: ZLibOption.strategyRle,
+  ).convert(_filterRows(px, w, h, bpp));
   int rank(String k) {
     final i = _textOrder.indexOf(k);
     return i < 0 ? _textOrder.length : i;
@@ -361,8 +422,15 @@ Uint8List encodePngWithText(
 /// 整套还原:解码 → 读文字块 → 编 PNG。不是 WebP 原样返回。放后台 isolate 跑(compute)。
 Uint8List webpToPng(Uint8List webp) {
   if (!isWebp(webp)) return webp;
+  final sz = webpSizeOf(webp);
+  if (sz == null || !imagePixelsWithinLimit(sz.$1, sz.$2)) {
+    throw const FormatException('WebP 尺寸超限');
+  }
   final image = img.WebPDecoder().decode(webp);
   if (image == null) throw const FormatException('WebP 解码失败');
+  if (!imagePixelsWithinLimit(image.width, image.height)) {
+    throw const FormatException('WebP 尺寸超限');
+  }
   final rgba = image.getBytes(order: img.ChannelOrder.rgba);
   return encodePngWithText(
     rgba,

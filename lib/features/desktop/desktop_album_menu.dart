@@ -1,3 +1,4 @@
+import 'desktop_album_groups.dart';
 import '../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,7 @@ import '../generate/generation_controller.dart';
 import '../generate/widgets/common.dart' show confirmDialog, hintSnack;
 import 'desktop_library_state.dart';
 
-enum _AlbumAction { rename, cover, delete }
+enum _AlbumAction { rename, cover, move, delete }
 
 /// One management flow for the overview and the library picker. Opening this
 /// menu, renaming, and choosing a cover never selects a different library.
@@ -76,6 +77,17 @@ class DesktopAlbumMenuController {
               dense: true,
             ),
           ),
+          if (canRename)
+            PopupMenuItem(
+              key: const ValueKey('desktop-library-group'),
+              value: _AlbumAction.move,
+              child: ListTile(
+                leading: const Icon(Icons.drive_file_move_outlined),
+                title: Text(context.l10n.moveToGroup),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+              ),
+            ),
           PopupMenuItem(
             key: const ValueKey('desktop-library-delete'),
             value: _AlbumAction.delete,
@@ -103,6 +115,8 @@ class DesktopAlbumMenuController {
           if (album != null) await showAlbumName(context, album: album);
         case _AlbumAction.cover:
           await showAlbumCoverDialog(context, albumId: albumId);
+        case _AlbumAction.move:
+          if (albumId != null) await chooseAlbumGroup(context, albumId);
         case _AlbumAction.delete:
           await _deleteAlbum(context, container, albumId);
       }
@@ -123,7 +137,10 @@ class DesktopAlbumMenuController {
         .jobs
         .any((job) => albumId == null || job.galleryTarget.albumId == albumId);
     if (hasGeneration()) {
-      hintSnack(context, l10nNow.desktopWaitForGenerationToFinishBeforeDeletingThis);
+      hintSnack(
+        context,
+        l10nNow.desktopWaitForGenerationToFinishBeforeDeletingThis,
+      );
       return;
     }
     if (albumId == null) {
@@ -141,7 +158,10 @@ class DesktopAlbumMenuController {
       );
       if (!confirmed || !context.mounted) return;
       if (hasGeneration()) {
-        hintSnack(context, l10nNow.desktopImagesWereKeptBecauseGenerationIsStillRunning);
+        hintSnack(
+          context,
+          l10nNow.desktopImagesWereKeptBecauseGenerationIsStillRunning,
+        );
         return;
       }
       final deleted = await container

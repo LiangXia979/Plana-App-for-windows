@@ -47,8 +47,18 @@ class ProposalActions extends ConsumerWidget {
   bool get _live => msg.change == null || msg.change!.undone;
 
   void _import(BuildContext context, WidgetRef ref) {
-    if (!ref.read(assistantProvider.notifier).applyProposal(msg.id)) return;
-    hintSnack(context, context.l10n.writtenToCreate, icon: Icons.check);
+    final n = ref.read(assistantProvider.notifier);
+    if (!n.applyProposal(msg.id)) return;
+    final trunc = n.proposalCharTruncation(msg.id);
+    if (trunc.dropped > 0) {
+      hintSnack(
+        context,
+        context.l10n.modelCharCapTruncated(trunc.cap, trunc.dropped),
+        icon: Icons.info_outline,
+      );
+    } else {
+      hintSnack(context, context.l10n.writtenToCreate, icon: Icons.check);
+    }
     onDone?.call();
   }
 

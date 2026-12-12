@@ -1175,9 +1175,16 @@ bool _isTagOpen(String c) {
   return (u >= 0x41 && u <= 0x5A) || (u >= 0x61 && u <= 0x7A);
 }
 
+final _draftFolds = _RecentPromptValues<List<FoldSpan>>();
+
 /// 折叠列表(按出现顺序,不嵌套故互不重叠)。
 List<FoldSpan> parseFolds(String text) {
   if (!text.contains('<')) return const [];
+  // FoldSpan is immutable. Callers can sort or modify their own list.
+  return List.of(_draftFolds.read(text, _computeFolds));
+}
+
+List<FoldSpan> _computeFolds(String text) {
   final out = <FoldSpan>[];
   parseToks(text, folds: out);
   return out;
@@ -2043,8 +2050,27 @@ final _foldRefRe = RegExp('$kFoldZw#([^$kFoldZw<>:,，\r\n]+)$kFoldZw');
 /// 拼一枚占位符字面量。
 String foldRefLiteral(String name) => '$kFoldZw#$name$kFoldZw';
 
+// A collapsed block can contain hundreds of tags. Text layout, the underline
+// painter and the card preview all ask the same question on every keystroke.
+// Use exact strings so editing one block invalidates just that result. Keep
+// only a small, bounded working set and never retain very large pastes.
+class _RecentPromptValues<T extends Object> {
+  final _items = <String, T>{};
+
+  T read(String text, T Function(String) compute) {
+    if (text.length > 32768) return compute(text);
+    final hit = _items[text];
+    if (hit != null) return hit;
+    final value = compute(text);
+    if (_items.length >= 16) _items.remove(_items.keys.first);
+    return _items[text] = value;
+  }
+}
+
+final _disabledBodies = _RecentPromptValues<bool>();
+bool _allDisabled(String body) => allFoldMembersDisabled(parseToks(body));
 bool foldBodyDisabled(String body) =>
-    body.contains('~') && allFoldMembersDisabled(parseToks(body));
+    body.contains('~') && _disabledBodies.read(body, _allDisabled);
 
 bool allFoldMembersDisabled(List<Tok> members) =>
     members.isNotEmpty && members.every((member) => member.disabled);
@@ -2861,10 +2887,18 @@ final _partialMarkers = RegExp(r'::|[~{}\[\]]|<#|#>');
 bool _stableTokenName(Tok token) =>
     token.name.isNotEmpty && !_partialMarkers.hasMatch(token.name);
 
+// Write-back, draft validation and token counts request the identical output
+// several times in one frame. Share the result, never a mutable token list.
+final _draftOutputs = _RecentPromptValues<String>();
+
 /// 输出串:**原样保留**(换行/间距/权重语法都不动),剔除禁用项
 /// (连同邻近逗号,同 deleteTok)并剥掉折叠记号。回写生成页 + 计 token。
 /// 早期按段 join(', ') 重组会抹掉用户换行,故改为原文剔除式。
-String outputOf(String text) {
+String outputOf(String text) => text.contains('~') || text.contains('<#')
+    ? _draftOutputs.read(text, _computeOutput)
+    : _computeOutput(text);
+
+String _computeOutput(String text) {
   var out = text;
   while (out.contains('~')) {
     final groups = <_GroupInfo>[];

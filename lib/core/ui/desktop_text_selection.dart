@@ -6,6 +6,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+/// An IME may position the caret inside its candidate just before or after
+/// clearing the composing range. A click elsewhere remains a normal selection.
+bool isImeCaretUpdate(TextEditingValue value, TextRange previousComposing) {
+  final selection = value.selection;
+  if (!selection.isValid || !selection.isCollapsed) return false;
+  final range = value.isComposingRangeValid && !value.composing.isCollapsed
+      ? value.composing
+      : previousComposing;
+  return range.isValid &&
+      !range.isCollapsed &&
+      selection.extentOffset >= range.start &&
+      selection.extentOffset <= range.end;
+}
+
 /// Flutter handles the active drag (including scrolling, IME and word
 /// boundaries). Only the earlier, disjoint selections need extra state.
 class DesktopTextRanges extends ChangeNotifier {

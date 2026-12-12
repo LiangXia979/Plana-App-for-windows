@@ -48,17 +48,15 @@ const _kCacheKeys = ['temp', 'imgCache', 'codexCache'];
 /// 参考图仓绝大部分是作品参数快照引用的,算在图库那行:清空图库才放得掉。
 const _kGalleryKeys = ['gallery', 'blobs'];
 
-/// 「可清理」只此一组。合并看的是**重建代价**,不是目录结构:
-/// - 头一行全是删了自动重建、不花钱也不花流量的,合成一条即可;
-/// - 往下每一条的代价都不一样(重编码扣 Anlas / 重下 10.9 MB 模型 /
-///   预览要重新做 / 作品和素材库直接不可恢复)。代价不同就得让人分开选,
-///   不能为了少几行把它们捆成一键。
+/// 「可清理」按重建代价分组:
+/// - 头一行全是删了可自动重建的缓存;
+/// - 往下各条重建代价不同(重编码扣 Anlas / 预览需重新生成 / 作品和素材库不可恢复),
+///   逐项分开操作。
 const _cleanable = <_CatSpec>[
   _CatSpec(_kCacheKeys, Icons.cached),
   _CatSpec(['diagnostics'], Icons.article_outlined),
   _CatSpec(['inpaintHistory'], Icons.layers_clear_outlined),
   _CatSpec(['vibeEnc'], Icons.bolt_outlined),
-  _CatSpec(['models'], Icons.hd_outlined),
   _CatSpec(['tagPrev'], Icons.lightbulb_outline),
   _CatSpec(_kGalleryKeys, Icons.photo_library_outlined),
   _CatSpec(['vibeLib'], Icons.palette_outlined),
@@ -170,13 +168,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       stores.workspace.idle,
       stores.assistant.idle,
     ]);
-    final live = <String>{
-      ...await stores.workspace.liveRefs(),
-      ...await stores.gallery.liveRefs(),
-      ...await stores.assistant.liveRefs(),
-      ...await stores.history.liveRefs(),
-    };
-    await stores.blobs.gc(live, minAge: const Duration(minutes: 5));
+    await stores.collectUnusedBlobs(minAge: const Duration(minutes: 5));
   }
 
   Future<void> _onAction(String key) async {
@@ -283,17 +275,6 @@ class _StoragePageState extends ConsumerState<StoragePage> {
         await _run([
           key,
         ], () => ref.read(charLibraryProvider.notifier).clearAll());
-      case 'models':
-        final ok = await confirmDialog(
-          context,
-          title: context.l10n.deleteUpscaleModels,
-          message: context.l10n.deleteUpscaleModelsBody(
-            fmtBytes(_report?['models']?.bytes ?? 0),
-          ),
-          confirmLabel: context.l10n.delete,
-        );
-        if (!ok) return;
-        await _run([key], clearUpscaleModels);
     }
   }
 
@@ -691,7 +672,6 @@ String _catLabel(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
   'inpaintHistory' =>
     l.localeName == 'en' ? 'Inpaint originals and masks' : '历史重绘原图与蒙版',
   'vibeEnc' => l.catVibeEnc,
-  'models' => l.catModels,
   'tagPrev' => l.catTagPrev,
   'gallery' => l.catGallery,
   'vibeLib' => l.vibeLibrary,
@@ -701,6 +681,5 @@ String _catLabel(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
 
 String _catAction(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
   'temp' || 'inpaintHistory' || 'diagnostics' => l.actClean,
-  'models' => l.delete,
   _ => l.clear,
 };

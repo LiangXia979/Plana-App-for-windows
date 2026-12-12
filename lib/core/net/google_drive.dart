@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' show min;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -28,7 +28,7 @@ final bundledDriveClientProvider = Provider<DriveDesktopClient?>(
 );
 
 final desktopDriveOAuthProvider = Provider<DesktopDriveOAuth>((ref) {
-  final httpClient = http.Client();
+  final httpClient = _NoRedirectDriveClient(http.Client());
   ref.onDispose(httpClient.close);
   return DesktopDriveOAuth(httpClient);
 });
@@ -305,10 +305,30 @@ class DriveClient implements DriveFiles {
   final int _revision;
   bool _interactive;
   String? _token;
-  final http.Client _http = http.Client();
+  final http.Client _http = _NoRedirectDriveClient(http.Client());
 
   static const _api = 'https://www.googleapis.com/drive/v3';
   static const _upload = 'https://www.googleapis.com/upload/drive/v3/files';
+
+  /// 校验分段上传会话地址:只允许 HTTPS 且主机属于 googleapis.com。
+  @visibleForTesting
+  static Uri validateUploadSessionUri(String raw) {
+    final uri = Uri.tryParse(raw);
+    final host = uri?.host.toLowerCase() ?? '';
+    final validHost =
+        host == 'googleapis.com' ||
+        (host.length > '.googleapis.com'.length &&
+            host.endsWith('.googleapis.com') &&
+            !host.startsWith('.'));
+    if (uri == null ||
+        !uri.hasScheme ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        !validHost) {
+      throw DriveException('Google 云端硬盘上传地址异常');
+    }
+    return uri;
+  }
 
   /// 超过这个大小分段续传。
   static const _single = 5 << 20;
@@ -515,6 +535,7 @@ class DriveClient implements DriveFiles {
     );
     final session = init.headers['location'];
     if (session == null) throw DriveException('Google 云端硬盘没给上传地址');
+    final sessionUri = validateUploadSessionUri(session);
     var offset = 0;
     var retries = 0;
     while (true) {
@@ -524,7 +545,7 @@ class DriveClient implements DriveFiles {
       try {
         r = await _send(
           (h) => _http.put(
-            Uri.parse(session),
+            sessionUri,
             headers: {
               ...h,
               'Content-Range': 'bytes $offset-${offset + n - 1}/$size',
@@ -538,7 +559,7 @@ class DriveClient implements DriveFiles {
         if (e.status != null || ++retries > 3) rethrow;
         final s = await _send(
           (h) => _http.put(
-            Uri.parse(session),
+            sessionUri,
             headers: {...h, 'Content-Range': 'bytes */$size'},
           ),
         );
@@ -620,4 +641,19 @@ class DriveClient implements DriveFiles {
       if (e.status != 404) rethrow;
     }
   }
+}
+
+class _NoRedirectDriveClient extends http.BaseClient {
+  _NoRedirectDriveClient(this._inner);
+
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    request.followRedirects = false;
+    return _inner.send(request);
+  }
+
+  @override
+  void close() => _inner.close();
 }

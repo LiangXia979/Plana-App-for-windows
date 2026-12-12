@@ -99,7 +99,7 @@ void main() {
     final cards = [
       ref,
       ref.copyWith(preferSameOutfit: false),
-      ref.copyWith(mode: CharRefMode.character),
+      ref.copyWith(mode: CharRefMode.character, preferSameOutfit: false),
       ref.copyWith(mode: CharRefMode.character, preferSameOutfit: true),
       ref.copyWith(mode: CharRefMode.style),
       ref.copyWith(mode: CharRefMode.outfit),

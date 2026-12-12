@@ -33,6 +33,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late AppStores stores;
   late ProviderContainer c;
+  late DirectorAccess access;
   final capture = GlobalKey();
   setUpAll(() async {
     for (final font in [
@@ -53,16 +54,15 @@ void main() {
   });
   setUp(() {
     stores = AppStores.ephemeral();
+    access = const DirectorAccess(
+      key: NaiKey(id: 'main', token: 'test-only'),
+    );
     c = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),
         desktopModeProvider.overrideWithValue(true),
         galleryBrowseAlbumProvider.overrideWithValue(null),
-        directorAccessProvider.overrideWithValue(
-          const DirectorAccess(
-            key: NaiKey(id: 'main', token: 'test-only'),
-          ),
-        ),
+        directorAccessProvider.overrideWith((_) => access),
         anlasProvider.overrideWith(_Balance.new),
       ],
     );
@@ -81,6 +81,7 @@ void main() {
     Size size = const Size(1440, 900),
     double scale = 1,
     bool dark = false,
+    bool landscape = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -88,17 +89,26 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.runAsync(() async {
       if (c.read(directorProvider).inputs.isEmpty) {
-        final source = img.Image(width: 192, height: 256, numChannels: 4);
+        final source = img.Image(
+          width: landscape ? 1216 : 192,
+          height: landscape ? 832 : 256,
+          numChannels: 4,
+        );
         for (final p in source) {
-          p.setRgba(80 + p.x ~/ 2, 120 + p.y ~/ 3, 200, p.x < 28 ? 0 : 255);
+          p.setRgba(
+            80 + p.x * 95 ~/ source.width,
+            120 + p.y * 85 ~/ source.height,
+            200,
+            p.x < source.width ~/ 7 ? 0 : 255,
+          );
         }
         final bytes = Uint8List.fromList(img.encodePng(source));
         final image = await c
             .read(galleryProvider.notifier)
             .addResultToGallery(
               bytes: bytes,
-              width: 192,
-              height: 256,
+              width: source.width,
+              height: source.height,
               seed: 123,
               target: const GallerySaveTarget.all(),
             );
@@ -171,6 +181,7 @@ void main() {
           size: variant.$1,
           scale: variant.$2,
           dark: variant.$3,
+          landscape: variant.$1.width == 1440,
         );
         expect(tester.takeException(), isNull);
         c
@@ -180,6 +191,18 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey('director-source')), findsOneWidget);
         expect(find.byKey(const ValueKey('director-result')), findsOneWidget);
+        Rect bounds(String pane, Type type) => tester.getRect(
+          find.descendant(
+            of: find.byKey(ValueKey('director-$pane')),
+            matching: find.byType(type),
+          ),
+        );
+        for (final type in [InteractiveViewer, Image]) {
+          final left = bounds('source', type), right = bounds('result', type);
+          expect(left.top, closeTo(right.top, .01));
+          expect(left.bottom, closeTo(right.bottom, .01));
+          expect(left.width, closeTo(right.width, .01));
+        }
         expect(
           find.byKey(const ValueKey('director-transform')).hitTestable(),
           findsOneWidget,
@@ -199,6 +222,28 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Bot access and operation errors appear only above the previews',
+    (tester) async {
+      const reason = 'Bot 授权账户不支持导演工具接口；可使用本机像素对齐';
+      access = const DirectorAccess(reason: reason);
+      await mount(tester);
+      final status = find.byKey(const ValueKey('director-status'));
+      expect(find.text(reason), findsOneWidget);
+      expect(tester.widget<Text>(status).data, reason);
+      expect(
+        tester.getBottomLeft(status).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('director-source'))).dy,
+        ),
+      );
+      c.read(directorProvider.notifier).report(const FormatException('文件无法读取'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(status).data, contains('文件无法读取'));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'drag history to source adds input and keeps history and main canvas selection',
@@ -236,7 +281,7 @@ void main() {
   );
 
   testWidgets(
-    'emotion dropdown opens beneath its anchor and maps Chinese selection',
+    'bottom parameter menu opens above the field and keeps the toolbar visible',
     (tester) async {
       await mount(tester);
       c
@@ -244,8 +289,33 @@ void main() {
           .options(const DirectorOptions(tool: DirectorTool.emotion));
       await tester.pumpAndSettle();
       final anchor = find.byKey(const ValueKey('director-emotion'));
+      final field = tester.getRect(anchor);
+      final prompt = tester.getRect(
+        find.byKey(const ValueKey('director-prompt')),
+      );
+      expect(prompt.top, closeTo(field.top, 3));
+      expect(prompt.height, closeTo(field.height, 5));
+      expect(
+        tester.getBottomLeft(find.byKey(const ValueKey('director-status'))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('director-source'))).dy,
+        ),
+      );
       await tester.tap(anchor);
       await tester.pumpAndSettle();
+      final visible = find.byType(MenuItemButton).hitTestable();
+      expect(visible.evaluate().length, greaterThanOrEqualTo(4));
+      final menuViewport = find
+          .ancestor(
+            of: visible.first,
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first;
+      expect(
+        tester.getBottomLeft(menuViewport).dy,
+        lessThanOrEqualTo(field.top),
+      );
+      expect(tester.getRect(menuViewport).height, greaterThan(200));
       final happy = find.text('开心');
       expect(happy, findsOneWidget);
       // Menus keep the anchor and select an explicit value, not a cycling button.
@@ -253,6 +323,24 @@ void main() {
       await tester.tap(happy);
       await tester.pumpAndSettle();
       expect(c.read(directorProvider).options.emotion, 'happy');
+      c
+          .read(directorProvider.notifier)
+          .options(const DirectorOptions(tool: DirectorTool.pixelSnap));
+      await tester.pumpAndSettle();
+      final palette = find.byKey(const ValueKey('director-palette'));
+      await tester.tap(palette);
+      await tester.pumpAndSettle();
+      final custom = find.byKey(
+        const ValueKey('director-palette-option-DirectorPalette.custom'),
+      );
+      expect(custom.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(custom).dy,
+        lessThanOrEqualTo(tester.getTopLeft(palette).dy),
+      );
+      await tester.tap(custom);
+      await tester.pumpAndSettle();
+      expect(c.read(directorProvider).options.palette, DirectorPalette.custom);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

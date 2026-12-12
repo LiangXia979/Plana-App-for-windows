@@ -14,6 +14,7 @@ class DesktopInspirationSelectionBar extends StatelessWidget {
     required this.onClear,
     required this.onTag,
     this.onDelete,
+    this.onCollect,
   });
 
   final int count;
@@ -21,7 +22,7 @@ class DesktopInspirationSelectionBar extends StatelessWidget {
   final VoidCallback onPrompt, onClear;
   final VoidCallback? onCharacters;
   final VoidCallback onTag;
-  final VoidCallback? onDelete;
+  final VoidCallback? onDelete, onCollect;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -65,6 +66,13 @@ class DesktopInspirationSelectionBar extends StatelessWidget {
                 icon: const Icon(Icons.sell_outlined, size: 18),
                 label: Text(context.l10n.tagLabel),
               ),
+              if (onCollect != null)
+                TextButton.icon(
+                  key: const ValueKey('inspiration-selection-collect'),
+                  onPressed: busy ? null : onCollect,
+                  icon: const Icon(Icons.star_border_rounded, size: 18),
+                  label: Text(context.l10n.favoriteAction),
+                ),
               if (onDelete != null)
                 TextButton.icon(
                   key: const ValueKey('inspiration-selection-delete'),

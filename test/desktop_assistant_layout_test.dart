@@ -796,6 +796,45 @@ void main() {
         await tester.pumpAndSettle();
         await showHistory();
         expect(tester.getTopLeft(key('assistant-session-200')).dy, beforeY);
+        Future<void> rightClickSession() async {
+          final point =
+              tester.getTopLeft(key('assistant-session-100')) +
+              const Offset(22, 15);
+          await tester.tapAt(
+            point,
+            buttons: kSecondaryMouseButton,
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pumpAndSettle();
+          final firstItem = tester.getRect(key('assistant-session-pin'));
+          expect(
+            point.dx,
+            inInclusiveRange(firstItem.left - 10, firstItem.right + 10),
+          );
+          expect(firstItem.top, closeTo(point.dy, 10));
+          expect(key('assistant-session-rename'), findsOneWidget);
+          expect(key('assistant-session-delete'), findsOneWidget);
+        }
+
+        await rightClickSession();
+        expect(c.read(assistantProvider).currentSession?.id, 200);
+        await tester.tap(key('assistant-session-pin'));
+        await tester.pumpAndSettle();
+        await rightClickSession();
+        expect(
+          find.descendant(
+            of: key('assistant-session-pin'),
+            matching: find.text('取消置顶'),
+          ),
+          findsOneWidget,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(key('assistant-session-rename'), findsNothing);
+        await rightClickSession();
+        await tester.tap(key('assistant-session-pin'));
+        await tester.pumpAndSettle();
+        // The separate pin button still acts on the row without opening it.
         await tester.tap(key('assistant-session-pin-100'));
         await tester.pumpAndSettle();
         expect(
@@ -830,8 +869,7 @@ void main() {
           );
         }
         await showHistory();
-        await tester.tap(key('assistant-session-menu-100'));
-        await tester.pumpAndSettle();
+        await rightClickSession();
         await tester.tap(key('assistant-session-delete'));
         await tester.pumpAndSettle();
         expect(key('assistant-session-100'), findsNothing);

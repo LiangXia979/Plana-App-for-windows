@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/completion_source.dart';
+import '../data/suggestions.dart';
+import 'suggestion_wiki_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -11,8 +15,21 @@ import '../editor_models.dart';
 import '../../../core/util/haptics.dart';
 import '../../../l10n/l10n.dart';
 
-/// 跳系统浏览器开 Danbooru wiki(web openDanbooru 同款,空格转下划线)。
+/// 增强补全在应用内看附图与 Wiki，离线模式保留手动打开网页。
 Future<void> openTagWiki(BuildContext context, String name) async {
+  if (ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(effectiveCompletionSourceProvider) ==
+      CompletionSource.enhanced) {
+    await showSuggestionWikiDialog(
+      context,
+      suggestion: Suggestion(text: name, kind: SuggestionKind.tag),
+      cache: {},
+      showUse: false,
+    );
+    return;
+  }
   final tag = name.trim().replaceAll(' ', '_');
   final uri = Uri.https('danbooru.donmai.us', '/wiki_pages/$tag');
   var ok = false;

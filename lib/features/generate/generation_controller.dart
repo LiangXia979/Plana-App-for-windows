@@ -104,6 +104,41 @@ class GenStatus {
   double? get progress => sampling
       ? (step / total).clamp(0.0, 1.0)
       : (prepPct >= 0 ? (prepPct / 100).clamp(0.0, 1.0) : null);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GenStatus &&
+          busy == other.busy &&
+          saving == other.saving &&
+          error == other.error &&
+          step == other.step &&
+          total == other.total &&
+          prepPct == other.prepPct &&
+          width == other.width &&
+          height == other.height &&
+          identical(preview, other.preview) &&
+          identical(pasteUnder, other.pasteUnder) &&
+          pasteAt == other.pasteAt &&
+          pasteSize == other.pasteSize &&
+          note == other.note;
+
+  @override
+  int get hashCode => Object.hash(
+    busy,
+    saving,
+    error,
+    step,
+    total,
+    prepPct,
+    width,
+    height,
+    preview,
+    pasteUnder,
+    pasteAt,
+    pasteSize,
+    note,
+  );
 }
 
 /// 单张生成的结局 —— 关键是**能不能安全重试**。
@@ -250,6 +285,7 @@ class _JobRun {
 
   Uint8List? focusedPreviewPending;
   bool focusedPreviewBusy = false;
+  void Function(List<String> resultIds)? onResults;
 }
 
 class GenerationNotifier extends Notifier<GenPool> {
@@ -446,6 +482,9 @@ class GenerationNotifier extends Notifier<GenPool> {
     if (up != null) {
       up.abort();
       _remove(id);
+      if (state.jobs.isEmpty && !_inFlow) {
+        unawaited(LiveProgress.instance.stop());
+      }
       return;
     }
     final run = _runs[id];
@@ -460,17 +499,19 @@ class GenerationNotifier extends Notifier<GenPool> {
       // 从 provider 现取；取不到就带 null 发出去，服务端会 401，而 401 被
       // cancelTask 当「没撤成」吞掉 —— 和以前撤不动是同一种表现，不会更糟。
       unawaited(() async {
-        final s = await ref.read(botSessionProvider.future);
-        await ref
-            .read(backendClientProvider)
-            .cancelTask(taskId, sessionId: s?.sessionId);
+        try {
+          final s = await ref.read(botSessionProvider.future);
+          if (!ref.mounted) return;
+          await ref
+              .read(backendClientProvider)
+              .cancelTask(taskId, sessionId: s?.sessionId);
+        } catch (_) {}
       }());
     }
     run.abort.abort();
   }
 
-  /// 图库 NAI 超分:和出图一样挂任务卡、接管画布(源图作预览,只有阶段文案),
-  /// 池空时切到图库。成图入库;失败同出图。取消:等位时直接撤;请求已发出则丢弃结果。
+  /// NAI 超分在当前页面提交。任务卡以原图作预览，完成后保存到提交时选中的图库。
   Future<void> upscale({
     required Uint8List source,
     required int width,
@@ -495,18 +536,16 @@ class GenerationNotifier extends Notifier<GenPool> {
       preview: source,
       note: l10nNow.preparingEllipsis,
     );
-    final firstOfBatch = state.jobs.isEmpty;
     final abort = GenAbort();
     _upscales[job.id] = abort;
     _focusRevision++;
+    final focusRevision = _focusRevision;
     state = state.copyWith(
       jobs: [...state.jobs, job],
       selectedId: job.id,
       clearError: true,
     );
-    if (firstOfBatch && !_inFlow) {
-      ref.read(shellIndexProvider.notifier).select(kTabGallery);
-    }
+    var ended = false;
     final diagnostic = DiagnosticOperation(DiagnosticKind.upscale)
       ..start(DiagnosticPhase.prepare);
     try {
@@ -520,13 +559,16 @@ class GenerationNotifier extends Notifier<GenPool> {
         onStage: (s) => _patch(job.id, (j) => j.copyWith(note: s)),
       );
       if (abort.aborted) return;
+      final followed = state.selectedId == job.id;
       diagnostic.phase = DiagnosticPhase.save;
       _patch(job.id, (j) => j.copyWith(stage: GenJobStage.saving));
       await ref
           .read(galleryProvider.notifier)
           .addResultToGallery(
             target: galleryTarget,
-            canSelect: canSelect,
+            select: followed,
+            canSelect: () =>
+                _focusRevision == focusRevision && (canSelect?.call() ?? true),
             bytes: r.png,
             width: r.width,
             height: r.height,
@@ -540,16 +582,22 @@ class GenerationNotifier extends Notifier<GenPool> {
       if (abort.aborted) return;
       diagnostic.fail(e);
       final msg = l10nNow.upscaleFailed('$e');
+      _upscales.remove(job.id);
       _remove(job.id);
+      ended = true;
       if (state.jobs.isEmpty) {
         state = state.copyWith(error: msg);
       } else {
         ref.read(genNoticeProvider.notifier).show(msg);
       }
+      if (!_inFlow) _endIsland(success: false);
     } finally {
       if (abort.aborted) diagnostic.end(DiagnosticOutcome.cancelled);
       _upscales.remove(job.id);
       _remove(job.id);
+      if (!ended && state.jobs.isEmpty && !_inFlow) {
+        unawaited(LiveProgress.instance.stop());
+      }
     }
   }
 
@@ -607,6 +655,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     GenerateState? using,
     bool stay = false,
     void Function(String jobId)? onJob,
+    void Function(List<String> resultIds)? onResults,
     CanvasOrigin? origin,
   }) => GenerationTrace.run(
     () => _generate(
@@ -614,6 +663,7 @@ class GenerationNotifier extends Notifier<GenPool> {
       using: using,
       stay: stay,
       onJob: onJob,
+      onResults: onResults,
       origin: origin,
     ),
   );
@@ -623,6 +673,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     required GenerateState? using,
     required bool stay,
     required void Function(String jobId)? onJob,
+    required void Function(List<String> resultIds)? onResults,
     required CanvasOrigin? origin,
   }) async {
     final trace = GenerationTrace.current;
@@ -702,7 +753,8 @@ class GenerationNotifier extends Notifier<GenPool> {
             ),
     );
     final run = _JobRun(GenAbort(), ref.read(promptPresetsProvider.future))
-      ..origin = origin ?? (using == null ? currentCanvasOrigin() : null);
+      ..origin = origin ?? (using == null ? currentCanvasOrigin() : null)
+      ..onResults = onResults;
     _focusRevision++;
     _runs[job.id] = run;
     state = state.copyWith(
@@ -874,9 +926,16 @@ class GenerationNotifier extends Notifier<GenPool> {
 
     var attempt429 = 0;
     while (true) {
+      if (abort.aborted) return _cancelled(jobId);
+      built = null;
       try {
         // 1. 先编码启用的 Vibe 参考(缓存优先;每次新编码费 2 Anlas)
-        final prepared = await _prepareVibes(s);
+        final prepared = await _prepareVibes(
+          s,
+          useBot: false,
+          token: token,
+          endpoint: run.base,
+        );
         // 2. 图生图底图 cover 到目标分辨率
         final img2img = await _processImg2Img(s);
         // 3. 按当前模型准备精确参考图。
@@ -966,23 +1025,40 @@ class GenerationNotifier extends Notifier<GenPool> {
             final bytes = await client.generateImage(
               token: token,
               body: built.body,
+              abort: abort,
             );
+            if (abort.aborted) return _cancelled(jobId);
             await finish(bytes, built.seed);
             return GenOutcome.ok;
           } on NaiException catch (e2) {
+            if (abort.aborted) return _cancelled(jobId);
             GenerationTrace.current?.mark('failure', {
               'type': 'NaiException',
               if (e2.status != null) 'http': e2.status!,
             });
             logd('[gen] fallback failed status=${e2.status} ${e2.message}');
-            // 非流式回退已把请求发出去了,失败原因未知 → 按最坏情况算
-            return _fail(jobId, e2.message, GenOutcome.maybeCharged);
+            return _fail(
+              jobId,
+              e2.message,
+              _rejectedOutright(e2.status)
+                  ? GenOutcome.notCharged
+                  : GenOutcome.maybeCharged,
+            );
+          } catch (e2) {
+            if (abort.aborted) return _cancelled(jobId);
+            logd('[gen] fallback failed: $e2');
+            return _fail(
+              jobId,
+              l10nNow.generationFailedWith('$e2'),
+              GenOutcome.maybeCharged,
+            );
           }
         }
-        if (await _wait429(jobId, e.status, attempt429)) {
+        if (await _wait429(jobId, e.status, attempt429, abort)) {
           attempt429++;
           continue;
         }
+        if (abort.aborted) return _cancelled(jobId);
         // built == null 说明载荷还没拼出来(vibe 编码/图片预处理阶段就挂了),
         GenerationTrace.current?.mark('failure', {
           'type': 'NaiException',
@@ -1013,8 +1089,13 @@ class GenerationNotifier extends Notifier<GenPool> {
 
   /// 限流(429)且开着自动重试且还有机会:提示 + 按设置的固定间隔等待,
   /// 返回 true 让调用方重跑。429 = 请求被拒,未扣点,重试不花钱。
-  Future<bool> _wait429(String jobId, int? status, int attempt) async {
-    if (status != 429) return false;
+  Future<bool> _wait429(
+    String jobId,
+    int? status,
+    int attempt,
+    GenAbort abort,
+  ) async {
+    if (status != 429 || abort.aborted) return false;
     final gs = ref.read(genSettingsProvider).value ?? const GenSettings();
     if (!gs.retryOn429 || attempt >= gs.retryCount) return false;
     final secs = gs.retryDelaySecs;
@@ -1032,8 +1113,19 @@ class GenerationNotifier extends Notifier<GenPool> {
     );
     _lastPush = null; // 绕过通知节流,提示立即可见
     _pushIndeterminate(label, l10nNow.shortRateLimited);
-    if (secs > 0) await Future<void>.delayed(Duration(seconds: secs));
-    return true;
+    if (secs > 0) {
+      final done = Completer<void>();
+      final timer = Timer(Duration(seconds: secs), () {
+        if (!done.isCompleted) done.complete();
+      });
+      abort.whenAbort(() {
+        timer.cancel();
+        if (!done.isCompleted) done.complete();
+      });
+      await done.future;
+      timer.cancel();
+    }
+    return !abort.aborted;
   }
 
   // ---- 流程上下文(循环/队列:通知文案注入张数;单发时为空串) ----
@@ -1207,6 +1299,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     // 这里在主 try 之外调用,不接住就会变成未捕获的 async 异常。
     try {
       await LiveProgress.instance.ensurePermission();
+      if (!ref.mounted || !_notify || state.jobs.isEmpty) return;
       if (LiveProgress.instance.active) {
         unawaited(
           LiveProgress.instance.update(
@@ -1292,23 +1385,30 @@ class GenerationNotifier extends Notifier<GenPool> {
         '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
         '-${Random.secure().nextInt(1 << 32).toRadixString(36)}';
 
-    // 任务是否已提交成功(拿到 taskId):之后再失败就分不清服务端有没有开跑,
-    // 按最坏情况算,不让队列自动重试。
+    // 任务是否已发出提交请求：一旦进入 botGenerate，除非服务端明确拒收，
+    // 否则超时/断连后无法确认是否已扣点，均按 maybeCharged 防队列换新 requestId 二次扣费。
     var submitted = false;
+    var requestSent = false;
 
     var attempt429 = 0;
     while (true) {
+      if (abort.aborted) return _cancelled(jobId);
+      requestSent = submitted;
       try {
-        // 参考图:CR / 图生图离线处理;vibe 走统一编码服务(缓存,避免重复扣 2 Anlas)
-        final img2img = await _prepImg2Img(
-          s,
-          serverFit:
-              s.inpaint == null &&
-              s.img2img?.image != null &&
-              (await client.caps()).img2imgFit,
-        );
-        final charRefs = await _processCharRefs(s);
-        final prepared = await _prepareVibes(s);
+        // 参考图:CR / 图生图预处理(后端支持时发更小原图);vibe 走统一编码服务
+        final hasRef = s
+            .usableCharRefs(inpaint: s.inpaint != null)
+            .any((r) => r.image != null);
+        final caps =
+            hasRef ||
+                (s.inpaint == null && s.img2img?.image != null) ||
+                s.activeKreaStyleRefs.isNotEmpty
+            ? await client.caps()
+            : const BackendCaps();
+        if (abort.aborted) return _cancelled(jobId);
+        final img2img = await _prepImg2Img(s, serverFit: caps.img2imgFit);
+        final charRefs = await _processCharRefs(s, serverFit: caps.charRefFit);
+        final prepared = await _prepareVibes(s, useBot: true);
         final styleRefs = await _processKreaStyleRefs(s);
         final preset = _applyPreset(s, await run.presets);
         final params = buildBotParams(
@@ -1332,10 +1432,13 @@ class GenerationNotifier extends Notifier<GenPool> {
         );
 
         if (abort.aborted) return _cancelled(jobId);
+        requestSent = true;
         final sub = await client.botGenerate(
           sessionId: session.sessionId,
           params: params,
           clientRequestId: requestId,
+          usePartCache: caps.partCache,
+          abort: abort,
           // anima / krea → 服务端 Modal ComfyUI 后端(共用同一条队列与 WS 通道,
           // 任务表也与 NAI 共用);两者的参数各进自己的 *_extra。
           imageBackend: switch (providerOfModel(s.params.model)) {
@@ -1345,6 +1448,7 @@ class GenerationNotifier extends Notifier<GenPool> {
           },
         );
         if (!sub.success || sub.taskId == null || sub.taskId!.isEmpty) {
+          requestSent = false;
           throw BackendException(sub.message.isEmpty ? '任务提交失败' : sub.message);
         }
         submitted = true;
@@ -1438,10 +1542,11 @@ class GenerationNotifier extends Notifier<GenPool> {
         return GenOutcome.ok;
       } on BackendException catch (e) {
         if (abort.aborted) return _cancelled(jobId);
-        if (await _wait429(jobId, e.status, attempt429)) {
+        if (await _wait429(jobId, e.status, attempt429, abort)) {
           attempt429++;
           continue;
         }
+        if (abort.aborted) return _cancelled(jobId);
         GenerationTrace.current?.mark('failure', {
           'type': 'BackendException',
           'accepted': submitted,
@@ -1456,7 +1561,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         return _botFail(
           jobId,
           e.message,
-          !submitted || _rejectedOutright(e.status)
+          (!submitted && !requestSent) || _rejectedOutright(e.status)
               ? GenOutcome.notCharged
               : GenOutcome.maybeCharged,
         );
@@ -1473,17 +1578,24 @@ class GenerationNotifier extends Notifier<GenPool> {
         return _botFail(
           jobId,
           '生成失败:$e',
-          submitted ? GenOutcome.maybeCharged : GenOutcome.notCharged,
+          submitted || requestSent
+              ? GenOutcome.maybeCharged
+              : GenOutcome.notCharged,
         );
       }
     }
   }
 
   /// 启用的 Vibe → 编码串+参数,直连/bot 共用(统一编码服务:内容寻址缓存
-  /// 优先,miss 按当前授权线现场编码扣 2 Anlas)。
+  /// 优先,miss 按当前任务选定的授权线现场编码扣 2 Anlas)。
   /// 纯编码 vibe(库导入、无原图)直接取当前模型的编码,取不到则跳过。
   Future<List<({String encoded, double strength, double infoExtracted})>>
-  _prepareVibes(GenerateState s) async {
+  _prepareVibes(
+    GenerateState s, {
+    required bool useBot,
+    String? token,
+    String? endpoint,
+  }) async {
     if (s.inpaint != null) return const [];
     final vibes = s.vibes.where((v) => v.enabled).toList();
     if (vibes.isEmpty) return const [];
@@ -1501,6 +1613,9 @@ class GenerationNotifier extends Notifier<GenPool> {
           imageHash: hash,
           model: model,
           infoExtracted: v.infoExtracted,
+          useBot: useBot,
+          token: token,
+          endpoint: endpoint,
         );
       } else {
         final byModel = v.encodedByModel?[kModelToEncodingKey[model] ?? model];
@@ -1649,6 +1764,7 @@ class GenerationNotifier extends Notifier<GenPool> {
       ),
     );
     final origin = _runs[jobId]?.origin;
+    final onResults = _runs[jobId]?.onResults;
     final savedIds = <String>[];
     try {
       for (var i = 0; i < batch.length; i++) {
@@ -1671,6 +1787,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         'saved': savedIds.length,
         'expected': batch.length,
       });
+      if (savedIds.isNotEmpty) onResults?.call(List.unmodifiable(savedIds));
       if (origin != null &&
           savedIds.isNotEmpty &&
           galleryTarget.canvasId == null) {
@@ -1822,23 +1939,62 @@ class GenerationNotifier extends Notifier<GenPool> {
     return out;
   }
 
-  /// Preprocess the reference with the active model's image geometry.
-  static final _crMemo = [Expando<Future<String>>(), Expando<Future<String>>()];
+  /// 角色参考图处理后的 base64,按原图字节对象分模型与是否由后端缩放独立缓存。
+  static final _cr45Memo = Expando<Future<String>>();
+  static final _crV5Memo = Expando<Future<String>>();
+  static final _cr45FitMemo = Expando<Future<String>>();
+  static final _crV5FitMemo = Expando<Future<String>>();
 
-  Future<List<CharRefPayload>> _processCharRefs(GenerateState s) async {
+  Future<String> _encodeCharRef(
+    Uint8List src, {
+    required bool useBucket,
+    required bool serverFit,
+  }) async {
+    if (serverFit && isNaiImageFormat(src)) {
+      final (sw, sh) = await decodeImageSize(src);
+      if (shouldPreferRawCharRef(
+        srcW: sw,
+        srcH: sh,
+        srcBytes: src.length,
+        useBucket: useBucket,
+      )) {
+        return base64Encode(src);
+      }
+      final png = useBucket
+          ? await crResizePng(src, v5: true)
+          : await crResizePng(src);
+      if (sw * sh <= kRawCharRefMaxPixels && src.length < png.length) {
+        return base64Encode(src);
+      }
+      return base64Encode(png);
+    }
+    final png = useBucket
+        ? await crResizePng(src, v5: true)
+        : await crResizePng(src);
+    return base64Encode(png);
+  }
+
+  Future<List<CharRefPayload>> _processCharRefs(
+    GenerateState s, {
+    bool serverFit = false,
+  }) async {
     final model = s.params.model;
     final refs = s
         .usableCharRefs(inpaint: s.inpaint != null)
         .where((r) => r.image != null);
     if (refs.isEmpty) return const [];
+    final useBucket = isNai5Model(model);
+    final memo = serverFit
+        ? (useBucket ? _crV5FitMemo : _cr45FitMemo)
+        : (useBucket ? _crV5Memo : _cr45Memo);
     final out = <CharRefPayload>[];
     for (final r in refs) {
       final src = r.image!;
-      final memo = _crMemo[isNai5Model(model) ? 1 : 0];
-      final Future<String> b64 = memo[src] ??= crResizePng(
+      final Future<String> b64 = memo[src] ??= _encodeCharRef(
         src,
-        v5: isNai5Model(model),
-      ).then(base64Encode);
+        useBucket: useBucket,
+        serverFit: serverFit,
+      );
       final String image;
       try {
         image = await b64;

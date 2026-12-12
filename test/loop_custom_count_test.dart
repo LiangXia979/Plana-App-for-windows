@@ -21,7 +21,7 @@ class _Balance extends AnlasNotifier {
 class _Loop extends LoopNotifier {
   int? startedWith;
   @override
-  Future<void> start() async {
+  Future<void> start({bool paidConfirmed = false}) async {
     startedWith = ref.read(generateProvider).params.loopCount;
   }
 }

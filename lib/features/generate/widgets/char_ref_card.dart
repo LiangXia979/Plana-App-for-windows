@@ -164,6 +164,7 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
         children: [
           ReferenceStrip(
             previewTitle: context.l10n.preciseReference,
+            itemName: (index) => refDisplayName(context.l10n, refs[index].name),
             items: [
               for (final r in refs)
                 (id: r.id, image: r.image, enabled: r.enabled),
@@ -237,16 +238,24 @@ class _CharRefDetail extends ConsumerWidget {
         const SizedBox(height: 14),
         if (!v5 && item.mode == CharRefMode.outfit)
           InfoNote(context.l10n.outfitNeedsV5, icon: Icons.info_outline),
-        if (v5 && item.mode.hasOutfitPreference)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            dense: true,
-            title: Text(context.l10n.refPreferSameOutfit),
-            value: item.preferSameOutfit,
-            onChanged: (checked) =>
-                notifier.updateCharRef(item.id, preferSameOutfit: checked),
-          ),
+        AnimatedSize(
+          alignment: Alignment.topCenter,
+          duration: Motion.medium,
+          curve: Motion.emphasized,
+          child: v5 && item.mode.hasOutfitPreference
+              ? CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(context.l10n.refPreferSameOutfit),
+                  value: item.preferSameOutfit,
+                  onChanged: (checked) => notifier.updateCharRef(
+                    item.id,
+                    preferSameOutfit: checked,
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
         LiveParamSlider(
           label: context.l10n.referenceStrength,
           help: Help.charRefStrength,

@@ -11,7 +11,23 @@ typedef FileRename = Future<File> Function(File source, String destination);
 Future<void> writeStringAtomic(File target, String contents) =>
     writeBytesAtomic(target, utf8.encode(contents));
 
-Future<void> writeBytesAtomic(File target, List<int> bytes) async {
+// Multiple stores can share a path. Keep the recoverable .tmp name used by
+// the Windows journal and serialize only the writers for the same target.
+final _writesByPath = <String, Future<void>>{};
+
+Future<void> writeBytesAtomic(File target, List<int> bytes) {
+  final path = target.absolute.uri.normalizePath().toFilePath();
+  final key = Platform.isWindows ? path.toLowerCase() : path;
+  final previous = _writesByPath[key] ?? Future<void>.value();
+  final write = previous.then((_) => _writeBytes(target, bytes));
+  final tail = write.catchError((Object _) {});
+  _writesByPath[key] = tail;
+  return write.whenComplete(() {
+    if (identical(_writesByPath[key], tail)) _writesByPath.remove(key);
+  });
+}
+
+Future<void> _writeBytes(File target, List<int> bytes) async {
   await target.parent.create(recursive: true);
   await _recoverJournal(target);
   final tmp = File('${target.path}.tmp');

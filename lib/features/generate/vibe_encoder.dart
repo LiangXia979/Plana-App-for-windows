@@ -9,7 +9,9 @@ import '../../core/auth/bot_session_store.dart';
 import '../../core/auth/token_store.dart';
 import '../../core/net/backend_client.dart';
 import '../../core/net/nai_client.dart';
+import '../../core/net/nai_gate.dart';
 import '../../core/store/app_stores.dart';
+import '../../core/util/image_ops.dart' show shrinkForVibeEncode;
 import 'models.dart';
 import 'nai_request.dart' show naiModelId;
 import 'vibe_cache.dart';
@@ -42,12 +44,12 @@ final vibeEncodeFeeProvider = FutureProvider.autoDispose.family<int, String>((
     if (i <= 0) continue;
     final ie = double.tryParse(row.substring(i + 1));
     if (ie == null) continue;
-    final hit = await encoder.cached(
+    final hit = await encoder.hasCached(
       imageHash: row.substring(0, i),
       model: model,
       infoExtracted: ie,
     );
-    if (hit == null) miss++;
+    if (!hit) miss++;
   }
   return miss * 2;
 });
@@ -63,7 +65,6 @@ final vibeEncodeFeeProvider = FutureProvider.autoDispose.family<int, String>((
 /// - **无原图的纯编码 Vibe**:用文件自带的 `encodedByModel`,不发编码请求
 /// - 缺内容哈希(理论上不该发生):查不了缓存,不臆测收费
 String vibeEncodeFeeKey(GenerateState s) {
-  if (!vibeSupportsModel(s.params.model)) return '';
   final rows = <String>[];
   for (final v in s.vibes) {
     if (!v.enabled || v.image == null) continue;
@@ -81,6 +82,17 @@ class VibeEncoder {
   VibeEncoder(this._ref);
 
   final Ref _ref;
+  final _inFlight = <String, Future<String>>{};
+
+  /// 只查内存索引判断缓存是否命中，不读盘。
+  Future<bool> hasCached({
+    required String imageHash,
+    required String model,
+    required double infoExtracted,
+  }) async {
+    final cache = await _ref.read(vibeCacheProvider.future);
+    return cache.contains(imageHash, model, infoExtracted);
+  }
 
   /// 只查缓存,不发起编码。
   Future<String?> cached({
@@ -92,49 +104,117 @@ class VibeEncoder {
     return cache.get(imageHash, model, infoExtracted);
   }
 
-  /// 缓存优先编码。未授权抛 [StateError](调用方兜 UI 提示)。
+  /// 缓存优先编码。并发对同一组合复用在途请求;未授权抛 [StateError]。
   Future<String> encode({
     required Uint8List image,
     required String imageHash,
     required String model,
     required double infoExtracted,
+    bool? useBot,
+    String? token,
+    String? endpoint,
+    bool useGate = false,
   }) async {
-    final diagnostic = DiagnosticOperation(DiagnosticKind.vibeEncode)
-      ..phase = DiagnosticPhase.cache;
-    try {
-      final cache = await _ref.read(vibeCacheProvider.future);
-      final hit = await cache.get(imageHash, model, infoExtracted);
-      if (hit != null) return hit;
+    final key = VibeEncodeCache.fileNameOf(imageHash, model, infoExtracted);
+    final pending = _inFlight[key];
+    if (pending != null) return await pending;
 
-      diagnostic.start(DiagnosticPhase.access);
+    final task = _encodeOnce(
+      image: image,
+      imageHash: imageHash,
+      model: model,
+      infoExtracted: infoExtracted,
+      useBot: useBot,
+      token: token,
+      endpoint: endpoint,
+      useGate: useGate,
+    );
+    _inFlight[key] = task;
+    try {
+      return await task;
+    } finally {
+      if (identical(_inFlight[key], task)) {
+        final _ = _inFlight.remove(key);
+      }
+    }
+  }
+
+  Future<String> _encodeOnce({
+    required Uint8List image,
+    required String imageHash,
+    required String model,
+    required double infoExtracted,
+    bool? useBot,
+    String? token,
+    String? endpoint,
+    bool useGate = false,
+  }) async {
+    final cache = await _ref.read(vibeCacheProvider.future);
+    final hit = await cache.get(imageHash, model, infoExtracted);
+    if (hit != null) return hit;
+
+    final diagnostic = DiagnosticOperation(DiagnosticKind.vibeEncode)
+      ..start(DiagnosticPhase.prepare);
+    try {
+      final payloadImage = await shrinkForVibeEncode(image);
+      final imageBase64 = base64Encode(payloadImage);
+
+      diagnostic.phase = DiagnosticPhase.request;
+      final isBot =
+          useBot ?? (_ref.read(authModeProvider).value == AuthMode.bot);
       final String enc;
-      if (_ref.read(authModeProvider).value == AuthMode.bot) {
+      if (isBot) {
         final session = await _ref.read(botSessionProvider.future);
-        if (session == null) throw StateError('Bot 未授权,无法编码');
-        diagnostic.phase = DiagnosticPhase.request;
+        if (session == null) throw StateError('暂未开放');
         enc = await _ref
             .read(backendClientProvider)
             .encodeVibe(
               sessionId: session.sessionId,
-              imageBase64: base64Encode(image),
+              imageBase64: imageBase64,
               informationExtracted: infoExtracted,
               model: model,
             );
       } else {
-        // 主账号那把 —— 连它的接口地址一起,第三方的 key 得打自己那台机器。
-        final key = await _ref.read(primaryNaiKeyProvider.future);
-        if (key == null || key.token.isEmpty) {
-          throw StateError(l10nNow.noTokenCantEncode);
+        if (token != null && token.isNotEmpty) {
+          enc = await _ref
+              .read(naiClientProvider(endpoint ?? ''))
+              .encodeVibe(
+                token: token,
+                imageBase64: imageBase64,
+                infoExtracted: infoExtracted,
+                model: model,
+              );
+        } else if (useGate) {
+          enc = await _ref.read(naiGateProvider).run(paid: true, (
+            gateToken,
+            base,
+          ) async {
+            if (gateToken == null || gateToken.isEmpty) {
+              throw StateError(l10nNow.noTokenCantEncode);
+            }
+            return _ref
+                .read(naiClientProvider(base))
+                .encodeVibe(
+                  token: gateToken,
+                  imageBase64: imageBase64,
+                  infoExtracted: infoExtracted,
+                  model: model,
+                );
+          });
+        } else {
+          final key = await _ref.read(primaryNaiKeyProvider.future);
+          if (key == null || key.token.isEmpty) {
+            throw StateError(l10nNow.noTokenCantEncode);
+          }
+          enc = await _ref
+              .read(naiClientProvider(key.endpoint))
+              .encodeVibe(
+                token: key.token,
+                imageBase64: imageBase64,
+                infoExtracted: infoExtracted,
+                model: model,
+              );
         }
-        diagnostic.phase = DiagnosticPhase.request;
-        enc = await _ref
-            .read(naiClientProvider(key.endpoint))
-            .encodeVibe(
-              token: key.token,
-              imageBase64: base64Encode(image),
-              infoExtracted: infoExtracted,
-              model: model,
-            );
         // 本机记账:直连现场编码扣 2 Anlas(缓存命中免费,不落账)
         try {
           _ref.read(appStoresProvider).ledger.recordOp('vibe', 2);

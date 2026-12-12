@@ -15,6 +15,16 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('simultaneous writes to one file commit in order', () async {
+    final target = File(root.uri.resolve('settings.json').toFilePath());
+    await Future.wait([
+      for (var i = 0; i < 16; i++)
+        writeStringAtomic(target, jsonEncode({'i': i})),
+    ]);
+    expect(jsonDecode(await target.readAsString()), {'i': 15});
+    expect(root.listSync(), hasLength(1));
+  });
+
   Future<File> crossDevice(File source, String path) async =>
       throw FileSystemException(
         'Cannot rename',

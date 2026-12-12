@@ -15,6 +15,17 @@ void main() {
   });
   tearDown(() async => root.delete(recursive: true));
 
+  test('reuse invalidates an orphan scan before any unlink', () async {
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    final hash = await store.put(bytes);
+    final before = store.referenceRevision;
+    await store.put(bytes);
+    await store.gc({}, minAge: Duration.zero, expectedRevision: before);
+    expect(await store.get(hash), bytes);
+    await store.gc({}, minAge: Duration.zero);
+    expect(await store.get(hash), isNull);
+  });
+
   test(
     'simultaneous snapshots save the same reference image completely',
     () async {

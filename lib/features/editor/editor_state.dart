@@ -652,11 +652,15 @@ class EditorNotifier extends Notifier<EditorState> {
   }) {
     if (text == state.activeText && extracted == null) return;
     final bodies = state.foldBodies;
-    final existingLinks = validPromptFoldLinks(
-      expandFolds(state.positiveText, bodies),
-      expandFolds(state.negativeText, bodies),
-      state.foldLinks,
-    );
+    // Expanding both prompts twice per keystroke is unnecessary for drafts
+    // without any linked blocks. Keep all link checks for paired drafts.
+    final existingLinks = state.foldLinks.isEmpty
+        ? const <PromptFoldLink>[]
+        : validPromptFoldLinks(
+            expandFolds(state.positiveText, bodies),
+            expandFolds(state.negativeText, bodies),
+            state.foldLinks,
+          );
     var opposite = state.activePositive
         ? state.negativeText
         : state.positiveText;
@@ -696,11 +700,13 @@ class EditorNotifier extends Notifier<EditorState> {
     }
     final positive = state.activePositive ? text : opposite;
     final negative = state.activePositive ? opposite : text;
-    final nextLinks = validPromptFoldLinks(
-      expandFolds(positive, bodies),
-      expandFolds(negative, bodies),
-      existingLinks,
-    );
+    final nextLinks = existingLinks.isEmpty
+        ? const <PromptFoldLink>[]
+        : validPromptFoldLinks(
+            expandFolds(positive, bodies),
+            expandFolds(negative, bodies),
+            existingLinks,
+          );
     final now = DateTime.now().millisecondsSinceEpoch;
     if (structural ||
         _arc.redos.isNotEmpty ||

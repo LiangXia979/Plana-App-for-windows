@@ -157,18 +157,23 @@ class BlobStore {
   Future<void> gc(
     Set<String> live, {
     Duration minAge = const Duration(days: 1),
+    int? expectedRevision,
   }) async {
     try {
       if (!await _dir.exists()) return;
+      final revision = expectedRevision ?? _referenceRevision;
       final cutoff = DateTime.now().subtract(minAge);
-      await for (final ent in _dir.list()) {
+      await for (final ent in _dir.list(followLinks: false)) {
         if (ent is! File || !ent.path.endsWith('.bin')) continue;
         final name = ent.uri.pathSegments.last;
         final hash = name.substring(0, name.length - 4);
-        if (live.contains(hash)) continue;
+        if (!_hashPattern.hasMatch(hash) || live.contains(hash)) continue;
         try {
           if ((await ent.stat()).modified.isAfter(cutoff)) continue;
-          await ent.delete();
+          // Avoid yielding between the last check and unlink, as in
+          // removeDetachedHashes. An old hash can be reused by a fresh put.
+          if (_activePuts != 0 || _referenceRevision != revision) return;
+          ent.deleteSync();
         } catch (_) {}
       }
     } catch (_) {}

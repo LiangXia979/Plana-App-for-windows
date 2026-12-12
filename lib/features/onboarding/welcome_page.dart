@@ -694,8 +694,7 @@ class _AccessStepState extends ConsumerState<_AccessStep>
 
   NaiApiFormat _format = NaiApiFormat.nai;
 
-  /// 第三方地址填得不成形时的当场提示(官方那一路没有这一栏)。
-  String? _urlError;
+  String? _tokenError;
 
   /// 两张卡共用的切换动画:0 = 直连展开,1 = Bot 展开。
   /// 一条补间此消彼长,总高度单调变化,页面居中也不会被顶得一晃。
@@ -746,13 +745,13 @@ class _AccessStepState extends ConsumerState<_AccessStep>
 
   void _onInput() {
     _edited = true;
-    setState(() {});
+    setState(() => _tokenError = null);
     // 第三方不查:`/user/subscription` 是官方的东西,中转站大多没实现,
     // 查失败会在保存之前就摆一行红字,而那把 key 多半是好的。
     if (!_third) _probe.input(_tokenCtrl.text);
   }
 
-  void _onUrl() => setState(() => _urlError = null);
+  void _onUrl() => setState(() => _tokenError = null);
 
   /// 代理开关(与「账号与接入」里那个是同一个)。刚才没查通的,换条线路再查
   /// 一次;已经查通的不重查 —— 令牌好坏跟走哪条线路无关。
@@ -774,7 +773,7 @@ class _AccessStepState extends ConsumerState<_AccessStep>
     }
     setState(() {
       _third = third;
-      _urlError = null;
+      _tokenError = null;
     });
     _probe.reset();
     _tokenCtrl.text = third ? _relayDraft : _officialDraft;
@@ -832,22 +831,34 @@ class _AccessStepState extends ConsumerState<_AccessStep>
 
   Future<void> _saveToken() async {
     final t = _tokenCtrl.text.trim();
-    if (t.isEmpty) return;
+    if (t.isEmpty || _saving) return;
     // 第三方:地址跟这把 key 绑成一把存下。形态不对当场挡下;通不通不在这里探
     // —— 中转站多半没开 GET,探测失败反而拦住能用的地址。
     final url = _third ? naiEndpointFor(_urlCtrl.text, _format) : '';
     if (_third && (url.isEmpty || !naiBaseLooksValid(url))) {
-      setState(() => _urlError = context.l10n.urlNeedsHttp);
+      setState(() => _tokenError = context.l10n.urlNeedsHttp);
       return;
     }
     setState(() => _saving = true);
     // 手贴的这把不带续期凭证,到期需重贴。凭证现在跟着每把 Key 存,所以不必
     // 再作废什么 —— 不存在「续期把令牌换成别的账号」这条老坑了。
-    await ref.read(naiKeysStoreProvider.notifier).add(t, endpoint: url);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    await ref.read(authModeProvider.notifier).set(AuthMode.token);
-    if (mounted) Haptics.selection();
+    try {
+      final added = await ref
+          .read(naiKeysStoreProvider.notifier)
+          .add(t, endpoint: url);
+      if (!mounted) return;
+      if (added == null) {
+        setState(() => _tokenError = context.l10n.maxTokensSaved(kMaxNaiKeys));
+        return;
+      }
+      setState(() => _tokenError = null);
+      await ref.read(authModeProvider.notifier).set(AuthMode.token);
+      if (mounted) Haptics.selection();
+    } catch (_) {
+      if (mounted) setState(() => _tokenError = context.l10n.saveFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   /// 邮箱密码登录:sheet 里已换 JWT 并落盘,这里回填输入框(触发档位
@@ -1210,9 +1221,9 @@ class _AccessStepState extends ConsumerState<_AccessStep>
             // 第三方不查账户状态,那一格就空着,只在地址填不成形时
             // 摆一行红字 —— 借现成的空位说话,不给卡再加一段高度。
             Expanded(
-              child: _third
+              child: _third || _tokenError != null
                   ? Text(
-                      _urlError ?? '',
+                      _tokenError ?? '',
                       style: context.texts.labelSmall!.copyWith(
                         color: scheme.error,
                       ),

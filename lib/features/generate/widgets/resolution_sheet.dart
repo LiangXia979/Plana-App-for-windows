@@ -5,13 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/desktop.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_settings.dart';
 import '../../../core/ui/desktop_popover.dart';
+import '../../../core/ui/horizontal_scroll_strip.dart';
 import '../generate_state.dart';
 import '../models.dart';
 import '../res_presets.dart';
 import '../res_rules.dart';
 import 'common.dart';
 import '../../../l10n/l10n.dart';
+
+part 'resolution_saved_presets.dart';
 
 const _customTab = '自定义';
 const _mineTab = '我的';
@@ -74,6 +78,9 @@ class _ResolutionSheet extends ConsumerStatefulWidget {
 
 class _ResolutionSheetState extends ConsumerState<_ResolutionSheet> {
   late String tab;
+  _SizeFilter _filter = _SizeFilter.all;
+  final _filterScroll = ScrollController();
+  final _presetScroll = ScrollController(keepScrollOffset: false);
 
   late int customW;
   late int customH;
@@ -105,32 +112,43 @@ class _ResolutionSheetState extends ConsumerState<_ResolutionSheet> {
         : _mineTab;
   }
 
+  Future<void> _savePresetChange(Future<void> change) async {
+    try {
+      await change;
+    } catch (_) {
+      if (mounted) {
+        hintSnack(
+          context,
+          context.l10n.desktopCouldNotSaveTheSizePresetCheckYour,
+        );
+      }
+    }
+  }
+
   Future<void> _save() async {
     if (!_commitDimensions() ||
         classifyPixels(customW, customH) == PixelTier.over) {
       return;
     }
     final w = customW, h = customH;
-    try {
-      await ref.read(resPresetsProvider.notifier).add(w, h);
-    } catch (_) {
-      if (mounted) {
-        hintSnack(context, l10nNow.desktopCouldNotSaveTheSizePresetCheckYour);
-      }
-    }
+    await _savePresetChange(ref.read(resPresetsProvider.notifier).add(w, h));
     if (!mounted) return;
     final p = ref.read(resPresetsProvider.notifier).find(w, h);
     if (p == null) return;
-    setState(() => tab = _mineTab);
+    setState(() {
+      tab = _mineTab;
+      _filter = _SizeFilter.all;
+    });
   }
 
-  Future<void> _remove(SizePreset p) async {
-    final saving = ref
-        .read(resPresetsProvider.notifier)
-        .remove(p.width, p.height);
-    if (!mounted) return;
-    final mine = ref.read(resPresetsProvider);
-    if (mine.isEmpty) {
+  Future<void> _remove(int width, int height) async {
+    final store = ref.read(resPresetsProvider.notifier);
+    final presets = ref.read(resPresetsProvider);
+    final index = presets.indexWhere((p) => p.sameSize(width, height));
+    if (index < 0) return;
+    final p = presets[index];
+    final saving = store.remove(p.width, p.height);
+    if (ref.read(resPresetsProvider).isEmpty) {
       setState(() {
         customW = p.width;
         customH = p.height;
@@ -142,6 +160,21 @@ class _ResolutionSheetState extends ConsumerState<_ResolutionSheet> {
     }
     try {
       await saving;
+      if (!mounted) return;
+      hintSnack(
+        context,
+        context.l10n.deletedNamed('${p.width}×${p.height}'),
+        atBottom: true,
+        actionLabel: context.l10n.undo,
+        onAction: () async {
+          final returnToMine =
+              mounted && _isCustom && ref.read(resPresetsProvider).isEmpty;
+          await _savePresetChange(store.restore(p, index));
+          if (returnToMine && mounted && _isCustom) {
+            setState(() => tab = _mineTab);
+          }
+        },
+      );
     } catch (_) {
       if (mounted) {
         hintSnack(context, l10nNow.desktopCouldNotSaveTheDeletionCheckYourDisk);
@@ -151,6 +184,8 @@ class _ResolutionSheetState extends ConsumerState<_ResolutionSheet> {
 
   @override
   void dispose() {
+    _filterScroll.dispose();
+    _presetScroll.dispose();
     _width.dispose();
     _height.dispose();
     super.dispose();
@@ -377,107 +412,212 @@ class _ResolutionSheetState extends ConsumerState<_ResolutionSheet> {
     final l = context.l10n;
     final scheme = context.scheme;
     final tabs = [...sizeTabs.keys, if (mine.isNotEmpty) _mineTab, _customTab];
-    return SingleChildScrollView(
+    final compact =
+        widget.desktop &&
+        tab == _mineTab &&
+        ref.watch(themeSettingsProvider.select((s) => s.compactSizePresets));
+    final sorted = mine
+        .where((p) => p.pinned)
+        .followedBy(mine.where((p) => !p.pinned));
+    final store = ref.read(resPresetsProvider.notifier);
+    Key presetKey(ResPreset p) => ValueKey('${p.width}x${p.height}');
+    Widget savedCard(ResPreset p) => _SavedResolutionCard(
+      key: presetKey(p),
+      preset: p,
+      selected: p.sameSize(w, h),
+      compact: compact,
+      desktop: widget.desktop,
+      onApply: () => _applySize(p.width, p.height),
+      onRename: (name) =>
+          _savePresetChange(store.rename(p.width, p.height, name)),
+      onPin: () => _savePresetChange(store.togglePin(p.width, p.height)),
+      onRemove: () => _remove(p.width, p.height),
+    );
+    final header = [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              widget.desktop ? l.chooseRatio : l.resolution,
+              style: context.texts.titleMedium!.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: l.close,
+            onPressed: () => Navigator.pop(context),
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.close, size: 20),
+          ),
+        ],
+      ),
+      const Divider(height: 16),
+      Row(
+        children: [
+          for (final t in tabs)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    tab = t;
+                    _filter = _SizeFilter.all;
+                  }),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    backgroundColor: tab == t ? scheme.primaryContainer : null,
+                    foregroundColor: tab == t
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(_sizeLabel(l, t), maxLines: 1),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+    ];
+    final footer = [
+      const Divider(height: 20),
+      Tooltip(
+        message: l.desktopFreeTier105MPOpusCoversA,
+        child: _StatusStrip(
+          width: _isCustom ? customW : w,
+          height: _isCustom ? customH : h,
+        ),
+      ),
+      if (_isCustom) ...[const SizedBox(height: 12), _dimensionRow()],
+    ];
+    final padding = EdgeInsets.all(widget.desktop ? 14 : 16);
+    Widget scrollPanel(List<Widget> children) => SingleChildScrollView(
       key: const ValueKey('resolution-panel'),
-      padding: EdgeInsets.all(widget.desktop ? 14 : 16),
+      padding: padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.desktop ? l.chooseRatio : l.resolution,
-                  style: context.texts.titleMedium!.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: l.close,
-                onPressed: () => Navigator.pop(context),
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
-                padding: EdgeInsets.zero,
-                icon: const Icon(Icons.close, size: 20),
-              ),
-            ],
-          ),
-          const Divider(height: 16),
-          Row(
-            children: [
-              for (final t in tabs)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: TextButton(
-                      onPressed: () => setState(() => tab = t),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: tab == t
-                            ? scheme.primaryContainer
-                            : null,
-                        foregroundColor: tab == t
-                            ? scheme.onPrimaryContainer
-                            : scheme.onSurfaceVariant,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(_sizeLabel(l, t), maxLines: 1),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_isCustom)
-            _customGrid()
-          else
-            _PresetGrid(
-              presets: tab == _mineTab
-                  ? [for (final p in mine) _asSize(p)]
-                  : sizeTabs[tab]!,
-              isSelected: (p) => p.width == w && p.height == h,
-              onTap: (p) => _applySize(p.width, p.height),
-              onRemove: tab == _mineTab ? _remove : null,
-            ),
-          const Divider(height: 20),
-          Tooltip(
-            message: l.desktopFreeTier105MPOpusCoversA,
-            child: _StatusStrip(
-              width: _isCustom ? customW : w,
-              height: _isCustom ? customH : h,
-            ),
-          ),
-          if (_isCustom) ...[const SizedBox(height: 12), _dimensionRow()],
-        ],
+        children: children,
       ),
+    );
+    if (!compact) {
+      return scrollPanel([
+        ...header,
+        if (_isCustom)
+          _customGrid()
+        else
+          _PresetGrid(
+            tab == _mineTab
+                ? [for (final p in sorted) savedCard(p)]
+                : [
+                    for (final p in sizeTabs[tab]!)
+                      _PresetCard(
+                        key: ValueKey('${p.width}x${p.height}'),
+                        preset: p,
+                        selected: p.width == w && p.height == h,
+                        onTap: () => _applySize(p.width, p.height),
+                      ),
+                  ],
+          ),
+        ...footer,
+      ]);
+    }
+    final counts = <_SizeFilter, int>{};
+    if (mine.length >= 6) {
+      for (final filter in _SizeFilter.values) {
+        final count = mine.where(filter.matches).length;
+        if (count > 0 && (filter != _SizeFilter.free || count < mine.length)) {
+          counts[filter] = count;
+        }
+      }
+    }
+    final filter = counts.containsKey(_filter) ? _filter : _SizeFilter.all;
+    final visible = sorted.where(filter.matches).toList();
+    final indices = {for (final (i, p) in visible.indexed) presetKey(p): i};
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final scale = MediaQuery.textScalerOf(context);
+        // When even the fixed controls cannot fit, keep the whole panel reachable.
+        final fixed = bounds.maxHeight >= 175 + scale.scale(36);
+        final columns = bounds.maxWidth < 270 ? 1 : 2;
+        final cardHeight = 28 + scale.scale(26);
+        final grid = GridView.builder(
+          key: ValueKey('resolution-saved-grid-${filter.name}'),
+          controller: _presetScroll,
+          shrinkWrap: true,
+          primary: false,
+          padding: EdgeInsetsDirectional.only(end: fixed ? 7 : 0),
+          physics: fixed ? null : const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            mainAxisExtent: cardHeight,
+          ),
+          itemCount: visible.length,
+          findChildIndexCallback: (key) => indices[key],
+          itemBuilder: (context, index) => savedCard(visible[index]),
+        );
+        final children = [
+          ...header,
+          if (counts.isNotEmpty) ...[
+            _SizeFilterBar(
+              counts: counts,
+              selected: filter,
+              controller: _filterScroll,
+              onChanged: (value) => setState(() => _filter = value),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (fixed)
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 356),
+                child: Scrollbar(
+                  controller: _presetScroll,
+                  thickness: 4,
+                  thumbVisibility: true,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: grid,
+                  ),
+                ),
+              ),
+            )
+          else
+            grid,
+          ...footer,
+        ];
+        if (!fixed) return scrollPanel(children);
+        return Padding(
+          key: const ValueKey('resolution-panel'),
+          padding: padding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        );
+      },
     );
   }
 }
 
 /// Built-in and saved resolutions share the same three-column card grid.
 class _PresetGrid extends StatelessWidget {
-  const _PresetGrid({
-    required this.presets,
-    required this.isSelected,
-    required this.onTap,
-    this.onRemove,
-  });
-
-  final List<SizePreset> presets;
-  final bool Function(SizePreset) isSelected;
-  final ValueChanged<SizePreset> onTap;
-  final ValueChanged<SizePreset>? onRemove;
+  const _PresetGrid(this.cards);
+  final List<Widget> cards;
 
   static const _cols = 3;
   static const _gap = 10.0;
@@ -486,16 +626,14 @@ class _PresetGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        for (var r = 0; r < presets.length; r += _cols) ...[
+        for (var r = 0; r < cards.length; r += _cols) ...[
           if (r > 0) const SizedBox(height: _gap),
           Row(
             children: [
               for (var c = 0; c < _cols; c++) ...[
                 if (c > 0) const SizedBox(width: _gap),
                 Expanded(
-                  child: r + c < presets.length
-                      ? _cell(presets[r + c])
-                      : const SizedBox(),
+                  child: r + c < cards.length ? cards[r + c] : const SizedBox(),
                 ),
               ],
             ],
@@ -504,14 +642,6 @@ class _PresetGrid extends StatelessWidget {
       ],
     );
   }
-
-  Widget _cell(SizePreset p) => _PresetCard(
-    key: ValueKey('${p.width}x${p.height}'),
-    preset: p,
-    selected: isSelected(p),
-    onTap: () => onTap(p),
-    onRemove: onRemove == null ? null : () => onRemove!(p),
-  );
 }
 
 class _StatusStrip extends StatelessWidget {
@@ -781,20 +911,18 @@ class _PresetCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onRemove,
+    this.title,
   });
 
   final SizePreset preset;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onRemove;
+  final Widget? title;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final ratio = preset.width / preset.height;
-    const box = 44.0;
-    final w = ratio >= 1 ? box : box * ratio;
-    final h = ratio >= 1 ? box / ratio : box;
     return AnimatedContainer(
       duration: Motion.fast,
       decoration: BoxDecoration(
@@ -818,44 +946,29 @@ class _PresetCard extends StatelessWidget {
                   classifyPixels(preset.width, preset.height) == PixelTier.over
                   ? null
                   : onTap,
-              onLongPress: onRemove,
-              onSecondaryTap: onRemove,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      width: box,
-                      height: box,
-                      child: Center(
-                        child: AnimatedContainer(
-                          duration: Motion.fast,
-                          width: w,
-                          height: h,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color: selected ? scheme.primary : scheme.outline,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                      ),
+                    _RatioOutline(
+                      width: preset.width,
+                      height: preset.height,
+                      size: 44,
+                      color: selected ? scheme.primary : scheme.outline,
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      _sizeLabel(context.l10n, preset.name),
-                      textAlign: TextAlign.center,
-                      maxLines: onRemove == null ? null : 2,
-                      overflow: onRemove == null ? null : TextOverflow.ellipsis,
-                      style: context.texts.bodySmall!.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? scheme.onSecondaryContainer
-                            : scheme.onSurface,
-                      ),
-                    ),
+                    title ??
+                        Text(
+                          _sizeLabel(context.l10n, preset.name),
+                          textAlign: TextAlign.center,
+                          style: context.texts.bodySmall!.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: selected
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurface,
+                          ),
+                        ),
                     Text(
                       preset.ratio,
                       textAlign: TextAlign.center,

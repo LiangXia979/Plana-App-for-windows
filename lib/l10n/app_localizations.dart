@@ -868,6 +868,18 @@ abstract class AppLocalizations {
   /// **'提示词卡片折叠'**
   String get collapsePromptOption;
 
+  /// No description provided for @compactSizePresets.
+  ///
+  /// In zh, this message translates to:
+  /// **'紧凑比例预设'**
+  String get compactSizePresets;
+
+  /// No description provided for @compactSizePresetsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「选择比例 → 我的」使用双列横卡。关闭时使用经典三列大卡。'**
+  String get compactSizePresetsHint;
+
   /// No description provided for @collapsePromptOptionHint.
   ///
   /// In zh, this message translates to:
@@ -2751,6 +2763,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'请按 ChatGPT 中显示的工作区类型和订阅等级填写。标注仅保存在此设备。'**
   String get planLocalNotesHint;
+
+  /// No description provided for @planQuotaLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'关联 Codex 额度'**
+  String get planQuotaLink;
+
+  /// No description provided for @planQuotaConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将下面的 Codex 工作区关联到 Plana 的「{name}」？'**
+  String planQuotaConfirm(String name);
+
+  /// No description provided for @planQuotaUnlink.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消额度关联'**
+  String get planQuotaUnlink;
+
+  /// No description provided for @planQuotaWeekly.
+  ///
+  /// In zh, this message translates to:
+  /// **'周额度'**
+  String get planQuotaWeekly;
+
+  /// No description provided for @planQuotaBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前套餐余量'**
+  String get planQuotaBalance;
+
+  /// No description provided for @planQuotaRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新用量'**
+  String get planQuotaRefresh;
+
+  /// No description provided for @planQuotaFiveHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'5 小时额度'**
+  String get planQuotaFiveHours;
+
+  /// No description provided for @planQuotaRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'{window}剩余 {percent}'**
+  String planQuotaRemaining(String window, String percent);
+
+  /// No description provided for @planQuotaResetsIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{duration}后重置'**
+  String planQuotaResetsIn(String duration);
+
+  /// No description provided for @planQuotaDaysHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天 {hours} 小时'**
+  String planQuotaDaysHours(int days, int hours);
+
+  /// No description provided for @planQuotaHoursMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{hours} 小时 {minutes} 分钟'**
+  String planQuotaHoursMinutes(int hours, int minutes);
+
+  /// No description provided for @planQuotaResetPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待额度更新'**
+  String get planQuotaResetPending;
+
+  /// No description provided for @planQuotaNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到本机 Codex'**
+  String get planQuotaNotInstalled;
+
+  /// No description provided for @planQuotaSignedOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在本机 Codex 登录 ChatGPT'**
+  String get planQuotaSignedOut;
+
+  /// No description provided for @planQuotaUnverified.
+  ///
+  /// In zh, this message translates to:
+  /// **'Codex 未提供可核对的工作区标识'**
+  String get planQuotaUnverified;
+
+  /// No description provided for @planQuotaWrongWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 Codex 的账号或工作区不匹配'**
+  String get planQuotaWrongWorkspace;
+
+  /// No description provided for @planQuotaUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法读取 Codex 额度'**
+  String get planQuotaUnavailable;
+
+  /// No description provided for @planQuotaOpenWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看官方额度页'**
+  String get planQuotaOpenWeb;
 
   /// No description provided for @catalogUnknown.
   ///
@@ -21387,6 +21507,210 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'超分辨率需要图片宽高均不少于 16 像素'**
   String get createUpscaleMinimum;
+
+  /// No description provided for @preferSameOutfit.
+  ///
+  /// In zh, this message translates to:
+  /// **'同时参考服装'**
+  String get preferSameOutfit;
+
+  /// No description provided for @cantReachUpdateServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'连不上服务器,请检查网络后重试'**
+  String get cantReachUpdateServer;
+
+  /// No description provided for @newAlbumGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建分组'**
+  String get newAlbumGroup;
+
+  /// No description provided for @renameAlbumGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名分组'**
+  String get renameAlbumGroup;
+
+  /// No description provided for @albumGroupName.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组名称'**
+  String get albumGroupName;
+
+  /// No description provided for @albumGroupNameInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 1–40 个字符的分组名称'**
+  String get albumGroupNameInvalid;
+
+  /// No description provided for @albumGroupNameExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个分组名称已存在'**
+  String get albumGroupNameExists;
+
+  /// No description provided for @albumGroupDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组已被删除'**
+  String get albumGroupDeleted;
+
+  /// No description provided for @ungroupedAlbums.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分组'**
+  String get ungroupedAlbums;
+
+  /// No description provided for @albumGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组'**
+  String get albumGroup;
+
+  /// No description provided for @moveToGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'移至分组'**
+  String get moveToGroup;
+
+  /// No description provided for @removeFromGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出分组'**
+  String get removeFromGroup;
+
+  /// No description provided for @ungroupQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'解散「{name}」？'**
+  String ungroupQ(String name);
+
+  /// No description provided for @ungroupBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'只解散分组，里面的相册和图片都会保留。'**
+  String get ungroupBody;
+
+  /// No description provided for @ungroupAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'解散分组'**
+  String get ungroupAction;
+
+  /// No description provided for @groupUngrouped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已解散「{name}」'**
+  String groupUngrouped(String name);
+
+  /// No description provided for @movedAlbumsToGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将 {n} 个相册移至「{name}」'**
+  String movedAlbumsToGroup(int n, String name);
+
+  /// No description provided for @removedAlbumsFromGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将 {n} 个相册移出分组'**
+  String removedAlbumsFromGroup(int n);
+
+  /// No description provided for @albumsAlreadyInGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选相册已在「{name}」'**
+  String albumsAlreadyInGroup(String name);
+
+  /// No description provided for @albumsAlreadyUngrouped.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选相册尚未分组'**
+  String get albumsAlreadyUngrouped;
+
+  /// No description provided for @noAlbumsInGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无相册'**
+  String get noAlbumsInGroup;
+
+  /// No description provided for @newAlbumInGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'在此分组新建相册'**
+  String get newAlbumInGroup;
+
+  /// No description provided for @moveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移'**
+  String get moveUp;
+
+  /// No description provided for @moveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移'**
+  String get moveDown;
+
+  /// No description provided for @assistantQueueFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'排队消息或附图已达上限'**
+  String get assistantQueueFull;
+
+  /// No description provided for @modelCharCapTruncated.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前模型最多支持 {cap} 个角色，已截断 {dropped} 个'**
+  String modelCharCapTruncated(int cap, int dropped);
+
+  /// No description provided for @trashRetention.
+  ///
+  /// In zh, this message translates to:
+  /// **'回收站保留时长'**
+  String get trashRetention;
+
+  /// No description provided for @trashRetentionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片移入回收站后，超过所选时长将被彻底删除。'**
+  String get trashRetentionHint;
+
+  /// No description provided for @daysN.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 天'**
+  String daysN(int n);
+
+  /// No description provided for @neverAutoClean.
+  ///
+  /// In zh, this message translates to:
+  /// **'不自动清理'**
+  String get neverAutoClean;
+
+  /// No description provided for @savePublicWithTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏并打标签'**
+  String get savePublicWithTag;
+
+  /// No description provided for @showTagWiki.
+  ///
+  /// In zh, this message translates to:
+  /// **'示例图与 Wiki'**
+  String get showTagWiki;
+
+  /// No description provided for @randomWorkCharacter.
+  ///
+  /// In zh, this message translates to:
+  /// **'随机角色'**
+  String get randomWorkCharacter;
+
+  /// No description provided for @sortAlbumGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组排序'**
+  String get sortAlbumGroups;
 }
 
 class _AppLocalizationsDelegate

@@ -111,13 +111,21 @@ List<(String, String?, int?)> galleryModelFilterOptions(
   ];
 }
 
-Future<bool> confirmGalleryBatchDelete(BuildContext context, int count) async {
+Future<bool> confirmGalleryBatchDelete(
+  BuildContext context,
+  int count, {
+  required int retention,
+}) async {
   final scheme = Theme.of(context).colorScheme;
   return await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text(dialogContext.l10n.deleteNImagesQ(count)),
-          content: Text(l10nNow.desktopItemsMovedToTrashCanBeRestoredFor),
+          content: Text(
+            retention == 0
+                ? dialogContext.l10n.neverAutoClean
+                : dialogContext.l10n.galleryTrashRetention(retention),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),

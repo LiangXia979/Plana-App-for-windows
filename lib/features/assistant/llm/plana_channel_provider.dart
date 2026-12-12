@@ -2,6 +2,8 @@
 /// 规则、工具、回复解析与重试和自定义接口一样在本机跑。响应是 SSE,整段一帧返回。
 library;
 
+import '../../../core/app_info.dart' show kAppVersion;
+import '../../../core/net/backend_http.dart' show kAppVersionHeader;
 import '../../../core/platform/diagnostic_operation.dart';
 import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
@@ -90,7 +92,9 @@ class PlanaChannelProvider implements LlmProvider {
   }) async* {
     if (baseUrl.isEmpty) throw AgentFailure(l10nNow.backendUnset);
     final req = http.Request('POST', Uri.parse('$baseUrl/api/agent/channel'))
+      ..followRedirects = false
       ..headers.addAll({
+        kAppVersionHeader: kAppVersion,
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
         if (sessionId.isNotEmpty) 'Authorization': 'Bearer $sessionId',
@@ -131,7 +135,7 @@ class PlanaChannelProvider implements LlmProvider {
       var event = '';
       final data = StringBuffer();
       final lines = resp.stream
-          .transform(utf8.decoder)
+          .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter())
           .timeout(
             idleTimeout,

@@ -39,6 +39,8 @@ final _reOddTag = RegExp(r'[()\[\]{}:]');
 
 /// 补全拆词的分隔符,同后端 `autocomplete.py` 的 `_SPLIT`。
 final _reSplit = RegExp(r"[_\s\-():\[\]/.,'!?&;~*+=]+");
+final _reUnderscores = RegExp('_+');
+final _reNonAlnum = RegExp('[^a-z0-9]');
 
 /// [_reSplit] 的逐字节版(分隔符全是 ASCII,UTF-8 多字节字符里不会撞上)。
 final _splitBytes = () {
@@ -353,6 +355,9 @@ class TagIndex implements OfflineTagMeta {
   late final int _tableOff;
   late final int _mask;
 
+  /// 底层只读索引字节视图,供后台 isolate 一次性载入复用。
+  Uint8List get rawBytes => _b;
+
   @override
   String? transOf(String key) {
     final p = _find(key);
@@ -408,15 +413,47 @@ class TagIndex implements OfflineTagMeta {
   }
 
   /// 按热度降序逐条给出词库的行。字段用到才解码,扫全库时只解码要比的那一列。
-  Iterable<TagRowView> get rows sync* {
+  Iterable<TagRowView> get rows =>
+      _rowOffsets.map((row) => TagRowView._(this, row));
+
+  Iterable<int> get _rowOffsets sync* {
     var p = _entriesOff;
     for (var i = 0; i < _entryCount; i++) {
       final row = p;
       final zhAt = row + 2 + _u16(row);
       final aliasAt = zhAt + 2 + _u16(zhAt) + 5;
       p = aliasAt + 2 + _u16(aliasAt);
-      yield TagRowView._(this, row);
+      yield row;
     }
+  }
+
+  /// Match the stored Chinese translation without decoding every dictionary row.
+  /// Within each match tier the index already orders rows by popularity.
+  List<TagHit> searchTranslations(String query, {int limit = 15}) {
+    final term = utf8.encode(query.trim());
+    if (term.isEmpty || limit <= 0) return const [];
+    final exact = <int>[], prefix = <int>[], contains = <int>[];
+    for (final row in _rowOffsets) {
+      final zhAt = row + 2 + _u16(row);
+      final len = _u16(zhAt);
+      final start = zhAt + 2;
+      for (var i = 0; i <= len - term.length; i++) {
+        if (!_startsWith(start + i, len - i, term)) continue;
+        final matches = i > 0
+            ? contains
+            : len == term.length
+            ? exact
+            : prefix;
+        if (matches.length < limit) matches.add(row);
+        break;
+      }
+      if (exact.length == limit) break;
+    }
+    return [
+      for (final row
+          in exact.followedBy(prefix).followedBy(contains).take(limit))
+        _hit(row),
+    ];
   }
 
   /// 英文补全,匹配口径同后端 `tag_search/autocomplete.py`(仿 Danbooru tag_query)。
@@ -433,7 +470,7 @@ class TagIndex implements OfflineTagMeta {
         .trim()
         .toLowerCase()
         .replaceAll(' ', '_')
-        .replaceAll(RegExp('_+'), '_');
+        .replaceAll(_reUnderscores, '_');
     if (q.length < 2) return const [];
     final qb = utf8.encode(q);
     final words = [
@@ -514,7 +551,7 @@ class TagIndex implements OfflineTagMeta {
   List<TagHit> correct(String query, {int limit = 15}) {
     final q = query.trim().toLowerCase().replaceAll(' ', '_');
     if (q.startsWith('/') || q.codeUnits.any((c) => c > 0x7F)) return const [];
-    if (q.replaceAll(RegExp('[^a-z0-9]'), '').length < 3) return const [];
+    if (q.replaceAll(_reNonAlnum, '').length < 3) return const [];
     final qb = Uint8List.fromList(q.codeUnits);
     final maxDist = q.length ~/ 4 > 3 ? q.length ~/ 4 : 3;
     final qTri = _trigrams(qb, 0, qb.length);

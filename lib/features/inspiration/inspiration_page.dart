@@ -2537,6 +2537,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   /// 批量贴标签:选一个标签(可现场新建)并入所有选中条目。
   Future<void> _batchTag(TagLibraryState lib) {
+    final cat = _cat;
+    final selected = {..._sel};
     final localIds = {
       for (final e in lib.of(_cat))
         if (_sel.contains(e.id)) e.id,
@@ -2556,6 +2558,21 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         _cat,
         localIds: localIds,
         publicCards: publicCards,
+        collectWithTag: publicCards.isNotEmpty && localIds.isEmpty
+            ? (tag) async {
+                final uid = ref.read(botSessionProvider).value?.botUserId;
+                final result = await ref
+                    .read(tagLibraryProvider.notifier)
+                    .collectWithTag(cat, publicCards, tag, myUserId: uid);
+                if (!mounted) return;
+                setState(() => _selected[cat]?.removeAll(selected));
+                hintSnack(
+                  context,
+                  context.l10n.taggedN(result.tagged, tag),
+                  icon: Icons.star_rounded,
+                );
+              }
+            : null,
       ),
     );
   }
@@ -2661,23 +2678,31 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     });
   }
 
-  /// 批量收藏(公共库 scope)。
   Future<void> _batchCollect(TagLibraryState lib) async {
+    final cat = _cat;
     final entries = _resolveSelected(lib);
     if (entries.isEmpty) return;
     await _runBatch(() async {
-      final notifier = ref.read(tagLibraryProvider.notifier);
-      var added = 0;
-      for (final e in entries) {
-        if (await notifier.collect(e)) added++;
+      try {
+        await ref
+            .read(tagLibraryProvider.notifier)
+            .collectSelection(
+              cat,
+              entries,
+              myUserId: ref.read(botSessionProvider).value?.botUserId,
+            );
+        if (!mounted) return;
+        setState(() => _selected[cat]?.removeAll(entries.map((e) => e.id)));
+        hintSnack(context, context.l10n.favorited, icon: Icons.star_rounded);
+      } catch (error) {
+        if (mounted) {
+          hintSnack(
+            context,
+            context.l10n.saveFailedWith('$error'),
+            icon: Icons.error_outline,
+          );
+        }
       }
-      if (!mounted) return;
-      setState(() => _sel.clear());
-      hintSnack(
-        context,
-        added == entries.length ? '已收藏 $added 项' : '已收藏 $added 项(其余已在库中)',
-        icon: Icons.favorite,
-      );
     });
   }
 
@@ -2707,6 +2732,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             : null,
         onClear: () => setState(_sel.clear),
         onTag: () => _batchTag(lib),
+        onCollect: !_isExternal && _publicAvailable && _tabIndex == 1
+            ? () => _batchCollect(lib)
+            : null,
         onDelete: _publicAvailable && _tabIndex == 1
             ? null
             : () => _batchDelete(lib),
@@ -2730,21 +2758,20 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       safeArea: false,
       onClear: () => setState(() => _sel.clear()),
       actions: [
-        if (publicScope && !widget.embedded)
-          SelectionPill(
-            icon: Icons.favorite_border,
-            label: context.l10n.favorites,
-            onTap: _busy ? null : () => _batchCollect(lib),
-          ),
-        if (!publicScope)
-          SelectionPill(
-            icon: Icons.sell_outlined,
-            label: context.l10n.tagLabel,
-            onTap: _busy ? null : () => _batchTag(lib),
-          ),
+        SelectionPill(
+          key: const ValueKey('inspiration-selection-tag'),
+          icon: Icons.sell_outlined,
+          label: context.l10n.tagLabel,
+          onTap: _busy ? null : () => _batchTag(lib),
+        ),
       ],
       destructive: publicScope
-          ? null
+          ? SelectionPill(
+              key: const ValueKey('inspiration-selection-collect'),
+              icon: Icons.star_border_rounded,
+              label: context.l10n.favoriteAction,
+              onTap: _busy ? null : () => _batchCollect(lib),
+            )
           : SelectionPill(
               icon: Icons.delete_outline,
               label: context.l10n.delete,

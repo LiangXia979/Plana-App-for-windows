@@ -42,7 +42,7 @@ class _VibeCardState extends ConsumerState<VibeCard> {
 
   Future<void> _onAdd() async {
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
-    final picked = await pickImagesOrFiles(context);
+    final picked = await pickImagesOrFiles(context, max: 30);
     if (picked.isEmpty || !mounted) return;
     // 图库里改走「从文件选」的:不限扩展名,vibe 文件也可能在里面
     if (picked.files.isNotEmpty) return _addFiles(picked.files, canvasId);
@@ -235,6 +235,7 @@ class _VibeCardState extends ConsumerState<VibeCard> {
         children: [
           ReferenceStrip(
             previewTitle: context.l10n.createVibePreview,
+            itemName: (index) => vibes[index].name,
             items: [
               for (final v in vibes)
                 (id: v.id, image: v.image, enabled: v.enabled),
@@ -244,30 +245,39 @@ class _VibeCardState extends ConsumerState<VibeCard> {
             onReorder: notifier.reorderVibes,
           ),
           // 只有多张同时启用才谈得上「均衡」,单张时这行没有意义(与 web 同)
-          if (state.enabledVibes > 1) ...[
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: HelpLabel(
-                    text: context.l10n.normalizeStrength,
-                    help: Help.normalizeVibe,
-                    style: context.texts.bodySmall!.copyWith(
-                      color: scheme.onSurface,
+          ExpandBody(
+            expanded: state.enabledVibes > 1,
+            child: IgnorePointer(
+              ignoring: state.enabledVibes <= 1,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: HelpLabel(
+                        text: context.l10n.normalizeStrength,
+                        help: Help.normalizeVibe,
+                        style: context.texts.bodySmall!.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
                     ),
-                  ),
+                    Switch(
+                      value: state.params.normalizeVibe,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                      onChanged: (v) => notifier.applyParams(
+                        state.params.copyWith(normalizeVibe: v),
+                      ),
+                    ),
+                  ],
                 ),
-                Switch(
-                  value: state.params.normalizeVibe,
-                  onChanged: (v) => notifier.applyParams(
-                    state.params.copyWith(normalizeVibe: v),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ],
+          ),
           if (selected != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             _VibeDetail(
               vibe: selected,
               index: vibes.indexOf(selected) + 1,

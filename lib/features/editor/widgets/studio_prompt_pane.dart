@@ -34,6 +34,7 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
       widget.settings.chipMode ? _chipInput.value : _controller.value;
   late String _previous;
   bool _syncing = false;
+  TextRange _lastComposing = TextRange.empty;
   _PromptStudioState get studio => widget.studio;
   bool get side => widget.positive;
 
@@ -228,11 +229,16 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
   }
 
   void _edited() {
+    final value = _controller.value;
+    final previousComposing = _lastComposing;
+    _lastComposing = value.composing;
     if (_syncing) return;
-    var next = _controller.text;
-    final selection = _controller.selection;
+    var next = value.text;
+    final selection = value.selection;
     final bodies = studio._bodies(widget.state);
-    if (next != _previous) {
+    final changed = next != _previous;
+    var removedFold = false;
+    if (changed) {
       final deletion = deleteFoldOnSingleEdit(
         _previous,
         next,
@@ -240,6 +246,7 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
         bodies,
       );
       if (deletion != null) {
+        removedFold = true;
         next = deletion.$1;
         _syncing = true;
         _controller.value = TextEditingValue(
@@ -251,20 +258,6 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
       _previous = next;
       studio._write(side, next, structural: deletion != null);
       _translate(next);
-      _completionSelection = _controller.selection;
-      final at = _controller.selection.extentOffset;
-      final inBlock = parseFoldRefs(
-        next,
-        bodies,
-      ).any((f) => at > f.start && at <= f.end);
-      final query =
-          deletion == null &&
-              !inBlock &&
-              _controller.selection.isValid &&
-              _controller.selection.isCollapsed
-          ? completionWordAt(next, at)
-          : '';
-      studio._search(this, query);
     } else if (selection.isValid && selection.isCollapsed) {
       final offset = snapFoldCaret(next, bodies, selection.baseOffset);
       if (offset != selection.baseOffset) {
@@ -273,8 +266,27 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
         _syncing = false;
       }
     }
-    if (studio._source == this &&
-        _controller.selection != _completionSelection) {
+    final moved =
+        _controller.selection.baseOffset != _completionSelection?.baseOffset ||
+        _controller.selection.extentOffset !=
+            _completionSelection?.extentOffset;
+    if (changed ||
+        (moved && isImeCaretUpdate(_controller.value, previousComposing))) {
+      _completionSelection = _controller.selection;
+      final at = _controller.selection.extentOffset;
+      final inBlock = parseFoldRefs(
+        next,
+        bodies,
+      ).any((f) => at > f.start && at <= f.end);
+      final query =
+          !removedFold &&
+              !inBlock &&
+              _controller.selection.isValid &&
+              _controller.selection.isCollapsed
+          ? completionWordAt(next, at)
+          : '';
+      studio._search(this, query);
+    } else if (studio._source == this && moved) {
       studio._closeCompletion();
     }
     _selectionChanged();

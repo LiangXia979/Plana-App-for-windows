@@ -74,6 +74,7 @@ class _Generation extends GenerationNotifier {
     GenerateState? using,
     bool stay = false,
     void Function(String jobId)? onJob,
+    void Function(List<String> resultIds)? onResults,
   }) async {
     calls++;
     return GenOutcome.ok;

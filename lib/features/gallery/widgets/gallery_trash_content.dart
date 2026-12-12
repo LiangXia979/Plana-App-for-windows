@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/store/ui_prefs.dart';
 import '../gallery_dates.dart';
 import '../gallery_state.dart';
 import '../models.dart';
@@ -126,14 +127,20 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
           TextButton(
             onPressed: () async {
               await _act([image.id], restore: false);
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (dialogContext.mounted &&
+                  ModalRoute.of(dialogContext)?.isCurrent == true) {
+                Navigator.pop(dialogContext);
+              }
             },
             child: Text(l10nNow.deleteForever),
           ),
           FilledButton.icon(
             onPressed: () async {
               await _act([image.id], restore: true);
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (dialogContext.mounted &&
+                  ModalRoute.of(dialogContext)?.isCurrent == true) {
+                Navigator.pop(dialogContext);
+              }
             },
             icon: const Icon(Icons.restore),
             label: Text(l10nNow.restore),
@@ -149,6 +156,9 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
     final ids = trash.map((t) => t.image.id).toList();
     _picked.retainAll(ids);
     final now = DateTime.now();
+    final retention = ref.watch(
+      uiPrefsProvider.select((p) => p.galleryTrashKeepDays),
+    );
     final groups = <int, List<TrashedImage>>{};
     for (final t in trash) {
       groups.putIfAbsent(galleryDayKey(t.deletedAt), () => []).add(t);
@@ -206,7 +216,9 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Text(
-                context.l10n.galleryTrashRetention(kTrashKeepDays),
+                retention == 0
+                    ? context.l10n.neverAutoClean
+                    : context.l10n.galleryTrashRetention(retention),
                 style: TextStyle(color: context.scheme.outline),
               ),
             ),
@@ -300,15 +312,18 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
                                     8,
                                   ),
                                   child: Text(
-                                    context.l10n.galleryTrashDay(
-                                      galleryDayLabel(day, now),
-                                      (kTrashKeepDays -
-                                              galleryDaysSince(
-                                                groups[day]!.first.deletedAt,
-                                                now,
-                                              ))
-                                          .clamp(0, kTrashKeepDays),
-                                    ),
+                                    switch (galleryDaysRemaining(
+                                      groups[day]!.first.deletedAt,
+                                      retention,
+                                      now,
+                                    )) {
+                                      final left? =>
+                                        context.l10n.galleryTrashDay(
+                                          galleryDayLabel(day, now),
+                                          left,
+                                        ),
+                                      null => galleryDayLabel(day, now),
+                                    },
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                     ),

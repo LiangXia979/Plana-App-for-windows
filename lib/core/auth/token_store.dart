@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import 'nai_keys.dart';
 
 /// 本机加密存储的 NovelAI 访问令牌(直连 NAI 用)。
@@ -42,7 +43,10 @@ class TokenNotifier extends AsyncNotifier<String?> {
       await clear();
       return;
     }
-    await ref.read(naiKeysStoreProvider.notifier).add(t, accessKey: accessKey);
+    final saved = await ref
+        .read(naiKeysStoreProvider.notifier)
+        .add(t, accessKey: accessKey);
+    if (saved == null) throw StateError(l10nNow.maxTokensSaved(kMaxNaiKeys));
   }
 
   /// 清空**全部** Key(「清除令牌」那颗按钮的语义)。

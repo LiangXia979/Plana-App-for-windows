@@ -8,6 +8,7 @@ import '../../inspiration/widgets/tag_card.dart';
 import '../data/completion_source.dart';
 import '../data/suggestions.dart';
 import '../data/tag_completion.dart';
+import 'suggestion_wiki_dialog.dart';
 import 'completion_bar.dart' show suggestionGlyph;
 
 const _categories = [
@@ -40,10 +41,13 @@ class DesktopCompletionMenu extends ConsumerStatefulWidget {
     required this.onRaw,
     required this.onClose,
     this.showRelated = true,
+    this.prepareWikiPick,
   });
   final String query;
   final SuggestResult result;
   final bool loading, translating, showRelated;
+  // Opening a dialog can unmount the completion overlay before the user picks.
+  final ValueChanged<Suggestion> Function()? prepareWikiPick;
   final void Function(Suggestion, {required bool keepOpen}) onPick;
   final VoidCallback onTranslate, onRaw, onClose;
   @override
@@ -177,6 +181,41 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
     );
   }
 
+  final _wikiCache = <String, WikiPreview>{};
+
+  Future<void> _details(Suggestion suggestion, {Suggestion? work}) async {
+    final query = widget.query;
+    final completion = ref.read(tagCompletionProvider);
+    final accept = widget.prepareWikiPick?.call();
+    if (_wikiCache.length > 64) _wikiCache.clear();
+    final picked = await showSuggestionWikiDialog(
+      context,
+      suggestion: suggestion,
+      cache: _wikiCache,
+      onReroll: work == null
+          ? null
+          : (current) async {
+              final name = await completion.randomCharacterOf(
+                work.text,
+                exclude: current.text,
+              );
+              return name == null
+                  ? null
+                  : Suggestion(
+                      text: name,
+                      kind: SuggestionKind.character,
+                      source: work.text,
+                    );
+            },
+    );
+    if (picked == null) return;
+    if (accept != null) {
+      accept(picked);
+    } else if (mounted && widget.query == query) {
+      widget.onPick(picked, keepOpen: false);
+    }
+  }
+
   Future<void> _roll(Suggestion work) async {
     if (_rolling != null) return;
     final query = widget.query;
@@ -187,9 +226,13 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
           .randomCharacterOf(work.text);
       if (!mounted || widget.query != query) return;
       if (name != null && name.isNotEmpty) {
-        widget.onPick(
-          Suggestion(text: name, kind: SuggestionKind.character),
-          keepOpen: true,
+        await _details(
+          Suggestion(
+            text: name,
+            kind: SuggestionKind.character,
+            source: work.text,
+          ),
+          work: work,
         );
       } else {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -300,6 +343,17 @@ class DesktopCompletionMenuState extends ConsumerState<DesktopCompletionMenu> {
                   ),
                   if (formatCount(s.count) case final heat?)
                     Text(heat, style: text.labelSmall),
+                  if (online &&
+                      !s.natural &&
+                      (s.kind == SuggestionKind.tag ||
+                          s.kind == SuggestionKind.character ||
+                          s.kind == SuggestionKind.work))
+                    IconButton(
+                      tooltip: context.l10n.showTagWiki,
+                      onPressed: () => _details(s),
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.info_outline, size: 16),
+                    ),
                   if (s.kind == SuggestionKind.work && online)
                     IconButton(
                       tooltip: context.l10n.createRandomCharacter,

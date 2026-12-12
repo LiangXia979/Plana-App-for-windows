@@ -118,6 +118,31 @@ mixin _StudioCompletion on ConsumerState<PromptStudio> {
           loading: _loading,
           translating: _translating,
           showRelated: false,
+          prepareWikiPick: () {
+            final pane = _source!;
+            final input = pane._inputValue;
+            final text = pane._controller.text;
+            final side = pane.side;
+            final continuous = _continuous;
+            return (picked) {
+              if (!mounted ||
+                  !pane.mounted ||
+                  pane.side != side ||
+                  pane._controller.text != text ||
+                  pane._inputValue.text != input.text) {
+                return;
+              }
+              if (!pane.widget.settings.chipMode && input.selection.isValid) {
+                pane._controller.selection = input.selection;
+              }
+              pane._accept(
+                picked.insertText ?? picked.text,
+                picked,
+                continuous: continuous,
+              );
+              _closeCompletion();
+            };
+          },
           onPick: (s, {required keepOpen}) => _pickCompletion(
             s.insertText ?? s.text,
             suggestion: s,

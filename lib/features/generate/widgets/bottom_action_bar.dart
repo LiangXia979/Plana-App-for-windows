@@ -237,8 +237,10 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
                   stopIcon: loop.active && !loop.stopping
                       ? Icons.stop_rounded
                       : Icons.close_rounded,
-                  onStop: loop.active && !loop.stopping
-                      ? () => ref.read(loopStatusProvider.notifier).stop()
+                  onStop: loop.active
+                      ? (loop.stopping
+                            ? ref.read(loopStatusProvider.notifier).forceCancel
+                            : ref.read(loopStatusProvider.notifier).stop)
                       : () => ref.read(generationProvider.notifier).cancel(),
                 ),
                 loopActive: loop.active,
@@ -380,8 +382,12 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
                     // 循环:第一次点=软停(本张跑完后停),**再点一次=强制取消**。
                     // 软停后绝不能变成 null —— 那会在当前张卡住时(断网最常见)
                     // 关掉唯一的退路,只能干等超时。实测反馈。
-                    onStop: loop.active && !loop.stopping
-                        ? () => ref.read(loopStatusProvider.notifier).stop()
+                    onStop: loop.active
+                        ? (loop.stopping
+                              ? ref
+                                    .read(loopStatusProvider.notifier)
+                                    .forceCancel
+                              : ref.read(loopStatusProvider.notifier).stop)
                         : () => ref.read(generationProvider.notifier).cancel(),
                   ),
                 ),

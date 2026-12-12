@@ -180,16 +180,17 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
 
   Future<void> _rename(CharRefEntry e) async {
     final l = context.l10n;
-    final ctrl = TextEditingController(text: refDisplayName(l, e.name));
+    var draft = refDisplayName(l, e.name);
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l.rename),
-        content: TextField(
-          controller: ctrl,
+        content: TextFormField(
+          initialValue: draft,
+          onChanged: (value) => draft = value,
           autofocus: true,
           decoration: InputDecoration(isDense: true, hintText: l.refImageName),
-          onSubmitted: (v) => Navigator.pop(context, v),
+          onFieldSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
@@ -197,7 +198,7 @@ class _CharLibraryPageState extends ConsumerState<CharLibraryPage> {
             child: Text(l.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, ctrl.text),
+            onPressed: () => Navigator.pop(context, draft),
             child: Text(l.save),
           ),
         ],

@@ -9,6 +9,7 @@ import '../model_catalog.dart';
 import '../subscription/plan_accounts.dart';
 import 'assistant_tag.dart';
 import 'catalog_model_picker.dart';
+import 'plan_quota_inline.dart';
 
 const planUsageUrl = 'https://chatgpt.com/settings/usage';
 
@@ -299,6 +300,7 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
     var label = p.displayLabel;
     var workspaceType = p.workspaceType;
     var planTier = p.planTier;
+    var unlinkQuota = false;
     final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -347,6 +349,17 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
                 l.planLocalNotesHint,
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
+              if (p.codexWorkspaceId != null)
+                StatefulBuilder(
+                  builder: (_, update) => CheckboxListTile(
+                    title: Text(l.planQuotaUnlink),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: unlinkQuota,
+                    onChanged: (value) =>
+                        update(() => unlinkQuota = value == true),
+                  ),
+                ),
             ],
           ),
         ),
@@ -369,6 +382,7 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
           label: label,
           workspaceType: workspaceType,
           planTier: planTier,
+          unlinkCodexWorkspaceId: unlinkQuota ? p.codexWorkspaceId : null,
         ),
       );
     }
@@ -445,6 +459,7 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
+        key: ValueKey('plan-account-${profile.id}'),
         color: active
             ? scheme.primaryContainer.withValues(alpha: .42)
             : scheme.surfaceContainerLow,
@@ -455,39 +470,56 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: ValueKey('plan-account-${profile.id}'),
-          onTap: busy
-              ? null
-              : profile.connected
-              ? () => _work(() => _select(profile.id))
-              : () => _login(profile.id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: LayoutBuilder(
-              builder: (_, constraints) {
-                final narrow = constraints.maxWidth < 340;
-                return Row(
-                  children: [
-                    Icon(
-                      active
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: active ? scheme.primary : scheme.outline,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [identity, if (narrow) actions],
-                      ),
-                    ),
-                    if (!narrow) actions,
-                  ],
-                );
-              },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: busy
+                  ? null
+                  : profile.connected
+                  ? () => _work(() => _select(profile.id))
+                  : () => _login(profile.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: LayoutBuilder(
+                  builder: (_, constraints) {
+                    final narrow = constraints.maxWidth < 340;
+                    return Row(
+                      children: [
+                        Icon(
+                          active
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: active ? scheme.primary : scheme.outline,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [identity, if (narrow) actions],
+                          ),
+                        ),
+                        if (!narrow) actions,
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
+            if (active) ...[
+              Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+              PlanQuotaPanel(
+                key: ValueKey('plan-quota-${profile.id}'),
+                profile: profile,
+                embedded: widget.embedded,
+                openUsage: () =>
+                    _link(context, 'https://chatgpt.com/codex/settings/usage'),
+              ),
+            ],
+          ],
         ),
       ),
     );

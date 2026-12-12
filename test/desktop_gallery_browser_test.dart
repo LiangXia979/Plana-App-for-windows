@@ -452,6 +452,111 @@ void main() {
   );
 
   testWidgets(
+    'album tabs drag in both directions and right click at the pointer',
+    (tester) async {
+      final a = container.read(albumsProvider.notifier);
+      await tester.runAsync(() async {
+        for (final name in ['one', 'two', 'three']) {
+          await a.createGroup(name);
+        }
+      });
+      await mount(tester);
+      List<String> order() => [
+        for (final g in container.read(albumsProvider).groups) g.id,
+      ];
+      final ids = order();
+      Finder tab(int i) => key('album-group-${ids[i]}');
+      Future<void> drag(int from, int to) async {
+        final targetIndex = order().indexOf(ids[to]);
+        final x = tester.getCenter(tab(from));
+        final y = tester.getCenter(tab(to));
+        final delta = (y.dx - x.dx).sign;
+        final pointer = await tester.startGesture(
+          x,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await pointer.moveBy(Offset(24 * delta, 0));
+        await tester.pump();
+        expect(key('album-group-drag-preview'), findsOneWidget);
+        for (var step = 1; step <= 12; step++) {
+          await pointer.moveTo(
+            Offset.lerp(
+              x + Offset(24 * delta, 0),
+              y + Offset(12 * delta, 0),
+              step / 12,
+            )!,
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        await pointer.up();
+        await tester.pumpAndSettle();
+        await waitForIo(
+          tester,
+          () => order()[targetIndex] == ids[from],
+          'group must move into the destination slot',
+        );
+      }
+
+      await drag(0, 2);
+      expect(order(), [ids[1], ids[2], ids[0]]);
+      await drag(0, 1);
+      expect(order(), ids);
+      final right = await tester.startGesture(
+        tester.getCenter(tab(1)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await right.up();
+      await tester.pumpAndSettle();
+      expect(find.text('重命名分组'), findsOneWidget);
+      expect(find.text('解散分组'), findsOneWidget);
+      expect(find.text('上移'), findsNothing);
+      expect(find.text('下移'), findsNothing);
+      await tester.tap(find.text('重命名分组'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'edited');
+      await tester.tap(find.text('保存'));
+      await waitForIo(
+        tester,
+        () => container.read(albumsProvider).groupName(ids[1]) == 'edited',
+        'right-click menu must edit this group',
+      );
+      expect(find.text('edited · 0'), findsOneWidget);
+      expect(order(), ids);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('collapsed groups hide only their albums and keep contents', (
+    tester,
+  ) async {
+    final albums = container.read(albumsProvider.notifier);
+    final id = (await tester.runAsync(() => albums.create('Album A')))!;
+    final group = (await tester.runAsync(() => albums.createGroup('Group A')))!;
+    await tester.runAsync(() => albums.setAlbumsGroup({id}, group));
+    await tester.runAsync(() => albums.organize({'sample0'}, {id}));
+    await mount(tester);
+    final tile = key('desktop-library-card-$id');
+    final filter = find.text('Group A · 1');
+    expect(tile, findsOneWidget);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(tile, findsNothing);
+    expect(key('desktop-library-card-all'), findsOneWidget);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(tile, findsOneWidget);
+    await tester.runAsync(() => albums.deleteGroup(group));
+    await tester.pumpAndSettle();
+    expect(filter, findsNothing);
+    expect(container.read(albumsProvider).contains(id, 'sample0'), isTrue);
+    expect(tile, findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets(
     'library counts and date matches include shared images and empty new libraries',
     (tester) async {
       final first = (await tester.runAsync(

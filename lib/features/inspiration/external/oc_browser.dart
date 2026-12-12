@@ -11,6 +11,7 @@ import '../../../core/ui/selection_bar.dart';
 import '../../../core/util/name_query.dart';
 import '../../../l10n/l10n.dart';
 import '../../gallery/widgets/gallery_drag_selection.dart';
+import '../../generate/widgets/common.dart' show hintSnack;
 import '../codex/codex_image_loading.dart';
 import '../tag_editor_page.dart';
 import '../tag_library.dart';
@@ -310,6 +311,28 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
         job.ticket.cancel();
       }
     };
+  }
+
+  Future<void> _collectSelection() async {
+    if (_applying || _selected.isEmpty) return;
+    final ids = _selected.keys.toSet();
+    setState(() => _applying = true);
+    try {
+      await ref.read(ocFavoritesProvider.notifier).addAll(ids);
+      if (!mounted) return;
+      setState(() => _selected.removeWhere((id, _) => ids.contains(id)));
+      hintSnack(context, context.l10n.favorited, icon: Icons.star_rounded);
+    } catch (error) {
+      if (mounted) {
+        hintSnack(
+          context,
+          context.l10n.saveFailedWith('$error'),
+          icon: Icons.error_outline,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
   }
 
   Future<void> _tagSelection() async {
@@ -682,6 +705,20 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
               visible: true,
               safeArea: false,
               onClear: _applying ? null : () => setState(_selected.clear),
+              actions: [
+                SelectionPill(
+                  key: const ValueKey('inspiration-selection-tag'),
+                  icon: Icons.sell_outlined,
+                  label: context.l10n.tagLabel,
+                  onTap: _applying ? null : _tagSelection,
+                ),
+              ],
+              destructive: SelectionPill(
+                key: const ValueKey('inspiration-selection-collect'),
+                icon: Icons.star_border_rounded,
+                label: context.l10n.favoriteAction,
+                onTap: _applying ? null : _collectSelection,
+              ),
               primary: InspirationApplyActions(
                 count: _selected.length,
                 busy: _applying,
@@ -692,6 +729,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
           else
             DesktopInspirationSelectionBar(
               onTag: _tagSelection,
+              onCollect: _collectSelection,
               count: _selected.length,
               busy: _applying,
               onClear: () => setState(_selected.clear),

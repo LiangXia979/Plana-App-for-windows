@@ -119,21 +119,35 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
   }
 
   /// 手贴的这把不带续期凭证(到期需重贴);凭证跟着每把 Key 存。
-  Future<void> _add() async {
-    final t = _token.text.trim();
-    if (t.isEmpty) return;
-    setState(() => _busy = true);
-    final added = await ref.read(naiKeysStoreProvider.notifier).add(t);
-    if (!mounted) return;
-    if (added == null) {
+  Future<void> _add() => _storeToken(_token.text.trim());
+
+  Future<void> _storeToken(String token, {String endpoint = ''}) async {
+    if (token.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final added = await ref
+          .read(naiKeysStoreProvider.notifier)
+          .add(token, endpoint: endpoint);
+      if (!mounted) return;
+      if (added != null) {
+        Haptics.selection();
+        Navigator.pop(context, true);
+        return;
+      }
       setState(() {
         _busy = false;
         _error = context.l10n.maxTokensSaved(kMaxNaiKeys);
       });
-      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = context.l10n.saveFailed;
+      });
     }
-    Haptics.selection();
-    Navigator.pop(context, true);
   }
 
   /// 邮箱登录:密码只在本机派生 access key,换 30 天 JWT。
@@ -185,23 +199,7 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final added = await ref
-        .read(naiKeysStoreProvider.notifier)
-        .add(t, endpoint: url);
-    if (!mounted) return;
-    if (added == null) {
-      setState(() {
-        _busy = false;
-        _error = context.l10n.maxTokensSaved(kMaxNaiKeys);
-      });
-      return;
-    }
-    Haptics.selection();
-    Navigator.pop(context, true);
+    await _storeToken(t, endpoint: url);
   }
 
   bool get _canAdd => _token.text.trim().isNotEmpty && !_busy;

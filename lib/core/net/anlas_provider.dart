@@ -26,7 +26,6 @@ class AnlasNotifier extends AsyncNotifier<NaiSubscription?> {
     // await 依赖(而非取 .value):懒加载 storage 首读期间 .value 是 null,
     // 会先空跑一轮返回 null、再等重建,首帧点数/Opus 状态平白慢一拍。
     final mode = await ref.watch(authModeProvider.future);
-    if (mode == null) return null;
     if (mode == AuthMode.bot) {
       final base = await ref.watch(backendBaseProvider.future);
       if (base.isEmpty) return null;
@@ -46,6 +45,8 @@ class AnlasNotifier extends AsyncNotifier<NaiSubscription?> {
         return null;
       }
     }
+    // Older profiles can already have a primary NovelAI key before an access
+    // mode was saved. Generation uses that key for direct requests too.
     final key = await ref.watch(primaryNaiKeyProvider.future);
     if (key == null || key.token.isEmpty) return null;
     try {
@@ -70,15 +71,16 @@ class AnlasNotifier extends AsyncNotifier<NaiSubscription?> {
       } catch (_) {}
       if (!ref.mounted) return;
     }
-    final mode = ref.read(authModeProvider).asData?.value;
-    if (mode == null) return;
+    final access = ref.read(authModeProvider).asData;
+    if (access == null) return;
+    final mode = access.value;
     final request = ++_request;
     final blank = state.asData?.value == null;
     bool Function() ownerValid = () => true;
     bool current() =>
         ref.mounted &&
         request == _request &&
-        ref.read(authModeProvider).asData?.value == mode &&
+        identical(ref.read(authModeProvider).asData, access) &&
         ownerValid();
     // 两个接口独立请求；等待自己的钱包／点数更新，刷新按钮才结束。
     final walletRefresh = mode == AuthMode.bot
@@ -136,7 +138,8 @@ final generationOpusProvider = Provider<bool>((ref) {
 /// 了(全见底直接拒绝出图,回 `NO_V5_QUOTA_MSG`),那条线上的免费是真免费 ——
 /// 报个点数出来反而是假的。
 final v5ChargedProvider = Provider<bool>((ref) {
-  if (ref.watch(authModeProvider).value != AuthMode.token) return false;
+  final access = ref.watch(authModeProvider).asData;
+  if (access == null || access.value == AuthMode.bot) return false;
   final usage = ref.watch(anlasProvider).asData?.value?.usage;
   return usage != null && usage.isNegative;
 });

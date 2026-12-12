@@ -82,6 +82,13 @@ void main() {
     expect(file.inspirationCount, 1);
     expect(file.vibeCount, 0);
     expect(file.preview(sha), png);
+    final asyncFile = await LocalBackupFile.openAsync(zip.path);
+    try {
+      expect(await asyncFile.readPreview(sha), png);
+      expect(await asyncFile.readInspiration(), equals(file.inspiration()));
+    } finally {
+      await asyncFile.close();
+    }
 
     pic.deleteSync(); // 本机原图没了,只能从包里取
     final dst = await containerWith(const TagLibraryState());

@@ -29,9 +29,9 @@ Future<PickedImage?> pickImageFile(BuildContext context) async {
   return list.isEmpty ? null : list.first;
 }
 
-/// 选多张图片,取消/空选返回空列表。
-Future<List<PickedImage>> pickImageFiles(BuildContext context) =>
-    _pick(context, multiple: true);
+/// 选多张图片,取消/空选返回空列表。[max] 可限制单次最多勾选张数。
+Future<List<PickedImage>> pickImageFiles(BuildContext context, {int? max}) =>
+    _pick(context, multiple: true, max: max);
 
 /// [pickImagesOrFiles] 的结果:图库与文件浏览器二选一,同一次只有一支非空。
 class PickedSources {
@@ -57,10 +57,13 @@ class PickedSources {
 ///
 /// 文件那支不预读字节:整包 vibe 可能上百 MB(图是 base64),`withData` 会把
 /// 整批堆进内存;交调用方按 `file_read.dart` 流式读。
-Future<PickedSources> pickImagesOrFiles(BuildContext context) async {
+Future<PickedSources> pickImagesOrFiles(
+  BuildContext context, {
+  int? max,
+}) async {
   if (await _inAppGallery()) {
     if (!context.mounted) return const PickedSources.none();
-    final out = await _gallery(context, multiple: true);
+    final out = await _gallery(context, multiple: true, max: max);
     if (out == null) return const PickedSources.none();
     if (!out.useFileBrowser) {
       return PickedSources.images(await _readAssets(out));
@@ -77,10 +80,11 @@ Future<PickedSources> pickImagesOrFiles(BuildContext context) async {
 Future<List<PickedImage>> _pick(
   BuildContext context, {
   required bool multiple,
+  int? max,
 }) async {
   if (await _inAppGallery()) {
     if (!context.mounted) return const [];
-    final out = await _gallery(context, multiple: multiple);
+    final out = await _gallery(context, multiple: multiple, max: max);
     if (out == null) return const [];
     if (!out.useFileBrowser) return _readAssets(out);
     // 用户点了「从文件选」→ 落到下方系统文件浏览器
@@ -95,10 +99,12 @@ Future<List<PickedImage>> _pick(
     withData: true,
     compressionQuality: 0, // 禁止重压缩:PNG 里的生成参数元数据必须原样保留
   );
-  return [
+  final out = [
     for (final f in res?.files ?? const <PlatformFile>[])
       if (f.bytes case final b? when b.isNotEmpty) PickedImage(f.name, b),
   ];
+  if (max != null && out.length > max) return out.sublist(0, max);
+  return out;
 }
 
 /// 先进应用内图库吗:Android 上是;鸿蒙的安卓兼容容器(卓易通 / 出境易)里不进,
@@ -111,6 +117,7 @@ Future<bool> _inAppGallery() async =>
 Future<GalleryPickOutcome?> _gallery(
   BuildContext context, {
   required bool multiple,
+  int? max,
 }) => Navigator.of(context).push<GalleryPickOutcome>(
   MaterialPageRoute(
     fullscreenDialog: true,

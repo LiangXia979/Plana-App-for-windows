@@ -235,19 +235,40 @@ final activePromptPresetProvider = Provider<PromptPreset?>((ref) {
 
 /// 持久化:support 目录 `prompt_presets.json`,只存自定义预设和顺序
 /// (默认预设恒用内置文本,web 同款——localStorage 里的默认项每次加载都被覆盖)。
-class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
+class PromptPresetFile {
+  PromptPresetFile(Directory root)
+    : file = File('${root.path}/prompt_presets.json');
+  final File file;
   Future<void> _writes = Future.value();
+  String? _unsaved;
 
-  File get _file => File(
-    '${ref.read(prefsStoreProvider).supportDirectory.path}/prompt_presets.json',
-  );
+  // Register each edit synchronously so exit also waits for edits still loading the library.
+  Future<void> enqueue(Future<void> Function() edit) {
+    final next = _writes.then((_) => edit());
+    _writes = next.catchError((Object _) {});
+    return next;
+  }
 
+  Future<void> write(String contents, {required bool keepOnFailure}) async {
+    if (keepOnFailure) _unsaved = contents;
+    await writeStringAtomic(file, contents);
+    _unsaved = null;
+  }
+
+  Future<void> flush() => enqueue(() async {
+    if (_unsaved case final contents?) {
+      await write(contents, keepOnFailure: true);
+    }
+  });
+}
+
+class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
   @override
   Future<PromptPresetsState> build() async {
     var custom = const <PromptPreset>[];
     var order = const <String>[];
     try {
-      final f = _file;
+      final f = ref.read(appStoresProvider).promptPresets.file;
       if (await f.exists()) {
         final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
         custom = [
@@ -276,14 +297,14 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     PromptPresetsState Function(PromptPresetsState) update, {
     bool requirePersistence = false,
   }) {
-    final write = _writes.then((_) async {
+    final stores = ref.read(appStoresProvider);
+    return stores.promptPresets.enqueue(() async {
       final current = await future;
       final next = update(current);
       if (identical(current, next)) return;
       if (!requirePersistence) state = AsyncData(next);
       try {
-        await writeStringAtomic(
-          _file,
+        await stores.promptPresets.write(
           jsonEncode({
             'custom': [
               for (final p in next.presets)
@@ -291,16 +312,15 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
             ],
             'order': [for (final p in next.presets) p.id],
           }),
+          keepOnFailure: !requirePersistence,
         );
       } catch (_) {
         if (requirePersistence) rethrow;
+        stores.reportSaveError(l10nNow.saveFailed);
         return;
       }
       if (requirePersistence && ref.mounted) state = AsyncData(next);
     });
-    // 每次操作都从前一次生效的库开始。某一批保存失败后仍能继续导入。
-    _writes = write.catchError((Object _) {});
-    return write;
   }
 
   /// An explicit selection scopes the preference to the model that was visible at click time.

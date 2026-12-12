@@ -8,6 +8,29 @@ import 'package:plana_app/features/editor/data/suggestions.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('中文、英文和拼写纠错并发时各自返回正确的词库结果', () async {
+    final db = LocalTagDb();
+    addTearDown(db.dispose);
+    final idx = (await db.index)!;
+    final hits = await Future.wait([
+      db.searchTranslations('猫', limit: 4),
+      db.search('kimono', limit: 5),
+      db.correct('girll', limit: 3),
+      db.searchTranslations('蓝色', limit: 2),
+    ]);
+    final expected = [
+      idx.searchTranslations('猫', limit: 4),
+      idx.search('kimono', limit: 5),
+      idx.correct('girll', limit: 3),
+      idx.searchTranslations('蓝色', limit: 2),
+    ];
+    for (var i = 0; i < hits.length; i++) {
+      expect(hits[i].map((h) => h.tag), expected[i].map((h) => h.tag));
+    }
+    expect(hits.first, hasLength(4));
+    expect(hits.last, hasLength(2));
+  });
+
   test('从进包的索引检索', () async {
     final db = LocalTagDb();
     final r = await db.search('1girl');

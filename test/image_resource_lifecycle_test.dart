@@ -97,6 +97,69 @@ void main() {
     expectReleased();
   });
 
+  test(
+    'reference crops keep alignment and alpha with a bounded panorama decode',
+    () async {
+      final source = img.Image(width: 8192, height: 256, numChannels: 4)
+        ..clear(img.ColorRgba8(240, 20, 10, 255));
+      img.fillRect(
+        source,
+        x1: 4096,
+        y1: 0,
+        x2: 8191,
+        y2: 255,
+        color: img.ColorRgba8(0, 0, 240, 128),
+        alphaBlend: false,
+      );
+      expect(source.getPixel(128, 128).r, 240);
+      expect(source.getPixel(8064, 128).a, 128);
+      final bytes = img.encodePng(source);
+      for (final left in [true, false]) {
+        final result = await coverResizePng(
+          bytes,
+          256,
+          256,
+          keepAlpha: true,
+          alignX: left ? -1 : 1,
+        );
+        final center = img.decodePng(result)!.getPixel(128, 128);
+        expect(
+          left ? center.r : center.b,
+          greaterThan(210),
+          reason: 'left=$left, center=$center',
+        );
+        expect(center.a, closeTo(left ? 255 : 128, 1));
+      }
+      expect(
+        images.every(
+          (i) => i.width * i.height <= 4 * 256 * 256 && i.width <= 4096,
+        ),
+        isTrue,
+      );
+      expectReleased();
+    },
+  );
+
+  test(
+    '4.5 contains on black and V5 covers with alpha using the original aspect',
+    () async {
+      final bytes = img.encodePng(
+        img.Image(width: 2500, height: 2000, numChannels: 4)
+          ..clear(img.ColorRgba8(200, 30, 10, 128)),
+      );
+      final legacy = img.decodePng(await crResizePng(bytes))!;
+      expect((legacy.width, legacy.height), (1472, 1472));
+      expect(legacy.getPixel(736, 16).r, 0);
+      expect(legacy.getPixel(736, 736).r, closeTo(100, 2));
+      expect(legacy.getPixel(736, 736).a, 255);
+      final v5 = img.decodePng(await crResizePng(bytes, v5: true))!;
+      expect((v5.width, v5.height), (1152, 896));
+      expect(v5.getPixel(v5.width ~/ 2, 16).a, closeTo(128, 1));
+      expect(images.every((i) => i.width < 2500 && i.height < 2000), isTrue);
+      expectReleased();
+    },
+  );
+
   test('failed image rendering releases the source and picture', () async {
     await expectLater(coverResizePng(png, 0, 64), throwsA(anything));
     expectReleased();

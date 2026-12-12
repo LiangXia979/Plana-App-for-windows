@@ -692,12 +692,25 @@ class OcFavorites extends Notifier<Set<String>> {
   Future<void> toggle(String id) {
     final next = {...state};
     if (!next.remove(id)) next.add(id);
+    return _save(next);
+  }
+
+  /// Multi-select only adds favorites. A second click never removes stars.
+  Future<void> addAll(Iterable<String> ids) {
+    final next = {...state, ...ids};
+    return next.length == state.length ? _writes : _save(next);
+  }
+
+  Future<void> _save(Set<String> next) {
+    final previous = state;
     state = next;
     final file = ref.read(ocRepositoryProvider).favoritesFile;
     final write = _writes.then(
       (_) => writeStringAtomic(file, jsonEncode(next.toList())),
     );
-    _writes = write.catchError((Object _) {});
+    _writes = write.catchError((Object _) {
+      if (ref.mounted && identical(state, next)) state = previous;
+    });
     return write;
   }
 }

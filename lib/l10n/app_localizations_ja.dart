@@ -409,6 +409,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get collapsePromptOption => 'プロンプトカードの折りたたみ';
 
   @override
+  String get compactSizePresets => 'サイズプリセットのコンパクト表示';
+
+  @override
+  String get compactSizePresetsHint =>
+      '「アスペクト比を選択 → マイサイズ」を横長カードの2列で表示します。オフにすると従来の3列表示に戻ります。';
+
+  @override
   String get collapsePromptOptionHint =>
       'メイン・セクション・キャラクターのプロンプトカードを折りたためるようにします。';
 
@@ -1500,6 +1507,70 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get planLocalNotesHint =>
       'ChatGPT に表示されるワークスペースの種類とプランを入力してください。ラベルはこの端末に保存されます。';
+
+  @override
+  String get planQuotaLink => 'Codex の利用枠を連携';
+
+  @override
+  String planQuotaConfirm(String name) {
+    return 'この Codex ワークスペースを Plana の「$name」に連携しますか？';
+  }
+
+  @override
+  String get planQuotaUnlink => '利用枠の連携を解除';
+
+  @override
+  String get planQuotaWeekly => '週間枠';
+
+  @override
+  String get planQuotaBalance => '現在のプランの残り利用枠';
+
+  @override
+  String get planQuotaRefresh => '利用状況を更新';
+
+  @override
+  String get planQuotaFiveHours => '5 時間枠';
+
+  @override
+  String planQuotaRemaining(String window, String percent) {
+    return '$windowの残り $percent';
+  }
+
+  @override
+  String planQuotaResetsIn(String duration) {
+    return '$duration後にリセット';
+  }
+
+  @override
+  String planQuotaDaysHours(int days, int hours) {
+    return '$days日 $hours時間';
+  }
+
+  @override
+  String planQuotaHoursMinutes(int hours, int minutes) {
+    return '$hours時間 $minutes分';
+  }
+
+  @override
+  String get planQuotaResetPending => '利用枠の更新待ち';
+
+  @override
+  String get planQuotaNotInstalled => 'この端末に Codex が見つかりません';
+
+  @override
+  String get planQuotaSignedOut => 'この端末の Codex で ChatGPT にログインしてください';
+
+  @override
+  String get planQuotaUnverified => 'Codex からワークスペース ID を取得できませんでした';
+
+  @override
+  String get planQuotaWrongWorkspace => 'Codex のアカウントまたはワークスペースが一致しません';
+
+  @override
+  String get planQuotaUnavailable => 'Codex の利用枠を取得できません';
+
+  @override
+  String get planQuotaOpenWeb => '公式の利用状況を開く';
 
   @override
   String get catalogUnknown => '未分類 · 選択して用途を指定';
@@ -12085,4 +12156,120 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get createUpscaleMinimum => 'アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。';
+
+  @override
+  String get preferSameOutfit => '衣装も参照する';
+
+  @override
+  String get cantReachUpdateServer => '接続できません。ネットワークを確認してください。';
+
+  @override
+  String get newAlbumGroup => 'グループを作成';
+
+  @override
+  String get renameAlbumGroup => 'グループ名を変更';
+
+  @override
+  String get albumGroupName => 'グループ名';
+
+  @override
+  String get albumGroupNameInvalid => 'グループ名は1～40文字で入力してください';
+
+  @override
+  String get albumGroupNameExists => 'このグループ名はすでに使われています';
+
+  @override
+  String get albumGroupDeleted => 'グループは削除されました';
+
+  @override
+  String get ungroupedAlbums => '未分類';
+
+  @override
+  String get albumGroup => 'グループ';
+
+  @override
+  String get moveToGroup => 'グループに移動';
+
+  @override
+  String get removeFromGroup => 'グループから外す';
+
+  @override
+  String ungroupQ(String name) {
+    return '「$name」を解除しますか？';
+  }
+
+  @override
+  String get ungroupBody => 'アルバムと画像はすべて残ります。';
+
+  @override
+  String get ungroupAction => 'グループを解除';
+
+  @override
+  String groupUngrouped(String name) {
+    return '「$name」を解除しました';
+  }
+
+  @override
+  String movedAlbumsToGroup(int n, String name) {
+    return '$n 件のアルバムを「$name」に移動しました';
+  }
+
+  @override
+  String removedAlbumsFromGroup(int n) {
+    return '$n 件のアルバムをグループから外しました';
+  }
+
+  @override
+  String albumsAlreadyInGroup(String name) {
+    return '選択したアルバムはすでに「$name」にあります';
+  }
+
+  @override
+  String get albumsAlreadyUngrouped => '選択したアルバムは未分類です';
+
+  @override
+  String get noAlbumsInGroup => 'アルバムがありません';
+
+  @override
+  String get newAlbumInGroup => 'このグループにアルバムを作成';
+
+  @override
+  String get moveUp => '上に移動';
+
+  @override
+  String get moveDown => '下に移動';
+
+  @override
+  String get assistantQueueFull => '送信待ちのメッセージまたは添付画像が上限に達しました';
+
+  @override
+  String modelCharCapTruncated(int cap, int dropped) {
+    return 'このモデルの上限は $cap 人です。$dropped 人を除外しました。';
+  }
+
+  @override
+  String get trashRetention => 'ゴミ箱の保存期間';
+
+  @override
+  String get trashRetentionHint => 'ゴミ箱に移した画像は、指定した期間が過ぎると完全に削除されます。';
+
+  @override
+  String daysN(int n) {
+    return '$n 日';
+  }
+
+  @override
+  String get neverAutoClean => '自動削除しない';
+
+  @override
+  String get savePublicWithTag => 'タグを付けて保存';
+
+  @override
+  String get showTagWiki => '作例と Wiki';
+
+  @override
+  String get randomWorkCharacter => 'ランダムなキャラクター';
+
+  @override
+  String get sortAlbumGroups => 'グループの並べ替え';
 }

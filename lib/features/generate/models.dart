@@ -311,9 +311,7 @@ class CharRefItem {
     name: name,
     enabled: enabled ?? this.enabled,
     mode: mode ?? this.mode,
-    preferSameOutfit:
-        preferSameOutfit ??
-        (mode == null || mode == this.mode ? this.preferSameOutfit : null),
+    preferSameOutfit: preferSameOutfit ?? this.preferSameOutfit,
     strength: strength ?? this.strength,
     infoExtracted: infoExtracted ?? this.infoExtracted,
     image: image,

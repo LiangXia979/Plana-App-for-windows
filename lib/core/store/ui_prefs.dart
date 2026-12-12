@@ -1,3 +1,4 @@
+import '../../features/gallery/models.dart' show kTrashKeepDays;
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,8 @@ class UiPrefs {
     this.galleryGroupBy = 'day',
     this.galleryColumns = 3,
     this.inspirationColumns = const {},
+    this.collapsedAlbumGroups = const {},
+    this.galleryTrashKeepDays = kTrashKeepDays,
     this.lastPages = const {},
   });
 
@@ -71,6 +74,8 @@ class UiPrefs {
   final Map<String, int> inspirationColumns;
 
   /// Last category per picker/editor entry point, using stable category IDs.
+  final Set<String> collapsedAlbumGroups;
+  final int galleryTrashKeepDays;
   final Map<String, String> lastPages;
 
   UiPrefs copyWith({
@@ -85,6 +90,8 @@ class UiPrefs {
     String? galleryGroupBy,
     int? galleryColumns,
     Map<String, int>? inspirationColumns,
+    Set<String>? collapsedAlbumGroups,
+    int? galleryTrashKeepDays,
     Map<String, String>? lastPages,
   }) => UiPrefs(
     statsRange: statsRange ?? this.statsRange,
@@ -102,6 +109,8 @@ class UiPrefs {
     galleryGroupBy: galleryGroupBy ?? this.galleryGroupBy,
     galleryColumns: galleryColumns ?? this.galleryColumns,
     inspirationColumns: inspirationColumns ?? this.inspirationColumns,
+    collapsedAlbumGroups: collapsedAlbumGroups ?? this.collapsedAlbumGroups,
+    galleryTrashKeepDays: galleryTrashKeepDays ?? this.galleryTrashKeepDays,
     lastPages: lastPages ?? this.lastPages,
   );
 
@@ -117,6 +126,8 @@ class UiPrefs {
     'galleryGroupBy': galleryGroupBy,
     'galleryColumns': galleryColumns,
     'inspirationColumns': inspirationColumns,
+    'collapsedAlbumGroups': collapsedAlbumGroups.toList(),
+    'galleryTrashKeepDays': galleryTrashKeepDays,
     'lastPages': lastPages,
   };
 
@@ -161,6 +172,16 @@ class UiPrefs {
             kGalleryMaxColumns,
           )
         : 3,
+    collapsedAlbumGroups: {
+      if (j['collapsedAlbumGroups'] case final List ids)
+        ...ids.whereType<String>(),
+    },
+    galleryTrashKeepDays:
+        j['galleryTrashKeepDays'] is int &&
+            (j['galleryTrashKeepDays'] as int) >= 0 &&
+            (j['galleryTrashKeepDays'] as int) <= 365
+        ? j['galleryTrashKeepDays'] as int
+        : kTrashKeepDays,
     lastPages: {
       if (j['lastPages'] case final Map m)
         for (final e in m.entries)

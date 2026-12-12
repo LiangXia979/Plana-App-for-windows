@@ -7,15 +7,28 @@ import 'res_rules.dart';
 
 /// 用户自存的分辨率预设。尺寸即身份:同尺寸只存一份。
 class ResPreset {
-  const ResPreset(this.name, this.width, this.height);
+  const ResPreset(this.name, this.width, this.height, {this.pinned = false});
 
   final String name;
   final int width;
   final int height;
+  final bool pinned;
 
   bool sameSize(int w, int h) => width == w && height == h;
 
-  Map<String, dynamic> toJson() => {'name': name, 'w': width, 'h': height};
+  ResPreset copyWith({String? name, bool? pinned}) => ResPreset(
+    name ?? this.name,
+    width,
+    height,
+    pinned: pinned ?? this.pinned,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'w': width,
+    'h': height,
+    if (pinned) 'pinned': true,
+  };
 
   static ResPreset? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -26,6 +39,7 @@ class ResPreset {
       name is String && name.trim().isNotEmpty ? name : resAutoName(w, h),
       snapDim(w).clamp(kMinDim, kMaxDim),
       snapDim(h).clamp(kMinDim, kMaxDim),
+      pinned: j['pinned'] == true,
     );
   }
 }
@@ -80,6 +94,29 @@ class ResPresetsNotifier extends Notifier<List<ResPreset>> {
     for (final p in state)
       if (!p.sameSize(w, h)) p,
   ]);
+
+  Future<void> rename(int w, int h, String name) async {
+    final preset = find(w, h);
+    final next = name.trim().isEmpty ? resAutoName(w, h) : name.trim();
+    if (preset == null || preset.name == next) return;
+    await _replace(preset, preset.copyWith(name: next));
+  }
+
+  Future<void> togglePin(int w, int h) async {
+    final preset = find(w, h);
+    if (preset == null) return;
+    await _replace(preset, preset.copyWith(pinned: !preset.pinned));
+  }
+
+  Future<void> _replace(ResPreset old, ResPreset updated) => _set([
+    for (final p in state)
+      if (p == old) updated else p,
+  ]);
+
+  Future<void> restore(ResPreset preset, int index) async {
+    if (find(preset.width, preset.height) != null) return;
+    await _set([...state]..insert(index.clamp(0, state.length), preset));
+  }
 
   Future<void> _set(List<ResPreset> next) async {
     if (_loadError != null) throw StateError('原尺寸预设无法读取，请先恢复存档');

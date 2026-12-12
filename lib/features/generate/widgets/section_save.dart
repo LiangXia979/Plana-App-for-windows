@@ -89,7 +89,28 @@ TagCategory _fallbackCategory(
   return c != null && cats.contains(c) ? c : cats.first;
 }
 
-/// 多选栏「存到灵感库」(勾一格):这一格进灵感页的新建页,词、分类、画风编号
+String _cleanPiece(String s) =>
+    s.trim().replaceAll(RegExp(r'^[,，\s]+|[,，\s]+$'), '');
+
+/// 勾中的一格或多格合并后要存进灵感库的词:按行序拼接,去掉每段头尾多余逗号。
+({String positive, String negative}) sectionsSaveText(
+  List<PromptSection> sections,
+  String mainPrompt,
+) {
+  if (sections.isEmpty) return (positive: '', negative: '');
+  if (sections.length == 1) return sectionSaveText(sections.single, mainPrompt);
+  final parts = [for (final s in sections) sectionSaveText(s, mainPrompt)];
+  return (
+    positive: [
+      for (final p in parts) _cleanPiece(p.positive),
+    ].where((x) => x.isNotEmpty).join(', '),
+    negative: [
+      for (final p in parts) _cleanPiece(p.negative),
+    ].where((x) => x.isNotEmpty).join(', '),
+  );
+}
+
+/// 多选栏「存到灵感库」(勾一格或多格):这一格进灵感页的新建页,词、分类、画风编号
 /// 都填好,封面、标签在那页补,存不存也由那页定。分类猜不出来时落上次存到的
 /// 那类,新建页标题可点换类别。同分类里已有一样的词就不新建,提示是哪一条。
 /// 进了新建页(或碰到已有的)返回 true,调用方据此退出多选。
@@ -98,9 +119,17 @@ Future<bool> saveSectionToLibrary(
   WidgetRef ref,
   PromptSection section,
 ) async {
+  return saveSectionsToLibrary(anchor, ref, [section]);
+}
+
+Future<bool> saveSectionsToLibrary(
+  BuildContext anchor,
+  WidgetRef ref,
+  List<PromptSection> sections,
+) async {
   final container = ProviderScope.containerOf(ref.context, listen: false);
-  final text = sectionSaveText(
-    section,
+  final text = sectionsSaveText(
+    sections,
     container.read(generateProvider).prompt,
   );
   if (text.positive.isEmpty) return false;
@@ -108,8 +137,20 @@ Future<bool> saveSectionToLibrary(
   if (!anchor.mounted) return false;
   final cats = sectionSaveCategories(lib);
   if (cats.isEmpty) return false;
+  final effective = sections
+      .where(
+        (row) => row.isMain
+            ? container.read(generateProvider).prompt.trim().isNotEmpty
+            : row.positive.trim().isNotEmpty || row.negative.trim().isNotEmpty,
+      )
+      .toList();
+  final matches = {for (final row in effective) sectionSaveCategory(row, cats)};
   final cat =
-      sectionSaveCategory(section, cats) ?? _fallbackCategory(container, cats);
+      (matches.length == 1 ? matches.single : null) ??
+      _fallbackCategory(container, cats);
+  final custom = effective.length == 1
+      ? customSectionName(effective.single, cats)
+      : null;
   // 调用方随后退出多选,这颗钮就没了:导航先拿在手里
   final nav = Navigator.of(anchor);
   final editorContext = nav.context;
@@ -133,7 +174,7 @@ Future<bool> saveSectionToLibrary(
       editorContext,
       cat: cat,
       draft: (
-        name: customSectionName(section, cats) ?? code ?? '',
+        name: custom ?? code ?? '',
         positive: text.positive,
         negative: text.negative,
         tags: const [],
@@ -153,64 +194,3 @@ Set<String> _artistNames(ProviderContainer container, TagLibraryState lib) => {
           const <TagEntry>[])
     e.name,
 };
-
-/// 多选栏「存到灵感库」(勾了几格):不进新建页,每格直接存成一条。分类照单格
-/// 那样猜,猜不出的落上次存到的那类;名字用自己起的分区名,画风格用新编号,
-/// 都没有就取第一个词;同类重名加「(副本)」。同类里已有一样词的跳过。
-/// 返回 (存了几条, 跳过几条)。
-Future<({int saved, int skipped})> saveSectionsToLibrary(
-  WidgetRef ref,
-  List<PromptSection> sections,
-) async {
-  // 保存属于应用中的库;切走提示词页后仍应完成其余分区。
-  final container = ProviderScope.containerOf(ref.context, listen: false);
-  final prompt = container.read(generateProvider).prompt;
-  final notifier = container.read(tagLibraryProvider.notifier);
-  var lib = await container.read(tagLibraryProvider.future);
-  final cats = sectionSaveCategories(lib);
-  if (cats.isEmpty) return (saved: 0, skipped: 0);
-  final fallback = _fallbackCategory(container, cats);
-  final occupied = _artistNames(container, lib);
-  var saved = 0, skipped = 0;
-  final now = DateTime.now().millisecondsSinceEpoch;
-  for (final s in sections) {
-    final text = sectionSaveText(s, prompt);
-    if (text.positive.isEmpty) continue;
-    final cat = sectionSaveCategory(s, cats) ?? fallback;
-    if (sameLibraryEntry(lib.of(cat), cat, text.positive, text.negative) !=
-        null) {
-      skipped++;
-      continue;
-    }
-    String? name = customSectionName(s, cats);
-    if (name == null && cat == TagCategory.artist) {
-      name = suggestArtistCode(occupied);
-    }
-    name ??= _firstTag(text.positive);
-    occupied.add(name);
-    await notifier.upsert(
-      TagEntry(
-        id: TagLibrary.newId(cat),
-        category: cat,
-        name: notifier.uniqueName(cat, name),
-        positive: text.positive,
-        negative: text.negative,
-        createdAt: now + saved,
-      ),
-    );
-    lib = container.read(tagLibraryProvider).value ?? lib;
-    saved++;
-  }
-  return (saved: saved, skipped: skipped);
-}
-
-/// 第一个词(去掉权重括号),太长截断,当条目名。
-String _firstTag(String positive) {
-  final first = outputOf(positive)
-      .split(RegExp(r'[,，]'))
-      .map((x) => x.trim())
-      .firstWhere((x) => x.isNotEmpty, orElse: () => '未命名');
-  final clean = first.replaceAll(RegExp(r'^[\[{(]+|[\]})]+$'), '');
-  final t = clean.isEmpty ? first : clean;
-  return t.length > 16 ? '${t.substring(0, 16)}…' : t;
-}

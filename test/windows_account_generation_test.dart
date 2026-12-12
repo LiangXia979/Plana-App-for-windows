@@ -138,7 +138,7 @@ void main() {
         expect(client.sent, isEmpty);
         expect(c.read(generationProvider).jobs, isEmpty);
         expect(c.read(genQueueProvider).active, isFalse);
-        expect(c.read(genQueueProvider).items, hasLength(1));
+        expect(c.read(genQueueProvider).items, isEmpty);
       } finally {
         gate.release(held.slot);
       }

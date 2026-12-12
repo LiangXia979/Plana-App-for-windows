@@ -62,23 +62,34 @@ class _IntroDialogState extends ConsumerState<_IntroDialog> {
 
   /// 0 = 资料库范围,1 = 使用习惯。
   int _page = 0;
+  bool _saving = false;
 
   void _edit(AssistantSettings Function(AssistantSettings) change) =>
       setState(() => _draft = change(_draft));
 
   Future<void> _done() async {
-    await ref
-        .read(assistantSettingsProvider.notifier)
-        .patch(
-          (o) => o.copyWith(
-            sourceSelection: _draft.libraries,
-            autoGenerate: _draft.autoGenerate,
-            inlineImage: _draft.inlineImage,
-            autoImport: _draft.autoImport,
-            introVersion: kAssistantIntroVersion,
-          ),
-        );
-    if (mounted) Navigator.of(context).pop();
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(assistantSettingsProvider.notifier)
+          .patch(
+            (o) => o.copyWith(
+              sourceSelection: _draft.libraries,
+              autoGenerate: _draft.autoGenerate,
+              inlineImage: _draft.inlineImage,
+              autoImport: _draft.autoImport,
+              introVersion: kAssistantIntroVersion,
+            ),
+          );
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted && ModalRoute.of(context)?.isActive == true) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   Widget _scopePage(bool authorized) => Column(
@@ -174,10 +185,13 @@ class _IntroDialogState extends ConsumerState<_IntroDialog> {
             )
           else ...[
             TextButton(
-              onPressed: () => setState(() => _page = 0),
+              onPressed: _saving ? null : () => setState(() => _page = 0),
               child: Text(l10nNow.previous),
             ),
-            FilledButton(onPressed: _done, child: Text(l10nNow.getStarted)),
+            FilledButton(
+              onPressed: _saving ? null : _done,
+              child: Text(l10nNow.getStarted),
+            ),
           ],
         ],
       ),

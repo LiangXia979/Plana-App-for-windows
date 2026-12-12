@@ -316,10 +316,14 @@ class _RulesPresetPageState extends ConsumerState<RulesPresetPage> {
     try {
       file = decodeRulesFile(utf8.decode(bytes), fileName: name);
     } on FormatException catch (e) {
-      hintSnack(context, e.message, icon: Icons.error_outline);
+      if (context.mounted) {
+        hintSnack(context, e.message, icon: Icons.error_outline);
+      }
       return;
     } catch (_) {
-      hintSnack(context, context.l10n.notUtf8, icon: Icons.error_outline);
+      if (context.mounted) {
+        hintSnack(context, context.l10n.notUtf8, icon: Icons.error_outline);
+      }
       return;
     }
 

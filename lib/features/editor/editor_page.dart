@@ -132,6 +132,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _muting = false;
   String _prevText = '';
   TextSelection _prevSel = const TextSelection.collapsed(offset: -1);
+  TextRange _lastComposing = TextRange.empty;
   String? _syncedText;
   String _query = '';
   SuggestResult _result = const SuggestResult();
@@ -422,31 +423,36 @@ class _EditorPageState extends ConsumerState<EditorPage>
   void _reroute() => _chipMode ? _syncChipCursor() : _routeCursor();
 
   void _onCtrl() {
+    final value = _controller.value;
+    final previousComposing = _lastComposing;
+    _lastComposing = value.composing;
     if (_muting) return;
+    final prevSel = _prevSel;
+    _prevSel = value.selection;
+    final moved =
+        _prevSel.baseOffset != prevSel.baseOffset ||
+        _prevSel.extentOffset != prevSel.extentOffset;
+    final text = value.text;
+    // Windows IMEs send a final editing state that only clears the composing
+    // range. The current query (including any pending lookup) still applies.
+    if (text == _prevText && !moved) return;
     if (_inspectedFold != null) {
       setState(() {
         _inspectedFold = null;
         _foldAnchor = null;
       });
     }
-    final prevSel = _prevSel;
-    _prevSel = _controller.selection;
     if ((widget.embedded || widget.floatingPanels) &&
         !_chipMode &&
-        _prevSel != prevSel) {
+        moved &&
+        text == _prevText) {
       setState(() => _panelAnchorRevision++);
     }
-    final text = _controller.text;
     // 改字或挪光标 = 手回到了正文上:滚动时收起的顶栏与面板放回来。
     // 只比落点不比整个选区 —— 输入法会发只改 affinity 的选区更新,那不是手动的。
     // 拖手柄途中不放:顶栏一撑开正文就在手指底下平移(见 [_setCursorDragging]),
     // 松手那一下再放。
-    if (!_cursorDragging &&
-        (text != _prevText ||
-            _prevSel.baseOffset != prevSel.baseOffset ||
-            _prevSel.extentOffset != prevSel.extentOffset)) {
-      _setChromeHidden(false);
-    }
+    if (!_cursorDragging) _setChromeHidden(false);
     if (text != _prevText) {
       if (_guardFoldEdit(text)) return; // 折叠被啃 → 改判为整只删,已自行落地
       _prevText = text;
@@ -455,11 +461,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
       _routeTyping(); // 打字一律走补全
       _feedTranslation(text, caret: _typingCaret);
     } else {
-      // 光标挪了:打字时扣下的那枚若已不在光标下,这一喂就补上。
-      // 只比落点 —— 输入法只改 composing 的那种通知不算挪。
-      if (_prevSel.baseOffset != prevSel.baseOffset ||
-          _prevSel.extentOffset != prevSel.extentOffset) {
-        _feedTranslation(text, caret: _typingCaret);
+      _feedTranslation(text, caret: _typingCaret);
+      if (isImeCaretUpdate(value, previousComposing)) {
+        _routeTyping();
+        return;
       }
       // 双击/长按选词 → 扩到整枚词条;改完选区会再进一次监听走 _routeCursor
       if (_captureTagSelection(prevSel)) return;
@@ -739,39 +744,41 @@ class _EditorPageState extends ConsumerState<EditorPage>
       _clearSuggest();
       return;
     }
-    if (widget.embedded && _query != word) {
-      _queryGen++;
-      setState(() {
-        _query = word;
-        _translatingQuery = null;
-        _loading = true;
-        _result = const SuggestResult();
-        _panelAnchorRevision++;
-      });
-    }
-    _debounce = Timer(const Duration(milliseconds: 250), () async {
-      if (!mounted) return;
-      // 注意:不能因 IME composing 有效就 return——手机软键盘(英文预测/中文拼音)
-      // 打字期几乎全程维持 composing region,那样整段输入都不会触发补全。
-      // 直接用当前词查询;setState 只更新补全面板,不动 controller,不干扰输入法。
-      final gen = ++_queryGen;
-      // 先进加载态:补全条立即显示「查询中」,不再空白干等
-      setState(() {
-        _query = word;
-        _loading = true;
-      });
-      var res = await _suggest(word);
-      if (!mounted || gen != _queryGen) return;
-      // 实体建议关闭:只留标签行(引擎缓存不区分设置,出口过滤)
-      if (!_settings.entitySuggest) res = SuggestResult(tags: res.tags);
-      // 被后续输入/移光标取代,或光标已移出该词 → 丢弃这次结果
-      if (!mounted || gen != _queryGen || _queryWord() != word) return;
-      setState(() {
-        _loading = false;
-        _result = res;
-      });
-      _feedSuggestTranslation(res);
-    });
+    // Invalidate the previous lookup immediately. During a burst do not build
+    // a new overlay for each interim spelling before we even start the search.
+    if (widget.embedded) _clearSuggest();
+    final gen = ++_queryGen;
+    _debounce = Timer(
+      Duration(milliseconds: widget.embedded ? 100 : 250),
+      () async {
+        if (!mounted || gen != _queryGen) return;
+        // 注意:不能因 IME composing 有效就 return——手机软键盘(英文预测/中文拼音)
+        // 打字期几乎全程维持 composing region,那样整段输入都不会触发补全。
+        // 直接用当前词查询;setState 只更新补全面板,不动 controller,不干扰输入法。
+        // The query has settled. Keep Windows IME commit-only events intact.
+        setState(() {
+          _query = word;
+          _loading = true;
+          if (widget.embedded) _panelAnchorRevision++;
+        });
+        var res = const SuggestResult();
+        try {
+          res = await _suggest(word);
+        } catch (_) {
+          // Keep raw text actions available if the dictionary could not load.
+        }
+        if (!mounted || gen != _queryGen) return;
+        // 实体建议关闭:只留标签行(引擎缓存不区分设置,出口过滤)
+        if (!_settings.entitySuggest) res = SuggestResult(tags: res.tags);
+        // 被后续输入/移光标取代,或光标已移出该词 → 丢弃这次结果
+        if (!mounted || gen != _queryGen || _queryWord() != word) return;
+        setState(() {
+          _loading = false;
+          _result = res;
+        });
+        _feedSuggestTranslation(res);
+      },
+    );
   }
 
   /// 补全查询词的来源:芯片模式是尾部输入框的原文,文本模式是光标左侧那截。
@@ -1129,6 +1136,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
     final body = chipInputBody(raw);
     final wasEmpty = _prevInputBody.isEmpty;
     _prevInputBody = body;
+    if (_input.value.isComposingRangeValid &&
+        !_input.value.composing.isCollapsed) {
+      // Rewriting the input to restore its leading pad would cancel the IME.
+      _scheduleQuery();
+      return;
+    }
     if (!raw.startsWith(kChipInputPad)) {
       _setInputBody(body);
       // 之前本来就是空的才算退格。之前有字(全选删掉、整段替换)只是普通清空。
@@ -1667,6 +1680,40 @@ class _EditorPageState extends ConsumerState<EditorPage>
         : null;
   }
 
+  ValueChanged<Suggestion> _prepareWikiPick() {
+    final editor = (
+      _loadedCanvasId,
+      widget.charId,
+      widget.sectionId,
+      widget.positive,
+      _chipMode,
+    );
+    final value = _controller.value;
+    final input = _input.text;
+    final continuous = _continuousCompletion;
+    return (picked) {
+      if (!mounted ||
+          editor !=
+              (
+                _loadedCanvasId,
+                widget.charId,
+                widget.sectionId,
+                widget.positive,
+                _chipMode,
+              ) ||
+          _controller.text != value.text ||
+          _input.text != input) {
+        return;
+      }
+      if (!_chipMode) {
+        if (!value.selection.isValid) return;
+        _controller.selection = value.selection;
+      }
+      _continuousCompletion = continuous;
+      _pickFromSidebar(picked, keepOpen: false);
+    };
+  }
+
   void _pickFromSidebar(Suggestion item, {required bool keepOpen}) {
     final query = _query, result = _result;
     if (_chipMode) {
@@ -1947,6 +1994,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                       loading: _loading,
                       translating: _translating,
                       onPick: _pickFromSidebar,
+                      prepareWikiPick: _prepareWikiPick,
                       onTranslate: () => _pickNatural(
                         Suggestion(
                           text: _query,

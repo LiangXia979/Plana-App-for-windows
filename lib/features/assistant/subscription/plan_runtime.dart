@@ -2,6 +2,7 @@ import '../../../core/platform/diagnostic_operation.dart';
 import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
+import '../../../core/net/gen_abort.dart';
 import 'package:http/http.dart' as http;
 import '../agent_trace.dart';
 import '../assistant_settings.dart' show ThinkLevel;
@@ -84,14 +85,21 @@ class PlanRuntime implements AgentRuntime {
   String get route => AgentTrace.routePlan;
 
   @override
-  Stream<AgentEvent> run(AgentTurnRequest request, {AgentTrace? trace}) async* {
+  Stream<AgentEvent> run(
+    AgentTurnRequest request, {
+    AgentTrace? trace,
+    GenAbort? abort,
+  }) async* {
+    if (abort?.aborted == true) return;
     final client = http.Client();
+    abort?.whenAbort(client.close);
     endpoint.store.track(endpoint.id, client);
     try {
       final access = await endpoint.store.access(
         endpoint.id,
         model: endpoint.model,
       );
+      if (abort?.aborted == true) return;
       yield* respond(request, client, access, trace: trace);
     } finally {
       endpoint.store.untrack(endpoint.id, client);

@@ -1,3 +1,4 @@
+import '../assistant/widgets/desktop_settings_dropdown.dart';
 import '../../core/ui/settings_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -106,6 +107,8 @@ class GenSettingsPage extends ConsumerWidget {
           const SizedBox(height: 16),
           SettingsLabel(context.l10n.galleryDefaultSave),
           const _SaveDefaultsCard(),
+          const SizedBox(height: 16),
+          const SettingsCard(children: [_TrashRetention()]),
         ],
       ),
     );
@@ -544,6 +547,71 @@ class _ValueRow extends StatelessWidget {
             Icon(Icons.edit_outlined, size: 15, color: scheme.outline),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TrashRetention extends ConsumerWidget {
+  const _TrashRetention();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final days = ref.watch(
+      uiPrefsProvider.select((p) => p.galleryTrashKeepDays),
+    );
+    final picker = DesktopSettingsDropdown<int>(
+      id: 'gallery-trash-retention',
+      preferAbove: true,
+      label: l.trashRetention,
+      value: days,
+      options: const [1, 3, 7, 14, 30, 60, 90, 180, 365, 0],
+      labelOf: (n) => n == 0 ? l.neverAutoClean : l.daysN(n),
+      onChanged: (n) => ref
+          .read(uiPrefsProvider.notifier)
+          .patch((p) => p.copyWith(galleryTrashKeepDays: n)),
+    );
+    final text = Row(
+      children: [
+        const Icon(Icons.delete_outline_rounded, size: 22),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.trashRetention,
+                style: SettingsRowTextTheme.titleStyle(context),
+              ),
+              Text(
+                l.trashRetentionHint,
+                style: SettingsRowTextTheme.subtitleStyle(context),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final button = SizedBox(width: 176, child: picker);
+          if (constraints.maxWidth < 380) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [text, const SizedBox(height: 8), button],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: text),
+              const SizedBox(width: 12),
+              button,
+            ],
+          );
+        },
       ),
     );
   }

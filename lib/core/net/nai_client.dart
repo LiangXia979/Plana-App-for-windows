@@ -11,12 +11,15 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:msgpack_dart/msgpack_dart.dart' as msgpack;
 
+import '../util/friendly_error.dart';
+import '../util/log.dart';
 import '../util/webp_to_png.dart' show isWebp;
 import 'backend_config.dart' show kDefaultBackendBase;
 import 'gen_abort.dart';
@@ -36,8 +39,35 @@ final HttpClient _longIdleHttp = HttpClient()
 final HttpClient _shortIdleHttp = HttpClient()
   ..connectionTimeout = const Duration(seconds: 30)
   ..idleTimeout = const Duration(seconds: 4);
-final _longIdleIo = IOClient(_longIdleHttp);
-final _shortIdleIo = IOClient(_shortIdleHttp);
+final _longIdleIo = _NoRedirectNaiClient(IOClient(_longIdleHttp));
+final _shortIdleIo = _NoRedirectNaiClient(IOClient(_shortIdleHttp));
+
+class _NoRedirectNaiClient extends http.BaseClient {
+  _NoRedirectNaiClient(this._inner);
+
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    request.followRedirects = false;
+    return _inner.send(request);
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
+/// NAI 域共用的连接池客户端(供登录续期等辅助请求复用 TCP/TLS 连接)。
+http.Client naiHttpClient({required bool longIdle}) =>
+    longIdle ? _longIdleIo : _shortIdleIo;
+
+/// 直连请求体编码结果:附带本次复用的缓存键与新上传的缓存键。
+typedef EncodedNaiBody = ({
+  String contentType,
+  Uint8List bytes,
+  Set<String> usedCacheKeys,
+  Set<String> uploadedCacheKeys,
+});
 
 /// 请求体编码。带图且对面收分片时照官网:JSON 里图片字段的值换成分片名,字节单独
 /// 成片,request 分片放最后,省掉 base64 的三分之一。图片字段必须全部外提 ——
@@ -47,13 +77,39 @@ final _shortIdleIo = IOClient(_shortIdleHttp);
   Map<String, dynamic> body, {
   required bool multipart,
 }) {
-  ({String contentType, Uint8List bytes}) asJson() =>
-      (contentType: 'application/json', bytes: utf8.encode(jsonEncode(body)));
+  final r = encodeNaiBodyWithCache(body, multipart: multipart);
+  return (contentType: r.contentType, bytes: r.bytes);
+}
+
+/// 同 [encodeNaiBody],传入 [cacheSecret] 时启用官网图片缓存键协议:
+/// 单图带 `<field>_cache_secret_key`,列表换为 `*_cached`,命中 [knownCacheKeys]
+/// 时省略分片字节,仅发缓存键。
+@visibleForTesting
+EncodedNaiBody encodeNaiBodyWithCache(
+  Map<String, dynamic> body, {
+  required bool multipart,
+  Uint8List? cacheSecret,
+  Set<String> knownCacheKeys = const {},
+}) {
+  EncodedNaiBody asJson() => (
+    contentType: 'application/json',
+    bytes: utf8.encode(jsonEncode(body)),
+    usedCacheKeys: const {},
+    uploadedCacheKeys: const {},
+  );
   final p = body['parameters'];
   if (!multipart || p is! Map) return asJson();
   final params = Map<String, dynamic>.from(p);
   final parts = <String, Uint8List>{};
   final seen = <String, String>{};
+  final usedCacheKeys = <String>{};
+  final uploadedCacheKeys = <String>{};
+  final keyMemo = <String, String>{};
+  final hmac = cacheSecret != null ? Hmac(sha256, cacheSecret) : null;
+
+  String keyOf(String b64) =>
+      keyMemo[b64] ??= hmac!.convert(utf8.encode(b64)).toString();
+
   try {
     String put(String b64, String name) {
       final hit = seen[b64];
@@ -63,28 +119,82 @@ final _shortIdleIo = IOClient(_shortIdleHttp);
       return name;
     }
 
-    for (final k in const ['image', 'mask']) {
-      final v = params[k];
-      if (v is String && v.isNotEmpty) params[k] = put(v, k);
-    }
-    for (final k in const [
-      'reference_image_multiple',
-      'director_reference_images',
-    ]) {
-      final v = params[k];
-      if (v is List && v.isNotEmpty) {
-        params[k] = [
-          for (var i = 0; i < v.length; i++)
-            v[i] is String && (v[i] as String).isNotEmpty
-                ? put(v[i] as String, '${k}_$i')
-                : v[i],
-        ];
+    if (hmac == null) {
+      for (final k in const ['image', 'mask']) {
+        final v = params[k];
+        if (v is String && v.isNotEmpty) params[k] = put(v, k);
+      }
+      for (final k in const [
+        'reference_image_multiple',
+        'director_reference_images',
+      ]) {
+        final v = params[k];
+        if (v is List && v.isNotEmpty) {
+          params[k] = [
+            for (var i = 0; i < v.length; i++)
+              v[i] is String && (v[i] as String).isNotEmpty
+                  ? put(v[i] as String, '${k}_$i')
+                  : v[i],
+          ];
+        }
+      }
+    } else {
+      for (final k in const ['image', 'mask', 'reference_image']) {
+        final v = params[k];
+        if (v is String && v.isNotEmpty) {
+          final key = keyOf(v);
+          params['${k}_cache_secret_key'] = key;
+          if (knownCacheKeys.contains(key)) {
+            params.remove(k);
+            usedCacheKeys.add(key);
+          } else {
+            params[k] = put(v, k);
+            uploadedCacheKeys.add(key);
+          }
+        }
+      }
+      for (final (oldKey, newKey, prefix) in const [
+        (
+          'reference_image_multiple',
+          'reference_image_multiple_cached',
+          'ref_multiple',
+        ),
+        (
+          'director_reference_images',
+          'director_reference_images_cached',
+          'director_ref',
+        ),
+      ]) {
+        final v = params[oldKey];
+        if (v is List && v.isNotEmpty) {
+          final items = <Object?>[];
+          for (var i = 0; i < v.length; i++) {
+            final x = v[i];
+            if (x is String && x.isNotEmpty) {
+              final key = keyOf(x);
+              if (knownCacheKeys.contains(key)) {
+                usedCacheKeys.add(key);
+                items.add({'cache_secret_key': key});
+              } else {
+                uploadedCacheKeys.add(key);
+                items.add({
+                  'cache_secret_key': key,
+                  'data': put(x, '${prefix}_$i'),
+                });
+              }
+            } else {
+              items.add(x);
+            }
+          }
+          params.remove(oldKey);
+          params[newKey] = items;
+        }
       }
     }
   } on FormatException {
     return asJson();
   }
-  if (parts.isEmpty) return asJson();
+  if (parts.isEmpty && usedCacheKeys.isEmpty) return asJson();
   final boundary =
       '----PlanaFormBoundary${Random().nextInt(1 << 32).toRadixString(16)}'
       '${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
@@ -111,6 +221,8 @@ final _shortIdleIo = IOClient(_shortIdleHttp);
   return (
     contentType: 'multipart/form-data; boundary=$boundary',
     bytes: out.takeBytes(),
+    usedCacheKeys: usedCacheKeys,
+    uploadedCacheKeys: uploadedCacheKeys,
   );
 }
 
@@ -299,9 +411,13 @@ const kNaiV5UpscaleModel = 'nai-diffusion-5-curated';
 class NaiClient {
   /// [base] 为空 = 官方 [kNaiOfficialBase],此时开了 [proxy] 改经 [kNaiProxyBase];
   /// 非空则整条直连线改打它,[proxy] 不起作用。
-  NaiClient({String base = '', bool proxy = false})
-    : _host = naiBaseOf(normalizeNaiBase(base), proxy: proxy),
-      _chat = naiEndpointIsChat(base);
+  NaiClient({
+    String base = '',
+    bool proxy = false,
+    @visibleForTesting this.multipartOverride,
+    @visibleForTesting this.imageCacheOverride,
+  }) : _host = naiBaseOf(normalizeNaiBase(base), proxy: proxy),
+       _chat = naiEndpointIsChat(base);
 
   /// `/ai/*` 与 `/user/subscription` 的基址(已带协议、无尾斜杠);
   /// OpenAI 兼容接口则是整条 chat 地址。
@@ -310,6 +426,24 @@ class NaiClient {
   /// OpenAI 兼容接口(见 `nai_chat_compat.dart`):只出图,没有点数查询、
   /// Vibe 编码和超分。
   final bool _chat;
+
+  @visibleForTesting
+  final bool? multipartOverride;
+  @visibleForTesting
+  final bool? imageCacheOverride;
+
+  /// 进程级随机 HMAC 密钥,用于生成官网图片缓存键 `cache_secret_key`。
+  static final Uint8List _cacheSecret = Uint8List.fromList(
+    List.generate(32, (_) => Random.secure().nextInt(256)),
+  );
+
+  /// 按 `hostGroup|tokenSha256` 记已上传且收到 200 的官网图片缓存键。
+  static const _imageCacheMax = 256;
+  static const _imageCacheTtl = Duration(minutes: 90);
+  static final _imageCache = <String, Map<String, DateTime>>{};
+
+  @visibleForTesting
+  static void clearImageCacheForTest() => _imageCache.clear();
 
   /// 有没有逐步预览。OpenAI 兼容接口只回终图。
   bool get streams => !_chat;
@@ -329,7 +463,7 @@ class NaiClient {
   /// 报错文案里的主机名(自定义地址时不能再张口就说「novelai.net 被拦了」)。
   String get _hostName => Uri.tryParse(_host)?.host ?? _host;
 
-  /// 官方、Plana 代理、Plana 后端(对外 API)的保活时长都已知够长。
+  /// 官方、Plana 代理、Plana 后端(对外 API)均支持长保活、官网分片与图片缓存键。
   bool get _longIdle =>
       _host == kNaiOfficialBase ||
       _host == kNaiProxyBase ||
@@ -350,14 +484,78 @@ class NaiClient {
     'user-agent': _ua,
   };
 
-  /// 官方与 Plana 代理收二进制分片(官网 2026-08 起默认这么发,代理原样透传);
-  /// 第三方站点不一定认,照旧发 JSON。
-  bool get _multipart => _host == kNaiOfficialBase || _host == kNaiProxyBase;
+  /// 官方、Plana 代理与 Plana 对外 API 收二进制分片与官网缓存键;第三方站点照旧发 JSON。
+  bool get _multipart => multipartOverride ?? _longIdle;
+  bool get _useImageCache => imageCacheOverride ?? _longIdle;
 
-  /// 请求体在后台 isolate 里编码(几 MB 的 base64 图解码、拼分片都不占主线程)。
-  Future<({String contentType, Uint8List bytes})> _encodeBody(
-    Map<String, dynamic> body,
-  ) => _encodeNaiBodyInIsolate(body, _multipart);
+  String _cacheScope(String token) {
+    final hostGroup = (_host == kNaiOfficialBase || _host == kNaiProxyBase)
+        ? 'nai-official'
+        : _host;
+    final tokenId = sha256.convert(utf8.encode(token)).toString();
+    return '$hostGroup|$tokenId';
+  }
+
+  Set<String> _knownCacheKeys(String scope) {
+    final map = _imageCache[scope];
+    if (map == null || map.isEmpty) return const {};
+    final cutoff = DateTime.now().subtract(_imageCacheTtl);
+    map.removeWhere((_, ts) => ts.isBefore(cutoff));
+    return Set<String>.of(map.keys);
+  }
+
+  void _recordCacheKeys(String scope, Iterable<String> keys) {
+    if (keys.isEmpty) return;
+    final now = DateTime.now();
+    final map = _imageCache.putIfAbsent(scope, () => <String, DateTime>{});
+    for (final k in keys) {
+      map.remove(k);
+      map[k] = now;
+    }
+    while (map.length > _imageCacheMax) {
+      map.remove(map.keys.first);
+    }
+  }
+
+  void _forgetCacheKeys(String scope, Iterable<String> keys) {
+    final map = _imageCache[scope];
+    if (map == null) return;
+    for (final k in keys) {
+      map.remove(k);
+    }
+  }
+
+  /// 解析官网 400 `INVALID_CACHE_KEYS` 响应中的失效键列表;非此错误返回 null。
+  static List<String>? _parseInvalidCacheKeys(int statusCode, String text) {
+    if (statusCode != 400) return null;
+    try {
+      final j = jsonDecode(text);
+      if (j is! Map || j['message'] != 'INVALID_CACHE_KEYS') return null;
+      final details = j['details'];
+      final raw = details is Map ? details['invalidKeys'] : null;
+      return [
+        if (raw is List)
+          for (final k in raw)
+            if (k is String && k.isNotEmpty) k,
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 请求体在后台 isolate 里编码(几 MB 的 base64 图解码、拼分片与算缓存键都不占主线程)。
+  Future<EncodedNaiBody> _encodeBody(
+    Map<String, dynamic> body, {
+    required String token,
+  }) {
+    final cacheOn = _multipart && _useImageCache;
+    return _encodeNaiBodyInIsolate(
+      body,
+      multipart: _multipart,
+      cacheSecret: cacheOn ? _cacheSecret : null,
+      knownCacheKeys: cacheOn ? _knownCacheKeys(_cacheScope(token)) : const {},
+    );
+  }
 
   /// 流式端点头:NAI 前端每请求都带 x-correlation-id(6 hex)+ x-initiated-at。
   Map<String, String> _streamHeaders(String token) => {
@@ -410,32 +608,62 @@ class NaiClient {
     var finished = false;
     abort?.whenAbort(() {
       req?.abort();
-      if (!finished) unawaited(chunks?.cancel());
+      if (!finished) {
+        final c = chunks;
+        if (c != null) unawaited(c.cancel().catchError((_) {}));
+      }
     });
 
     var received = 0; // 诊断:累计字节
     var parseFails = 0; // 诊断:解析失败帧数
+    var consecutiveParseFails = 0;
     String? firstParseErr;
     var yielded = 0;
 
     try {
-      final payload = await _encodeBody(body);
-      GenerationTrace.current?.naiRequest(body, 'nai-stream');
-      final r = req = await (_longIdle ? _longIdleHttp : _shortIdleHttp)
-          .postUrl(uri);
-      if (abort?.aborted ?? false) throw NaiException(l10nNow.genCancelled);
-      _streamHeaders(token).forEach(r.headers.set);
-      r.headers.set('Content-Type', payload.contentType);
-      r.contentLength = payload.bytes.length;
-      r.add(payload.bytes);
+      final cacheScope = _cacheScope(token);
+      late HttpClientResponse resp;
+      for (var attempt = 0; ; attempt++) {
+        final payload = await _encodeBody(body, token: token);
+        GenerationTrace.current?.naiRequest(body, 'nai-stream');
+        final r = req = await (_longIdle ? _longIdleHttp : _shortIdleHttp)
+            .postUrl(uri);
+        r.followRedirects = false;
+        if (abort?.aborted ?? false) throw NaiException(l10nNow.genCancelled);
+        _streamHeaders(token).forEach(r.headers.set);
+        r.headers.set('Content-Type', payload.contentType);
+        r.contentLength = payload.bytes.length;
+        r.add(payload.bytes);
 
-      final resp = await r.close().timeout(const Duration(seconds: 60));
-      GenerationTrace.current?.response(resp.statusCode);
-      if (resp.statusCode != 200) {
+        resp = await r.close().timeout(const Duration(seconds: 60));
+        GenerationTrace.current?.response(resp.statusCode);
+        if (resp.statusCode == 200) {
+          if (_multipart && _useImageCache) {
+            _recordCacheKeys(cacheScope, [
+              ...payload.uploadedCacheKeys,
+              ...payload.usedCacheKeys,
+            ]);
+          }
+          break;
+        }
         final text = await resp
             .transform(utf8.decoder)
             .join()
             .timeout(const Duration(seconds: 10), onTimeout: () => '');
+        final invalid = _parseInvalidCacheKeys(resp.statusCode, text);
+        if (_multipart &&
+            _useImageCache &&
+            attempt == 0 &&
+            payload.usedCacheKeys.isNotEmpty &&
+            invalid != null) {
+          _forgetCacheKeys(
+            cacheScope,
+            invalid.isNotEmpty ? invalid : payload.usedCacheKeys,
+          );
+          req = null;
+          logi('[nai] 图片缓存键失效,补发原图重试');
+          continue;
+        }
         throw NaiException(
           _errorTextRaw(text, resp.statusCode),
           status: resp.statusCode,
@@ -452,6 +680,9 @@ class NaiClient {
       while (await it.moveNext()) {
         final chunk = it.current;
         received += chunk.length;
+        if (received > _kMaxStreamBytes) {
+          throw NaiException(l10nNow.streamBadFrame('$received'));
+        }
         if (size + chunk.length > buf.length) {
           final grown = Uint8List(max(buf.length * 2, size + chunk.length));
           grown.setRange(0, size, buf);
@@ -473,14 +704,33 @@ class NaiClient {
           final msgBytes = buf.sublist(off + 4, off + 4 + len);
           off += 4 + len;
 
+          if (!isValidMsgpackFrame(msgBytes)) {
+            parseFails++;
+            consecutiveParseFails++;
+            firstParseErr ??= 'invalid msgpack frame';
+            if (consecutiveParseFails >= _kMaxConsecutiveParseFails) {
+              throw NaiException(
+                l10nNow.noImageFrameParse(received, parseFails, firstParseErr),
+              );
+            }
+            continue;
+          }
+
           dynamic msg;
           try {
             msg = msgpack.deserialize(msgBytes);
           } catch (e) {
             parseFails++;
+            consecutiveParseFails++;
             firstParseErr ??= '$e';
+            if (consecutiveParseFails >= _kMaxConsecutiveParseFails) {
+              throw NaiException(
+                l10nNow.noImageFrameParse(received, parseFails, firstParseErr),
+              );
+            }
             continue; // 与后端一致:坏帧跳过,不断流
           }
+          consecutiveParseFails = 0;
           if (msg is! Map) continue;
 
           final type = msg['event_type'];
@@ -502,7 +752,7 @@ class NaiClient {
             if (isFinal) {
               // 下游拿到成图就停止收流:剩下的响应交给后台读完,连接才能回池
               finished = true;
-              unawaited(_drain(it));
+              unawaited(_drain(it).catchError((_) {}));
             }
             yield (
               step: stepIx is int ? stepIx + 1 : null,
@@ -556,10 +806,14 @@ class NaiClient {
       // 没正常读完(出错、超时、取消、下游不再收)就拆掉这条连接,别放回池里
       if (!finished) {
         req?.abort();
-        unawaited(chunks?.cancel());
+        final c = chunks;
+        if (c != null) unawaited(c.cancel().catchError((_) {}));
       }
     }
   }
+
+  static const _kMaxStreamBytes = 128 << 20;
+  static const _kMaxConsecutiveParseFails = 64;
 
   /// 读完成图帧之后的剩余响应;15 秒内读不完就断开,不放回池。
   static Future<void> _drain(StreamIterator<List<int>> chunks) async {
@@ -571,7 +825,9 @@ class NaiClient {
         if (!await chunks.moveNext().timeout(left)) return;
       }
     } catch (_) {
-      await chunks.cancel();
+      try {
+        await chunks.cancel();
+      } catch (_) {}
     }
   }
 
@@ -595,32 +851,52 @@ class NaiClient {
     }
 
     abort?.whenAbort(stopNow);
-    final payload = await _encodeBody(body);
-    final req = http.AbortableRequest('POST', uri, abortTrigger: stop.future)
-      ..headers.addAll(_genHeaders(token))
-      ..headers['Content-Type'] = payload.contentType
-      ..bodyBytes = payload.bytes;
-    final http.Response resp;
-    try {
+    final cacheScope = _cacheScope(token);
+    for (var attempt = 0; ; attempt++) {
+      if (stop.isCompleted) throw NaiException(l10nNow.genCancelled);
+      final payload = await _encodeBody(body, token: token);
       GenerationTrace.current?.naiRequest(body, 'nai-single');
-      resp = await (_longIdle ? _longIdleIo : _shortIdleIo)
-          .send(req)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 120));
-    } catch (e) {
-      stopNow();
-      GenerationTrace.current?.mark('network-error', {
-        'reason': e is TimeoutException ? 'timeout' : 'connection',
-      });
-      throw NaiException(l10nNow.networkError('$e'));
-    }
+      final req = http.AbortableRequest('POST', uri, abortTrigger: stop.future)
+        ..followRedirects = false
+        ..headers.addAll(_genHeaders(token))
+        ..headers['Content-Type'] = payload.contentType
+        ..bodyBytes = payload.bytes;
+      final http.Response resp;
+      try {
+        resp = await (_longIdle ? _longIdleIo : _shortIdleIo)
+            .send(req)
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 120));
+      } catch (e) {
+        stopNow();
+        throw NaiException(l10nNow.networkError('$e'));
+      }
 
-    GenerationTrace.current?.response(resp.statusCode);
-    if (resp.statusCode != 200) {
+      GenerationTrace.current?.response(resp.statusCode);
+      if (resp.statusCode == 200) {
+        if (_multipart && _useImageCache) {
+          _recordCacheKeys(cacheScope, [
+            ...payload.uploadedCacheKeys,
+            ...payload.usedCacheKeys,
+          ]);
+        }
+        return _pngFromMaybeZip(resp.bodyBytes);
+      }
+      final invalid = _parseInvalidCacheKeys(resp.statusCode, resp.body);
+      if (_multipart &&
+          _useImageCache &&
+          attempt == 0 &&
+          payload.usedCacheKeys.isNotEmpty &&
+          invalid != null) {
+        _forgetCacheKeys(
+          cacheScope,
+          invalid.isNotEmpty ? invalid : payload.usedCacheKeys,
+        );
+        logi('[nai] 图片缓存键失效,补发原图重试');
+        continue;
+      }
       throw NaiException(_errorText(resp), status: resp.statusCode);
     }
-
-    return _pngFromMaybeZip(resp.bodyBytes);
   }
 
   /// OpenAI 兼容接口出图:官方请求体转成 chat 请求,从回复里取图。
@@ -653,17 +929,18 @@ class NaiClient {
         client.close();
       } catch (_) {}
     });
+    final req = http.Request('POST', Uri.parse(_host))
+      ..followRedirects = false
+      ..headers.addAll({
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      })
+      ..body = payload;
     final http.Response resp;
     try {
       resp = await client
-          .post(
-            Uri.parse(_host),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Content-Type': 'application/json',
-            },
-            body: payload,
-          )
+          .send(req)
+          .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 120));
     } catch (e) {
       trace?.mark('network-error', {
@@ -673,20 +950,27 @@ class NaiClient {
     } finally {
       client.close();
     }
-    final text = utf8.decode(resp.bodyBytes, allowMalformed: true);
     trace?.response(resp.statusCode);
     if (resp.statusCode != 200) {
+      final text = utf8.decode(resp.bodyBytes, allowMalformed: true);
       throw NaiException(
         _errorTextRaw(text, resp.statusCode),
         status: resp.statusCode,
       );
     }
-    return naiChatImage(text);
+    final rawTransfer = TransferableTypedData.fromList([resp.bodyBytes]);
+    final parsed = await _parseChatBytes(rawTransfer);
+    if (parsed.image != null) return parsed.image!.materialize().asUint8List();
+    if (parsed.errKind == 'not_json') {
+      throw NaiException(l10nNow.notJsonResponse);
+    }
+    if (parsed.errText != null) throw NaiException(parsed.errText!);
+    throw NaiException(l10nNow.noImageData);
   }
 
   /// 从响应字节取成图:直接是 PNG / WebP(请求里 image_format 填了 webp)就用,
-  /// 否则当 zip 解出第一张。
-  Uint8List _pngFromMaybeZip(Uint8List bytes) {
+  /// 否则在后台 isolate 解压 zip 取第一张。
+  Future<Uint8List> _pngFromMaybeZip(Uint8List bytes) async {
     if ((bytes.length > 8 &&
             bytes[0] == 0x89 &&
             bytes[1] == 0x50 &&
@@ -695,17 +979,27 @@ class NaiClient {
         isWebp(bytes)) {
       return bytes;
     }
-    try {
-      final zip = ZipDecoder().decodeBytes(bytes);
-      for (final f in zip.files) {
-        final name = f.name.toLowerCase();
-        if (f.isFile && (name.endsWith('.png') || name.endsWith('.webp'))) {
-          return Uint8List.fromList(f.content as List<int>);
+    final transfer = TransferableTypedData.fromList([bytes]);
+    final res = await Isolate.run<({TransferableTypedData? data, String? err})>(
+      () {
+        final src = transfer.materialize().asUint8List();
+        try {
+          final zip = ZipDecoder().decodeBytes(src);
+          for (final f in zip.files) {
+            final name = f.name.toLowerCase();
+            if (f.isFile && (name.endsWith('.png') || name.endsWith('.webp'))) {
+              final out = f.content;
+              return (data: TransferableTypedData.fromList([out]), err: null);
+            }
+          }
+          return (data: null, err: null);
+        } catch (e) {
+          return (data: null, err: '$e');
         }
-      }
-    } catch (e) {
-      throw NaiException(l10nNow.unzipFailed('$e'));
-    }
+      },
+    );
+    if (res.data != null) return res.data!.materialize().asUint8List();
+    if (res.err != null) throw NaiException(l10nNow.unzipFailed(res.err!));
     throw NaiException(l10nNow.noImageInResult);
   }
 
@@ -746,36 +1040,41 @@ class NaiClient {
 
   /// V5 扩散超分:POST image.novelai.net/ai/upscale。
   ///
-  /// ⚠ 和上面那个 [upscale] 是**两个并存的服务**,不是新旧版本关系
-  /// (2026-08-24 实测两个端点都活着,各认各的 schema):
-  ///  - `api` 子域  `{image,width,height,scale∈{2,4}}` 传统超分,输入尺寸有白名单
-  ///  - `image` 子域 `{image,model,declared_blur_sigma}` 扩散超分,固定 ×2、无白名单
-  ///
-  /// [model] 实测只有 nai-diffusion-5-full / -curated 支持 standalone upscaling,
-  /// 其余模型服务端直接报 "doesn't support standalone upscaling"。
-  /// [declaredBlurSigma] = 源图有多糊(官方默认 0),服务端据此调整去模糊力度。
+  /// [model] 仅 nai-diffusion-5-full / -curated 支持 standalone upscaling。
+  /// [declaredBlurSigma] = 源图模糊度(官方默认 0)。
   Future<Uint8List> upscaleV5({
     required String token,
     required String imageBase64,
     String model = kNaiV5UpscaleModel,
     double declaredBlurSigma = 0,
+    GenAbort? abort,
   }) async {
     if (_chat) throw NaiException('这个接口不支持超分');
     final uri = Uri.parse('$_host/ai/upscale');
+    final stop = Completer<void>();
+    void stopNow() {
+      if (!stop.isCompleted) stop.complete();
+    }
+
+    abort?.whenAbort(stopNow);
+    if (stop.isCompleted) throw NaiException(l10nNow.genCancelled);
+    final req = http.AbortableRequest('POST', uri, abortTrigger: stop.future)
+      ..followRedirects = false
+      ..headers.addAll({..._genHeaders(token), 'accept': 'application/zip'})
+      ..body = jsonEncode({
+        'image': imageBase64,
+        'model': model,
+        'declared_blur_sigma': declaredBlurSigma,
+      });
     final http.Response resp;
     try {
-      resp = await http
-          .post(
-            uri,
-            headers: {..._genHeaders(token), 'accept': 'application/zip'},
-            body: jsonEncode({
-              'image': imageBase64,
-              'model': model,
-              'declared_blur_sigma': declaredBlurSigma,
-            }),
-          )
+      resp = await (_longIdle ? _longIdleIo : _shortIdleIo)
+          .send(req)
+          .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 300));
     } catch (e) {
+      stopNow();
+      if (abort?.aborted ?? false) throw NaiException(l10nNow.genCancelled);
       throw NaiException(l10nNow.networkError('$e'));
     }
     if (resp.statusCode != 200) {
@@ -796,7 +1095,7 @@ class NaiClient {
     )..phase = DiagnosticPhase.request;
     final http.Response resp;
     try {
-      resp = await http
+      resp = await (_longIdle ? _longIdleIo : _shortIdleIo)
           .get(uri, headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 20));
     } catch (e) {
@@ -831,6 +1130,21 @@ class NaiClient {
     }
   }
 
+  Future<http.Response> _postOnce(
+    Uri uri, {
+    required Map<String, String> headers,
+    required String body,
+  }) async {
+    final client = _NoRedirectNaiClient(http.Client());
+    try {
+      return await client
+          .post(uri, headers: headers, body: body)
+          .timeout(const Duration(seconds: 120));
+    } finally {
+      client.close();
+    }
+  }
+
   /// Vibe 编码:POST /ai/encode-vibe(每次固定耗 2 Anlas)。
   /// 请求体 `{image: 原始 base64(无 data: 前缀), information_extracted, model}`;
   /// 直连响应是二进制向量 → base64 化(与 web token 模式 `btoa(binary)` 一致)。
@@ -844,25 +1158,23 @@ class NaiClient {
     final uri = Uri.parse('$_host/ai/encode-vibe');
     final http.Response resp;
     try {
-      resp = await http
-          .post(
-            uri,
-            headers: {
-              'accept': '*/*',
-              'Authorization': 'Bearer $token',
-              'Content-Type': 'application/json',
-              'origin': 'https://novelai.net',
-              'referer': 'https://novelai.net/',
-            },
-            body: jsonEncode({
-              'image': imageBase64,
-              'information_extracted': canonicalNumber(infoExtracted),
-              'model': model,
-            }),
-          )
-          .timeout(const Duration(seconds: 120));
+      resp = await _postOnce(
+        uri,
+        headers: {
+          'accept': '*/*',
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+          'origin': 'https://novelai.net',
+          'referer': 'https://novelai.net/',
+        },
+        body: jsonEncode({
+          'image': imageBase64,
+          'information_extracted': canonicalNumber(infoExtracted),
+          'model': model,
+        }),
+      );
     } catch (e) {
-      throw NaiException(l10nNow.vibeEncodeFailed('$e'));
+      throw NaiException(l10nNow.vibeEncodeFailed(friendlyError(e)));
     }
     if (resp.statusCode != 200) {
       throw NaiException(_errorText(resp), status: resp.statusCode);
@@ -877,13 +1189,11 @@ class NaiClient {
     required Map<String, Object?> parameters,
   }) async {
     if (_chat) throw NaiException('OpenAI 格式接口不支持导演工具');
-    final response = await http
-        .post(
-          Uri.parse('$_host/ai/augment-image'),
-          headers: {..._genHeaders(token), 'accept': 'application/zip'},
-          body: jsonEncode(parameters),
-        )
-        .timeout(const Duration(seconds: 120));
+    final response = await _postOnce(
+      Uri.parse('$_host/ai/augment-image'),
+      headers: {..._genHeaders(token), 'accept': 'application/zip'},
+      body: jsonEncode(parameters),
+    );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Do not echo arbitrary response bodies, which can contain request data.
       throw NaiException(switch (response.statusCode) {
@@ -916,7 +1226,190 @@ class NaiClient {
   }
 }
 
-Future<({String contentType, Uint8List bytes})> _encodeNaiBodyInIsolate(
-  Map<String, dynamic> body,
-  bool multipart,
-) => Isolate.run(() => encodeNaiBody(body, multipart: multipart));
+Future<EncodedNaiBody> _encodeNaiBodyInIsolate(
+  Map<String, dynamic> body, {
+  required bool multipart,
+  Uint8List? cacheSecret,
+  Set<String> knownCacheKeys = const {},
+}) => Isolate.run(
+  () => encodeNaiBodyWithCache(
+    body,
+    multipart: multipart,
+    cacheSecret: cacheSecret,
+    knownCacheKeys: knownCacheKeys,
+  ),
+);
+
+/// 线性预校验 msgpack 载荷边界与容器嵌套深度。
+@visibleForTesting
+bool isValidMsgpackFrame(Uint8List bytes, {int maxDepth = 16}) {
+  if (bytes.isEmpty) return false;
+  final bd = ByteData.sublistView(bytes);
+  final len = bytes.length;
+  var off = 0;
+  final stack = <int>[1];
+  var needed = 1;
+
+  bool skip(int n) {
+    if (n < 0 || n > (len - off) - needed) return false;
+    off += n;
+    return true;
+  }
+
+  while (stack.isNotEmpty) {
+    if (stack.last == 0) {
+      stack.removeLast();
+      continue;
+    }
+    if (off >= len) return false;
+    stack[stack.length - 1]--;
+    needed--;
+
+    final b = bytes[off++];
+    final rem = len - off;
+
+    if (b <= 0x7f || b >= 0xe0) {
+      continue;
+    } else if (b <= 0x8f) {
+      if (stack.length > maxDepth) return false;
+      final n = b & 0x0f;
+      if (n > 0) {
+        final items = n * 2;
+        if (items > rem - needed) return false;
+        stack.add(items);
+        needed += items;
+      }
+    } else if (b <= 0x9f) {
+      if (stack.length > maxDepth) return false;
+      final n = b & 0x0f;
+      if (n > 0) {
+        if (n > rem - needed) return false;
+        stack.add(n);
+        needed += n;
+      }
+    } else if (b <= 0xbf) {
+      if (!skip(b & 0x1f)) return false;
+    } else {
+      switch (b) {
+        case 0xc0:
+        case 0xc2:
+        case 0xc3:
+          break;
+        case 0xc1:
+          return false;
+        case 0xc4:
+        case 0xd9:
+          if (rem < 1) return false;
+          final n = bytes[off++];
+          if (!skip(n)) return false;
+        case 0xc5:
+        case 0xda:
+          if (rem < 2) return false;
+          final n = bd.getUint16(off);
+          off += 2;
+          if (!skip(n)) return false;
+        case 0xc6:
+        case 0xdb:
+          if (rem < 4) return false;
+          final n = bd.getUint32(off);
+          off += 4;
+          if (!skip(n)) return false;
+        case 0xc7:
+          if (rem < 2) return false;
+          final n = bytes[off++];
+          off++;
+          if (!skip(n)) return false;
+        case 0xc8:
+          if (rem < 3) return false;
+          final n = bd.getUint16(off);
+          off += 3;
+          if (!skip(n)) return false;
+        case 0xc9:
+          if (rem < 5) return false;
+          final n = bd.getUint32(off);
+          off += 5;
+          if (!skip(n)) return false;
+        case 0xca:
+        case 0xce:
+        case 0xd2:
+          if (!skip(4)) return false;
+        case 0xcb:
+        case 0xcf:
+        case 0xd3:
+          if (!skip(8)) return false;
+        case 0xcc:
+        case 0xd0:
+          if (!skip(1)) return false;
+        case 0xcd:
+        case 0xd1:
+          if (!skip(2)) return false;
+        case 0xd4:
+          if (!skip(2)) return false;
+        case 0xd5:
+          if (!skip(3)) return false;
+        case 0xd6:
+          if (!skip(5)) return false;
+        case 0xd7:
+          if (!skip(9)) return false;
+        case 0xd8:
+          if (!skip(17)) return false;
+        case 0xdc:
+          if (rem < 2 || stack.length > maxDepth) return false;
+          final n = bd.getUint16(off);
+          off += 2;
+          if (n > 0) {
+            if (n > (len - off) - needed) return false;
+            stack.add(n);
+            needed += n;
+          }
+        case 0xdd:
+          if (rem < 4 || stack.length > maxDepth) return false;
+          final n = bd.getUint32(off);
+          off += 4;
+          if (n > 0) {
+            if (n > (len - off) - needed) return false;
+            stack.add(n);
+            needed += n;
+          }
+        case 0xde:
+          if (rem < 2 || stack.length > maxDepth) return false;
+          final n = bd.getUint16(off);
+          off += 2;
+          if (n > 0) {
+            final items = n * 2;
+            if (items > (len - off) - needed) return false;
+            stack.add(items);
+            needed += items;
+          }
+        case 0xdf:
+          if (rem < 4 || stack.length > maxDepth) return false;
+          final n = bd.getUint32(off);
+          off += 4;
+          if (n > 0) {
+            if (n > ((len - off) - needed) ~/ 2) return false;
+            final items = n * 2;
+            stack.add(items);
+            needed += items;
+          }
+        default:
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
+// Keep the HTTP request, abort hooks and trace out of the isolate closure.
+Future<({TransferableTypedData? image, String? errKind, String? errText})>
+_parseChatBytes(TransferableTypedData rawTransfer) => Isolate.run(() {
+  final text = utf8.decode(
+    rawTransfer.materialize().asUint8List(),
+    allowMalformed: true,
+  );
+  final r = parseNaiChatImage(text);
+  return (
+    image: r.image == null ? null : TransferableTypedData.fromList([r.image!]),
+    errKind: r.errKind,
+    errText: r.errText,
+  );
+});

@@ -14,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/image_drop.dart';
 import '../../core/ui/settings_scaffold.dart';
 import '../../core/util/image_pick.dart';
+import '../assistant/widgets/desktop_settings_dropdown.dart';
 
 class NetworkSettingsPage extends ConsumerStatefulWidget {
   const NetworkSettingsPage({super.key, this.initiallyExpanded = false});
@@ -436,35 +437,28 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           child: Text(_importMessage!(context.l10n)),
                         ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<ProxySoftware>(
-                        key: ValueKey('proxy-software-${_software.name}'),
-                        initialValue: _software,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText:
+                      Text(
+                        context.l10n.desktopAppNameForTheConnectionPath,
+                        style: context.texts.labelMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: DesktopSettingsDropdown<ProxySoftware>(
+                          id: 'network-proxy-software',
+                          label:
                               context.l10n.desktopAppNameForTheConnectionPath,
-                          border: OutlineInputBorder(),
+                          value: _software,
+                          options: ProxySoftware.values,
+                          labelOf: (value) => value == ProxySoftware.auto
+                              ? context.l10n.autoDetect
+                              : proxySoftwareLabel(value, labels: context.l10n),
+                          enabled: !_saving,
+                          onChanged: (value) => setState(() {
+                            _software = value;
+                            _changed();
+                          }),
                         ),
-                        items: [
-                          DropdownMenuItem(
-                            value: ProxySoftware.auto,
-                            child: Text(context.l10n.autoDetect),
-                          ),
-                          DropdownMenuItem(
-                            value: ProxySoftware.clash,
-                            child: Text('Clash'),
-                          ),
-                          DropdownMenuItem(
-                            value: ProxySoftware.other,
-                            child: Text(context.l10n.desktopProxyApplication),
-                          ),
-                        ],
-                        onChanged: _saving
-                            ? null
-                            : (value) => setState(() {
-                                _software = value!;
-                                _changed();
-                              }),
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
