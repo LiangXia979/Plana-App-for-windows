@@ -14,6 +14,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../generate/gen_jobs.dart' show GenJob;
 import '../../generate/widgets/common.dart' show StripeThumb, hintSnack;
 import '../models.dart';
+import '../result_style.dart';
 import 'gallery_grid_sheet.dart';
 import 'result_badge_chip.dart';
 import 'result_thumb.dart';
@@ -1105,11 +1106,14 @@ class _FilmThumbState extends State<_FilmThumb> {
       );
     }
     final image = widget.desktop
-        ? GalleryImageDrag(
+        ? ResultImageMenu(
             result: result,
-            onStart: widget.onDragStart,
-            onEnd: widget.onDragEnd,
-            child: draggable.child,
+            child: GalleryImageDrag(
+              result: result,
+              onStart: widget.onDragStart,
+              onEnd: widget.onDragEnd,
+              child: draggable.child,
+            ),
           )
         : draggable;
     if (widget.deleteButton == null) return image;

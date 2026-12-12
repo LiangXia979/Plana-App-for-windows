@@ -30,6 +30,7 @@ class UiPrefs {
     this.galleryGroupBy = 'day',
     this.galleryColumns = 3,
     this.inspirationColumns = const {},
+    this.workshopNewCanvas = true,
     this.collapsedAlbumGroups = const {},
     this.galleryTrashKeepDays = kTrashKeepDays,
     this.lastPages = const {},
@@ -72,6 +73,7 @@ class UiPrefs {
   /// 与图库只记一份相反:四类卡片形状不一样(角色竖、画风横、其余方),同一个
   /// 列数在各类下的疏密差得很远。各类的上下界跟卡片形状走,由灵感页夹。
   final Map<String, int> inspirationColumns;
+  final bool workshopNewCanvas;
 
   /// Last category per picker/editor entry point, using stable category IDs.
   final Set<String> collapsedAlbumGroups;
@@ -90,6 +92,7 @@ class UiPrefs {
     String? galleryGroupBy,
     int? galleryColumns,
     Map<String, int>? inspirationColumns,
+    bool? workshopNewCanvas,
     Set<String>? collapsedAlbumGroups,
     int? galleryTrashKeepDays,
     Map<String, String>? lastPages,
@@ -109,6 +112,7 @@ class UiPrefs {
     galleryGroupBy: galleryGroupBy ?? this.galleryGroupBy,
     galleryColumns: galleryColumns ?? this.galleryColumns,
     inspirationColumns: inspirationColumns ?? this.inspirationColumns,
+    workshopNewCanvas: workshopNewCanvas ?? this.workshopNewCanvas,
     collapsedAlbumGroups: collapsedAlbumGroups ?? this.collapsedAlbumGroups,
     galleryTrashKeepDays: galleryTrashKeepDays ?? this.galleryTrashKeepDays,
     lastPages: lastPages ?? this.lastPages,
@@ -126,6 +130,7 @@ class UiPrefs {
     'galleryGroupBy': galleryGroupBy,
     'galleryColumns': galleryColumns,
     'inspirationColumns': inspirationColumns,
+    'workshopNewCanvas': workshopNewCanvas,
     'collapsedAlbumGroups': collapsedAlbumGroups.toList(),
     'galleryTrashKeepDays': galleryTrashKeepDays,
     'lastPages': lastPages,
@@ -134,6 +139,7 @@ class UiPrefs {
   /// 每一项各自兜底:某一项是垃圾值不该连累其余项(整份丢掉的话,用户会看到
   /// 「所有偏好一起被重置」,比单项回默认难查得多)。
   factory UiPrefs.fromJson(Map<String, dynamic> j) => UiPrefs(
+    workshopNewCanvas: j['workshopNewCanvas'] != false,
     statsRange: const {'today', 'week', 'month'}.contains(j['statsRange'])
         ? j['statsRange'] as String
         : 'week',

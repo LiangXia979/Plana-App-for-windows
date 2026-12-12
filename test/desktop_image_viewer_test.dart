@@ -199,6 +199,36 @@ void main() {
   }
 
   testWidgets(
+    'collapse details gives the image more space while copy and navigation stay available',
+    (tester) async {
+      await mount(tester, textScale: 1.4);
+      tester.view.physicalSize = const Size(640, 600);
+      await tester.pumpAndSettle();
+      final width = tester.getSize(imageFinder).width;
+      final toggle = key('desktop-image-toggle-details');
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(key('desktop-image-info'), findsNothing);
+      expect(tester.getSize(imageFinder).width, greaterThan(width));
+      expect(key('desktop-image-copy-image').hitTestable(), findsOneWidget);
+      final transform = tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!;
+      transform.value = Matrix4.diagonal3Values(2, 2, 1);
+      await tester.pump();
+      await tester.tap(key('desktop-image-fit'));
+      expect(transform.value, Matrix4.identity());
+      await tester.tap(key('desktop-image-next'));
+      reads[1].complete(pixels[1]);
+      await tester.tap(toggle);
+      await expectFrame(tester, 1);
+      expect(tester.getSize(imageFinder).width, width);
+      expect(key('desktop-image-import').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'held old-region preview follows the current result and leaves action height fixed',
     (tester) async {
       await mount(tester, comparison: true);

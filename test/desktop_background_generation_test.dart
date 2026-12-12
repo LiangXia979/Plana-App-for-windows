@@ -1,4 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:plana_app/core/platform/codex_bridge.dart';
+import 'package:plana_app/features/inspiration/external/oc_sources.dart';
+import 'package:plana_app/features/inspiration/tag_library.dart';
+import 'package:plana_app/features/inspiration/tag_models.dart';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,6 +22,8 @@ import 'package:plana_app/features/desktop/desktop_library_state.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
+import 'package:plana_app/features/gallery/models.dart' show ResultImage;
 import 'package:plana_app/features/gallery/widgets/film_strip.dart';
 import 'package:plana_app/features/gallery/widgets/result_canvas.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
@@ -24,9 +32,24 @@ import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/gen_jobs.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
+import 'package:plana_app/features/workshop/idea_workspace_provider.dart';
 import 'package:plana_app/main.dart';
 
 import 'support/pump_until.dart';
+
+class _MockStyles extends TagLibrary {
+  @override
+  Future<TagLibraryState> build() async => const TagLibraryState(
+    entries: [
+      TagEntry(
+        id: 'artist-test',
+        name: 'Test style',
+        category: TagCategory.artist,
+        positive: 'watercolor',
+      ),
+    ],
+  );
+}
 
 class _Auth extends AuthModeNotifier {
   @override
@@ -109,6 +132,7 @@ void main() {
     );
     c = ProviderContainer(
       overrides: [
+        tagLibraryProvider.overrideWith(_MockStyles.new),
         appStoresProvider.overrideWithValue(stores),
         desktopModeProvider.overrideWithValue(true),
         authModeProvider.overrideWith(_Auth.new),
@@ -183,6 +207,266 @@ void main() {
     disposed = true;
   }
 
+  Future<void> expectOriginal(
+    WidgetTester tester,
+    ResultImage work,
+    String album,
+  ) async {
+    await tester.runAsync(() async {
+      final original = stores.gallery.publicOriginal(work.id)!;
+      final date = DateTime.fromMillisecondsSinceEpoch(work.createdAt);
+      expect(
+        await FileSystemEntity.identical(
+          original.parent.path,
+          stores.desktopOutput.folderFor(date).path,
+        ),
+        isTrue,
+      );
+      expect(
+        original.uri.pathSegments.last,
+        matches(RegExp(r'^\d{4}-\d{2}-\d{2}_\d{4}\.png$')),
+      );
+      expect(
+        await original.readAsBytes(),
+        await stores.gallery.readImage(work.savedFromHistory!),
+      );
+      expect(
+        stores.gallery.publicOriginal(work.savedFromHistory!)!.path,
+        original.path,
+      );
+    });
+  }
+
+  test(
+    'star cards write only to the chosen canvas and respect card style',
+    () async {
+      final native = c.read(ideaWorkspaceProvider).native!;
+      c
+          .read(generateProvider.notifier)
+          .applyCanvas(
+            const CanvasPrompts(
+              prompt: 'old subject',
+              sections: [
+                PromptSection(
+                  id: 'ink',
+                  name: '墨线',
+                  artist: true,
+                  positive: 'ink',
+                ),
+                PromptSection.main(),
+              ],
+            ),
+          );
+      final origin = c.read(canvasWorkspaceProvider).activeId;
+      final prepare = {
+        'op': 'prepare',
+        'mode': 'draw',
+        'canvasId': origin,
+        'newCanvas': true,
+        'prompt': 'moonlight',
+        'characters': [],
+      };
+      final first = await native(prepare);
+      expect(first['style'], '墨线');
+      final created = c.read(canvasWorkspaceProvider).activeId;
+      expect(created, isNot(origin));
+      await expectLater(
+        native({...prepare, 'newCanvas': false}),
+        throwsStateError,
+      );
+      expect(client.requests, isEmpty);
+      Future<void> submit(String id) async {
+        final draw = native({'op': 'draw', 'id': id});
+        final count = client.requests.length;
+        for (var i = 0; i < 200 && client.requests.length == count; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(client.requests, hasLength(count + 1));
+        client.requests.last.add((step: 28, isFinal: true, bytes: bytes));
+        unawaited(client.requests.last.close());
+        expect((await draw)['status'], 'done');
+      }
+
+      await submit(first['id']);
+      expect(c.read(generateProvider).prompt, 'moonlight');
+      final second = await native({
+        ...prepare,
+        'newCanvas': false,
+        'canvasId': created,
+        'styleId': 'artist-test',
+        'prompt': 'clouds',
+      });
+      await submit(second['id']);
+      final canvases = c.read(canvasWorkspaceProvider);
+      expect(canvases.canvases, hasLength(2));
+      expect(canvases.find(origin)!.prompts.prompt, 'old subject');
+      expect(canvases.find(origin)!.prompts.sections.first.positive, 'ink');
+      expect(canvases.activeId, created);
+      expect(canvases.active.prompts.prompt, 'clouds');
+      expect(canvases.active.prompts.sections.first.positive, 'watercolor');
+      await stores.flushForExit();
+    },
+  );
+
+  test(
+    'Codex draws once, stages OC portrait and applies only the chosen result',
+    () async {
+      final root = Directory(
+        '${stores.prefs.supportDirectory.path}/codex-local',
+      );
+      final api = c.read(Provider((ref) => PlanaCommands(ref, root)));
+      final lib = await c.read(ocRepositoryProvider).openManager();
+      lib.characters.add({
+        'id': 'c',
+        'name': 'Test',
+        'owner': '',
+        'aliases': [],
+        'forms': [
+          <String, dynamic>{
+            'id': 'f',
+            'name': 'Test',
+            'prompt': 'white hair',
+            'negativePrompt': 'cap',
+          },
+        ],
+      });
+      await c.read(ocRepositoryProvider).saveManager(lib);
+      Future<Map<String, dynamic>> run(
+        Map<String, dynamic> args,
+        int count,
+      ) async {
+        final prep = await api.call({'op': 'prepare', ...args});
+        final id = prep['id'];
+        expect(prep['characters'][0]['positive'], contains('white hair'));
+        expect(
+          RegExp('watercolor').allMatches(prep['positiveBeforePreset']).length,
+          1,
+        );
+        expect(client.requests.length, count - 1);
+        await api.call({'op': 'submit', 'id': id});
+        await api.call({'op': 'submit', 'id': id});
+        for (var i = 0; i < 200 && client.requests.length < count; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(
+          client.requests.length,
+          count,
+          reason: (await api.call({'op': 'status', 'id': id})).toString(),
+        );
+        client.requests.last.add((step: 28, isFinal: true, bytes: bytes));
+        unawaited(client.requests.last.close());
+        var status = await api.call({'op': 'status', 'id': id});
+        for (var i = 0; i < 300 && status['status'] == 'running'; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          status = await api.call({'op': 'status', 'id': id});
+        }
+        expect(
+          status['status'],
+          args['mode'] == 'draw' ? 'done' : 'preview',
+          reason: status.toString(),
+        );
+        final pixels = img.decodePng(
+          await File(status['image']).readAsBytes(),
+        )!;
+        expect([pixels.width, pixels.height], [64, 96]);
+        expect(pixels.getBytes(), img.decodePng(bytes)!.getBytes());
+        return {'id': id, ...status};
+      }
+
+      await run({
+        'mode': 'draw',
+        'styleId': 'artist-test',
+        'prompt': 'rainy street',
+        'characters': [
+          {'formId': 'f', 'positive': 'waving'},
+        ],
+      }, 1);
+      final galleryCount = c.read(galleryProvider).results.length;
+      final portrait = await run({
+        'mode': 'portrait',
+        'formId': 'f',
+        'styleId': 'artist-test',
+      }, 2);
+      expect(c.read(galleryProvider).results.length, galleryCount);
+      expect(lib.items.single.form['originalImage'], isNull);
+      final applied = await api.call({'op': 'apply', 'id': portrait['id']});
+      expect(applied['status'], 'applied');
+      expect(
+        await File(lib.items.single.form['originalImage']).readAsBytes(),
+        bytes,
+      );
+      expect(
+        (await api.call({'op': 'apply', 'id': portrait['id']}))['image'],
+        applied['image'],
+      );
+      final existing = await api.call({
+        'op': 'existing',
+        'formId': 'f',
+        'imageBase64': base64Encode(bytes),
+      });
+      await api.call({'op': 'discard', 'id': existing['id']});
+      expect(await File(existing['image']).exists(), false);
+      expect(client.requests.length, 2);
+      await stores.flushForExit();
+    },
+  );
+
+  testWidgets(
+    'stopping an OC portrait leaves the previous preview and gallery intact',
+    (tester) async {
+      await mount(tester);
+      final before = c.read(galleryProvider).results.map((r) => r.id).toList();
+      final notifier = c.read(generationProvider.notifier);
+      final job = notifier.generateThumbnail(
+        using: GenerateState.initial(),
+        onJob: notifier.cancelJob,
+        onThumbnail: (_) =>
+            fail('Cancelled portrait must not replace the image'),
+      );
+      expect(await pumpUntilComplete(tester, job), GenOutcome.cancelled);
+      expect(client.requests, isEmpty);
+      expect(c.read(galleryProvider).results.map((r) => r.id), before);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'OC portrait returns generated bytes without changing canvas, history or gallery',
+    (tester) async {
+      await mount(tester);
+      final galleryBefore = c
+          .read(galleryProvider)
+          .results
+          .map((i) => i.id)
+          .toList();
+      final historyBefore = c
+          .read(generationHistoryViewProvider)
+          .results
+          .map((i) => i.id)
+          .toList();
+      final tab = c.read(shellIndexProvider);
+      Uint8List? received;
+      final work = c
+          .read(generationProvider.notifier)
+          .generateThumbnail(
+            using: GenerateState.initial(),
+            onJob: (_) {},
+            onThumbnail: (b) => received = b,
+          );
+      await pumpUntil(tester, () => client.requests.isNotEmpty);
+      client.requests.single.add((step: 28, isFinal: true, bytes: bytes));
+      expect(await pumpUntilComplete(tester, work), GenOutcome.ok);
+      expect(received, bytes);
+      expect(c.read(galleryProvider).results.map((i) => i.id), galleryBefore);
+      expect(
+        c.read(generationHistoryViewProvider).results.map((i) => i.id),
+        historyBefore,
+      );
+      expect(c.read(shellIndexProvider), tab);
+      await finish(tester);
+    },
+  );
+
   testWidgets(
     'switching libraries while saving preserves the final preview and destination',
     (tester) async {
@@ -212,6 +496,7 @@ void main() {
       expect(await pumpUntilComplete(tester, work), GenOutcome.ok);
       final result = c.read(galleryProvider).results.first;
       expect(c.read(albumsProvider).ofImage(result.id), {target});
+      await expectOriginal(tester, result, target);
       expect(c.read(galleryBrowseAlbumProvider), browsing);
       expect(c.read(shellIndexProvider), kTabProfile);
       c.read(shellIndexProvider.notifier).select(kTabCreate);
@@ -220,6 +505,101 @@ void main() {
         tester.widget<ResultChrome>(find.byType(ResultChrome)).result.id,
         result.id,
       );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'with auto-save off, switching galleries keeps the new history preview and Save writes to the chosen gallery',
+    (tester) async {
+      final albums = c.read(albumsProvider.notifier);
+      late String start, destination;
+      await tester.runAsync(() async {
+        start = await albums.create('提交时的图库');
+        destination = await albums.create('手动保存图库');
+        await c.read(desktopAutoSaveProvider.notifier).setEnabled(false);
+      });
+      c.read(desktopLibraryProvider.notifier).choose(start);
+      await mount(tester);
+      final work = c
+          .read(generationProvider.notifier)
+          .generate(using: GenerateState.initial());
+      await pumpUntil(tester, () => client.requests.isNotEmpty);
+      await tester.tap(find.byKey(const ValueKey('desktop-library-picker')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(ValueKey('desktop-album-$destination')));
+      await tester.pump(const Duration(milliseconds: 300));
+      client.requests.single.add((step: 28, isFinal: true, bytes: bytes));
+      expect(await pumpUntilComplete(tester, work), GenOutcome.ok);
+      await settle(tester);
+      final history = c.read(generationHistoryViewProvider).results.single;
+      expect(c.read(libraryImagesProvider), hasLength(8));
+      expect(
+        tester.widget<ResultChrome>(find.byType(ResultChrome)).result.id,
+        history.id,
+      );
+      expect(
+        tester.widget<FilmStrip>(find.byType(FilmStrip)).selectedId,
+        history.id,
+      );
+      expect(stores.gallery.publicOriginal(history.id), isNull);
+      await tester.tap(find.byKey(const ValueKey('canvas-save')));
+      await pumpUntil(
+        tester,
+        () => c
+            .read(albumsProvider)
+            .ofImage(c.read(libraryImagesProvider).first.id)
+            .contains(destination),
+      );
+      final archived = c.read(libraryImagesProvider).first;
+      expect(c.read(albumsProvider).ofImage(archived.id), {destination});
+      await expectOriginal(tester, archived, destination);
+      expect(
+        tester.widget<ResultChrome>(find.byType(ResultChrome)).result.id,
+        history.id,
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'queued jobs submitted on opposite sides of a gallery switch keep their own files and the latest preview',
+    (tester) async {
+      final albums = c.read(albumsProvider.notifier);
+      final library = c.read(desktopLibraryProvider.notifier);
+      final generator = c.read(generationProvider.notifier);
+      late String firstAlbum, secondAlbum;
+      await tester.runAsync(() async {
+        firstAlbum = await albums.create('图库 A');
+        secondAlbum = await albums.create('图库 B');
+      });
+      library.choose(firstAlbum);
+      await mount(tester);
+      final first = generator.generate(using: GenerateState.initial());
+      await pumpUntil(tester, () => client.requests.isNotEmpty);
+      library.choose(secondAlbum);
+      final second = generator.generate(using: GenerateState.initial());
+      client.requests.first.add((step: 28, isFinal: true, bytes: bytes));
+      expect(await pumpUntilComplete(tester, first), GenOutcome.ok);
+      final workA = c.read(libraryImagesProvider).first;
+      expect(
+        c.read(generationProvider).selected?.galleryTarget.albumId,
+        secondAlbum,
+      );
+      await pumpUntil(tester, () => client.requests.length == 2);
+      final secondBytes = Uint8List.fromList(
+        img.encodePng(img.Image(width: 80, height: 100)),
+      );
+      client.requests[1].add((step: 28, isFinal: true, bytes: secondBytes));
+      expect(await pumpUntilComplete(tester, second), GenOutcome.ok);
+      await settle(tester);
+      final workB = c.read(libraryImagesProvider).first;
+      expect([workA.width, workB.width], [64, 80]);
+      expect(c.read(albumsProvider).ofImage(workA.id), {firstAlbum});
+      expect(c.read(albumsProvider).ofImage(workB.id), {secondAlbum});
+      await expectOriginal(tester, workA, firstAlbum);
+      await expectOriginal(tester, workB, secondAlbum);
+      expectCanvas(tester, workB.id);
       await finish(tester);
     },
   );
@@ -303,9 +683,9 @@ void main() {
     'queued results completed in a hidden date library keep the followed result',
     (tester) async {
       final albums = c.read(albumsProvider.notifier);
-      final id = dailyAlbumId(DateTime.now());
+      late String id;
       await tester.runAsync(() async {
-        await albums.ensureDailyAlbum(id);
+        id = await albums.create('示例图库');
         await albums.organize(
           c.read(galleryProvider).results.map((r) => r.id).toSet(),
           {id},

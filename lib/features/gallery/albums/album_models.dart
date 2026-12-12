@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show setEquals, listEquals;
+import '../../../core/store/date_album.dart';
 import '../../../l10n/l10n.dart';
 import '../models.dart' show ResultImage;
 
@@ -384,6 +385,8 @@ class AlbumsData {
           a['name'] is! String ||
           !validGalleryId(a['id'] as String) ||
           (a['name'] as String).trim().isEmpty ||
+          (isDailyAlbum(a['id'] as String) &&
+              a['name'] == (a['id'] as String).substring(4)) ||
           !ids.add(a['id'] as String)) {
         continue;
       }

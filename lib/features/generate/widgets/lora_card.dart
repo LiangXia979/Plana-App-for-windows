@@ -210,6 +210,7 @@ class _LoraCardState extends ConsumerState<LoraCard> {
           onTap: _openManager,
         ),
       ],
+      empty: loras.isEmpty,
       expanded: expanded,
       onHeaderTap: loras.isEmpty
           ? _openManager

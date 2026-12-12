@@ -128,6 +128,7 @@ class DesktopDriveOAuth {
         }
       }
     });
+    final String? code;
     try {
       final uri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
         'client_id': client.id,
@@ -142,21 +143,21 @@ class DesktopDriveOAuth {
         'login_hint': ?loginHint,
       });
       if (!await openBrowser(uri)) throw const DriveException('无法打开系统浏览器');
-      final code = await result.future.timeout(
+      code = await result.future.timeout(
         const Duration(minutes: 5),
         onTimeout: () => throw const DriveException('Google 授权超时，请重新连接'),
       );
-      if (code == null) return null;
-      return exchange(client, {
-        'grant_type': 'authorization_code',
-        'code': code,
-        'redirect_uri': redirect.toString(),
-        'code_verifier': verifier,
-      });
     } finally {
       await server.close(force: true);
       await subscription.cancel();
     }
+    if (code == null) return null;
+    return exchange(client, {
+      'grant_type': 'authorization_code',
+      'code': code,
+      'redirect_uri': redirect.toString(),
+      'code_verifier': verifier,
+    });
   }
 
   Future<DriveGrant> exchange(

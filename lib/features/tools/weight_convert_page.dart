@@ -272,20 +272,24 @@ class _WeightConvertViewState extends ConsumerState<WeightConvertView> {
               ),
             ),
             const SizedBox(height: 16),
-            if (constraints.maxWidth >= 880 * scale)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: input),
-                  const SizedBox(width: 16),
-                  Expanded(child: output),
-                ],
-              )
-            else ...[
-              input,
-              const SizedBox(height: 16),
-              output,
-            ],
+            Expanded(
+              child: SingleChildScrollView(
+                primary: false,
+                child: constraints.maxWidth >= 880 * scale
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: input),
+                          const SizedBox(width: 16),
+                          Expanded(child: output),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [input, const SizedBox(height: 16), output],
+                      ),
+              ),
+            ),
           ],
         );
       },

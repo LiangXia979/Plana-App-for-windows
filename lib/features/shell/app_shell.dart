@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_mode.dart';
@@ -19,10 +20,13 @@ import '../../core/auth/token_store.dart';
 import '../../core/net/backend_config.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/store/app_stores.dart';
+import '../../core/store/ui_prefs.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_settings.dart';
 import '../assistant/assistant_page.dart';
 import '../assistant/assistant_state.dart';
+import '../assistant/assistant_settings.dart';
+import '../assistant/widgets/intro_dialog.dart';
 import '../desktop/desktop_workspace.dart';
 import '../desktop/desktop_gallery_page.dart';
 import '../desktop/desktop_profile_page.dart';
@@ -35,11 +39,13 @@ import '../gallery/temporary_gallery_state.dart'
 import '../gallery/albums/album_models.dart';
 import '../gallery/albums/album_state.dart';
 import '../generate/generate_page.dart';
+import '../generate/canvas_state.dart';
 import '../generate/generate_state.dart';
 import '../generate/generation_controller.dart';
 import '../generate/models.dart' as m;
-import '../generate/widgets/common.dart' show hintSnack;
+import '../generate/widgets/common.dart' show hintSnack, measureText;
 import '../inspiration/inspiration_page.dart';
+import '../workshop/idea_studio_screen.dart';
 import '../inpaint/inpaint_overlay.dart' show inpaintSessionProvider;
 import '../profile/profile_page.dart';
 import '../update/update_service.dart';
@@ -70,7 +76,15 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   late final PageController _pc;
 
+  final _assistantKey = GlobalKey(debugLabel: 'Desktop assistant');
   final _toolsKey = GlobalKey(debugLabel: 'Shared desktop tools');
+  bool _canvasOnly = false;
+
+  void _toggleCanvas() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _canvasOnly = !_canvasOnly);
+  }
+
   final _desktopVisited = <int>{kTabCreate};
 
   WindowsIncidentReport? _interruptedReport;
@@ -84,6 +98,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     _pc = PageController(initialPage: ref.read(shellIndexProvider));
     _saveError = ref.read(appStoresProvider).saveError;
     _saveError.addListener(_showSaveError);
+    if (ref.read(desktopModeProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
+        }
+      });
+    }
     if (_saveError.value != null) _showSaveError();
     // 预热鉴权/后端配置(懒加载 AsyncNotifier 的 storage 首读在此触发,
     // 否则冷启动后立刻点「生成」会在 loading 态被误判成未授权/没 token)。
@@ -99,6 +120,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     _naiStatus = ref.read(naiStatusProvider.notifier)..setForeground(true);
     _life = AppLifecycleListener(
       onResume: () {
+        if (ref.read(desktopModeProvider) &&
+            ref.read(shellIndexProvider) == kTabGallery) {
+          unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
+        }
         BotSocket.instance.setForeground(true);
         unawaited(_syncBotSocket());
       },
@@ -291,6 +316,30 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
+  Future<void> _sendWorkshopBrief(String brief) async {
+    await showAssistantIntro(context);
+    if (!mounted ||
+        ref.read(assistantSettingsProvider).value?.introDone != true) {
+      return;
+    }
+    final chat = ref.read(assistantProvider);
+    if (chat.running || chat.queue.isNotEmpty) {
+      hintSnack(context, '助手还有未完成的消息。请等当前对话处理完，再发送这张卡。');
+      return;
+    }
+    if (chat.temporary && !chat.isEmpty) {
+      hintSnack(context, '发送委托会清空临时聊天。请先在助手里结束临时聊天，再发送这张卡。');
+      return;
+    }
+    final assistant = ref.read(assistantProvider.notifier);
+    if (ref.read(uiPrefsProvider).workshopNewCanvas) {
+      ref.read(canvasWorkspaceProvider.notifier).create(keepStyle: true);
+    }
+    assistant.archiveCurrent();
+    ref.read(shellIndexProvider.notifier).select(kTabAssistant);
+    await assistant.submit(brief);
+  }
+
   /// 切到创作页的一刻:把「AI 页导入过、还没来看」的角标熄掉。
   ///
   /// **不再在这儿弹回执**:导入本身就是用户在结果卡上点的,当场已经弹过一次
@@ -303,7 +352,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final desktop = ref.watch(desktopModeProvider);
     if (desktop) SessionHistory.current?.observeBuiltTab(shellTabName(index));
     // 导航入口可配置，页面的逻辑下标保持固定：
-    // 移动端仍为五页，桌面工具箱追加为第六页，跨页跳转继续使用 kTab*。
+    // 移动端仍为五页，工具箱和灵感工坊追加在桌面页面列表末尾，跨页跳转继续使用 kTab*。
     // 只在画底栏和读回点击时做一次映射 —— 把下标也跟着挪的话,
     // 「生成完跳图库」「缺 token 跳我的」这些调用点全得判一遍开关。
     final showAi = ref.watch(
@@ -322,6 +371,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       kTabGallery,
       if (showAi) kTabAssistant,
       kTabInspiration,
+      if (desktop) kTabWorkshop,
       if (showTools) kTabTools,
       kTabProfile,
     ];
@@ -345,6 +395,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     // 索引变化(导航点按 / 生成后跳图库)→ 滑到对应页。
     ref.listen<int>(shellIndexProvider, (prev, next) {
       if (desktop) {
+        if (_canvasOnly) setState(() => _canvasOnly = false);
+        if (next == kTabGallery) {
+          unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
+        }
         FocusManager.instance.primaryFocus?.unfocus();
         return;
       }
@@ -469,6 +523,9 @@ class _AppShellState extends ConsumerState<AppShell> {
             DesktopGuideEntry(active: index == kTabCreate),
             Expanded(
               child: DesktopWorkspace(
+                assistantKey: _assistantKey,
+                canvasOnly: _canvasOnly,
+                onRestore: _toggleCanvas,
                 incidentNotice: index == kTabCreate
                     ? incidentNotice
                     : const SizedBox.shrink(),
@@ -477,7 +534,9 @@ class _AppShellState extends ConsumerState<AppShell> {
           ],
         ),
         const DesktopGalleryPage(),
-        const AssistantPage(),
+        index == kTabAssistant
+            ? AssistantPage(key: _assistantKey)
+            : const SizedBox.shrink(),
         const InspirationPage(),
         DesktopProfilePage(
           toolsKey: _toolsKey,
@@ -486,147 +545,62 @@ class _AppShellState extends ConsumerState<AppShell> {
         showTools
             ? DesktopToolsPage(key: _toolsKey, active: index == kTabTools)
             : const SizedBox.shrink(),
+        IdeaStudioScreen(
+          active: index == kTabWorkshop,
+          sendBrief: showAi ? _sendWorkshopBrief : null,
+        ),
       ];
-      final labels = [
-        context.l10n.tabCreate,
-        context.l10n.gallery,
-        context.l10n.aiAssistant,
-        context.l10n.tabInspiration,
-        context.l10n.tabProfile,
-        context.l10n.toolbox,
-      ];
-      const icons = [
-        Icons.draw_outlined,
-        Icons.photo_library_outlined,
-        Icons.auto_awesome_outlined,
-        Icons.lightbulb_outline,
-        Icons.person_outline,
-        Icons.handyman_outlined,
-      ];
-      return Scaffold(
-        body: Column(
-          children: [
-            Material(
-              color: context.scheme.surfaceContainerLow,
-              child: SizedBox(
-                height: 60,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.auto_awesome,
-                        size: 23,
-                        color: context.scheme.primary,
-                      ),
-                      const SizedBox(width: 9),
-                      const Text(
-                        'Plana',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          primary: false,
-                          child: Row(
-                            children: [
-                              for (final tab in tabs)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 5),
-                                  child: Listener(
-                                    onPointerDown: (event) {
-                                      if (event.buttons == 1) {
-                                        SessionHistory.current?.pointerTab(
-                                          shellTabName(index),
-                                          shellTabName(tab),
-                                        );
-                                      }
-                                    },
-                                    child: TextButton.icon(
-                                      key: ValueKey('desktop-nav-$tab'),
-                                      onPressed: () {
-                                        if (tab == kTabGallery) {
-                                          openDesktopGallery(ref);
-                                        } else {
-                                          ref
-                                              .read(shellIndexProvider.notifier)
-                                              .select(tab);
-                                        }
-                                        if (tab == kTabCreate) _onEnterCreate();
-                                      },
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 40),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 10,
-                                        ),
-                                        visualDensity: VisualDensity.standard,
-                                        backgroundColor: index == tab
-                                            ? context.scheme.primaryContainer
-                                            : null,
-                                        foregroundColor: index == tab
-                                            ? context.scheme.primary
-                                            : context.scheme.onSurfaceVariant,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                      ),
-                                      icon: Icon(icons[tab], size: 20),
-                                      label: Text(
-                                        labels[tab],
-                                        maxLines: 1,
-                                        softWrap: false,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Text(
-                        'Windows',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: context.scheme.outline,
-                        ),
-                      ),
-                    ],
-                  ),
+      return CallbackShortcuts(
+        bindings: {
+          if (index == kTabCreate)
+            const SingleActivator(
+              LogicalKeyboardKey.f11,
+              includeRepeats: false,
+            ): _toggleCanvas,
+        },
+        child: Scaffold(
+          body: Column(
+            children: [
+              _DesktopNavigation(
+                tabs: tabs,
+                index: index,
+                canvasOnly: _canvasOnly,
+                onToggleCanvas: _toggleCanvas,
+                onSelect: (tab) {
+                  if (tab == kTabGallery) {
+                    openDesktopGallery(ref);
+                  } else {
+                    ref.read(shellIndexProvider.notifier).select(tab);
+                  }
+                  if (tab == kTabCreate) _onEnterCreate();
+                },
+              ),
+              const Divider(height: 1),
+              if (index != kTabCreate)
+                incidentNotice ?? const TemporaryRecoveryBanner(),
+              Expanded(
+                child: IndexedStack(
+                  index: index,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < pages.length; i++)
+                      _desktopVisited.contains(i)
+                          ? TickerMode(
+                              enabled: index == i,
+                              child: ExcludeFocus(
+                                excluding: index != i,
+                                // Keep a tab's overlay portals in the same
+                                // accessibility subtree as their anchors when
+                                // the IndexedStack hides and restores the tab.
+                                child: Overlay.wrap(child: pages[i]),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                  ],
                 ),
               ),
-            ),
-            const Divider(height: 1),
-            if (index != kTabCreate)
-              incidentNotice ?? const TemporaryRecoveryBanner(),
-            Expanded(
-              child: IndexedStack(
-                index: index,
-                sizing: StackFit.expand,
-                children: [
-                  for (var i = 0; i < pages.length; i++)
-                    _desktopVisited.contains(i)
-                        ? TickerMode(
-                            enabled: index == i,
-                            child: ExcludeFocus(
-                              excluding: index != i,
-                              // Keep a tab's overlay portals in the same
-                              // accessibility subtree as their anchors when
-                              // the IndexedStack hides and restores the tab.
-                              child: Overlay.wrap(child: pages[i]),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -707,6 +681,146 @@ class _AppShellState extends ConsumerState<AppShell> {
             label: context.l10n.tabProfile,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Keep every destination visible, including the last one at large text sizes.
+class _DesktopNavigation extends StatelessWidget {
+  const _DesktopNavigation({
+    required this.tabs,
+    required this.index,
+    required this.canvasOnly,
+    required this.onToggleCanvas,
+    required this.onSelect,
+  });
+
+  final List<int> tabs;
+  final int index;
+  final bool canvasOnly;
+  final VoidCallback onToggleCanvas;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final destinations = [
+      (Icons.draw_outlined, l.tabCreate),
+      (Icons.photo_library_outlined, l.gallery),
+      (Icons.auto_awesome_outlined, l.aiAssistant),
+      (Icons.lightbulb_outline, l.inspirationLibrary),
+      (Icons.manage_accounts_outlined, l.tabProfile),
+      (Icons.handyman_outlined, l.toolbox),
+      (Icons.style_outlined, l.desktopWorkshop),
+    ];
+    final scheme = context.scheme;
+    final style = context.texts.labelLarge!;
+    final labelWidth = tabs.fold<double>(
+      0,
+      (sum, tab) =>
+          sum + measureText(context, destinations[tab].$2, style).ceil(),
+    );
+    final brandStyle = context.texts.titleMedium!.copyWith(
+      fontWeight: FontWeight.w700,
+    );
+    final brandWidth = measureText(context, 'Plana', brandStyle);
+    return Material(
+      color: scheme.surfaceContainerLow,
+      child: SizedBox(
+        height: 50,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Reserve the canvas toggle even on other pages to avoid shifting tabs.
+              final available = box.maxWidth - 50 - brandWidth - 52;
+              final roomy = available >= labelWidth + tabs.length * 56;
+              final showText = available >= labelWidth + tabs.length * 24;
+              final showIcons = roomy || !showText;
+              Widget button(int tab) {
+                final (icon, label) = destinations[tab];
+                final selected = tab == index;
+                return Listener(
+                  onPointerDown: (event) {
+                    if (event.buttons == 1) {
+                      SessionHistory.current?.pointerTab(
+                        shellTabName(index),
+                        shellTabName(tab),
+                      );
+                    }
+                  },
+                  child: Semantics(
+                    selected: selected,
+                    child: Tooltip(
+                      message: tab == kTabProfile
+                          ? l.desktopAccountsCreationPreferencesAndAppSettings
+                          : label,
+                      child: TextButton(
+                        key: ValueKey('desktop-nav-$tab'),
+                        onPressed: () => onSelect(tab),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(36, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.standard,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: roomy ? 12 : 8,
+                          ),
+                          textStyle: style,
+                          backgroundColor: selected
+                              ? scheme.primaryContainer
+                              : null,
+                          foregroundColor: selected
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            if (showIcons) Icon(icon, size: 18),
+                            if (showText)
+                              Text(label, maxLines: 1, softWrap: false),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return Row(
+                spacing: 4,
+                children: [
+                  Icon(Icons.auto_awesome, size: 21, color: scheme.primary),
+                  Text('Plana', style: brandStyle),
+                  const SizedBox(width: 10),
+                  for (final tab in tabs)
+                    if (tab != kTabTools && tab != kTabProfile) button(tab),
+                  const Spacer(),
+                  if (index == kTabCreate)
+                    IconButton(
+                      key: const ValueKey('desktop-focus-canvas'),
+                      tooltip:
+                          '${canvasOnly ? l.desktopRestoreLayout : l.desktopCanvasFocus}  F11',
+                      onPressed: onToggleCanvas,
+                      isSelected: canvasOnly,
+                      icon: const Icon(Icons.fit_screen_outlined, size: 21),
+                      selectedIcon: const Icon(
+                        Icons.close_fullscreen,
+                        size: 20,
+                      ),
+                    ),
+                  if (tabs.contains(kTabTools)) button(kTabTools),
+                  button(kTabProfile),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

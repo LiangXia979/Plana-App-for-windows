@@ -3,14 +3,12 @@ import '../util/webp_to_png.dart' show isWebp;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../../features/gallery/models.dart';
-import '../../features/generate/models.dart'
-    show isAnimaModel, isKreaModel, isNai5Model, naiSupportsEffort;
-import '../../features/generate/nai_request.dart' show naiNegativePrompt;
 import 'date_album.dart';
 import 'atomic_file.dart';
 import 'desktop_output_location.dart';
@@ -29,13 +27,14 @@ class DesktopOutputMigrationReport {
   bool get hasErrors => issues.isNotEmpty;
 }
 
-/// Managed user-visible PNGs and sidecars for the internal gallery records.
+/// Stores originals by their local creation date. Older installations also wrote sidecars.
 /// Opening the app never creates an empty date directory.
 class DesktopOutputStore {
   DesktopOutputStore(
     this.root, {
     Iterable<Directory> legacyRoots = const [],
     this.locationIssues = const [],
+    this.publicOriginal,
   }) : legacyRoots = List.unmodifiable(
          {
            for (final directory in legacyRoots)
@@ -46,6 +45,7 @@ class DesktopOutputStore {
 
   final Directory root;
   final List<Directory> legacyRoots;
+  final File? Function(String id)? publicOriginal;
   final List<String> locationIssues;
   Future<void> _tail = Future.value();
   final _deleted = <String>{};
@@ -65,41 +65,44 @@ class DesktopOutputStore {
 
   String _identity(ResultImage result) => '${result.id}_${result.createdAt}';
 
-  Directory folderFor(String? albumId, DateTime date) =>
-      browseFolder(albumId ?? dailyAlbumId(date));
+  Directory folderFor(DateTime date) =>
+      Directory(p.join(root.path, desktopDayKey(date)));
 
-  Directory browseFolder(String? albumId) {
-    if (albumId == null) return root;
-    if (isDailyAlbum(albumId)) {
-      return Directory(p.join(root.path, albumId.substring(4)));
-    }
-    if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(albumId)) {
-      throw ArgumentError.value(albumId, 'albumId', 'Invalid gallery ID');
-    }
-    return Directory(p.join(root.path, '图库', albumId));
-  }
+  Future<File> save(ResultImage result, {Uint8List? originalBytes}) =>
+      _queue(() => _save(result, originalBytes ?? result.bytes));
 
-  Future<File> save(ResultImage result, {String? albumId}) =>
-      _queue(() => _save(result, albumId));
-
-  Future<File> _save(ResultImage result, String? albumId) async {
+  Future<File> _save(ResultImage result, Uint8List? bytes) async {
     if (_deleted.contains(_identity(result))) throw StateError('图片已删除');
-    final bytes = result.bytes;
     if (bytes == null || bytes.isEmpty) throw StateError('图片尚未就绪');
     if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(result.id)) {
       throw ArgumentError('Invalid image ID');
     }
-    final folder = folderFor(
-      albumId,
-      DateTime.fromMillisecondsSinceEpoch(result.createdAt),
-    );
+    final date = DateTime.fromMillisecondsSinceEpoch(result.createdAt);
+    final folder = folderFor(date);
     _checkFolder(folder);
     await folder.create(recursive: true);
     _checkFolder(folder);
-    final stem = '${result.id}_${result.createdAt}';
+    final numbered =
+        result.savedFromHistory != null || result.fromTemporaryGallery;
+    final day = desktopDayKey(date);
+    var next = 1;
+    if (numbered) {
+      await for (final entry in folder.list(followLinks: false)) {
+        final number = _numberedStem.firstMatch(
+          p.basenameWithoutExtension(entry.path),
+        );
+        if (number != null && number[1] == day) {
+          final value = int.parse(number[2]!);
+          if (value >= next) next = value + 1;
+        }
+      }
+    }
+    final stem = _identity(result);
     final extension = isWebp(bytes) ? '.webp' : '.png';
     for (var suffix = 0; suffix < 10000; suffix++) {
-      final name = '$stem${suffix == 0 ? '' : '_$suffix'}';
+      final name = numbered
+          ? '${day}_${(next + suffix).toString().padLeft(4, '0')}'
+          : '$stem${suffix == 0 ? '' : '_$suffix'}';
       final target = File('${folder.path}/$name$extension');
       final other = File(
         '${folder.path}/$name${extension == '.png' ? '.webp' : '.png'}',
@@ -126,60 +129,18 @@ class DesktopOutputStore {
         await pending.writeAsBytes(bytes, flush: true);
         // A separately reserved .part name prevents two app instances colliding.
         await commitPendingFile(pending, target);
-        final p = result.input?.params;
-        final anima = p != null && isAnimaModel(p.model);
-        final krea = p != null && isKreaModel(p.model);
-        final metadata = <String, Object?>{
-          'managedBy': 'plana-gallery',
-          if (extension == '.webp') 'format': 'webp',
-          'id': result.id,
-          'createdAt': result.createdAt,
-          'albumId': albumId,
-          'width': result.width,
-          'height': result.height,
-          'seed': result.seed,
-          'model': p?.model,
-          if (p != null && naiSupportsEffort(p.model))
-            'naiEffort': p.naiEffort.name,
-          'prompt': result.input?.prompt,
-          'negativePrompt': result.input == null
-              ? null
-              : naiNegativePrompt(result.input!),
-          'steps': p?.activeSteps,
-          'cfg': anima
-              ? p.animaCfg
-              : krea
-              ? p.kreaCfg
-              : p?.cfg,
-          'sampler': anima
-              ? p.animaSampler
-              : krea
-              ? p.kreaSampler
-              : p?.activeNaiSampler,
-          'scheduler': anima
-              ? p.animaScheduler
-              : krea
-              ? p.kreaScheduler
-              : p != null && isNai5Model(p.model)
-              ? 'karras'
-              : p?.noiseSchedule,
-          'cfgRescale': p?.activeNaiCfgRescale,
-        };
-        await writeStringAtomic(
-          sidecar,
-          const JsonEncoder.withIndent('  ').convert(metadata),
-        );
         return target;
       } catch (_) {
         if (await pending.exists()) await pending.delete();
-        // This name was reserved by this save; a failed sidecar must not leave
-        // an untracked managed PNG behind.
-        if (await target.exists()) await target.delete();
         rethrow;
       }
     }
     throw StateError('无法分配新的图片文件名');
   }
+
+  Future<void> discardUncommittedFile(File image) => _queue(() async {
+    if (await image.exists()) await image.delete();
+  });
 
   static bool _exists(FileSystemEntity file) =>
       FileSystemEntity.typeSync(file.path, followLinks: false) !=
@@ -293,6 +254,10 @@ class DesktopOutputStore {
       await file.length() == length &&
       await _digest(file) == digest;
 
+  static final _numberedStem = RegExp(
+    r'^(\d{4}-\d{2}-\d{2})_(\d{4,})(?:_\d+)?$',
+  );
+
   bool _matchesStem(String filename, String stem) =>
       filename == stem ||
       (filename.startsWith('${stem}_') &&
@@ -326,12 +291,24 @@ class DesktopOutputStore {
             !metadata.containsKey('negativePrompt'))) {
       return false;
     }
-    final stem = '${metadata['id']}_${metadata['createdAt']}';
-    if (!_matchesStem(sourceName, stem) || _deleted.contains(stem)) {
+    final identity = '${metadata['id']}_${metadata['createdAt']}';
+    final numberedName = metadata['numberedName'];
+    final stem =
+        metadata['managedBy'] == 'plana-gallery' &&
+            numberedName is String &&
+            _numberedStem.hasMatch(numberedName)
+        ? numberedName
+        : identity;
+    if (!_matchesStem(sourceName, stem) || _deleted.contains(identity)) {
       return false;
     }
     final extension = metadata['format'] == 'webp' ? '.webp' : '.png';
     final sourcePng = File(p.setExtension(sidecar.path, extension));
+    final registered = publicOriginal?.call(metadata['id'] as String);
+    if (registered != null &&
+        outputPathKey(registered.path) == outputPathKey(sourcePng.path)) {
+      return false;
+    }
     final sourceType = FileSystemEntity.typeSync(
       sourcePng.path,
       followLinks: false,
@@ -340,11 +317,9 @@ class DesktopOutputStore {
     if (sourceType != FileSystemEntityType.file) {
       throw FileSystemException('作品图片不是普通文件，已保留原文件', sourcePng.path);
     }
-    final relativeFolder = p.relative(sidecar.parent.path, from: oldRoot.path);
-    final folder = Directory(p.join(root.path, relativeFolder));
-    if (!p.isWithin(p.absolute(root.path), p.absolute(folder.path))) {
-      throw const FormatException('作品文件夹超出目标目录');
-    }
+    final folder = folderFor(
+      DateTime.fromMillisecondsSinceEpoch(metadata['createdAt'] as int),
+    );
     _checkFolder(folder);
     await folder.create(recursive: true);
     _checkFolder(folder);
@@ -453,6 +428,10 @@ class DesktopOutputStore {
   }) {
     return _queue(() async {
       final byStem = {for (final r in results) _identity(r): r};
+      final days = {
+        for (final r in results)
+          desktopDayKey(DateTime.fromMillisecondsSinceEpoch(r.createdAt)),
+      };
       final files = <String, List<(File, String)>>{};
       for (final outputRoot in [root, ...legacyRoots]) {
         await for (final entry in _sidecars(outputRoot)) {
@@ -465,21 +444,36 @@ class DesktopOutputStore {
                       RegExp(r'^\d+$').hasMatch(name.substring(suffixAt + 1))
                   ? byStem[name.substring(0, suffixAt)]
                   : null);
-          if (result == null) continue;
+          final numbered = _numberedStem.firstMatch(name);
+          if (result == null &&
+              (numbered == null || !days.contains(numbered[1]))) {
+            continue;
+          }
           try {
             final metadata = jsonDecode(await entry.readAsString());
-            if (metadata is! Map ||
-                metadata['id'] != result.id ||
-                metadata['createdAt'] != result.createdAt ||
+            if (metadata is! Map) continue;
+            final owner =
+                result ?? byStem['${metadata['id']}_${metadata['createdAt']}'];
+            if (owner == null) continue;
+            if (result == null &&
+                (metadata['managedBy'] != 'plana-gallery' ||
+                    metadata['numberedName'] is! String ||
+                    !_matchesStem(name, metadata['numberedName'] as String))) {
+              continue;
+            }
+            if (metadata['id'] != owner.id ||
+                metadata['createdAt'] != owner.createdAt ||
                 (metadata['managedBy'] != null &&
                     metadata['managedBy'] != 'plana-gallery')) {
               continue;
             }
-            (files[result.id] ??= []).add((
+            (files[owner.id] ??= []).add((
               entry,
               metadata['format'] == 'webp' ? '.webp' : '.png',
             ));
           } catch (_) {
+            // Other works from the same day can also have numbered files.
+            if (result == null) continue;
             // Matching names with unreadable metadata cannot be safely owned.
             throw StateError('作品参数文件无法读取，已保留图片：${p.basename(entry.path)}');
           }
@@ -520,6 +514,44 @@ class DesktopOutputStore {
           } on FileSystemException {
             success = false;
             break;
+          }
+        }
+        // Current originals have no sidecar. Imported external pictures also have
+        // index entries, so only unlink our own date/name layout for this result.
+        final original = publicOriginal?.call(result.id);
+        if (success &&
+            original != null &&
+            canDelete?.call(result.id) != false) {
+          final date = DateTime.fromMillisecondsSinceEpoch(result.createdAt);
+          final day = desktopDayKey(date);
+          final name = p.basenameWithoutExtension(original.path);
+          final ownName =
+              result.savedFromHistory != null || result.fromTemporaryGallery
+              ? _numberedStem.firstMatch(name)?.group(1) == day
+              : _matchesStem(name, _identity(result));
+          final ownFolder = [root, ...legacyRoots].any(
+            (dir) =>
+                outputPathKey(p.join(dir.path, day)) ==
+                outputPathKey(original.parent.path),
+          );
+          if (ownName &&
+              ownFolder &&
+              ['.png', '.webp'].contains(p.extension(original.path))) {
+            try {
+              _checkFolder(original.parent);
+              final type = FileSystemEntity.typeSync(
+                original.path,
+                followLinks: false,
+              );
+              if (type == FileSystemEntityType.file) {
+                original.deleteSync();
+                _removeEmptyFolder(original.parent);
+              } else if (type != FileSystemEntityType.notFound) {
+                success = false;
+              }
+            } on FileSystemException {
+              success = false;
+            }
           }
         }
         if (success && canDelete?.call(result.id) != false) {

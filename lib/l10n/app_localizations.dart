@@ -541,13 +541,13 @@ abstract class AppLocalizations {
   /// No description provided for @quickInspirationButton.
   ///
   /// In zh, this message translates to:
-  /// **'快捷灵感弹窗按钮'**
+  /// **'快捷导入灵感'**
   String get quickInspirationButton;
 
   /// No description provided for @quickInspirationButtonHint.
   ///
   /// In zh, this message translates to:
-  /// **'在提示词和角色提示词旁显示灵感库按钮。'**
+  /// **'在提示词和角色的「更多」菜单中提供批量选择，也可从角色头像换人。'**
   String get quickInspirationButtonHint;
 
   /// No description provided for @removeCurrentImage.
@@ -721,7 +721,7 @@ abstract class AppLocalizations {
   /// No description provided for @canvasBaseImageLabel.
   ///
   /// In zh, this message translates to:
-  /// **'基础图像'**
+  /// **'设为底图'**
   String get canvasBaseImageLabel;
 
   /// No description provided for @saveArtworkUi.
@@ -4189,7 +4189,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalOcFile.
   ///
   /// In zh, this message translates to:
-  /// **'本地 JSON 文件'**
+  /// **'本地资料库（JSON / Aaalice 词库）'**
   String get externalOcFile;
 
   /// No description provided for @externalOcName.
@@ -7833,6 +7833,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'创作页模块'**
   String get createPageModules;
+
+  /// No description provided for @desktopJumpToModule.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳转到创作模块'**
+  String get desktopJumpToModule;
 
   /// No description provided for @modulesOn.
   ///
@@ -13519,7 +13525,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopNewImagesAreSavedToTheGalleryYou.
   ///
   /// In zh, this message translates to:
-  /// **'当前图库同时用于浏览和保存新图。'**
+  /// **'新图归入选中的图库，原图按生成日期存入作品文件夹。'**
   String get desktopNewImagesAreSavedToTheGalleryYou;
 
   /// No description provided for @desktopOpenOutputFolder.
@@ -14539,13 +14545,13 @@ abstract class AppLocalizations {
   /// No description provided for @desktopReadyToCreate.
   ///
   /// In zh, this message translates to:
-  /// **'等待灵感落笔'**
+  /// **'拖入图片或按 Ctrl+V 粘贴'**
   String get desktopReadyToCreate;
 
   /// No description provided for @desktopEnterAPromptToCreateYourFirstImage.
   ///
   /// In zh, this message translates to:
-  /// **'写下提示词，开始第一张创作'**
+  /// **'输入提示词后按 Ctrl+Enter 生成'**
   String get desktopEnterAPromptToCreateYourFirstImage;
 
   /// No description provided for @desktopChooseOrCreateAGallery.
@@ -15291,6 +15297,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'整图蒙版'**
   String get desktopFullImageMask;
+
+  /// No description provided for @focusAreaLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'限制选框面积'**
+  String get focusAreaLimit;
+
+  /// No description provided for @focusAreaLimitHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后，外框面积最多相当于 768 × 768 像素。关闭后可以框选更大范围。'**
+  String get focusAreaLimitHelp;
 
   /// No description provided for @desktopContextMargin.
   ///
@@ -20812,6 +20830,12 @@ abstract class AppLocalizations {
   /// **'单击重命名'**
   String get createClickRename;
 
+  /// No description provided for @createRightClickSelect.
+  ///
+  /// In zh, this message translates to:
+  /// **'右键多选'**
+  String get createRightClickSelect;
+
   /// No description provided for @createDragOrder.
   ///
   /// In zh, this message translates to:
@@ -21508,6 +21532,348 @@ abstract class AppLocalizations {
   /// **'超分辨率需要图片宽高均不少于 16 像素'**
   String get createUpscaleMinimum;
 
+  /// No description provided for @presetFurryFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'兽人专注'**
+  String get presetFurryFocus;
+
+  /// No description provided for @worksDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品文件夹'**
+  String get worksDirectory;
+
+  /// No description provided for @customPresets.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义预设'**
+  String get customPresets;
+
+  /// No description provided for @officialMediumNegativePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'Medium 固定使用 Heavy，忽略手写负面词'**
+  String get officialMediumNegativePosition;
+
+  /// No description provided for @presetHumanFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'人物专注'**
+  String get presetHumanFocus;
+
+  /// No description provided for @myLegacyArtistStrings.
+  ///
+  /// In zh, this message translates to:
+  /// **'旧画师串'**
+  String get myLegacyArtistStrings;
+
+  /// No description provided for @officialPositivePreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方正面预设'**
+  String get officialPositivePreset;
+
+  /// No description provided for @autoSaveToWorksFolderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。'**
+  String get autoSaveToWorksFolderHint;
+
+  /// No description provided for @officialPositivePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'主提示词末尾，在 Text: 或分段符 | 之前'**
+  String get officialPositivePosition;
+
+  /// No description provided for @combinedPresetActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前使用组合预设'**
+  String get combinedPresetActive;
+
+  /// No description provided for @recentStyles.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近使用'**
+  String get recentStyles;
+
+  /// No description provided for @localStyleSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜画师串，如 主5 变体2'**
+  String get localStyleSearch;
+
+  /// No description provided for @myArtistStrings.
+  ///
+  /// In zh, this message translates to:
+  /// **'画师串'**
+  String get myArtistStrings;
+
+  /// No description provided for @officialNegativePreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方负面预设'**
+  String get officialNegativePreset;
+
+  /// No description provided for @generationHistoryLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'生图历史保留上限'**
+  String get generationHistoryLimit;
+
+  /// No description provided for @myMixedStyles.
+  ///
+  /// In zh, this message translates to:
+  /// **'混合风格串'**
+  String get myMixedStyles;
+
+  /// No description provided for @appDataAndCacheHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅统计 Plana 的应用数据和缓存。'**
+  String get appDataAndCacheHint;
+
+  /// No description provided for @fixedStyleSubjectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'换串时替换画风并应用关联预设，AI 写入主体和各角色栏。'**
+  String get fixedStyleSubjectHint;
+
+  /// No description provided for @generationHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史记录'**
+  String get generationHistory;
+
+  /// No description provided for @officialNegativePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'手写负面提示词之前'**
+  String get officialNegativePosition;
+
+  /// No description provided for @autoSaveToWorksFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动保存到图库'**
+  String get autoSaveToWorksFolder;
+
+  /// No description provided for @fixedStyleSubject.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定画风＋主体'**
+  String get fixedStyleSubject;
+
+  /// No description provided for @generationHistoryLimitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'超出上限会删除最早的历史图，已存入图库的作品会保留。'**
+  String get generationHistoryLimitHint;
+
+  /// No description provided for @desktopCanvasFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'专注画布'**
+  String get desktopCanvasFocus;
+
+  /// No description provided for @desktopRestoreLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复布局'**
+  String get desktopRestoreLayout;
+
+  /// No description provided for @desktopReuseImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'复用参数'**
+  String get desktopReuseImage;
+
+  /// No description provided for @desktopRedrawLarger.
+  ///
+  /// In zh, this message translates to:
+  /// **'放大'**
+  String get desktopRedrawLarger;
+
+  /// No description provided for @desktopSuperResShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分'**
+  String get desktopSuperResShort;
+
+  /// No description provided for @desktopDirectorShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'导演'**
+  String get desktopDirectorShort;
+
+  /// No description provided for @desktopBaseShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'底图'**
+  String get desktopBaseShort;
+
+  /// No description provided for @desktopWorkshop.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵感工坊'**
+  String get desktopWorkshop;
+
+  /// No description provided for @desktopStoreInGallery.
+  ///
+  /// In zh, this message translates to:
+  /// **'存入图库'**
+  String get desktopStoreInGallery;
+
+  /// No description provided for @desktopStoreInGalleryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存到当前标准图库。右键或长按打开保存设置。'**
+  String get desktopStoreInGalleryHint;
+
+  /// No description provided for @desktopSavedOriginalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击查看原图路径。右键或长按打开保存设置。'**
+  String get desktopSavedOriginalHint;
+
+  /// No description provided for @saveStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存画风'**
+  String get saveStyle;
+
+  /// No description provided for @styleVariant.
+  ///
+  /// In zh, this message translates to:
+  /// **'变体'**
+  String get styleVariant;
+
+  /// No description provided for @saveAsMixedStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'合并为混合风格串'**
+  String get saveAsMixedStyle;
+
+  /// No description provided for @saveStylesSeparately.
+  ///
+  /// In zh, this message translates to:
+  /// **'分别保存'**
+  String get saveStylesSeparately;
+
+  /// No description provided for @styleSaveRecipe.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存出图参数'**
+  String get styleSaveRecipe;
+
+  /// No description provided for @styleMoreSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多设置'**
+  String get styleMoreSettings;
+
+  /// No description provided for @styleGroupLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类'**
+  String get styleGroupLabel;
+
+  /// No description provided for @styleFromCanvas.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入画风分区'**
+  String get styleFromCanvas;
+
+  /// No description provided for @styleImportParams.
+  ///
+  /// In zh, this message translates to:
+  /// **'从画布读取参数'**
+  String get styleImportParams;
+
+  /// No description provided for @styleChooseText.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择画风用词'**
+  String get styleChooseText;
+
+  /// No description provided for @styleManualHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'这张图没有独立的画风分区，请选取或粘贴画师串。'**
+  String get styleManualHelp;
+
+  /// No description provided for @styleNoInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'这张图没有可用的分区记录，请粘贴画师串。'**
+  String get styleNoInput;
+
+  /// No description provided for @styleSaveVariant.
+  ///
+  /// In zh, this message translates to:
+  /// **'另存为变体'**
+  String get styleSaveVariant;
+
+  /// No description provided for @styleUpdateOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新原画风'**
+  String get styleUpdateOriginal;
+
+  /// No description provided for @styleUpdateDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'将更新「{name}」的画师串和设置，保留原名称。'**
+  String styleUpdateDetails(Object name);
+
+  /// No description provided for @styleAddExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加样例'**
+  String get styleAddExample;
+
+  /// No description provided for @styleGenerateExamples.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成四张'**
+  String get styleGenerateExamples;
+
+  /// No description provided for @stylePickReplacement.
+  ///
+  /// In zh, this message translates to:
+  /// **'空位不足，请点选要替换的样例。'**
+  String get stylePickReplacement;
+
+  /// No description provided for @styleFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有 4 张样例，请选择要替换的图片。'**
+  String get styleFull;
+
+  /// No description provided for @styleOtherExamples.
+  ///
+  /// In zh, this message translates to:
+  /// **'样例图'**
+  String get styleOtherExamples;
+
+  /// No description provided for @styleExisting.
+  ///
+  /// In zh, this message translates to:
+  /// **'画师串与「{name}」相同'**
+  String styleExisting(Object name);
+
+  /// No description provided for @styleCoverAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加到「{name}」'**
+  String styleCoverAdded(Object name);
+
+  /// No description provided for @styleCoverNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'首张图作为封面，最多保存 4 张样例。'**
+  String get styleCoverNote;
+
   /// No description provided for @preferSameOutfit.
   ///
   /// In zh, this message translates to:
@@ -21711,6 +22077,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'分组排序'**
   String get sortAlbumGroups;
+
+  /// No description provided for @loopCancelNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即取消本轮生成'**
+  String get loopCancelNow;
+
+  /// No description provided for @queueRetryWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次请求可能已扣点，重试可能再次扣点。请先核对生成记录。'**
+  String get queueRetryWarning;
 }
 
 class _AppLocalizationsDelegate

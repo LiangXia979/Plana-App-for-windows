@@ -67,13 +67,10 @@ InpaintFocus? _decodeInpaintFocus(Object? value) {
       height is! int ||
       context is! int ||
       [x, y, width, height, context].any((v) => v % 8 != 0) ||
-      x < 0 ||
-      y < 0 ||
       context < 32 ||
       context > 96 ||
       width <= context * 2 ||
-      height <= context * 2 ||
-      width * height > 768 * 768) {
+      height <= context * 2) {
     return null;
   }
   return InpaintFocus(
@@ -82,6 +79,7 @@ InpaintFocus? _decodeInpaintFocus(Object? value) {
     width: width,
     height: height,
     context: context,
+    cropFromSource: value['cropFromSource'] == true,
   );
 }
 
@@ -289,6 +287,7 @@ Future<EncodedState> encodeGenerateState(
                 'width': focus.width,
                 'height': focus.height,
                 'context': focus.context,
+                if (focus.cropFromSource) 'cropFromSource': true,
               },
             if (paste.focusMask != null)
               'focusMask': await putImg(paste.focusMask!),
@@ -608,9 +607,7 @@ Future<GenerateState> decodeGenerateState(
             final outW = (pe['outW'] as num?)?.toInt() ?? 0;
             final outH = (pe['outH'] as num?)?.toInt() ?? 0;
             validFocusedPaste =
-                validFocusedPaste &&
-                focus.x + focus.width <= outW &&
-                focus.y + focus.height <= outH;
+                validFocusedPaste && focus.canPasteOn(outW, outH);
             if (focusMask != null && focusMask.length >= 8) {
               final header = ByteData.sublistView(focusMask);
               validFocusedPaste =

@@ -72,8 +72,8 @@
   "vaultAmbiguous": "鍵ファイルが複数見つかりました。対応する復旧ファイルで保管庫を選択してください。",
   "vaultWrong": "復旧ファイルまたは鍵がこのアカウントの保管庫と一致しません。",
   "vaultInvalid": "暗号化ファイルの形式、整合性、またはバージョンを確認できません。ファイルを確認して再試行してください。",
-  "quickInspirationButton": "ひらめき選択ボタン",
-  "quickInspirationButtonHint": "メインとキャラクターのプロンプトの横にライブラリボタンを表示します。",
+  "quickInspirationButton": "ひらめきのクイック追加",
+  "quickInspirationButtonHint": "プロンプトとキャラクターのメニューから一括選択し、アイコンからキャラクターを変更できます。",
   "removeCurrentImage": "現在の画像を取り外す",
   "selectInspiration": "ひらめきを選択",
   "selectCharacter": "キャラクターを選択",
@@ -115,7 +115,7 @@
   "loadingImageUi": "読み込み中",
   "baseImageAction": "ベース画像として使用",
   "canvasDirectorLabel": "ディレクター",
-  "canvasBaseImageLabel": "ベース画像",
+  "canvasBaseImageLabel": "元画像に設定",
   "imageNotReady": "画像の準備ができていません",
   "saveArtworkUi": "作品を保存",
   "move": "移動",
@@ -983,6 +983,7 @@
   "unitTimes": "回",
   "galleryDefaultSave": "ギャラリーの既定保存設定",
   "createPageModules": "作成画面のモジュール",
+  "desktopJumpToModule": "作成モジュールに移動",
   "modulesOn": "有効 {on}/{total}",
   "pngLossless": "PNG（可逆）",
   "jpgLossy": "JPG（非可逆）",
@@ -1905,8 +1906,8 @@
   "desktopChooseAGalleryOrKeepUsingTheCurrent": "ギャラリーを選択。未選択の場合は現在のギャラリーを使用します",
   "desktopAlsoSaveNewImagesToThisGallery": "新しい画像もこのギャラリーに保存",
   "desktopBrowseGallery": "ギャラリーを閲覧",
-  "desktopReadyToCreate": "インスピレーションを待っています",
-  "desktopEnterAPromptToCreateYourFirstImage": "プロンプトを書いて最初の作品を作りましょう",
+  "desktopReadyToCreate": "画像をドロップ、または Ctrl+V で貼り付け",
+  "desktopEnterAPromptToCreateYourFirstImage": "プロンプトを入力して Ctrl+Enter で生成",
   "desktopChooseOrCreateAGallery": "ギャラリーを選択・作成",
   "desktopSaveNewImagesHere": "新しい画像をここに保存",
   "desktopCouldNotPrepareTheImageForCopyingTry": "コピーする画像を準備できません。もう一度お試しください",
@@ -2026,6 +2027,8 @@
   "desktopExtendCanvas": "キャンバスを拡張",
   "desktopThisImageIsTooSmallForAFocused": "画像が小さすぎて再描画範囲を選択できません",
   "desktopFullImageMask": "画像全体をマスク",
+  "focusAreaLimit": "選択面積を制限",
+  "focusAreaLimitHelp": "外枠の面積を 768 × 768 ピクセル相当までに制限します。オフにすると広い範囲を選択できます。",
   "desktopContextMargin": "コンテキストの余白",
   "desktopExtendEdges": "端を拡張",
   "desktopLoadingPreview": "プレビューを読み込み中…",
@@ -2714,7 +2717,7 @@
   "externalOcLibraries": "外部ライブラリ",
   "externalOcImportHint": "URL またはローカル JSON からキャラクターライブラリを追加",
   "externalOcUrl": "ライブラリ URL",
-  "externalOcFile": "ローカル JSON ファイル",
+  "externalOcFile": "ローカル資料庫（JSON / Aaalice）",
   "externalOcName": "表示名（任意）",
   "externalOcPassword": "閲覧パスワード（必要な場合）",
   "externalOcConnect": "接続",
@@ -2957,12 +2960,30 @@
   "codexWideHistory": "履歴を見る",
   "codexWideHideHistory": "履歴を閉じる",
   "rulesDropUnsupported": "{file}：YAML または JSON 形式のルールプリセットを選んでください",
-  "@rulesDropUnsupported": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnsupported": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "rulesDropUnreadable": "{file} を読み込めませんでした",
-  "@rulesDropUnreadable": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnreadable": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "presetPageIntro": "生成時にプリセットの正負のプロンプトが指定の位置に追加されます。内蔵プリセットは読み取り専用です。右上から新規作成できます。",
   "metadataRemoveBatchImage": "このバッチから {name} を外す",
-  "@metadataRemoveBatchImage": {"placeholders": {"name": {"type": "String"}}},
+  "@metadataRemoveBatchImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "proxyExpandDetails": "プロキシの詳細設定を開く",
   "proxyCollapseDetails": "プロキシの詳細設定を閉じる",
   "modelPresetMemory": "モデル別に選択を記憶",
@@ -2994,12 +3015,30 @@
   "promptPresetSelectJson": "JSON 形式のプリセットファイルを選択してください",
   "promptPresetFileTooLarge": "プリセットファイルの上限は 1 件あたり 5 MB です",
   "promptPresetsImported": "プリセットを {count} 件読み込みました。同じ ID の項目は更新しました。",
-  "@promptPresetsImported": {"placeholders": {"count": {"type": "int"}}},
+  "@promptPresetsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "promptPresetSaveFailed": "プリセットを保存できませんでした。空き容量とファイルの権限を確認してから、もう一度お試しください。",
   "emptyTemporaryPrompt": "このブロックの{side}プロンプトは空です。ここに入力して追加できます。",
-  "@emptyTemporaryPrompt": {"placeholders": {"side": {"type": "String"}}},
+  "@emptyTemporaryPrompt": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
   "releaseToAction": "ドロップして{action}",
-  "@releaseToAction": {"placeholders": {"action": {"type": "String"}}},
+  "@releaseToAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "codexWideRelated": "{category} · {count} 件",
   "@codexWideRelated": {
     "placeholders": {
@@ -3508,6 +3547,7 @@
   "createTokensMedium": "正：{pos} · Medium の負のプロンプトは固定です",
   "createTokens": "正：{pos} · 負：{neg}",
   "createClickRename": "クリックして名前を変更",
+  "createRightClickSelect": "右クリックで複数選択",
   "createDragOrder": "ドラッグで並べ替え",
   "createReferencePreview": "参照画像のプレビュー",
   "createWalletBalance": "ウォレット残高",
@@ -3624,6 +3664,63 @@
   "galleryZipSelection": "選択分",
   "createPngConvertFailed": "画像を PNG に変換できませんでした。",
   "createUpscaleMinimum": "アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。",
+  "presetFurryFocus": "ケモノ重視",
+  "worksDirectory": "作品フォルダー",
+  "customPresets": "カスタムプリセット",
+  "officialMediumNegativePosition": "Medium は Heavy 固定。手入力のネガティブは適用されません",
+  "presetHumanFocus": "人物重視",
+  "myLegacyArtistStrings": "旧絵師串",
+  "officialPositivePreset": "公式の正のプリセット",
+  "autoSaveToWorksFolderHint": "オンでは選択中のギャラリーに保存し、下部にその作品を表示します。オフでは生成履歴を表示し、「保存」で作品を追加します。",
+  "officialPositivePosition": "基本プロンプトの末尾（Text: または区切りの | の前）",
+  "combinedPresetActive": "組み合わせプリセットを使用中",
+  "recentStyles": "最近使用",
+  "localStyleSearch": "名前・番号・絵師で検索",
+  "myArtistStrings": "絵師串",
+  "officialNegativePreset": "公式の負のプリセット",
+  "generationHistoryLimit": "生成履歴の保存上限",
+  "myMixedStyles": "ミックススタイル",
+  "appDataAndCacheHint": "Plana のアプリデータとキャッシュの使用量です。",
+  "fixedStyleSubjectHint": "画風と対応するプリセットを一緒に切り替え、AI は主体と各キャラクター欄に書き込みます。",
+  "generationHistory": "生成履歴",
+  "officialNegativePosition": "手入力のネガティブプロンプトの前",
+  "autoSaveToWorksFolder": "ギャラリーに自動保存",
+  "fixedStyleSubject": "画風と主体を固定",
+  "generationHistoryLimitHint": "上限を超えると古い履歴から削除します。ギャラリーに保存した作品は残ります。",
+  "desktopCanvasFocus": "キャンバスに集中",
+  "desktopRestoreLayout": "レイアウトを戻す",
+  "desktopReuseImage": "設定を再利用",
+  "desktopRedrawLarger": "拡大",
+  "desktopSuperResShort": "超解像",
+  "desktopDirectorShort": "監督",
+  "desktopBaseShort": "元画像",
+  "desktopWorkshop": "アイデア工房",
+  "desktopStoreInGallery": "ギャラリーに保存",
+  "desktopStoreInGalleryHint": "現在の標準ギャラリーに保存。右クリックまたは長押しで保存設定を開きます。",
+  "desktopSavedOriginalHint": "クリックで元画像のパスを表示。右クリックまたは長押しで保存設定を開きます。",
+  "saveStyle": "画風を保存",
+  "styleVariant": "バリエーション",
+  "saveAsMixedStyle": "混合スタイルにまとめて保存",
+  "saveStylesSeparately": "個別に保存",
+  "styleSaveRecipe": "生成設定を保存",
+  "styleMoreSettings": "その他の設定",
+  "styleGroupLabel": "分類",
+  "styleFromCanvas": "画風セクションを読み込む",
+  "styleImportParams": "キャンバスの設定を取得",
+  "styleChooseText": "画風に使うプロンプトを選択",
+  "styleManualHelp": "画風セクションがありません。プロンプトを選択または貼り付けてください。",
+  "styleNoInput": "この画像に利用可能なセクションがありません。画風を貼り付けてください。",
+  "styleSaveVariant": "別バージョンで保存",
+  "styleUpdateOriginal": "元の画風を更新",
+  "styleUpdateDetails": "「{name}」の名前を維持してプロンプトと設定を更新します。",
+  "styleAddExample": "サンプルを追加",
+  "styleGenerateExamples": "4枚生成",
+  "stylePickReplacement": "空きが足りません。差し替えるサンプルを選んでください。",
+  "styleFull": "サンプルは4枚までです。差し替える画像を選んでください。",
+  "styleOtherExamples": "サンプル",
+  "styleExisting": "「{name}」と同じ画風です",
+  "styleCoverAdded": "「{name}」に追加しました",
+  "styleCoverNote": "最初の画像が表紙になります。サンプルは4枚までです。",
   "preferSameOutfit": "衣装も参照する",
   "cantReachUpdateServer": "接続できません。ネットワークを確認してください。",
   "newAlbumGroup": "グループを作成",
@@ -3657,5 +3754,7 @@
   "savePublicWithTag": "タグを付けて保存",
   "showTagWiki": "作例と Wiki",
   "randomWorkCharacter": "ランダムなキャラクター",
-  "sortAlbumGroups": "グループの並べ替え"
+  "sortAlbumGroups": "グループの並べ替え",
+  "loopCancelNow": "今回のループを今すぐ中止",
+  "queueRetryWarning": "前のリクエストでポイントが消費された可能性があります。再試行で二重に消費されないよう、生成履歴をご確認ください。"
 }

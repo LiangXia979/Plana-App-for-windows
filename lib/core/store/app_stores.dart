@@ -23,7 +23,6 @@ import 'desktop_output_store.dart';
 import 'desktop_output_location.dart';
 import 'cache_sweep.dart';
 import 'prefs_store.dart';
-import 'storage_stats.dart';
 
 /// 应用级持久化门面:main() 启动时 [open](读工作台存档 + 图库索引),
 /// 经 [appStoresProvider] 注入;各 Notifier 从这里水合初始状态、
@@ -70,11 +69,6 @@ class AppStores {
   /// A failed debounced write remains in memory and can be retried from the UI.
   final ValueNotifier<String?> saveError;
 
-  Future<void> clearRetiredFiles() async {
-    await clearRetiredUpscaleModels(root: prefs.supportDirectory);
-    await clearRetiredRoleLexicon(root: prefs.supportDirectory);
-  }
-
   void reportSaveError(String message) {
     saveError.value = null;
     saveError.value = message;
@@ -91,10 +85,11 @@ class AppStores {
       root,
       onSaveError: (_) => saveError.value = '工作台保存失败，修改仍在内存，请检查磁盘后重试',
     );
+    final gallery = GalleryStore(blobs, root);
     return AppStores._(
       blobs,
       workspace,
-      GalleryStore(blobs, root),
+      gallery,
       KeyLedgerStore(root),
       AssistantStore(
         blobs,
@@ -110,7 +105,10 @@ class AppStores {
         onSaveError: (_) => saveError.value = '译名缓存保存失败，修改仍在内存，请检查磁盘后重试',
       ),
       AlbumStore(root),
-      DesktopOutputStore(Directory('${root.path}/outputs')),
+      DesktopOutputStore(
+        Directory('${root.path}/outputs'),
+        publicOriginal: gallery.publicOriginal,
+      ),
       saveError,
       CanvasHistoryStore(
         workspace,
@@ -207,20 +205,27 @@ class AppStores {
     final legacyOutputRoots = <Directory>[];
     final outputLocationIssues = <String>[];
     if (rootOverride == null && Platform.isWindows) {
-      legacyOutputRoots.add(outputRoot);
-      legacyOutputRoots.add(
-        legacyExecutableWorksDirectory(executablePath: executablePath),
-      );
-      outputRoot = desktopWorksDirectory(executablePath: executablePath);
-      final locations = await registerDesktopWorksRoot(root, outputRoot);
-      legacyOutputRoots.addAll(locations.previous);
-      outputLocationIssues.addAll(locations.issues);
-      try {
-        final documents = await getApplicationDocumentsDirectory();
-        legacyOutputRoots.add(legacyDesktopWorksDirectory(documents));
-      } catch (_) {
-        // The gallery is still in AppData; an unavailable old folder is not an
-        // empty gallery and must not redirect new works back to C:.
+      final customPath = prefs.get('desktop_output_directory');
+      if (customPath != null && Directory(customPath).isAbsolute) {
+        // A user-selected archive receives future exports in place.
+        // Keep it out of installation migrations in both directions.
+        outputRoot = Directory(customPath);
+      } else {
+        legacyOutputRoots.add(outputRoot);
+        legacyOutputRoots.add(
+          legacyExecutableWorksDirectory(executablePath: executablePath),
+        );
+        outputRoot = desktopWorksDirectory(executablePath: executablePath);
+        final locations = await registerDesktopWorksRoot(root, outputRoot);
+        legacyOutputRoots.addAll(locations.previous);
+        outputLocationIssues.addAll(locations.issues);
+        try {
+          final documents = await getApplicationDocumentsDirectory();
+          legacyOutputRoots.add(legacyDesktopWorksDirectory(documents));
+        } catch (_) {
+          // The gallery is still in AppData; an unavailable old folder is not an
+          // empty gallery and must not redirect new works back to C:.
+        }
       }
     }
     return AppStores._(
@@ -235,6 +240,7 @@ class AppStores {
       DesktopOutputStore(
         outputRoot,
         legacyRoots: legacyOutputRoots,
+        publicOriginal: gallery.publicOriginal,
         locationIssues: outputLocationIssues,
       ),
       saveError,
@@ -318,7 +324,6 @@ class AppStores {
       await desktopOutput.migrateLegacy();
       await sweepPickerCache();
       await RemoteImageStore.trim();
-      await clearRetiredFiles();
       try {
         // Keep all boot-time canvases, including ones deleted this session:
         // deletion can still be undone. Newly written/loaded histories are kept.

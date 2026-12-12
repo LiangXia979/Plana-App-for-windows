@@ -360,6 +360,11 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(input(id, character), findsNothing);
+          if (!character && button == kSecondaryButton) {
+            await tester.tap(find.byTooltip('退出多选'));
+            await tester.pumpAndSettle();
+          }
+          expect(find.byTooltip('退出多选'), findsNothing);
         }
         await begin(tester, id, character);
         await tester.enterText(input(id, character), '保存到本地');
@@ -415,27 +420,33 @@ void main() {
     },
   );
 
-  testWidgets('multi-select name clicks toggle selection instead of editing', (
-    tester,
-  ) async {
-    await mount(tester, false);
-    await tester.tap(find.byKey(const ValueKey('prompt-section-select')));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(label('s1', false));
-    await tester.tap(label('s1', false));
-    await tester.pumpAndSettle();
-    expect(input('s1', false), findsNothing);
-    expect(
-      tester
-          .widget<Checkbox>(
-            find.byKey(const ValueKey('prompt-section-pick-s1')),
-          )
-          .value,
-      isTrue,
-    );
-    expect(find.byType(AlertDialog), findsNothing);
-    await finish(tester);
-  });
+  testWidgets(
+    'right-click selects a section name by ID even with duplicate names',
+    (tester) async {
+      await mount(tester, false);
+      bool picked(String id) => tester
+          .widget<Checkbox>(find.byKey(ValueKey('prompt-section-pick-$id')))
+          .value!;
+      await tester.ensureVisible(label('s1', false));
+      await tester.tap(
+        label('s1', false),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(picked('s1'), isTrue);
+      expect(picked('s2'), isFalse);
+      expect(picked('main'), isFalse);
+      expect(picked('artist'), isFalse);
+      expect(input('s1', false), findsNothing);
+      await tester.tap(label('s1', false), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(picked('s1'), isFalse);
+      expect(input('s1', false), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      await finish(tester);
+    },
+  );
 
   group('mobile', () {
     setUp(() async {

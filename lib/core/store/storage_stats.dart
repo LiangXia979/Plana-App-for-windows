@@ -33,8 +33,9 @@ class StorageReport {
     required this.otherBytes,
   });
 
-  /// 应用数据总占用(支持目录 + 应用缓存 + 应用作品;不含安装包本体)。
+  /// All scanned files, including the separate works folder.
   final int totalBytes;
+  int get appBytes => totalBytes - (this['outputs']?.bytes ?? 0);
   final List<StorageCategory> categories;
 
   /// 未归类部分(debug 资产解压/系统杂项/零散配置)。
@@ -129,7 +130,7 @@ class _StorageSnapshot {
 StorageReport? lastStorageReport;
 
 /// 全量扫描。key 清单:gallery / blobs / vibeLib / vibeEnc / charLib /
-/// imgCache / codexCache / tagPrev /  temp / outputs (Windows)。
+/// imgCache / codexCache / tagPrev / models / temp / outputs (Windows)。
 ///
 /// 分类要跟着新目录一起加 —— 漏一个,那块占用就只能沉进 [StorageReport.otherBytes]
 /// 里,用户看着「其他」莫名涨几十 MB 又找不到清理入口(法典缓存单部最大 ~11 MB,
@@ -137,6 +138,8 @@ StorageReport? lastStorageReport;
 Future<StorageReport> scanStorage({
   bool? windows,
   String? executablePath,
+  Iterable<Directory>? desktopOutputRoots,
+  Directory? historyDirectory,
 }) async {
   final isWindows = windows ?? Platform.isWindows;
   final sup = await getApplicationSupportDirectory();
@@ -154,13 +157,15 @@ Future<StorageReport> scanStorage({
   if (isWindows) {
     // Only the works leaf is ours: never scan the executable's installation
     // directory. Legacy leaves remain counted until migration succeeds.
-    for (final directory in [
-      desktopWorksDirectory(executablePath: executablePath),
-      legacyExecutableWorksDirectory(executablePath: executablePath),
-      ...await readDesktopWorksRoots(sup),
-      sub('outputs'),
-      if (docs != null) legacyDesktopWorksDirectory(docs),
-    ]) {
+    for (final directory
+        in desktopOutputRoots ??
+            [
+              desktopWorksDirectory(executablePath: executablePath),
+              legacyExecutableWorksDirectory(executablePath: executablePath),
+              ...await readDesktopWorksRoots(sup),
+              sub('outputs'),
+              if (docs != null) legacyDesktopWorksDirectory(docs),
+            ]) {
       if (!isPlainOutputDirectory(directory)) continue;
       outputs.add(directory);
       documentRoots.add(directory);
@@ -170,8 +175,10 @@ Future<StorageReport> scanStorage({
     documentRoots.add(docs);
   }
 
+  final history = historyDirectory ?? sub('gallery/history');
   final disk = await Isolate.run(
-    () => _scanRoots(sup, tempRoots, documentRoots, outputs, isWindows),
+    () =>
+        _scanRoots(sup, tempRoots, documentRoots, outputs, history, isWindows),
   );
   var report = disk;
   if (isWindows && Platform.isWindows) {
@@ -204,13 +211,27 @@ Future<StorageReport> _scanRoots(
   List<FileSystemEntity> tempRoots,
   List<Directory> documentRoots,
   List<Directory> outputs,
+  Directory history,
   bool isWindows,
 ) async {
   Directory sub(String name) => Directory(p.join(sup.path, name));
   final snapshot = _StorageSnapshot();
-  for (final root in <FileSystemEntity>[sup, ...tempRoots, ...documentRoots]) {
+  for (final root in <FileSystemEntity>[
+    sup,
+    history,
+    ...tempRoots,
+    ...documentRoots,
+  ]) {
     await snapshot.read(root);
   }
+
+  final supportKey = _pathKey(sup.path);
+  final models = [
+    for (final path in snapshot.files.keys)
+      if (p.dirname(path) == supportKey &&
+          _legacyModel.hasMatch(p.basename(path)))
+        File(path),
+  ];
 
   StorageCategory supportCategory(
     String key,
@@ -222,6 +243,13 @@ Future<StorageReport> _scanRoots(
   ], count: snapshot.count(sub(countDirectory ?? directory), suffix: suffix));
 
   final categories = <StorageCategory>[
+    snapshot.category(
+      'history',
+      [history],
+      count:
+          snapshot.count(history, suffix: '.png') +
+          snapshot.count(history, suffix: '.webp'),
+    ),
     supportCategory(
       'gallery',
       'gallery',
@@ -243,6 +271,8 @@ Future<StorageReport> _scanRoots(
     supportCategory('imgCache', 'img_cache'),
     supportCategory('codexCache', 'codex_cache', suffix: '.json'),
     supportCategory('tagPrev', 'tag_previews', suffix: '.jpg'),
+    if (models.isNotEmpty)
+      snapshot.category('models', models, count: models.length),
     if (isWindows)
       snapshot.category(
         'outputs',
@@ -271,14 +301,11 @@ Future<StorageReport> _scanRoots(
   );
 }
 
-/// 删除旧版角色库索引。
-Future<void> clearRetiredRoleLexicon({Directory? root}) async {
-  try {
-    final sup = root ?? await getApplicationSupportDirectory();
-    final f = File('${sup.path}/role_tag_mapping.json');
-    if (await f.exists()) await f.delete();
-  } catch (_) {}
-}
+// 显示和手动清理只匹配旧版随程序下载的模型文件。
+final _legacyModel = RegExp(
+  r'^(?:digital-art|ultrasharp|ultramix_balanced|remacri|upscayl-lite|upscayl-standard|real-esrgan|realesrgan)-4x\.(?:bin|param)(?:\.tmp)?$',
+  caseSensitive: false,
+);
 
 /// 删除支持目录顶层遗留的本地超分模型文件（`.bin` / `.param` 及临时文件）。
 /// 仅扫描顶层普通文件，不递归 `blobs/` 等子目录。
@@ -287,15 +314,7 @@ Future<void> clearRetiredUpscaleModels({Directory? root}) async {
     final sup = root ?? await getApplicationSupportDirectory();
     await for (final e in sup.list(followLinks: false)) {
       if (e is! File) continue;
-      final name = p.basename(e.path);
-      // Only the known retired model packs. Unrelated binaries in support
-      // (including files added by users or plugins) must survive maintenance.
-      if (!RegExp(
-        r'^(?:digital-art|ultrasharp|ultramix_balanced|remacri|upscayl-lite|upscayl-standard|real-esrgan|realesrgan)-4x\.(?:bin|param)(?:\.tmp)?$',
-        caseSensitive: false,
-      ).hasMatch(name)) {
-        continue;
-      }
+      if (!_legacyModel.hasMatch(p.basename(e.path))) continue;
       try {
         await e.delete();
       } catch (_) {}

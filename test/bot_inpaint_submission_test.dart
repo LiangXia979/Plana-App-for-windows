@@ -11,6 +11,7 @@ import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/net/backend_client.dart';
 import 'package:plana_app/core/net/backend_config.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/features/generate/gen_queue.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
@@ -31,8 +32,55 @@ class _Base extends BackendBaseNotifier {
   Future<String> build() async => 'https://bot-fixture.invalid';
 }
 
+Future<ProviderContainer> _botContainer(AppStores stores) async {
+  final container = ProviderContainer(
+    overrides: [
+      appStoresProvider.overrideWithValue(stores),
+      authModeProvider.overrideWith(_Auth.new),
+      botSessionProvider.overrideWith(_Session.new),
+      backendBaseProvider.overrideWith(_Base.new),
+      backendClientProvider.overrideWithValue(
+        BackendClient('https://bot-fixture.invalid'),
+      ),
+    ],
+  );
+  await container.read(authModeProvider.future);
+  await container.read(botSessionProvider.future);
+  await container.read(backendBaseProvider.future);
+  return container;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final disconnected in [true, false]) {
+    test('Bot ${disconnected ? '断连' : '成功但缺少任务编号'}时，队列不自动换新请求编号再提交', () async {
+      final stores = AppStores.ephemeral();
+      final ids = <String>[];
+      final transport = MockClient((request) async {
+        ids.add(
+          (jsonDecode(request.body) as Map)['client_request_id'] as String,
+        );
+        if (disconnected) throw http.ClientException('synthetic disconnect');
+        return http.Response('{"success":true}', 200);
+      });
+      await http.runWithClient(() async {
+        final c = await _botContainer(stores);
+        try {
+          final queue = c.read(genQueueProvider.notifier);
+          queue.enqueue();
+          await queue.maybeStart();
+          expect(c.read(genQueueProvider).pausedOnAmbiguous, isTrue);
+          await queue.maybeStart();
+          expect(ids, hasLength(disconnected ? 2 : 1));
+          expect(ids.toSet(), hasLength(1));
+        } finally {
+          c.dispose();
+          await stores.flushForExit();
+        }
+      }, () => transport);
+    });
+  }
 
   for (final (model, effort, sentModel) in [
     ('NAI 4.5 Full', NaiEffort.high, 'nai-diffusion-4-5-full'),
@@ -55,21 +103,8 @@ void main() {
           );
         });
         await http.runWithClient(() async {
-          final container = ProviderContainer(
-            overrides: [
-              appStoresProvider.overrideWithValue(stores),
-              authModeProvider.overrideWith(_Auth.new),
-              botSessionProvider.overrideWith(_Session.new),
-              backendBaseProvider.overrideWith(_Base.new),
-              backendClientProvider.overrideWithValue(
-                BackendClient('https://bot-fixture.invalid'),
-              ),
-            ],
-          );
+          final container = await _botContainer(stores);
           try {
-            await container.read(authModeProvider.future);
-            await container.read(botSessionProvider.future);
-            await container.read(backendBaseProvider.future);
             final editor = container.read(generateProvider.notifier);
             editor.applyParams(
               const GenParams().copyWith(

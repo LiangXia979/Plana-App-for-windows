@@ -29,7 +29,7 @@ import 'package:plana_app/features/inpaint/inpaint_ops.dart';
 import 'package:plana_app/features/inpaint/inpaint_overlay.dart';
 
 const _sourceId = 'focused-original-not-in-gallery';
-const _outer = (x: 64, y: 96, w: 384, h: 576);
+const _outer = (x: -32, y: 96, w: 384, h: 576);
 const _context = 64;
 
 Uint8List _solid(int width, int height, int r, int g, int b) =>
@@ -85,7 +85,7 @@ Future<void> _workspaceWritten(Directory root, double strength) async {
 
 void _expectOriginalGeometry(InpaintJob job) {
   final focus = job.paste!.focus!;
-  expect((focus.x, focus.y, focus.width, focus.height), (64, 96, 384, 576));
+  expect((focus.x, focus.y, focus.width, focus.height), (-32, 96, 384, 576));
   expect(focus.context, _context);
   expect(job.sourceId, _sourceId);
   final raw = MaskGrid(512, 768);
@@ -414,6 +414,9 @@ void main() {
         base64Decode(parameters['mask'] as String),
       )!;
       expect((sentMask.width, sentMask.height), (832, 1216));
+      expect(base64Decode(parameters['image'] as String), prepared.job.image);
+      expect(sentMask.getPixel(433, 320).r, 255); // Source point (200, 248).
+      expect(sentMask.getPixel(503, 320).r, 0); // Old, edge-padded position.
       client.frames.add((
         step: 10,
         isFinal: false,
@@ -442,7 +445,7 @@ void main() {
       _expectComposed(saving.preview!, [0, 0, 255]);
       albums.release.complete();
       expect(await generation, GenOutcome.ok);
-      final result = container.read(galleryProvider).results.single;
+      final result = container.read(galleryProvider).results.singleWhere((r) => r.isHistoryEntry);
       expect((result.width, result.height), (512, 768));
       expect(result.bytes, saving.preview);
       expect(container.read(generationProvider).jobs, isEmpty);
@@ -451,7 +454,7 @@ void main() {
       await stores.albums.idle;
 
       final reopened = await AppStores.open(rootOverride: root);
-      final restoredResult = reopened.gallery.initialResults.single;
+      final restoredResult = reopened.gallery.initialResults.singleWhere((r) => r.isHistoryEntry);
       expect(restoredResult.hasInpaintComparison, isTrue);
       final savedState = (await reopened.gallery.readInput(restoredResult.id))!;
       final finalBytes = (await reopened.gallery.readImage(restoredResult.id))!;

@@ -20,6 +20,7 @@ class PromptInlineName extends ConsumerStatefulWidget {
     required this.onRename,
     required this.style,
     this.onSelect,
+    this.onEnterSelect,
     this.padding = const EdgeInsets.all(4),
     this.labelMaxWidth = double.infinity,
     this.displayName,
@@ -34,6 +35,7 @@ class PromptInlineName extends ConsumerStatefulWidget {
   final ValueChanged<String> onRename;
   final TextStyle style;
   final VoidCallback? onSelect;
+  final VoidCallback? onEnterSelect;
   final EdgeInsets padding;
   final double labelMaxWidth;
   // Display-only shortening must never become the value being edited/saved.
@@ -166,13 +168,21 @@ class _PromptInlineNameState extends ConsumerState<PromptInlineName> {
     final rowBuilder = widget.rowBuilder;
     if (_edit == null) {
       if (rowBuilder != null) return rowBuilder(_start, null);
+      final actions = [
+        widget.onSelect == null
+            ? context.l10n.createClickRename
+            : context.l10n.selectSection,
+        if (widget.onEnterSelect != null) context.l10n.createRightClickSelect,
+        if (widget.reorderIndex != null) context.l10n.createDragOrder,
+      ].join(' · ');
       final label = Tooltip(
-        message:
-            '${widget.displayName != null && widget.displayName != widget.name ? '${widget.name}\n' : ''}'
-            '${[widget.onSelect == null ? context.l10n.createClickRename : context.l10n.selectSection, if (widget.reorderIndex != null) context.l10n.createDragOrder].join(' · ')}',
+        message: widget.displayName != null && widget.displayName != widget.name
+            ? '${widget.name}\n$actions'
+            : actions,
         child: InkWell(
           key: ValueKey(widget.identifier),
           onTap: widget.onSelect ?? _start,
+          onSecondaryTap: widget.onEnterSelect,
           borderRadius: BorderRadius.circular(6),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: widget.labelMaxWidth),

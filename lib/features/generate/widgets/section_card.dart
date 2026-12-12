@@ -21,7 +21,7 @@ class SectionCard extends ConsumerWidget {
     this.body,
     this.muted = false,
     this.reorderIndex,
-    this.chevronPlaceholder = false,
+    this.empty = false,
   });
 
   final IconData icon;
@@ -41,21 +41,110 @@ class SectionCard extends ConsumerWidget {
   /// 非空时卡头可长按拖拽调序(挂头部不挂展开体,避免抢输入框/滑杆手势)。
   final int? reorderIndex;
 
-  /// 不可展开(onHeaderTap 为空)时,仍画一个静态 chevron 占位,
-  /// 让卡头与其它可展开卡在视觉上对齐(如空角色卡)。不接手势、不旋转。
-  final bool chevronPlaceholder;
+  /// 没有可展开的内容时，桌面端只显示模块图标，手机端仍保留箭头占位。
+  final bool empty;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final desktop = ref.watch(desktopModeProvider);
     final scheme = context.scheme;
     final titleColor = muted ? scheme.onSurfaceVariant : scheme.onSurface;
-    Widget header = InkWell(
+    Widget header = desktop
+        ? _desktopHeader(context, titleColor)
+        : _mobileHeader(context, titleColor);
+    final idx = reorderIndex;
+    if (idx != null) {
+      header = ReorderableDelayedDragStartListener(index: idx, child: header);
+    }
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          header,
+          ExpandBody(
+            expanded: expanded && body != null,
+            child: Padding(
+              padding: desktop
+                  ? const EdgeInsets.fromLTRB(12, 0, 12, 10)
+                  : const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: body ?? const SizedBox(width: double.infinity),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopHeader(BuildContext context, Color titleColor) {
+    final expandable = onHeaderTap != null && !empty;
+    return InkWell(
       onTap: onHeaderTap,
       child: Padding(
-        padding: desktop
-            ? const EdgeInsets.all(10)
-            : const EdgeInsets.fromLTRB(15, 13, 13, 13),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: 4,
+              overflowSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 30),
+                    Icon(
+                      expandable
+                          ? (expanded ? Icons.expand_more : Icons.chevron_right)
+                          : icon,
+                      size: 18,
+                      color: context.scheme.primary,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                    if (badge != null) ...[const SizedBox(width: 4), badge!],
+                  ],
+                ),
+                if (actions.isNotEmpty)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: actions,
+                  ),
+              ],
+            ),
+            if (inline.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 23, bottom: 4),
+                child: Row(spacing: 6, children: inline),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mobileHeader(BuildContext context, Color titleColor) {
+    final scheme = context.scheme;
+    return InkWell(
+      onTap: onHeaderTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(15, 13, 13, 13),
         child: Row(
           children: [
             // 卡头高度下限 = 动作按钮的高度(RoundIconBtn 36 / RefEnableToggle 38)。
@@ -101,7 +190,7 @@ class SectionCard extends ConsumerWidget {
                 ],
               ),
             ),
-            for (final a in actions) ...[a, SizedBox(width: desktop ? 3 : 6)],
+            for (final a in actions) ...[a, const SizedBox(width: 6)],
             if (onHeaderTap != null)
               AnimatedRotation(
                 turns: expanded ? .5 : 0,
@@ -109,98 +198,10 @@ class SectionCard extends ConsumerWidget {
                 curve: Motion.emphasized,
                 child: Icon(Icons.expand_more, size: 22, color: scheme.outline),
               )
-            else if (chevronPlaceholder)
+            else if (empty)
               Icon(Icons.expand_more, size: 22, color: scheme.outline),
           ],
         ),
-      ),
-    );
-    if (desktop) {
-      header = InkWell(
-        onTap: onHeaderTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            overflowAlignment: OverflowBarAlignment.start,
-            spacing: 8,
-            overflowSpacing: 4,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 19, color: scheme.primary),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: titleColor,
-                            ),
-                          ),
-                        ),
-                        if (badge != null) ...[
-                          const SizedBox(width: 5),
-                          badge!,
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (actions.isNotEmpty ||
-                  onHeaderTap != null ||
-                  chevronPlaceholder)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final action in actions) ...[
-                      action,
-                      const SizedBox(width: 3),
-                    ],
-                    if (onHeaderTap != null || chevronPlaceholder)
-                      Icon(
-                        expanded ? Icons.expand_less : Icons.expand_more,
-                        size: 18,
-                        color: scheme.outline,
-                      ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-    final idx = reorderIndex;
-    if (idx != null) {
-      header = ReorderableDelayedDragStartListener(index: idx, child: header);
-    }
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          header,
-          ExpandBody(
-            expanded: expanded && body != null,
-            child: Padding(
-              padding: desktop
-                  ? const EdgeInsets.fromLTRB(12, 0, 12, 10)
-                  : const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              child: body ?? const SizedBox(width: double.infinity),
-            ),
-          ),
-        ],
       ),
     );
   }

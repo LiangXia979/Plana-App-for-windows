@@ -248,9 +248,15 @@ void main() {
       expect(find.textContaining('点击图片涂满'), findsNothing);
       await draw(tester, const Offset(256, 384));
       expect(area(tester), 512 * 768);
-      await tap(tester, 'inpaint-undo');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.pump();
       expect(mask(tester), circular);
-      await tap(tester, 'inpaint-redo');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
       expect(area(tester), 512 * 768);
       await tap(tester, 'inpaint-tool-eraser');
       await draw(tester, const Offset(256, 384));
@@ -333,6 +339,105 @@ void main() {
       final larger = painter(tester).crop as IntRect;
       expect((larger.w, larger.h), (192, 192));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'only the context band can cross an image edge on create, move and resize',
+    (tester) async {
+      await mount(tester);
+      await tap(tester, 'inpaint-tool-crop');
+      await drag(tester, const Offset(-48, 192), const Offset(200, 192));
+      final created = painter(tester).crop as IntRect;
+      expect(created.x, -32);
+      await drag(tester, const Offset(48, 288), const Offset(-24, 16));
+      final moved = painter(tester).crop as IntRect;
+      expect(moved.x, -32);
+      expect(moved.w, created.w);
+      await drag(
+        tester,
+        Offset(moved.x.toDouble(), moved.y + moved.h / 2),
+        const Offset(-16, 0),
+      );
+      final resized = painter(tester).crop as IntRect;
+      expect((resized.x, resized.w), (-32, moved.w));
+      final slider = key('inpaint-focus-context');
+      await tester.drag(slider, const Offset(300, 0));
+      await tester.pumpAndSettle();
+      await drag(
+        tester,
+        Offset(resized.x + resized.w / 2, resized.y + resized.h / 2),
+        const Offset(-128, 0),
+      );
+      expect((painter(tester).crop as IntRect).x, -96);
+      await tester.drag(slider, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect((painter(tester).crop as IntRect).x, -32);
+    },
+  );
+
+  testWidgets(
+    'dragging below the picture stops the inner frame at its bottom edge',
+    (tester) async {
+      await mount(tester);
+      await tap(tester, 'inpaint-tool-crop');
+      final initial = painter(tester).crop as IntRect;
+      await drag(
+        tester,
+        Offset(initial.x + initial.w / 2, initial.y + initial.h / 2),
+        const Offset(0, 768),
+      );
+      final outer = painter(tester).crop as IntRect;
+      expect((outer.w, outer.h), (initial.w, initial.h));
+      expect(outer.y + outer.h, 800);
+      final inner = focusedInnerRect(outer, 32);
+      expect(inner.y + inner.h, 768);
+      await tap(tester, 'inpaint-undo');
+      expect(painter(tester).crop, initial);
+    },
+  );
+
+  testWidgets(
+    'large selections are default; optional area limit is undoable and remembered',
+    (tester) async {
+      source = Uint8List.fromList(
+        img.encodePng(img.Image(width: 1536, height: 1536)),
+      );
+      await mount(tester);
+      await tap(tester, 'inpaint-tool-crop');
+      const name = 'inpaint-limit-focus-area';
+      IntRect crop() => painter(tester).crop as IntRect;
+      int pixels() => crop().w * crop().h;
+      bool limited() => tester.widget<Switch>(key(name)).value;
+      expect(limited(), isFalse);
+      await drag(tester, const Offset(32, 32), const Offset(1200, 1200));
+      final large = crop();
+      expect(pixels(), greaterThan(kSmallFocusMaxPixels));
+      await tap(tester, name);
+      expect(limited(), isTrue);
+      expect(pixels(), lessThanOrEqualTo(kSmallFocusMaxPixels));
+      await tap(tester, 'inpaint-undo');
+      expect(limited(), isFalse);
+      expect(crop(), large);
+      await tap(tester, 'inpaint-redo');
+      expect(limited(), isTrue);
+      final corner = Offset(
+        (crop().x + crop().w).toDouble(),
+        (crop().y + crop().h).toDouble(),
+      );
+      await drag(tester, corner, const Offset(224, 224));
+      expect(pixels(), lessThanOrEqualTo(kSmallFocusMaxPixels));
+      await tap(tester, name);
+      await drag(tester, corner, const Offset(224, 224));
+      expect(pixels(), greaterThan(kSmallFocusMaxPixels));
+      await tap(tester, name);
+      expect(container.read(inpaintPrefsProvider).limitFocusArea, isTrue);
+      expect(
+        InpaintPrefs.fromJson(
+          container.read(inpaintPrefsProvider).toJson(),
+        ).limitFocusArea,
+        isTrue,
+      );
     },
   );
 
@@ -550,6 +655,15 @@ void main() {
       tester.view.physicalSize = const Size(360, 700);
       await tester.pumpAndSettle();
       expect(key('inpaint-focus-context').hitTestable(), findsOneWidget);
+      final limit = key('inpaint-limit-focus-area');
+      expect(limit.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(limit).dy,
+        greaterThan(tester.getBottomLeft(slider).dy),
+      );
+      await tester.tap(find.text('限制选框面积'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(limit).value, isTrue);
       expect(tester.takeException(), isNull);
     },
   );

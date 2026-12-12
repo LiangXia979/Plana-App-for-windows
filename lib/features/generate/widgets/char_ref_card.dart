@@ -135,6 +135,7 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
     }
     selected ??= refs.isNotEmpty ? refs.first : null;
 
+    final desktop = ref.watch(desktopModeProvider);
     final card = SectionCard(
       icon: Icons.face_retouching_natural,
       title: context.l10n.preciseReference,
@@ -157,8 +158,11 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
           onTap: _onAdd,
         ),
       ],
+      empty: refs.isEmpty,
       expanded: expanded,
-      onHeaderTap: () => notifier.togglePanel(Panel.charRef),
+      onHeaderTap: desktop && refs.isEmpty
+          ? _onAdd
+          : () => notifier.togglePanel(Panel.charRef),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -186,7 +190,7 @@ class _CharRefCardState extends ConsumerState<CharRefCard> {
         ],
       ),
     );
-    return ref.watch(desktopModeProvider)
+    return desktop
         ? ImageDropRegion(
             key: ValueKey(
               ref.watch(canvasWorkspaceProvider.select((w) => w.activeId)),

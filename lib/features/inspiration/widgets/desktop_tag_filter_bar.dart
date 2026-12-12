@@ -389,12 +389,17 @@ Future<void> showDesktopTagPicker(
   required List<String> tags,
   required Set<String> selectedTags,
   required ValueChanged<Set<String>> onChanged,
+  VoidCallback? onManage,
 }) => showDesktopPopover<void>(
   anchor,
   width: 360,
   maxHeight: 460,
-  builder: (_) =>
-      _TagPicker(tags: tags, selected: selectedTags, onChanged: onChanged),
+  builder: (_) => _TagPicker(
+    tags: tags,
+    selected: selectedTags,
+    onChanged: onChanged,
+    onManage: onManage,
+  ),
 );
 
 class _TagPicker extends StatefulWidget {
@@ -402,8 +407,10 @@ class _TagPicker extends StatefulWidget {
     required this.tags,
     required this.selected,
     required this.onChanged,
+    this.onManage,
   });
 
+  final VoidCallback? onManage;
   final List<String> tags;
   final Set<String> selected;
   final ValueChanged<Set<String>> onChanged;
@@ -457,6 +464,15 @@ class _TagPickerState extends State<_TagPicker> {
                   style: context.texts.titleSmall,
                 ),
               ),
+              if (widget.onManage case final manage?)
+                TextButton(
+                  key: const ValueKey('inspiration-manage-tags'),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    manage();
+                  },
+                  child: Text(context.l10n.manageTags),
+                ),
               const CloseButton(),
             ],
           ),

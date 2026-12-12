@@ -69,6 +69,52 @@ Future<void> showDesktopPromptEditor(
   String? sectionId,
 }) => openPromptStudio(context, charId: charId, sectionId: sectionId);
 
+/// Secondary commands shared by the prompt and character headers.
+class PromptMoreButton extends StatelessWidget {
+  const PromptMoreButton({
+    super.key,
+    required this.items,
+    required this.clearLabel,
+    this.onClear,
+    this.focusClear = false,
+  });
+
+  final List<Widget> items;
+  final String clearLabel;
+  final VoidCallback? onClear;
+  final bool focusClear;
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+    consumeOutsideTap: true,
+    menuChildren: [
+      ...items,
+      if (onClear != null) ...[
+        if (items.isNotEmpty) const Divider(height: 8),
+        MenuItemButton(
+          autofocus: focusClear,
+          leadingIcon: const Icon(Icons.delete_sweep_outlined, size: 18),
+          style: MenuItemButton.styleFrom(
+            foregroundColor: context.scheme.error,
+          ),
+          onPressed: onClear,
+          child: Text(clearLabel),
+        ),
+      ],
+    ],
+    builder: (context, menu, _) => IconButton(
+      tooltip: context.l10n.more,
+      icon: const Icon(Icons.more_horiz, size: 19),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      constraints: const BoxConstraints.tightFor(width: 28, height: 32),
+      padding: EdgeInsets.zero,
+      onPressed: menu.isOpen ? menu.close : menu.open,
+    ),
+  );
+}
+
 /// Opens the selected prompt in the full-window studio.
 class PromptFullscreenButton extends ConsumerWidget {
   const PromptFullscreenButton({super.key, this.charId, this.sectionId});
@@ -81,6 +127,9 @@ class PromptFullscreenButton extends ConsumerWidget {
     return IconButton(
       tooltip: context.l10n.desktopOpenFullScreenPromptEditor,
       icon: const Icon(Icons.open_in_full, size: 16),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       constraints: const BoxConstraints.tightFor(width: 26, height: 32),
       padding: EdgeInsets.zero,
       onPressed: () => showDesktopPromptEditor(

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/features/gallery/upscale_model.dart';
+import 'package:plana_app/features/generate/models.dart';
 
 Directory _tempRoot() {
   final root = Directory.systemTemp.createTempSync('plana_upscale_mem');
@@ -45,6 +46,14 @@ void main() {
     return c;
   }
 
+  test('redraw follows source steps until overridden and respects fixed Medium steps', () {
+    const source = GenParams(model: 'NAI 5.0 Full', steps: 21);
+    const settings = UpscaleSettings(steps: 38);
+    expect(const UpscaleSettings().redrawSteps(source), 21);
+    expect(settings.redrawSteps(source), 38);
+    expect(settings.redrawSteps(source.copyWith(naiEffort: NaiEffort.medium)), 14);
+  });
+
   test('选过的方式与倍率下次还在', () async {
     final root = _tempRoot();
 
@@ -58,6 +67,7 @@ void main() {
             enhanceScale: EnhanceScale.max,
             strength: 0.35,
             noise: 0.12,
+            steps: 37,
           ),
         );
 
@@ -69,6 +79,7 @@ void main() {
     expect(s.enhanceScale, EnhanceScale.max);
     expect(s.strength, 0.35);
     expect(s.noise, 0.12);
+    expect(s.steps, 37);
   });
 
   // 首读那一刻 .value 还是 null —— 这就是「没记住」的现场。入口按 .value 取会

@@ -39,6 +39,7 @@ class DesktopMetadataProcessor extends ConsumerStatefulWidget {
 
 class _DesktopMetadataProcessorState
     extends ConsumerState<DesktopMetadataProcessor> {
+  final _scroll = ScrollController();
   final _input = TextEditingController();
   late final TextEditingController _output;
   final _previewScroll = ScrollController();
@@ -69,6 +70,7 @@ class _DesktopMetadataProcessorState
 
   void _showSection(MetadataSection section) {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     ref.read(metadataSectionProvider.notifier).select(section);
   }
 
@@ -101,6 +103,7 @@ class _DesktopMetadataProcessorState
   @override
   void dispose() {
     _job?.cancel();
+    _scroll.dispose();
     _input.dispose();
     _output.dispose();
     _previewScroll.dispose();
@@ -506,6 +509,24 @@ class _DesktopMetadataProcessorState
   @override
   Widget build(BuildContext context) {
     final section = ref.watch(metadataSectionProvider);
+    ref.listen(exportTemplateRequestProvider, (_, _) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+    final editor = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        switch (section) {
+          MetadataSection.single => _single(),
+          MetadataSection.batch => _batch(),
+          MetadataSection.templates => _templateEditor(),
+        },
+        if (_status != null && section != MetadataSection.templates) ...[
+          const SizedBox(height: 14),
+          _results(),
+        ],
+      ],
+    );
     return ImageDropRegion(
       label: section == MetadataSection.single
           ? context.l10n.metaReadImage
@@ -546,16 +567,16 @@ class _DesktopMetadataProcessorState
             ),
           ),
           const SizedBox(height: 16),
-          if (_loading) const LinearProgressIndicator(),
-          switch (section) {
-            MetadataSection.single => _single(),
-            MetadataSection.batch => _batch(),
-            MetadataSection.templates => _templateEditor(),
-          },
-          if (_status != null && section != MetadataSection.templates) ...[
-            const SizedBox(height: 14),
-            _results(),
-          ],
+          if (widget.desktopTabs == null)
+            editor
+          else
+            Expanded(
+              child: SingleChildScrollView(
+                key: const PageStorageKey('desktop-tools-scroll'),
+                controller: _scroll,
+                child: editor,
+              ),
+            ),
         ],
       ),
     );
@@ -701,10 +722,7 @@ class _DesktopMetadataProcessorState
                       foregroundColor: context.scheme.error,
                     ),
                     onPressed:
-                        _busy ||
-                            (_bytes == null &&
-                                ref.watch(metadataDraftProvider).imagePath ==
-                                    null)
+                        _busy || (_bytes == null && draft.imagePath == null)
                         ? null
                         : _removeImage,
                     icon: const Icon(Icons.delete_outline, size: 18),
@@ -733,6 +751,9 @@ class _DesktopMetadataProcessorState
         ),
         LayoutBuilder(
           builder: (context, constraints) {
+            final editor = _card(context.l10n.genParams, parameters);
+            final bytes = _bytes;
+            if (bytes == null) return editor;
             final preview = _card(
               context.l10n.desktopImagePreview,
               Column(
@@ -744,28 +765,22 @@ class _DesktopMetadataProcessorState
                       borderRadius: BorderRadius.circular(12),
                       child: ColoredBox(
                         color: context.scheme.surfaceContainer,
-                        child: _bytes == null
-                            ? const Center(
-                                child: Icon(Icons.image_outlined, size: 52),
-                              )
-                            : Image.memory(
-                                _bytes!,
-                                fit: BoxFit.contain,
-                                cacheWidth: 700,
-                                errorBuilder: (_, _, _) => Center(
-                                  child: Text(
-                                    context.l10n.desktopCouldNotDecodeImage,
-                                  ),
-                                ),
-                              ),
+                        child: Image.memory(
+                          bytes,
+                          fit: BoxFit.contain,
+                          cacheWidth: 700,
+                          errorBuilder: (_, _, _) => Center(
+                            child: Text(
+                              context.l10n.desktopCouldNotDecodeImage,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    _bytes == null
-                        ? context.l10n.metaPreviewHint
-                        : _meta == null
+                    _meta == null
                         ? context.l10n.metaNoParams
                         : context.l10n.metaReadSource(_meta!.source),
                     style: context.texts.bodySmall,
@@ -773,7 +788,6 @@ class _DesktopMetadataProcessorState
                 ],
               ),
             );
-            final editor = _card(context.l10n.genParams, parameters);
             if (constraints.maxWidth < 700) {
               return Column(children: [preview, editor]);
             }

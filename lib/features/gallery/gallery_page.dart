@@ -12,19 +12,23 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/store/app_stores.dart';
 import '../../core/platform/desktop.dart';
 import '../import/desktop_image_drop.dart';
+import '../import/import_panel.dart' show openImportPanel;
+import '../director/director_page.dart' show openDirectorTools;
 import '../../core/theme/app_theme.dart';
 import '../generate/generation_controller.dart';
 import '../generate/generate_state.dart';
 import '../desktop/desktop_library_picker.dart';
-import '../desktop/desktop_library_state.dart';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../inpaint/inpaint_overlay.dart';
 import 'gallery_state.dart';
+import 'desktop_image_save.dart' show desktopAutoSaveProvider;
+import '../desktop/desktop_library_state.dart';
 import 'temporary_gallery_actions.dart';
 import 'temporary_batch_menu.dart';
 import 'temporary_gallery_state.dart';
 import 'models.dart';
 import 'result_clipboard.dart';
+import 'result_style.dart';
 import 'save_settings.dart';
 import 'share_pipeline.dart';
 import 'widgets/film_strip.dart';
@@ -45,12 +49,14 @@ class GalleryPage extends ConsumerStatefulWidget {
   const GalleryPage({
     super.key,
     this.desktop = false,
+    this.canvasOnly = false,
     this.libraryControl,
     this.incidentNotice,
   });
   final Widget? libraryControl;
   final Widget? incidentNotice;
   final bool desktop;
+  final bool canvasOnly;
 
   @override
   ConsumerState<GalleryPage> createState() => _GalleryPageState();
@@ -85,6 +91,16 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
   bool _keep = false;
   bool _hintChecked = false;
   bool _historyOpen = true;
+  bool _historyBeforeFocus = true;
+
+  @override
+  void didUpdateWidget(GalleryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.canvasOnly == oldWidget.canvasOnly) return;
+    if (widget.canvasOnly) _historyBeforeFocus = _historyOpen;
+    _historyOpen = widget.canvasOnly ? false : _historyBeforeFocus;
+  }
+
   Set<String>? _batchIds;
   bool _batchWorking = false;
   DesktopLibrarySelection? _batchDestination;
@@ -329,7 +345,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
         if (files == null || !mounted) return;
         hintSnack(context, context.l10n.temporarySavedPath(files.single.path));
       } else {
-        final album = destination.capture(DateTime.now());
+        final album = destination.target;
         var count = 0;
         for (final id in selected) {
           if (!store.contains(id)) continue;
@@ -552,36 +568,61 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
 
   void _toggleHistory() => setState(() => _historyOpen = !_historyOpen);
 
-  Widget _historyHeader(int count, {int? total}) => Row(
-    key: const ValueKey('desktop-history-header'),
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      IconButton(
-        visualDensity: VisualDensity.compact,
-        tooltip: _historyOpen
-            ? context.l10n.codexWideHideHistory
-            : context.l10n.expandHistoryUi,
-        onPressed: _toggleHistory,
-        icon: Icon(
-          _historyOpen ? Icons.expand_more : Icons.expand_less,
-          size: 18,
-        ),
-      ),
-      Text(
-        total != null && total != count
-            ? context.l10n.historyPartUi(count, total)
-            : context.l10n.historyCountUi(count),
-        style: context.texts.bodySmall,
-      ),
-      if (widget.libraryControl != null)
+  Widget _historyHeader(int count, {int? total}) {
+    final temporary = ref.watch(temporaryCanvasProvider) != null;
+    final label = ref.watch(desktopAutoSaveProvider)
+        ? desktopLibraryLabel(
+            ref.watch(desktopLibraryProvider),
+            ref.watch(albumsProvider),
+          )
+        : context.l10n.generationHistory;
+    final caption = temporary
+        ? (total != null && total != count
+              ? context.l10n.historyPartUi(count, total)
+              : context.l10n.historyCountUi(count))
+        : (total != null && total != count
+              ? '$label · $count / $total'
+              : '$label · $count');
+    return Row(
+      key: const ValueKey('desktop-history-header'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (count > 0)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: _historyOpen
+                ? context.l10n.codexWideHideHistory
+                : context.l10n.expandHistoryUi,
+            onPressed: _toggleHistory,
+            icon: Icon(
+              _historyOpen ? Icons.expand_more : Icons.expand_less,
+              size: 18,
+            ),
+          ),
         Flexible(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: widget.libraryControl,
+          child: Tooltip(
+            message: caption,
+            child: InkWell(
+              onTap: count > 0 ? _toggleHistory : null,
+              child: Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.texts.bodySmall,
+              ),
+            ),
           ),
         ),
-    ],
-  );
+        if (widget.libraryControl != null)
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: widget.libraryControl,
+            ),
+          ),
+      ],
+    );
+  }
 
   /// 跳页只能在帧后做(build 里动 controller 会打断本帧布局)。空窗这一两帧
   /// 由 build 里的「顶图层」盖着,看不出断层。
@@ -770,8 +811,6 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
       return Column(
         children: [
           ?notice,
-          if (widget.desktop)
-            const ResultActions(result: null, canvasBar: CanvasActionBar.top),
           Expanded(
             child: widget.desktop
                 ? _canvasDrop(const _DesktopEmptyCanvas())
@@ -782,7 +821,6 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
               result: null,
               canvasBar: CanvasActionBar.bottom,
               history: _historyHeader(0),
-              onExpandHistory: _historyOpen ? null : _toggleHistory,
             ),
           if (!widget.desktop) const GalleryContextBar(),
           if (!widget.desktop && ref.watch(galleryProvider).trash.isNotEmpty)
@@ -1025,11 +1063,16 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                         ),
                         Expanded(
                           child: Text(
-                            context.l10n.savedToAlbum(
-                              ref
-                                  .watch(albumsProvider)
-                                  .name(preview!.target.albumId, context.l10n),
-                            ),
+                            previewImage.isHistoryEntry
+                                ? context.l10n.generationHistory
+                                : context.l10n.savedToAlbum(
+                                    ref
+                                        .watch(albumsProvider)
+                                        .name(
+                                          preview!.target.albumId,
+                                          context.l10n,
+                                        ),
+                                  ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1040,7 +1083,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                               .browse(
                                 ref
                                         .read(albumsProvider)
-                                        .exists(preview.target.albumId)
+                                        .exists(preview!.target.albumId)
                                     ? preview.target.albumId
                                     : null,
                               ),
@@ -1177,13 +1220,18 @@ class _ResultPage extends ConsumerWidget {
       compare: comparison?.resultId == result.id ? comparison?.bytes : null,
     );
     if (!ref.watch(desktopModeProvider)) return image;
-    return GalleryImageDrag(
-      result: result,
-      canvas: true,
-      // A fitted image can be carried to another pane. Zooming keeps the
-      // existing pan gesture; double-click returns to fit before carrying it.
-      enabled: !ref.watch(galleryZoomedProvider),
-      child: image,
+    return ResultImageMenu(
+      result: result.bytes == null && bytes != null
+          ? result.withContent(bytes, result.input)
+          : result,
+      child: GalleryImageDrag(
+        result: result,
+        canvas: true,
+        // A fitted image can be carried to another pane. Zooming keeps the
+        // existing pan gesture; double-click returns to fit before carrying it.
+        enabled: !ref.watch(galleryZoomedProvider),
+        child: image,
+      ),
     );
   }
 }
@@ -1454,49 +1502,85 @@ class _DesktopEmptyCanvas extends ConsumerWidget {
   const _DesktopEmptyCanvas();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = ref.watch(generateProvider).params;
+    final (w, h) = ref.watch(
+      generateProvider.select((s) => (s.params.width, s.params.height)),
+    );
+    final scheme = context.scheme;
+    final l = context.l10n;
     return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: p.width / p.height,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 720),
-            decoration: BoxDecoration(
-              color: context.scheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: context.scheme.outlineVariant),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.image_outlined,
-                  size: 38,
-                  color: context.scheme.primary,
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  context.l10n.desktopReadyToCreate,
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  context.l10n.desktopEnterAPromptToCreateYourFirstImage,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  '${p.width} × ${p.height}',
-                  style: TextStyle(fontSize: 11, color: context.scheme.outline),
-                ),
-              ],
+      padding: const EdgeInsets.all(20),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AspectRatio(
+            aspectRatio: w / h,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
             ),
           ),
-        ),
+          SingleChildScrollView(
+            primary: false,
+            child: Material(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.draw_outlined, size: 32, color: scheme.primary),
+                    const SizedBox(height: 12),
+                    Text('$w × $h', style: context.texts.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(
+                      l.desktopEnterAPromptToCreateYourFirstImage,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        FilledButton.tonalIcon(
+                          key: const ValueKey('desktop-empty-import'),
+                          onPressed: () => openImportPanel(context),
+                          icon: const Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 18,
+                          ),
+                          label: Text(l.importImage),
+                        ),
+                        TextButton.icon(
+                          key: const ValueKey('desktop-empty-director'),
+                          onPressed: () => openDirectorTools(context, ref),
+                          icon: const Icon(
+                            Icons.movie_filter_outlined,
+                            size: 18,
+                          ),
+                          label: Text(l.canvasDirectorLabel),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l.desktopReadyToCreate,
+                      textAlign: TextAlign.center,
+                      style: context.texts.bodySmall!.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -14,6 +14,7 @@ import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/desktop/desktop_gallery_page.dart';
 import 'package:plana_app/features/desktop/desktop_library_state.dart';
 import 'package:plana_app/features/gallery/gallery_page.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/widgets/desktop_canvas_gutters.dart';
@@ -56,7 +57,11 @@ void main() {
     stores.flushNow();
   });
   Finder key(String value) => find.byKey(ValueKey(value));
-  Future<void> mount(WidgetTester tester, {bool empty = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool empty = false,
+    bool withHistory = false,
+  }) async {
     final images = [
       if (!empty)
         for (var i = 0; i < 3; i++)
@@ -67,6 +72,14 @@ void main() {
             seed: i,
             bytes: bytes,
           ),
+      if (withHistory)
+        ResultImage(
+          id: 'history_10',
+          width: 120,
+          height: 240,
+          seed: 42,
+          bytes: bytes,
+        ),
     ];
     container = ProviderContainer(
       overrides: [
@@ -116,6 +129,35 @@ void main() {
   }
 
   testWidgets(
+    'filmstrip follows auto-save and switching the destination keeps the current history image',
+    (tester) async {
+      await mount(tester, withHistory: true);
+      expect(find.text('全部作品 · 3'), findsOneWidget);
+      expect(key('history-thumb-history_10'), findsNothing);
+      final toggle = container.read(desktopAutoSaveProvider.notifier);
+      await pumpUntilComplete(tester, toggle.setEnabled(false));
+      await tester.pumpAndSettle();
+      expect(find.text('历史记录 · 1'), findsOneWidget);
+      await tester.tap(key('history-thumb-history_10'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('desktop-library-picker'));
+      await tester.pumpAndSettle();
+      Navigator.of(
+        tester.element(find.byType(Dialog)),
+      ).pop(const DesktopLibrarySelection());
+      await tester.pumpAndSettle();
+      expect(container.read(desktopLibraryProvider).albumId, isNull);
+      expect(selected(), 'history_10');
+      expect(key('history-thumb-history_10'), findsOneWidget);
+      await pumpUntilComplete(tester, toggle.setEnabled(true));
+      await tester.pumpAndSettle();
+      expect(key('history-thumb-history_10'), findsNothing);
+      expect(find.text('全部作品 · 3'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'collapsed history expands from label and blank space but preserves picker',
     (tester) async {
       await mount(tester);
@@ -123,7 +165,7 @@ void main() {
       await tester.tap(find.byTooltip('收起历史'));
       await tester.pumpAndSettle();
       expect(key('history-thumb-image-0'), findsNothing);
-      await tester.tap(find.text('历史 · 3'));
+      await tester.tap(find.text('全部作品 · 3'));
       await tester.pumpAndSettle();
       expect(key('history-thumb-image-0'), findsOneWidget);
 
@@ -187,7 +229,7 @@ void main() {
       await mouse.addPointer(location: outside);
       await tester.pumpAndSettle();
       final idle = await edgeColors();
-      await mouse.moveTo(tester.getCenter(find.text('历史 · 3')));
+      await mouse.moveTo(tester.getCenter(find.text('全部作品 · 3')));
       await tester.pumpAndSettle();
       final hover = await edgeColors();
       expect(hover.first, isNot(idle.first));
@@ -360,7 +402,7 @@ void main() {
         'canvas-regenerate',
       ].map((id) => tester.getRect(key(id))).toList();
       expect(
-        tester.getRect(find.text('历史 · 3')).right,
+        tester.getRect(find.text('全部作品 · 3')).right,
         lessThan(headerRect.left),
       );
       expect(headerRect.right, lessThanOrEqualTo(pickerRect.left));
@@ -485,11 +527,11 @@ void main() {
       expect(container.read(galleryProvider).trash, hasLength(1));
       expect(key('desktop-history-browse'), findsOneWidget);
       expect(key('desktop-library-picker'), findsOneWidget);
-      await tester.tap(find.byTooltip('收起历史'));
-      await tester.pumpAndSettle();
-      await tester.tap(key('canvas-save'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('展开历史'), findsOneWidget);
+      expect(key('desktop-empty-import').hitTestable(), findsOneWidget);
+      expect(key('canvas-top-actions'), findsNothing);
+      expect(key('canvas-save'), findsNothing);
+      expect(key('canvas-save-folder').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('收起历史'), findsNothing);
       await tester.tap(key('desktop-library-picker'));
       await tester.pumpAndSettle();
       expect(key('desktop-library-dialog'), findsOneWidget);

@@ -12,6 +12,110 @@
 library;
 
 import '../../l10n/l10n.dart';
+import 'tag_models.dart';
+
+enum PersonalStyleGroup {
+  artist('画师串'),
+  mixed('混合风格串'),
+  legacy('旧画师串');
+
+  const PersonalStyleGroup(this.tag);
+  final String tag;
+
+  String get label => switch (this) {
+    artist => l10nNow.myArtistStrings,
+    mixed => l10nNow.myMixedStyles,
+    legacy => l10nNow.myLegacyArtistStrings,
+  };
+
+  static PersonalStyleGroup of(TagEntry entry) {
+    for (final group in [legacy, mixed, artist]) {
+      if (entry.tags.contains(group.tag)) return group;
+    }
+    final models = entry.models.isEmpty
+        ? [if (entry.recipe case final recipe?) recipe.model]
+        : entry.models;
+    return models.isNotEmpty &&
+            models.every(
+              (id) => findArtistModel(id)?.group == ArtistModelGroup.naiV4,
+            )
+        ? legacy
+        : artist;
+  }
+}
+
+bool isStyleGroupTag(String tag) =>
+    PersonalStyleGroup.values.any((group) => group.tag == tag);
+
+final _styleSpaces = RegExp(r'[\s_]+');
+final _initialDot = RegExp(r'(?<=[a-z])\.(?=[a-z])');
+final _styleNumbers = RegExp(r'\d+');
+final _trailingNumber = RegExp(r'\d+$');
+final _seriesSuffix = RegExp(r'(?:画师|风格)串$');
+
+String _styleText(String text) =>
+    text.toLowerCase().replaceAll('_', ' ').replaceAll(_initialDot, '');
+
+/// [query] 已去除两端空白并转为小写。按原名、名称命中、其他字段顺序排列。
+int? personalStyleMatch(
+  TagEntry entry,
+  String query, {
+  String authorName = '',
+}) {
+  if (query.isEmpty || entry.name.trim().toLowerCase() == query) return 0;
+  final name = _styleText(entry.name);
+  late final details = _styleText(
+    [
+      PersonalStyleGroup.of(entry).tag,
+      ...entry.tags,
+      ...entry.aliases,
+      authorName,
+      ?entry.createdBy,
+      entry.positive,
+    ].join('\n'),
+  );
+  var rank = 1;
+  for (final part in query.split(_styleSpaces)) {
+    final term = part.replaceAll(_initialDot, '');
+    final number = _trailingNumber.firstMatch(term);
+    if (number == null) {
+      if (name.contains(term)) continue;
+    } else {
+      // 编号按整段数字比较。系列名可省略“画师串”或缩写成“串”。
+      final prefix = term.substring(0, number.start);
+      final matchesNumber = _styleNumbers.allMatches(name).any((id) {
+        if (id[0] != number[0]) return false;
+        final label = name.substring(0, id.start).trimRight();
+        return label.endsWith(prefix) ||
+            label.replaceFirst(_seriesSuffix, '').endsWith(prefix) ||
+            label.replaceFirst(_seriesSuffix, '串').endsWith(prefix);
+      });
+      if (matchesNumber) continue;
+      if (prefix.isEmpty) return null;
+    }
+    if (!details.contains(term)) return null;
+    rank = 2;
+  }
+  return rank;
+}
+
+/// 来自灵感页或快捷选择器的候选已按各自的浏览顺序排列，同级保持原序。
+List<TagEntry> searchPersonalStyles(
+  Iterable<TagEntry> entries,
+  String query,
+  Map<String, String> authors,
+) {
+  final ranked = <List<TagEntry>>[[], [], []];
+  for (final entry in entries) {
+    final rank = personalStyleMatch(
+      entry,
+      query,
+      authorName: authors[entry.createdBy?.trim()] ?? '',
+    );
+    if (rank != null) ranked[rank].add(entry);
+  }
+  return [...ranked[0], ...ranked[1], ...ranked[2]];
+}
 
 enum ArtistModelGroup { naiV5, naiV4, anima, krea }
 

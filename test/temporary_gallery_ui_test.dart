@@ -467,7 +467,7 @@ void main() {
         'temporary-film-star',
         'temporary-film-file',
         'canvas-save',
-        'canvas-save-folder',
+        'desktop-gallery-folder',
         'canvas-copy-image',
         'canvas-regenerate',
       ];

@@ -12,6 +12,7 @@ class PromptHeaderTarget extends StatelessWidget {
     required this.identifier,
     required this.label,
     required this.onTap,
+    this.onEnterSelect,
     this.reorderIndex,
     this.child,
   });
@@ -19,21 +20,24 @@ class PromptHeaderTarget extends StatelessWidget {
   final String identifier;
   final String label;
   final VoidCallback? onTap;
+  final VoidCallback? onEnterSelect;
   final int? reorderIndex;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     Widget target = Tooltip(
-      message: reorderIndex == null
-          ? label
-          : context.l10n.createDragLabel(label),
+      message: [
+        reorderIndex == null ? label : context.l10n.createDragLabel(label),
+        if (onEnterSelect != null) context.l10n.createRightClickSelect,
+      ].join(' · '),
       child: Semantics(
         button: onTap != null,
         label: label,
         child: InkWell(
           key: ValueKey(identifier),
           onTap: onTap,
+          onSecondaryTap: onEnterSelect,
           mouseCursor: reorderIndex != null
               ? SystemMouseCursors.grab
               : onTap != null

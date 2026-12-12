@@ -9,6 +9,7 @@ import '../../../core/ui/param_input.dart';
 import '../../../core/util/haptics.dart';
 import '../cost.dart';
 import '../gen_modules.dart';
+import '../gen_queue.dart';
 import '../generate_state.dart';
 import '../generation_controller.dart';
 import '../loop_controller.dart';
@@ -103,6 +104,38 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
   /// (快速改 IE 时肉眼可见地闪)。查缓存本就是毫秒级,沿用上次的值更稳。
   int _lastVibeFee = 0;
 
+  Future<void> _resolvePausedQueue() async {
+    final l = context.l10n;
+    final retry = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l.queuePaused),
+        content: Text(l.queueRetryWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(l.skipStep),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(l.retry),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || retry == null) return;
+    final queue = ref.read(genQueueProvider.notifier);
+    if (retry) {
+      await queue.maybeStart(manual: true);
+    } else {
+      await queue.skipAmbiguous();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(generateProvider);
@@ -129,6 +162,41 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
         (fee ?? _lastVibeFee);
     // 按**会发出去**的那份参数判(见 sentParamsProvider)
     final batchable = sent.params.batchable;
+    final paused = ref.watch(
+      genQueueProvider.select((q) => q.pausedOnAmbiguous ? q.items.length : 0),
+    );
+    final recovery = !loop.active && paused > 0
+        ? TextButton.icon(
+            key: const ValueKey('generation-queue-review'),
+            onPressed: _resolvePausedQueue,
+            icon: const Icon(Icons.warning_amber_rounded),
+            label: Text(
+              '${context.l10n.queuePaused} · ${context.l10n.queueLeftText(paused)} · ${context.l10n.continueProcessing}',
+            ),
+          )
+        : null;
+    final generateButton = _GenerateButton(
+      cost: totalCost,
+      onGenerate: () {
+        _hintDisabledVibes(context, ref);
+        ref.read(generationProvider.notifier).generate();
+      },
+      progress: pool.busy ? gen.progress : null,
+      runningCount: pool.jobs.length,
+      stopIcon: loop.active && !loop.stopping
+          ? Icons.stop_rounded
+          : Icons.close_rounded,
+      stopLabel: loop.active
+          ? (loop.stopping ? context.l10n.loopCancelNow : context.l10n.loopStopAfterThis)
+          : pool.jobs.length > 1
+          ? context.l10n.cancelTrackedJob(pool.jobs.length)
+          : context.l10n.cancelGeneration,
+      onStop: loop.active
+          ? (loop.stopping
+                ? ref.read(loopStatusProvider.notifier).forceCancel
+                : ref.read(loopStatusProvider.notifier).stop)
+          : () => ref.read(generationProvider.notifier).cancel(),
+    );
 
     if (widget.desktop) {
       final cfg = isAnimaModel(p.model)
@@ -143,6 +211,7 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ?recovery,
               Container(
                 key: const ValueKey('desktop-generation-summary'),
                 decoration: BoxDecoration(
@@ -224,25 +293,9 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               DesktopGenerationActions(
-                generateButton: _GenerateButton(
-                  cost: totalCost,
-                  onGenerate: () {
-                    _hintDisabledVibes(context, ref);
-                    ref.read(generationProvider.notifier).generate();
-                  },
-                  progress: pool.busy ? gen.progress : null,
-                  runningCount: pool.busy ? pool.jobs.length : 0,
-                  stopIcon: loop.active && !loop.stopping
-                      ? Icons.stop_rounded
-                      : Icons.close_rounded,
-                  onStop: loop.active
-                      ? (loop.stopping
-                            ? ref.read(loopStatusProvider.notifier).forceCancel
-                            : ref.read(loopStatusProvider.notifier).stop)
-                      : () => ref.read(generationProvider.notifier).cancel(),
-                ),
+                generateButton: generateButton,
                 loopActive: loop.active,
                 onLoop: () => showLoopSheet(context),
                 onImport: () => openImportPanel(context),
@@ -260,6 +313,7 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ?recovery,
             const GallerySaveTargetRow(),
             // 两种排法,按有没有「张数」分:
             //  · anima / krea 四颗 —— 均分。左边挤成一堆的话 Spacer 被压没,
@@ -367,30 +421,7 @@ class _BottomActionBarState extends ConsumerState<BottomActionBar> {
                 // 生成主按钮。**并行之后它一直是「生成」**:再点就是再投一条。
                 // 有任务在跑时按钮**内部**右侧长出一段停止区(带进度环)——
                 // 创作页看不见图库的任务卡,没它就整页看不到进度、也没处取消。
-                Expanded(
-                  child: _GenerateButton(
-                    cost: totalCost,
-                    onGenerate: () {
-                      _hintDisabledVibes(context, ref);
-                      ref.read(generationProvider.notifier).generate();
-                    },
-                    progress: pool.busy ? gen.progress : null,
-                    runningCount: pool.busy ? pool.jobs.length : 0,
-                    stopIcon: loop.active && !loop.stopping
-                        ? Icons.stop_rounded
-                        : Icons.close_rounded,
-                    // 循环:第一次点=软停(本张跑完后停),**再点一次=强制取消**。
-                    // 软停后绝不能变成 null —— 那会在当前张卡住时(断网最常见)
-                    // 关掉唯一的退路,只能干等超时。实测反馈。
-                    onStop: loop.active
-                        ? (loop.stopping
-                              ? ref
-                                    .read(loopStatusProvider.notifier)
-                                    .forceCancel
-                              : ref.read(loopStatusProvider.notifier).stop)
-                        : () => ref.read(generationProvider.notifier).cancel(),
-                  ),
-                ),
+                Expanded(child: generateButton),
               ],
             ),
           ],
@@ -421,7 +452,7 @@ class _DesktopReadout extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -432,14 +463,16 @@ class _DesktopReadout extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.labelLarge!.copyWith(
-                fontSize: 13,
-                color: muted ? context.scheme.outline : null,
-                fontWeight: FontWeight.w700,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: context.texts.labelLarge!.copyWith(
+                  fontSize: 13,
+                  color: muted ? context.scheme.outline : null,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -475,6 +508,7 @@ class _GenerateButton extends StatelessWidget {
     required this.progress,
     required this.runningCount,
     required this.stopIcon,
+    required this.stopLabel,
     required this.onStop,
   });
 
@@ -487,6 +521,7 @@ class _GenerateButton extends StatelessWidget {
   /// 在跑的条数;0 = 不显示停止区。
   final int runningCount;
   final IconData stopIcon;
+  final String stopLabel;
   final VoidCallback onStop;
 
   @override
@@ -561,9 +596,7 @@ class _GenerateButton extends StatelessWidget {
                 ),
               ),
               Tooltip(
-                message: runningCount > 1
-                    ? context.l10n.cancelTrackedJob(runningCount)
-                    : context.l10n.cancelGeneration,
+                message: stopLabel,
                 child: InkWell(
                   onTap: onStop,
                   child: SizedBox(

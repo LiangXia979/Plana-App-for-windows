@@ -24,6 +24,10 @@ void main() {
   Finder header(String id) => key('prompt-section-header-$id');
   Finder name(String id) => key('prompt-section-name-$id');
   Finder nameInput(String id) => key('prompt-section-name-$id-editor');
+  Set<String> picked(WidgetTester tester) => {
+    for (final id in order())
+      if (tester.widget<Checkbox>(key('prompt-section-pick-$id')).value!) id,
+  };
   Finder input(String id) => find.descendant(
     of: key(id == 'main' ? 'desktop-prompt-text' : 'desktop-section-$id-text'),
     matching: find.byType(TextField),
@@ -75,9 +79,17 @@ void main() {
 
   Future<void> mount(WidgetTester tester) async =>
       fixture.mount(tester, child: const PromptCard(), width: 520);
-  Future<void> clickHeader(WidgetTester tester, String id) async {
+  Future<void> clickHeader(
+    WidgetTester tester,
+    String id, {
+    int buttons = kPrimaryMouseButton,
+  }) async {
     await tester.ensureVisible(header(id));
-    await tester.tapAt(emptyHeader(tester, id), kind: PointerDeviceKind.mouse);
+    await tester.tapAt(
+      emptyHeader(tester, id),
+      kind: PointerDeviceKind.mouse,
+      buttons: buttons,
+    );
     await tester.pumpAndSettle();
   }
 
@@ -218,6 +230,9 @@ void main() {
         final id = standalone ? 'main' : 's1';
         expect(find.byIcon(Icons.drag_indicator), findsNothing);
         expect(key('prompt-section-collapse-$id'), findsNothing);
+        await clickHeader(tester, id, buttons: kMiddleMouseButton);
+        expect(input(id), findsOneWidget);
+        expect(find.byTooltip('退出多选'), findsNothing);
         await clickHeader(tester, id);
         expect(input(id), findsNothing);
         await clickHeader(tester, id);
@@ -228,7 +243,11 @@ void main() {
         await tester.pumpAndSettle();
         await clickHeader(tester, id);
         expect(input(id), findsOneWidget);
+        await clickHeader(tester, id, buttons: kSecondaryMouseButton);
         if (!standalone) {
+          expect(picked(tester), {id});
+          await tester.tap(find.byTooltip('退出多选'));
+          await tester.pumpAndSettle();
           // Folding is optional, sorting is not disabled by this setting.
           final start = emptyHeader(tester, 's1');
           final gesture = await tester.startGesture(
@@ -241,6 +260,8 @@ void main() {
           await gesture.cancel();
           await tester.pumpAndSettle();
         }
+        expect(find.byTooltip('退出多选'), findsNothing);
+        expect(input(id), findsOneWidget);
         expect(tester.takeException(), isNull);
         await finish(tester);
       },
@@ -270,7 +291,7 @@ void main() {
   );
 
   for (final button in [kSecondaryButton, kMiddleMouseButton]) {
-    desktopTest('button $button neither collapses nor sorts headers or names', (
+    desktopTest('button $button drags never fold, sort or select a section', (
       tester,
     ) async {
       await mount(tester);
@@ -278,11 +299,6 @@ void main() {
         emptyHeader(tester, 's1'),
         tester.getCenter(name('s1')),
       ]) {
-        await tester.tapAt(
-          start,
-          kind: PointerDeviceKind.mouse,
-          buttons: button,
-        );
         final gesture = await tester.startGesture(
           start,
           kind: PointerDeviceKind.mouse,
@@ -291,6 +307,7 @@ void main() {
         await gesture.moveBy(const Offset(0, 70));
         await gesture.up();
         await tester.pumpAndSettle();
+        expect(find.byTooltip('退出多选'), findsNothing);
       }
       expect(order(), ['main', 's1', 's2']);
       expect(input('s1'), findsOneWidget);
@@ -367,7 +384,7 @@ void main() {
 
   for (final editingName in [false, true]) {
     desktopTest(
-      'dragging inside ${editingName ? 'name' : 'prompt'} text selects text without sorting',
+      '${editingName ? 'name' : 'prompt'} text keeps drag selection and the right-click text menu',
       (tester) async {
         await mount(tester);
         if (editingName) {
@@ -394,6 +411,21 @@ void main() {
           tester.widget<TextField>(field).controller!.selection.isCollapsed,
           isFalse,
         );
+        await tester.tapAt(
+          start + const Offset(30, 0),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+        final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(
+          find.byType(AdaptiveTextSelectionToolbar),
+        );
+        expect(
+          toolbar.buttonItems!.map((item) => item.type),
+          contains(ContextMenuButtonType.copy),
+        );
+        expect(find.byTooltip('退出多选'), findsNothing);
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
         expect(input('s1'), findsOneWidget);
         if (editingName) {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -404,30 +436,79 @@ void main() {
     );
   }
 
+  desktopTest('more has no multi-select action even with existing sections', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(key('prompt-more'));
+    await tester.pumpAndSettle();
+    expect(key('desktop-editor-settings'), findsOneWidget);
+    expect(key('prompt-section-select'), findsNothing);
+    expect(find.text('多选'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('退出多选'), findsNothing);
+    await finish(tester);
+  });
+
   desktopTest(
-    'multi-select header and name toggle selection; sorting preserves selected IDs',
+    'right-click picks that section, then header and name toggle selection for batch disabling',
     (tester) async {
       await mount(tester);
-      await tester.tap(key('prompt-section-select'));
+      await clickHeader(tester, 's1', buttons: kSecondaryMouseButton);
+      expect(picked(tester), {'s1'});
+      expect(key('collapsed-section-s1'), findsOneWidget);
+      expect(nameInput('s1'), findsNothing);
+      await clickHeader(tester, 'main');
+      expect(picked(tester), {'main', 's1'});
+      await tester.tap(name('s2'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
-      await clickHeader(tester, 's1');
-      await tester.tap(name('s2'));
-      await tester.pumpAndSettle();
-      for (final id in ['main', 's1', 's2']) {
-        expect(
-          tester.widget<Checkbox>(key('prompt-section-pick-$id')).value,
-          isTrue,
-        );
-      }
+      expect(picked(tester), {'main', 's1', 's2'});
+      expect(nameInput('s2'), findsNothing);
+      await clickHeader(tester, 's2');
       await dragToEnd(tester, 's1', fromName: true);
       expect(order(), ['main', 's2', 's1']);
-      for (final id in ['main', 's1', 's2']) {
-        expect(
-          tester.widget<Checkbox>(key('prompt-section-pick-$id')).value,
-          isTrue,
-        );
-        expect(nameInput(id), findsNothing);
-      }
+      expect(picked(tester), {'main', 's1'});
+      await tester.tap(find.byTooltip('停用'));
+      await tester.pumpAndSettle();
+      expect(state().sections.map((s) => s.enabled), [false, true, false]);
+      expect(state().sections.last.positiveRaw, 'blue sky, ~hat~');
+      await tester.tap(find.byTooltip('退出多选'));
+      await tester.pumpAndSettle();
+      expect(key('prompt-more'), findsOneWidget);
+      expect(key('prompt-section-pick-s1'), findsNothing);
+      expect(input('s1'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  desktopTest(
+    'right-clicking a collapsed preview starts multi-select and further right-clicks toggle only their target',
+    (tester) async {
+      await mount(tester);
+      await clickHeader(tester, 's1');
+      await tester.tap(
+        key('collapsed-section-s1'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(picked(tester), {'s1'});
+      await tester.tap(
+        name('s2'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(picked(tester), {'s1', 's2'});
+      await clickHeader(tester, 's2', buttons: kSecondaryMouseButton);
+      expect(picked(tester), {'s1'});
+      await tester.tap(find.byTooltip('退出多选'));
+      await tester.pumpAndSettle();
+      expect(key('collapsed-section-s1'), findsOneWidget);
+      expect(input('s1'), findsNothing);
+      expect(input('s2'), findsOneWidget);
+      expect(order(), ['main', 's1', 's2']);
       await finish(tester);
     },
   );

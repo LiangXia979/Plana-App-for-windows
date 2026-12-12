@@ -280,8 +280,13 @@ class _CodexRandomWorkspaceState extends ConsumerState<CodexRandomWorkspace> {
               selectedId: current?.id,
               media: widget.media,
               onOpen: _detail,
-              onImport: (r) =>
-                  importCodexPrompt(context, ref, r.entry, section: true),
+              onImport: (r) => importCodexPrompt(
+                context,
+                ref,
+                r.entry,
+                bookType: r.codex.type,
+                section: true,
+              ),
               onRemove: _remove,
             ),
           ),
@@ -570,6 +575,7 @@ class _CodexRandomWorkspaceState extends ConsumerState<CodexRandomWorkspace> {
                                             context,
                                             ref,
                                             current.entry,
+                                            bookType: current.codex.type,
                                             section: section,
                                           ),
                                     icon: Icon(

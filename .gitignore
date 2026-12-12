@@ -80,6 +80,17 @@ recovery-backup-*/
 **/desktop_output_roots.json
 **/settings.json
 **/prefs.json
+**/external_oc/
+**/idea-workshop/
+**/.data-work/
+**/codex-local/
+**/idea-backups/
+**/idea-library*.json
+**/idea-catalog-*.json
+**/idea-reviewed-data.json
+**/idea-relations.json.gz
+**/__pycache__/
+*.hive
 
 # Local Google desktop OAuth registration used when building the Windows app.
 /tool/local/google-drive-desktop.json

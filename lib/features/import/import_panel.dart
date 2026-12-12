@@ -58,35 +58,9 @@ import '../../core/util/haptics.dart';
 /// 后台 isolate 算图片内容哈希。
 String _sha256Hex(Uint8List bytes) => sha256.convert(bytes).toString();
 
-/// metadata sampler API id → 本机展示名(对齐 models.dart `samplers`)。
-const _samplerIdToDisplay = <String, String>{
-  'k_euler_ancestral': 'Euler Ancestral',
-  'k_euler': 'Euler',
-  'k_dpmpp_2s_ancestral': 'DPM++ 2S A',
-  'k_dpmpp_2m_sde': 'DPM++ 2M SDE',
-  'k_dpmpp_2m': 'DPM++ 2M',
-  'k_dpmpp_sde': 'DPM++ SDE',
-};
-
 bool _samplerSupported(String? id) =>
-    id != null && _samplerIdToDisplay.containsKey(id);
+    id != null && metadataSamplers.containsKey(id);
 bool _noiseSupported(String? n) => n != null && noiseSchedules.contains(n);
-
-/// 来源名 → 本机模型展示名(v3 无对应,返回 null 保持当前不变;对齐 web 移动端)。
-/// V5 那档不能按字面找 Curated —— 它的 source 串里根本不写档次,判据见
-/// [naiSourceIsV5Full]。
-String? _modelFromSource(String source) {
-  final s = source.toLowerCase();
-  if (s.contains('v5')) {
-    if (naiSourceIsV5Full(source)) return 'NAI 5.0 Full';
-    return s.contains('curated') ? 'NAI 5.0 Curated' : null;
-  }
-  if (s.contains('v4.5 curated')) return 'NAI 4.5 Curated';
-  if (s.contains('v4.5')) return 'NAI 4.5 Full';
-  if (s.contains('v4 curated')) return 'NAI 4.0 Curated';
-  if (s.contains('v4')) return 'NAI 4.0 Full';
-  return null;
-}
 
 Uint8List? _tryB64(String s) {
   try {
@@ -483,6 +457,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       _preparedPositive(m),
       _prep(m.negativePrompt),
       displayModel: _importModel ?? ref.read(generateProvider).params.model,
+      sourceModel: naiModelFromMetadata(m.source),
       hintQt: m.tagHintQt,
       hintUcPreset: m.tagHintUcPreset,
       naiMedium: naiSourceIsV5Medium(m.source),
@@ -567,7 +542,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       ModelCategory.comfy =>
         animaModelFromSource(m.source) ?? animaModels.first,
       ModelCategory.krea => kreaModelFromSource(m.source) ?? kreaModels.first,
-      ModelCategory.nai => _modelFromSource(m.source) ?? models.first,
+      ModelCategory.nai => naiModelFromMetadata(m.source) ?? models.first,
     };
     ref.read(generateProvider.notifier).setModel(model);
     setState(() {
@@ -644,7 +619,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
   /// 来源可映射到本机模型时的展示名(v3 等无对应返回 null)。
   String? get _importModel {
     final m = _meta;
-    return (m != null && m.isNovelAI) ? _modelFromSource(m.source) : null;
+    return (m != null && m.isNovelAI) ? naiModelFromMetadata(m.source) : null;
   }
 
   bool get _hasModel => _importModel != null;
@@ -708,7 +683,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     if (_hasSampler)
       _SettingSpec(
         'Sampler',
-        _samplerIdToDisplay[m.sampler!] ?? m.sampler!,
+        metadataSamplers[m.sampler!] ?? m.sampler!,
         _useSampler,
         (v) => _useSampler = v,
       ),
@@ -1122,7 +1097,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
             : null,
         varietyPlus: _useVariety ? m.varietyPlus : null,
         sampler: _useSampler && m.sampler != null
-            ? _samplerIdToDisplay[m.sampler!]
+            ? metadataSamplers[m.sampler!]
             : null,
         noiseSchedule: _useScheduler && m.noiseSchedule != null
             ? m.noiseSchedule

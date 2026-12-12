@@ -65,7 +65,7 @@ void main() {
         ('Segoe UI', r'C:\Windows\Fonts\segoeui.ttf'),
         (
           'MaterialIcons',
-          r'D:\Android\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf',
+          '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/MaterialIcons-Regular.otf',
         ),
       ]) {
         final file = File(entry.$2);
@@ -546,54 +546,139 @@ void main() {
     await tester.pumpAndSettle();
     expect(input, findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.enterText(input, '先保留这一行');
+    await tester.tap(find.text('帮我抽一个好看的画风'));
+    await tester.pumpAndSettle();
+    final composer = tester.widget<TextField>(input).controller!;
+    expect(composer.text, '先保留这一行\n帮我抽一个好看的画风');
+    expect(chat.sent.length, 2);
+    await tester.tap(key('desktop-nav-2'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller, same(composer));
+    await tester.enterText(input, '继续之前的草稿');
+    await tester.tap(key('desktop-nav-0'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, '继续之前的草稿');
+    expect(chat.sent.length, 2);
     await screenshot(tester, 'assistant');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     await drainWrites(tester);
   });
 
-  testWidgets(
-    '长提示词的侧栏滚动条按鼠标距离稳定移动',
-    (tester) async {
-      c
-          .read(generateProvider.notifier)
-          .setPrompts(
-            positive: List.generate(
-              180,
-              (i) => 'mountain $i, 1.2::golden clouds::',
-            ).join(', '),
-          );
-      await mount(tester, const Size(1440, 900));
-      final scrollbar = key('desktop-controls-scrollbar');
-      final position = tester.widget<Scrollbar>(scrollbar).controller!.position;
-      final extent = position.maxScrollExtent;
-      expect(extent, greaterThan(5000));
-      final rect = tester.getRect(scrollbar);
-      final drag = await tester.startGesture(
-        Offset(rect.right - 5, rect.top + 12),
-        kind: ui.PointerDeviceKind.mouse,
-      );
-      await drag.moveBy(const Offset(0, 30));
+  testWidgets('侧栏和跳转目录都保留用户的模块顺序及隐藏设置', (tester) async {
+    await tester.runAsync(
+      () => stores.prefs.write(
+        key: 'gen_modules',
+        value:
+            '{"order":{"nai":["img2img","vibe","character","charRef"]},"enabled":{"vibe":false}}',
+      ),
+    );
+    await mount(tester, const Size(1024, 700));
+    expect(key('desktop-module-vibe'), findsNothing);
+    expect(
+      tester.getTopLeft(key('desktop-module-img2img')).dy,
+      lessThan(tester.getTopLeft(key('desktop-module-character')).dy),
+    );
+    await tester.tap(key('desktop-controls-jump'));
+    await tester.pumpAndSettle();
+    Finder item(String label) =>
+        find.widgetWithText(PopupMenuItem<GlobalKey>, label);
+    expect(item('Vibe Transfer'), findsNothing);
+    expect(
+      tester.getTopLeft(item('图生图')).dy,
+      lessThan(tester.getTopLeft(item('角色提示词')).dy),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await drainWrites(tester);
+  });
+
+  testWidgets('创作模块目录可跨长提示词定位，空角色卡可直接添加，切模型后仅列可用项', (tester) async {
+    final gen = c.read(generateProvider.notifier);
+    final prompt = List.generate(
+      60,
+      (i) => 'mountain $i, golden clouds',
+    ).join(', ');
+    gen.setPrompts(positive: prompt);
+    await mount(tester, const Size(1024, 700));
+    final menu = key('desktop-controls-jump');
+    Finder choice(String text) =>
+        find.widgetWithText(PopupMenuItem<GlobalKey>, text);
+    Future<void> jump(String text) async {
+      await tester.tap(menu);
       await tester.pumpAndSettle();
-      final first = position.pixels;
-      expect(first, greaterThan(0));
-      expect(first / extent, lessThan(.1));
-      expect(position.maxScrollExtent, closeTo(extent, .01));
-      await drag.moveBy(const Offset(0, 30));
+      await tester.tap(choice(text));
       await tester.pumpAndSettle();
-      expect(position.pixels - first, closeTo(first, .1));
-      expect(position.maxScrollExtent, closeTo(extent, .01));
-      await drag.moveBy(const Offset(0, -30));
-      await tester.pumpAndSettle();
-      expect(position.pixels, closeTo(first, .1));
-      await drag.up();
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 1));
-      await drainWrites(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    }
+
+    expect(find.text('角色提示词').hitTestable(), findsNothing);
+    await jump('角色提示词');
+    expect(c.read(generateProvider).characters, isEmpty);
+    await tester.tap(find.text('角色提示词'));
+    await tester.pumpAndSettle();
+    expect(c.read(generateProvider).characters, hasLength(1));
+    await screenshot(tester, 'desktop-left-role');
+    await jump('生成设置');
+    expect(key('desktop-seed').hitTestable(), findsOneWidget);
+    await screenshot(tester, 'desktop-left-settings');
+    await jump('提示词');
+    expect(key('prompt-more').hitTestable(), findsOneWidget);
+    expect(c.read(generateProvider).prompt, prompt);
+    await screenshot(tester, 'desktop-left-prompt');
+    gen.setModel('NAI 4.0 Full');
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(choice('精确参考'), findsNothing);
+    expect(choice('图生图'), findsOneWidget);
+    await screenshot(tester, 'desktop-left-jump');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await drainWrites(tester);
+  });
+
+  testWidgets('长提示词的侧栏滚动条按鼠标距离稳定移动', (tester) async {
+    c
+        .read(generateProvider.notifier)
+        .setPrompts(
+          positive: List.generate(
+            180,
+            (i) => 'mountain $i, 1.2::golden clouds::',
+          ).join(', '),
+        );
+    await mount(tester, const Size(1440, 900));
+    final scrollbar = key('desktop-controls-scrollbar');
+    final position = tester.widget<Scrollbar>(scrollbar).controller!.position;
+    final extent = position.maxScrollExtent;
+    expect(extent, greaterThan(5000));
+    final rect = tester.getRect(scrollbar);
+    final drag = await tester.startGesture(
+      Offset(rect.right - 5, rect.top + 12),
+      kind: ui.PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, 30));
+    await tester.pumpAndSettle();
+    final first = position.pixels;
+    expect(first, greaterThan(0));
+    expect(first / extent, lessThan(.1));
+    expect(position.maxScrollExtent, closeTo(extent, .01));
+    await drag.moveBy(const Offset(0, 30));
+    await tester.pumpAndSettle();
+    expect(position.pixels - first, closeTo(first, .1));
+    expect(position.maxScrollExtent, closeTo(extent, .01));
+    await drag.moveBy(const Offset(0, -30));
+    await tester.pumpAndSettle();
+    expect(position.pixels, closeTo(first, .1));
+    await drag.up();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await drainWrites(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'overwriting image prompts and roles leaves mouse clicks and sidebar scrolling independent',
@@ -963,6 +1048,21 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(tester.takeException(), isNull);
     await screenshot(tester, 'img2img-inline');
+    n.setInpaint(
+      InpaintJob(image: bytes, mask: bytes, strength: .6),
+      width: 832,
+      height: 1216,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('desktop-module-vibe'));
+    await tester.pumpAndSettle();
+    expect(find.text('重绘时不生效').hitTestable(), findsOneWidget);
+    await tester.tap(key('desktop-controls-jump'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(PopupMenuItem<GlobalKey>, '重绘'), findsOneWidget);
+    expect(find.widgetWithText(PopupMenuItem<GlobalKey>, '图生图'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     await drainWrites(tester);
@@ -1479,4 +1579,80 @@ void main() {
       await drainWrites(tester);
     },
   );
+
+  testWidgets('专注画布暂时隐藏两侧栏和胶片条，键盘恢复原布局与画布内容', (tester) async {
+    c.read(generateProvider.notifier).setPrompts(positive: 'blue sky');
+    final bytes = await tester.runAsync(
+      () => File('assets/app_icon.png').readAsBytes(),
+    );
+    final result = await tester.runAsync(
+      () => c
+          .read(galleryProvider.notifier)
+          .addResultToGallery(
+            bytes: bytes!,
+            width: 256,
+            height: 256,
+            seed: 123,
+            input: c.read(generateProvider),
+            target: c.read(gallerySaveTargetProvider),
+          ),
+    );
+    await mount(tester, const Size(1440, 900));
+    final thumb = key('history-thumb-${result!.id}');
+    expect(thumb, findsOneWidget);
+    await screenshot(tester, 'desktop-artwork');
+    await resizePane(tester, 'left', 50);
+    final width = tester.getSize(key('desktop-controls')).width;
+    await tester.tap(key('desktop-right-collapse'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('desktop-focus-canvas'));
+    await tester.pumpAndSettle();
+    expect(key('desktop-left-divider'), findsNothing);
+    expect(key('desktop-right-collapsed-rail'), findsNothing);
+    expect(tester.getSize(key('desktop-canvas')).width, 1440);
+    expect(thumb, findsNothing);
+    expect(key('canvas-inpaint').hitTestable(), findsOneWidget);
+    await screenshot(tester, 'desktop-focused');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(thumb, findsOneWidget);
+    expect(key('desktop-right-collapsed-rail'), findsOneWidget);
+    expect(tester.getSize(key('desktop-controls')).width, width);
+    expect(c.read(generateProvider).prompt, 'blue sky');
+    expect(c.read(galleryProvider).selectedId, result.id);
+    await tester.tap(key('desktop-open-inspiration'));
+    await tester.pumpAndSettle();
+    expect(key('desktop-inspiration-scene').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await drainWrites(tester);
+  });
+
+  testWidgets('窄窗放大文字时全部导航可见，专注画布后返回原侧栏', (tester) async {
+    c
+        .read(themeSettingsProvider.notifier)
+        .patch((s) => s.copyWith(textScale: 1.4));
+    await mount(tester, const Size(780, 640));
+    for (var i = 0; i <= kTabWorkshop; i++) {
+      expect(key('desktop-nav-$i').hitTestable(), findsOneWidget);
+    }
+    await tester.tap(key('desktop-inspiration-tab'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('desktop-focus-canvas'));
+    await tester.pumpAndSettle();
+    expect(key('desktop-empty-import').hitTestable(), findsOneWidget);
+    await tester.tap(key('desktop-empty-director'));
+    await tester.pumpAndSettle();
+    expect(key('director-source'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(key('desktop-focus-canvas'));
+    await tester.pumpAndSettle();
+    expect(key('desktop-inspiration-scene').hitTestable(), findsOneWidget);
+    await tester.tap(key('desktop-canvas-tab'));
+    await tester.pumpAndSettle();
+    expect(key('desktop-empty-director').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+    await drainWrites(tester);
+  });
 }

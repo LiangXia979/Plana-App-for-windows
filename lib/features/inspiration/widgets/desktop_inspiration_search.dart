@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/l10n.dart';
 
 TextField buildDesktopInspirationSearch(
   BuildContext context, {
@@ -10,6 +11,7 @@ TextField buildDesktopInspirationSearch(
   required String hint,
   double borderRadius = 12,
   FocusNode? focusNode,
+  bool clearable = false,
 }) {
   final scheme = context.scheme;
   final outline = OutlineInputBorder(
@@ -24,6 +26,17 @@ TextField buildDesktopInspirationSearch(
     style: context.texts.bodyMedium,
     decoration: InputDecoration(
       hintText: hint,
+      suffixIcon: clearable && controller.text.isNotEmpty
+          ? IconButton(
+              tooltip: context.l10n.clear,
+              icon: const Icon(Icons.close, size: 17),
+              onPressed: () {
+                controller.clear();
+                onChanged('');
+              },
+            )
+          : null,
+      suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       prefixIcon: const Icon(Icons.search, size: 20),
       prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       isDense: true,

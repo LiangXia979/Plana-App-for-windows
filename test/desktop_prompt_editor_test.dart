@@ -983,6 +983,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TagPanel), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await tap(tester, 'prompt-more');
       await tap(tester, 'desktop-editor-settings');
       expect(find.byType(Dialog), findsOneWidget);
       expect(find.byType(EditorSettingsSheet), findsOneWidget);
@@ -1004,6 +1005,7 @@ void main() {
       );
       expect(field.showWeightWash, isFalse);
       expect(field.showTrans, isTrue);
+      expect(controller.selection, const TextSelection.collapsed(offset: 7));
       expect(
         find.byType(EditorPage),
         findsOneWidget,

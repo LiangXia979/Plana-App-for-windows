@@ -1,0 +1,75 @@
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import sys
+import unittest
+
+WORKSHOP = Path(__file__).resolve().parents[2] / 'windows/workshop'
+sys.path.insert(0, str(WORKSHOP))
+from idea_store import DEFAULT_PRESETS, IdeaStore, validate_preset
+
+
+class CommissionTemplatesTest(unittest.TestCase):
+    def test_templates_expand_with_and_without_a_cast_and_note(self):
+        presets = [validate_preset(p) for p in DEFAULT_PRESETS]
+        script = """
+const {exportText} = require('./idea-engine.js');
+const presets = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const cast = [{displayName:'阿青',prompt:'green eyes'}];
+const render = (p, n, characters, note) => exportText({count:n, tokens:[{categoryId:'cosplay'}], characters}, p, note);
+console.log(JSON.stringify(presets.map(p => [render(p,1,cast,'只用自然光。'), render(p,3,[],'')])));
+"""
+        result = subprocess.run(
+            ['node', '-e', script], cwd=WORKSHOP, input=json.dumps(presets),
+            encoding='utf-8', capture_output=True, check=True,
+        )
+        for preset, (named, unnamed) in zip(presets, json.loads(result.stdout), strict=True):
+            if preset['id'] == 'material-composition':
+                self.assertTrue(named.startswith('请结合以下素材自由构思插画并绘制。'))
+                self.assertIn('使用角色：阿青', named)
+                self.assertNotIn('使用角色', unnamed)
+                self.assertIn('人数：3 人\n补充要求：无', unnamed)
+                self.assertIn('角色动作放进角色框里和主提示词分开写。', named)
+            else:
+                self.assertIn('阿青的单人插画', named)
+                self.assertIn('3 人插画', unnamed)
+                self.assertNotIn('无', unnamed)
+            self.assertIn('green eyes', named)
+            self.assertIn('只用自然光。', named)
+            self.assertIn('保留所选 OC', named)
+            self.assertIn('角色身份自由设定', unnamed)
+            self.assertNotIn('OC', unnamed)
+            for text in (named, unnamed):
+                for forbidden in ('skill', '写词预设', '先别出图', '不要出图', '只给我提示词', '不要生成图片'):
+                    self.assertNotIn(forbidden, text.lower())
+                self.assertNotRegex(text, r'\{[a-z_]+\}')
+
+    def test_saved_edit_only_changes_one_card_in_single_and_batch_exports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            catalog = 'idea-catalog-' + '0' * 20 + '.json'
+            (root/catalog).write_text('[]', 'utf8')
+            (root/'idea-reviewed-data.json').write_text('{}', 'utf8')
+            cards = [dict(id=k, count=1, useOC=False, characters=[], tokens=[]) for k in ['a', 'b']]
+            db = dict(revision=1, catalogFile=catalog, categories=[], presets=DEFAULT_PRESETS,
+                      settings={'presetId':'sentence'}, lastResults=cards)
+            (root/'idea-library.json').write_text(json.dumps(db), 'utf8')
+            store = IdeaStore(root)
+
+            def preview(card=None):
+                frame = {'action':'preview','body':{'revision':store.read()['revision'], 'id':card}}
+                out = subprocess.run(['node', str(WORKSHOP/'manual_engine.cjs'), folder],
+                                     input=json.dumps(frame), encoding='utf-8', capture_output=True, check=True)
+                return json.loads(out.stdout)['data']
+
+            original = preview('a')
+            def save(text):
+                store.mutate('card-brief', {'revision':store.read()['revision'], 'id':'a', 'brief':text})
+            save('画雨后的石桥。')
+            self.assertEqual(preview('a'), '画雨后的石桥。')
+            self.assertEqual(preview('b'), original)
+            self.assertEqual(store.read()['presets'], DEFAULT_PRESETS)
+            self.assertIn('【Idea 1】\n画雨后的石桥。', preview())
+            save(None)
+            self.assertEqual(preview('a'), original)

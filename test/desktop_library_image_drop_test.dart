@@ -224,9 +224,10 @@ void main() {
     (tester) async {
       await mount(tester, const TagEditorPage(cat: TagCategory.artist));
       await tester.pumpAndSettle();
-      final batchPoint = tester.getCenter(
-        find.text('横图 1216×832 · 四格画风样例,首张为封面'),
-      );
+      // Drop over the preview footer, outside any individual replacement slot.
+      final batchPoint =
+          tester.getBottomLeft(key('tag-preview-image-drop')) +
+          const Offset(8, -8);
       await drop(tester, batchPoint, files.take(2).toList());
       await waitFor(
         tester,

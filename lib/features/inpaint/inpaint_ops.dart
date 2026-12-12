@@ -30,7 +30,6 @@ enum MaskBrushShape { square, circle }
 /// 扩展画布沿用参考编辑器的单边上限；本应用整张扩图直接送往重绘。
 const kInpaintMaxSide = 4096;
 const kInpaintMaxPixels = 1024 * 3072;
-const kFocusMaxPixels = 768 * 768;
 
 /// Coordinates stored in the workspace refer to the original canvas. Only the
 /// request copy is remapped to the focused crop; history keeps the originals.
@@ -38,14 +37,15 @@ GenerateState focusedRequestState(GenerateState state) {
   final paste = state.inpaint?.paste;
   final focus = paste?.focus;
   if (paste == null || focus == null || !state.params.useCoords) return state;
+  final crop = focus.requestCrop(paste.outW, paste.outH);
   return state.copyWith(
     characters: state.characters.map((character) {
       final point = resolveCharacterCenter(character.position);
       if (!character.enabled || point == null) return character;
       return character.copyWith(
         position: formatFreeformPosition(
-          (point.x * paste.outW - focus.x) / focus.width,
-          (point.y * paste.outH - focus.y) / focus.height,
+          (point.x * paste.outW - crop.x) / crop.w,
+          (point.y * paste.outH - crop.y) / crop.h,
         ),
       );
     }).toList(),
@@ -59,20 +59,67 @@ IntRect focusedInnerRect(IntRect outer, int context) => (
   h: outer.h - context * 2,
 );
 
-String? focusRegionError(IntRect outer, int context, int width, int height) {
+// The outer frame may extend by one context margin on each side. Keep the
+// request on its 8-pixel grid, including for images with unaligned dimensions.
+IntRect focusDragBounds(int width, int height, int context) => (
+  x: -context,
+  y: -context,
+  w: width ~/ 8 * 8 + 2 * context,
+  h: height ~/ 8 * 8 + 2 * context,
+);
+
+IntRect fitFocusFrame(IntRect frame, IntRect bounds) {
+  final w = math.min(frame.w, bounds.w), h = math.min(frame.h, bounds.h);
+  return (
+    x: frame.x.clamp(bounds.x, bounds.x + bounds.w - w),
+    y: frame.y.clamp(bounds.y, bounds.y + bounds.h - h),
+    w: w,
+    h: h,
+  );
+}
+
+// Like the launcher, move the context crop inward before sampling. Only shrink
+// an axis when the requested span is larger than the original image itself.
+IntRect focusSourceCrop(IntRect frame, int width, int height) =>
+    fitFocusFrame(frame, (x: 0, y: 0, w: width, h: height));
+
+extension on InpaintFocus {
+  IntRect get frame => (x: x, y: y, w: width, h: height);
+
+  IntRect requestCrop(int w, int h) =>
+      cropFromSource ? focusSourceCrop(frame, w, h) : frame;
+}
+
+String? focusRegionError(
+  IntRect outer,
+  int context,
+  int width,
+  int height, {
+  bool legacyPaste = false,
+}) {
   if ([outer.x, outer.y, outer.w, outer.h, context].any((v) => v % 8 != 0) ||
-      outer.x < 0 ||
-      outer.y < 0 ||
-      outer.x + outer.w > width ||
-      outer.y + outer.h > height ||
       context < 32 ||
       context > 96 ||
-      math.min(outer.w, outer.h) <= context * 2 ||
-      outer.w * outer.h > kFocusMaxPixels) {
+      math.min(outer.w, outer.h) <= context * 2) {
     return '框选范围无效：请扩大选区内部或减小上下文边距';
   }
+  if (legacyPaste) {
+    if (!InpaintFocus(
+      x: outer.x,
+      y: outer.y,
+      width: outer.w,
+      height: outer.h,
+      context: context,
+    ).canPasteOn(width, height)) {
+      return '框选范围与原图不匹配';
+    }
+  } else if (outer !=
+      fitFocusFrame(outer, focusDragBounds(width, height, context))) {
+    return '框选内框不能超出原图边缘';
+  }
   try {
-    focusedSendSize(outer.w, outer.h);
+    final crop = legacyPaste ? outer : focusSourceCrop(outer, width, height);
+    focusedSendSize(crop.w, crop.h);
   } on ArgumentError {
     return '选区长宽比过大，请调整框选范围';
   }
@@ -90,39 +137,28 @@ String? focusRegionError(IntRect outer, int context, int width, int height) {
   return (width: w, height: h);
 }
 
-IntRect? boundedFocusRect(
+IntRect? snappedFocusRect(
   ui.Offset start,
-  ui.Offset end,
-  int width,
-  int height,
-) {
-  // 屏幕缩放换回图坐标后，8 的倍数可能成为 7.99999999999998。
-  int snap(double value, int max) =>
-      ((value / 8 + 1e-7).floor() * 8).clamp(0, max ~/ 8 * 8).toInt();
-  final sx = snap(start.dx, width), sy = snap(start.dy, height);
-  final ex = snap(end.dx, width), ey = snap(end.dy, height);
+  ui.Offset end, {
+  bool limitArea = false,
+}) {
+  int snap(double value) => (value / 8 + 1e-7).floor() * 8;
+  final sx = snap(start.dx), sy = snap(start.dy);
+  final ex = snap(end.dx), ey = snap(end.dy);
   var w = (ex - sx).abs(), h = (ey - sy).abs();
   if (w == 0 || h == 0) return null;
-  final ratio = math.min(1.0, math.sqrt(kFocusMaxPixels / (w * h)));
-  w = (w * ratio).floor() ~/ 8 * 8;
-  h = (h * ratio).floor() ~/ 8 * 8;
-  if (w == 0 || h == 0) return null;
+  if (limitArea && w * h > kSmallFocusMaxPixels) {
+    final ratio = math.sqrt(kSmallFocusMaxPixels / (w * h));
+    w = (w * ratio).floor() ~/ 8 * 8;
+    h = (h * ratio).floor() ~/ 8 * 8;
+    if (w == 0 || h == 0) return null;
+  }
   return (x: ex >= sx ? sx : sx - w, y: ey >= sy ? sy : sy - h, w: w, h: h);
 }
 
-IntRect moveFocusRect(IntRect rect, ui.Offset delta, int width, int height) => (
-  x:
-      ((rect.x + delta.dx) / 8)
-          .round()
-          .clamp(0, math.max(0, (width - rect.w) ~/ 8))
-          .toInt() *
-      8,
-  y:
-      ((rect.y + delta.dy) / 8)
-          .round()
-          .clamp(0, math.max(0, (height - rect.h) ~/ 8))
-          .toInt() *
-      8,
+IntRect moveFocusRect(IntRect rect, ui.Offset delta) => (
+  x: ((rect.x + delta.dx) / 8).round() * 8,
+  y: ((rect.y + delta.dy) / 8).round() * 8,
   w: rect.w,
   h: rect.h,
 );
@@ -710,8 +746,16 @@ MaskGrid focusedSelection(MaskGrid grid, IntRect outer, int context) {
   final inner = focusedInnerRect(outer, context);
   final selected = MaskGrid(grid.imgW, grid.imgH);
   var painted = false;
-  for (var y = inner.y ~/ 8; y < (inner.y + inner.h) ~/ 8; y++) {
-    for (var x = inner.x ~/ 8; x < (inner.x + inner.w) ~/ 8; x++) {
+  for (
+    var y = math.max(0, inner.y ~/ 8);
+    y < math.min(grid.gh, (inner.y + inner.h) ~/ 8);
+    y++
+  ) {
+    for (
+      var x = math.max(0, inner.x ~/ 8);
+      x < math.min(grid.gw, (inner.x + inner.w) ~/ 8);
+      x++
+    ) {
       if (grid.cells[y * grid.gw + x] != 0) {
         selected.setCell(y * selected.gw + x, 1);
         painted = true;
@@ -736,16 +780,18 @@ Future<({InpaintJob job, int width, int height})> prepareFocusedInpaint({
   final error = focusRegionError(outer, context, grid.imgW, grid.imgH);
   if (error != null) throw ArgumentError(error);
   final rawGrid = grid.encode();
+  final crop = focusSourceCrop(outer, grid.imgW, grid.imgH);
   final prepared = await compute(_prepareFocus, (
     original: original,
     grid: rawGrid,
     width: grid.imgW,
     height: grid.imgH,
     outer: outer,
+    crop: crop,
     context: context,
   ));
   final inner = focusedInnerRect(outer, context);
-  final size = focusedSendSize(outer.w, outer.h);
+  final size = focusedSendSize(crop.w, crop.h);
   return (
     width: size.width,
     height: size.height,
@@ -757,8 +803,8 @@ Future<({InpaintJob job, int width, int height})> prepareFocusedInpaint({
       grid: rawGrid,
       paste: InpaintPaste(
         original: original,
-        sendX: outer.x,
-        sendY: outer.y,
+        sendX: crop.x,
+        sendY: crop.y,
         tightX: inner.x,
         tightY: inner.y,
         tightW: inner.w,
@@ -771,6 +817,7 @@ Future<({InpaintJob job, int width, int height})> prepareFocusedInpaint({
           width: outer.w,
           height: outer.h,
           context: context,
+          cropFromSource: true,
         ),
         focusMask: prepared.selection,
       ),
@@ -784,6 +831,7 @@ typedef _FocusPreparation = ({
   int width,
   int height,
   IntRect outer,
+  IntRect crop,
   int context,
 });
 
@@ -802,14 +850,14 @@ typedef _FocusPreparation = ({
   final grid = MaskGrid(input.width, input.height);
   if (!grid.decodeInto(input.grid)) throw ArgumentError('重绘蒙版无效');
   final selection = focusedSelection(grid, input.outer, input.context);
-  final outer = input.outer;
-  final size = focusedSendSize(outer.w, outer.h);
+  final region = input.crop;
+  final size = focusedSendSize(region.w, region.h);
   final crop = image_lib.copyCrop(
     source,
-    x: outer.x,
-    y: outer.y,
-    width: outer.w,
-    height: outer.h,
+    x: region.x,
+    y: region.y,
+    width: region.w,
+    height: region.h,
   );
   final image = image_lib.copyResize(
     crop,
@@ -817,15 +865,19 @@ typedef _FocusPreparation = ({
     height: size.height,
     interpolation: image_lib.Interpolation.cubic,
   );
-  final raw = image_lib.Image(width: outer.w, height: outer.h, numChannels: 3);
+  final raw = image_lib.Image(
+    width: region.w,
+    height: region.h,
+    numChannels: 3,
+  );
   final white = image_lib.ColorRgb8(255, 255, 255);
   for (final rect in selection.displayRects()) {
     image_lib.fillRect(
       raw,
-      x1: rect.left.toInt() - outer.x,
-      y1: rect.top.toInt() - outer.y,
-      x2: rect.right.toInt() - outer.x - 1,
-      y2: rect.bottom.toInt() - outer.y - 1,
+      x1: rect.left.toInt() - region.x,
+      y1: rect.top.toInt() - region.y,
+      x2: rect.right.toInt() - region.x - 1,
+      y2: rect.bottom.toInt() - region.y - 1,
       color: white,
     );
   }
@@ -900,12 +952,14 @@ typedef _FocusComposite = ({
 
 Uint8List _pasteFocus(_FocusComposite input) {
   final focus = input.focus;
-  final outer = (x: focus.x, y: focus.y, w: focus.width, h: focus.height);
+  final outer = focus.frame;
+  final crop = focus.requestCrop(input.width, input.height);
   final error = focusRegionError(
     outer,
     focus.context,
     input.width,
     input.height,
+    legacyPaste: !focus.cropFromSource,
   );
   if (error != null) throw ArgumentError(error);
   final base = image_lib.decodeImage(input.original);
@@ -916,7 +970,7 @@ Uint8List _pasteFocus(_FocusComposite input) {
       patch == null) {
     throw ArgumentError('重绘图像尺寸与画布不一致');
   }
-  final size = focusedSendSize(focus.width, focus.height);
+  final size = focusedSendSize(crop.w, crop.h);
   if (!input.preview &&
       (patch.width != size.width || patch.height != size.height)) {
     throw ArgumentError('重绘结果尺寸与发送尺寸不一致，已停止合成');
@@ -929,8 +983,8 @@ Uint8List _pasteFocus(_FocusComposite input) {
     patch.hasPalette
         ? patch.convert(format: image_lib.Format.uint8, numChannels: 4)
         : patch,
-    width: focus.width,
-    height: focus.height,
+    width: crop.w,
+    height: crop.h,
     interpolation: image_lib.Interpolation.cubic,
   );
   final inner = focusedInnerRect(outer, focus.context);
@@ -944,10 +998,18 @@ Uint8List _pasteFocus(_FocusComposite input) {
   if (generated.format != output.format) {
     generated = generated.convert(format: output.format, numChannels: 4);
   }
-  for (var y = inner.y; y < inner.y + inner.h; y++) {
-    for (var x = inner.x; x < inner.x + inner.w; x++) {
+  for (
+    var y = math.max(0, inner.y);
+    y < math.min(input.height, inner.y + inner.h);
+    y++
+  ) {
+    for (
+      var x = math.max(0, inner.x);
+      x < math.min(input.width, inner.x + inner.w);
+      x++
+    ) {
       if (selected.cells[(y ~/ 8) * selected.gw + x ~/ 8] == 0) continue;
-      output.setPixel(x, y, generated.getPixel(x - focus.x, y - focus.y));
+      output.setPixel(x, y, generated.getPixel(x - crop.x, y - crop.y));
     }
   }
   // Source pixels stay exact, while exported parameters must describe the new
@@ -1107,6 +1169,7 @@ class InpaintPrefs {
     this.assist = false,
     this.brushShape = MaskBrushShape.square,
     this.mode = 'paint',
+    this.limitFocusArea = false,
     this.censorStyle = 'mosaic',
     this.censorColor = 0xFF000000,
   });
@@ -1123,6 +1186,7 @@ class InpaintPrefs {
   /// **存字符串而不是枚举下标** —— 下标会随枚举顺序变动而错位,而这份数据
   /// 是要跨版本读回来的。认不出的值一律回落 `paint`。
   final String mode;
+  final bool limitFocusArea;
 
   /// 打码样式:`mosaic` / `solid`。同样存字符串,理由同上。
   final String censorStyle;
@@ -1136,6 +1200,7 @@ class InpaintPrefs {
     'assist': assist,
     'brushShape': brushShape.name,
     'mode': mode,
+    'limitFocusArea': limitFocusArea,
     'censorStyle': censorStyle,
     'censorColor': censorColor,
   };
@@ -1147,6 +1212,7 @@ class InpaintPrefs {
     brushShape: j['brushShape'] == 'circle'
         ? MaskBrushShape.circle
         : MaskBrushShape.square,
+    limitFocusArea: j['limitFocusArea'] == true,
     mode: switch (j['mode']) {
       'expand' => 'expand',
       'censor' => 'censor',

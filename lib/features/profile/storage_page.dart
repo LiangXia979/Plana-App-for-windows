@@ -57,6 +57,7 @@ const _cleanable = <_CatSpec>[
   _CatSpec(['diagnostics'], Icons.article_outlined),
   _CatSpec(['inpaintHistory'], Icons.layers_clear_outlined),
   _CatSpec(['vibeEnc'], Icons.bolt_outlined),
+  _CatSpec(['models'], Icons.hd_outlined),
   _CatSpec(['tagPrev'], Icons.lightbulb_outline),
   _CatSpec(_kGalleryKeys, Icons.photo_library_outlined),
   _CatSpec(['vibeLib'], Icons.palette_outlined),
@@ -78,13 +79,22 @@ class _StoragePageState extends ConsumerState<StoragePage> {
 
   Future<void> _refresh() async {
     setState(() => _scanning = true);
-    final rep = await scanStorage();
+    final rep = await _scanStorage();
     await _scanInpaintHistory();
     if (!mounted) return;
     setState(() {
       _report = rep;
       _scanning = false;
     });
+  }
+
+  Future<StorageReport> _scanStorage() {
+    final stores = ref.read(appStoresProvider);
+    final output = stores.desktopOutput;
+    return scanStorage(
+      desktopOutputRoots: [output.root, ...output.legacyRoots],
+      historyDirectory: stores.gallery.historyDirectory,
+    );
   }
 
   Future<void> _scanInpaintHistory() async {
@@ -120,7 +130,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       // 等 store 的串行删除链走完再重扫,数字才准
       await ref.read(appStoresProvider).gallery.idle;
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      final rep = await scanStorage();
+      final rep = await _scanStorage();
       await _scanInpaintHistory();
       if (!mounted) return;
       final freed = before - _bytesOf(rep, keys);
@@ -218,12 +228,16 @@ class _StoragePageState extends ConsumerState<StoragePage> {
           key,
         ], () => ref.read(tagLibraryProvider.notifier).clearLocalPreviews());
       case 'gallery':
-        final n = _report?['gallery']?.count;
+        final n = ref
+            .read(galleryProvider)
+            .results
+            .where((r) => !r.isHistoryEntry)
+            .length;
         final ok = await confirmDialog(
           context,
           title: l10nNow.desktopClearAllGalleryData,
           message:
-              '将删除全部${n == null ? '' : ' $n 张'}作品与参数快照，以及自建图库和封面，不可恢复。'
+              '将删除全部 $n 张作品与参数快照，以及自建图库和封面，不可恢复。'
               '已保存到系统相册的图片不受影响。',
           confirmLabel: '清空',
         );
@@ -275,6 +289,22 @@ class _StoragePageState extends ConsumerState<StoragePage> {
         await _run([
           key,
         ], () => ref.read(charLibraryProvider.notifier).clearAll());
+      case 'models':
+        final ok = await confirmDialog(
+          context,
+          title: context.l10n.deleteUpscaleModels,
+          message: context.l10n.deleteUpscaleModelsBody(
+            fmtBytes(_report?['models']?.bytes ?? 0),
+          ),
+          confirmLabel: context.l10n.delete,
+        );
+        if (!ok) return;
+        await _run(
+          [key],
+          () => clearRetiredUpscaleModels(
+            root: ref.read(appStoresProvider).prefs.supportDirectory,
+          ),
+        );
     }
   }
 
@@ -296,7 +326,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       final result = await ref
           .read(galleryProvider.notifier)
           .clearInpaintHistory();
-      final rep = await scanStorage();
+      final rep = await _scanStorage();
       await _scanInpaintHistory();
       if (!mounted) return;
       setState(() {
@@ -355,8 +385,8 @@ class _StoragePageState extends ConsumerState<StoragePage> {
                   SettingsCard(
                     children: [
                       for (final spec in _cleanable)
-                        if (spec.id != 'diagnostics' ||
-                            rep['diagnostics'] != null)
+                        if ((spec.id != 'diagnostics' && spec.id != 'models') ||
+                            rep[spec.id] != null)
                           _CleanRow(
                             spec: spec,
                             bytes: _bytesOf(rep, spec.keys),
@@ -416,15 +446,14 @@ class _TotalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      fmtBytes(report.totalBytes),
+                      fmtBytes(report.appBytes),
                       style: context.texts.headlineSmall!.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      l10nNow
-                          .desktopIncludesPlanaDataCacheAndAutomaticallySavedImages,
+                      l10nNow.appDataAndCacheHint,
                       style: context.texts.bodySmall!.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -434,15 +463,16 @@ class _TotalCard extends StatelessWidget {
                       spacing: 14,
                       runSpacing: 4,
                       children: [
-                        if (report['outputs'] case final outputs?)
+                        if (report['history'] case final history?
+                            when history.bytes > 0)
                           Text(
-                            '自动保存作品 ${fmtBytes(outputs.bytes)}',
+                            '${context.l10n.generationHistory} ${fmtBytes(history.bytes)}',
                             style: context.texts.labelSmall!.copyWith(
                               color: scheme.outline,
                             ),
                           ),
                         Text(
-                          '其他 ${fmtBytes(report.otherBytes)}',
+                          context.l10n.otherSize(fmtBytes(report.otherBytes)),
                           style: context.texts.labelSmall!.copyWith(
                             color: scheme.outline,
                           ),
@@ -461,6 +491,17 @@ class _TotalCard extends StatelessWidget {
             ],
           ),
         ),
+        if (report['outputs'] case final outputs?) ...[
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(context.l10n.worksDirectory),
+            trailing: Text(
+              fmtBytes(outputs.bytes),
+              style: context.texts.titleMedium,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -672,6 +713,7 @@ String _catLabel(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
   'inpaintHistory' =>
     l.localeName == 'en' ? 'Inpaint originals and masks' : '历史重绘原图与蒙版',
   'vibeEnc' => l.catVibeEnc,
+  'models' => l.catModels,
   'tagPrev' => l.catTagPrev,
   'gallery' => l.catGallery,
   'vibeLib' => l.vibeLibrary,
@@ -681,5 +723,6 @@ String _catLabel(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
 
 String _catAction(AppLocalizations l, _CatSpec spec) => switch (spec.id) {
   'temp' || 'inpaintHistory' || 'diagnostics' => l.actClean,
+  'models' => l.delete,
   _ => l.clear,
 };

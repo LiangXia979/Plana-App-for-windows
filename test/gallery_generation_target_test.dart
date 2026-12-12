@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/generate/gen_jobs.dart';
@@ -12,6 +14,8 @@ import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/loop_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/generate/widgets/bottom_action_bar.dart';
+import 'package:plana_app/l10n/l10n.dart';
 
 class _ControlledGeneration extends GenerationNotifier {
   final targets = <GallerySaveTarget?>[];
@@ -93,6 +97,61 @@ void main() {
     expect(gen.targets.every((v) => v != null), isTrue);
     expect(c.read(gallerySaveTargetProvider).albumId, b);
   });
+
+  for (final retry in [false, true]) {
+    testWidgets('疑似扣点任务保留原目标，新单不触发重试，手动${retry ? '重试' : '跳过'}后恢复', (
+      tester,
+    ) async {
+      final albums = c.read(albumsProvider.notifier);
+      final queue = c.read(genQueueProvider.notifier);
+      albums.setSave(a);
+      queue.enqueue();
+      final first = queue.maybeStart();
+      await tester.pump();
+      gen.replies.single.complete(GenOutcome.maybeCharged);
+      await first;
+      albums.setSave(b);
+      queue.enqueue();
+      await queue.maybeStart();
+      expect(gen.replies, hasLength(1));
+      expect(c.read(genQueueProvider).pausedOnAmbiguous, isTrue);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const Scaffold(
+              bottomNavigationBar: BottomActionBar(desktop: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final review = find.byKey(const ValueKey('generation-queue-review'));
+      final l = tester.element(review).l10n;
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      expect(find.text(l.queueRetryWarning), findsOneWidget);
+      await tester.tap(find.text(l.cancel));
+      await tester.pumpAndSettle();
+      expect(gen.replies, hasLength(1));
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(retry ? l.retry : l.skipStep));
+      await tester.pumpAndSettle();
+      if (retry) {
+        gen.replies[1].complete(GenOutcome.ok);
+        await tester.pumpAndSettle();
+      }
+      expect(gen.targets.map((v) => v?.albumId), [a, if (retry) a, b]);
+      gen.replies.last.complete(GenOutcome.ok);
+      await tester.pumpAndSettle();
+      expect(c.read(genQueueProvider).items, isEmpty);
+      expect(review, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   test('并发循环整轮冻结目标，续张不会读中途更改的设置', () async {
     gen.workers = 2;

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/util/nai_tokenizer.dart';
+import '../../generate/gen_modules.dart';
 import '../../generate/generate_state.dart';
 import '../../generate/models.dart' show tokenLimitOf;
 import '../../generate/prompt_presets.dart';
@@ -60,7 +61,7 @@ class InlineEditorChrome extends ConsumerWidget {
           ),
         ],
         if (!character)
-          for (final c in ref.watch(countedCharactersProvider))
+          for (final c in countedCharacters(generated, ref.watch(genModulesProvider).value ?? const GenModuleSettings()))
             state.activePositive ? c.positive : c.negative,
       ],
       preset: preset == null

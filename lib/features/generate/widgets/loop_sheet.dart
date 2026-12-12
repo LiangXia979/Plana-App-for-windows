@@ -338,7 +338,7 @@ class _Running extends ConsumerWidget {
           ),
           child: Text(
             loop.stopping
-                ? context.l10n.loopStopping
+                ? context.l10n.loopCancelNow
                 : context.l10n.loopStopAfterThis,
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),

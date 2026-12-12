@@ -193,8 +193,10 @@ void main() {
     await captureDesktop(tester, capture, name);
   }
 
-  Future<void> mount(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1500, 900);
+  Future<void> mount(WidgetTester tester, {bool embedded = false}) async {
+    tester.view.physicalSize = embedded
+        ? const Size(360, 800)
+        : const Size(1500, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -212,7 +214,7 @@ void main() {
                 fontFamily: 'Microsoft YaHei',
               ),
             ),
-            home: const InspirationPage(),
+            home: InspirationPage(embedded: embedded),
           ),
         ),
       ),
@@ -378,6 +380,349 @@ void main() {
       await finish(tester);
     },
   );
+
+  testWidgets('personal styles have separate sections in the desktop library', (
+    tester,
+  ) async {
+    const styles = [
+      TagEntry(id: 'a', category: TagCategory.artist, name: 'A1'),
+      TagEntry(
+        id: 'm',
+        category: TagCategory.artist,
+        name: 'A2',
+        tags: ['混合风格串'],
+      ),
+      TagEntry(
+        id: 'l',
+        category: TagCategory.artist,
+        name: 'A3',
+        models: ['v4.5-full'],
+      ),
+    ];
+    File('${temp.path}/tag_library.json').writeAsStringSync(
+      jsonEncode({'entries': styles.map((e) => e.toJson()).toList()}),
+    );
+    await mount(tester);
+    await tester.tap(key('inspiration-category-artist'));
+    await tester.pumpAndSettle();
+    for (final group in ['画师串', '混合风格串', '旧画师串']) {
+      expect(find.text(group), findsWidgets);
+    }
+    expect(find.text('我的画风'), findsNothing);
+    await finish(tester);
+  });
+
+  for (final embedded in [false, true]) {
+    testWidgets(
+      'new local styles inherit the selected group without changing filters (sidebar: $embedded)',
+      (tester) async {
+        const original = TagEntry(
+          id: 'mixed',
+          category: TagCategory.artist,
+          name: '水彩',
+          positive: 'watercolor',
+          tags: ['混合风格串', '浅色'],
+        );
+        const inferred = TagEntry(
+          id: 'legacy',
+          category: TagCategory.artist,
+          name: '旧作',
+          models: ['v4.5-full'],
+        );
+        File('${temp.path}/tag_library.json').writeAsStringSync(
+          jsonEncode({
+            'entries': [original.toJson(), inferred.toJson()],
+          }),
+        );
+        await mount(tester, embedded: embedded);
+        Future<void> tap(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        final create = embedded
+            ? find.descendant(
+                of: key('sidebar-inspiration-tools'),
+                matching: find.byTooltip('新建'),
+              )
+            : key('inspiration-new');
+        final search = key('tag-search-artist-style');
+        bool selected(String id) => tester.widget<ChoiceChip>(key(id)).selected;
+        Future<TagEntry> save(String name, String positive) async {
+          await tester.enterText(
+            find.widgetWithText(TextField, '给画风起个名字'),
+            name,
+          );
+          await tester.pumpAndSettle();
+          final prompt = find.widgetWithText(TextField, '例如: wlop, rurudo');
+          await tester.scrollUntilVisible(
+            prompt,
+            150,
+            scrollable: find
+                .descendant(
+                  of: key('tag-editor-details'),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.enterText(prompt, positive);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('保存到本地'));
+          await pumpUntil(
+            tester,
+            () => key('tag-editor-dialog').evaluate().isEmpty,
+          );
+          await tester.pumpAndSettle();
+          return container
+              .read(tagLibraryProvider)
+              .requireValue
+              .entries
+              .singleWhere((entry) => entry.name == name);
+        }
+
+        await tap(
+          key(
+            embedded
+                ? 'desktop-inspiration-artist'
+                : 'inspiration-category-artist',
+          ),
+        );
+        await tap(key('style-section-mixed'));
+        await tester.enterText(search, '水彩');
+        await tester.pumpAndSettle();
+        await tap(create);
+        expect(selected('style-group-mixed'), isTrue);
+        final saved = await save('水彩变体', 'soft colors');
+        expect(saved.tags, contains('混合风格串'));
+        expect(key('inspiration-card-${saved.id}'), findsOneWidget);
+
+        await tap(key('style-section-local'));
+        await tester.tap(
+          key('inspiration-card-${saved.id}'),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+        await tap(
+          find.widgetWithText(PopupMenuItem<InspirationEntryAction>, '编辑'),
+        );
+        expect(selected('style-group-mixed'), isTrue);
+        await tap(find.byTooltip('关闭编辑器'));
+
+        await tap(key('style-section-mixed'));
+        await tap(create);
+        await tap(key('style-group-legacy'));
+        final moved = await save('水彩旧版', 'warm colors');
+        expect(find.textContaining('旧画师串 · 水彩旧版'), findsOneWidget);
+        expect(moved.tags, contains('旧画师串'));
+        expect(moved.tags, isNot(contains('混合风格串')));
+        expect(selected('style-section-mixed'), isTrue);
+        expect(tester.widget<TextField>(search).controller!.text, '水彩');
+        expect(key('inspiration-card-${moved.id}'), findsNothing);
+        await tap(key('style-section-legacy'));
+        expect(key('inspiration-card-${moved.id}'), findsOneWidget);
+        await tap(create);
+        expect(selected('style-group-legacy'), isTrue);
+        await tap(find.byTooltip('关闭编辑器'));
+        await tap(
+          key(embedded ? 'sidebar-scope-1' : 'inspiration-scope-public'),
+        );
+        await tap(create);
+        expect(selected('style-group-artist'), isTrue);
+        await tap(find.byTooltip('关闭编辑器'));
+        final library = container.read(tagLibraryProvider).requireValue.entries;
+        expect(
+          library.singleWhere((e) => e.id == original.id).tags,
+          original.tags,
+        );
+        expect(library.singleWhere((e) => e.id == inferred.id).tags, isEmpty);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'local style navigation, recent use and search (sidebar: $embedded)',
+      (tester) async {
+        final styles = [
+          for (var i = 1; i <= 31; i++)
+            TagEntry(
+              id: 'a$i',
+              category: TagCategory.artist,
+              name: i == 30 ? '蓝画师串5（变体2风格化）' : '蓝画师串$i',
+              tags: ['画师串', if (i <= 12) 'X.Y.Z'],
+              positive: '1.5::artist_name::',
+              favorite: i == 8,
+            ),
+          for (var i = 1; i <= 9; i++)
+            TagEntry(
+              id: 'm$i',
+              category: TagCategory.artist,
+              name: '暖色画师串$i',
+              tags: ['混合风格串', if (i <= 2) 'X.Y.Z'],
+            ),
+        ];
+        File('${temp.path}/tag_library.json').writeAsStringSync(
+          jsonEncode({
+            'entries': styles.map((e) => e.toJson()).toList(),
+            'pools': {
+              'artist-style': ['画师串', '混合风格串', '旧画师串'],
+            },
+            'usage': {
+              'artist-style': [
+                'a11',
+                'gone',
+                'm1',
+                for (var i = 1; i <= 16; i++) 'a${i + 12}',
+              ],
+            },
+          }),
+        );
+        await mount(tester, embedded: embedded);
+        Future<void> tap(String id) async {
+          await tester.tap(key(id));
+          await tester.pumpAndSettle();
+        }
+
+        final prefix = embedded
+            ? 'desktop-inspiration'
+            : 'inspiration-category';
+        await tap('$prefix-artist');
+        for (final id in ['local', 'artist', 'mixed', 'recent']) {
+          expect(key('style-section-$id').hitTestable(), findsOneWidget);
+        }
+        expect(key('style-section-legacy'), findsNothing);
+        expect(find.text('X.Y.Z'), findsNothing);
+        expect(key('inspiration-tags-a1'), findsNothing);
+        expect(find.byTooltip('蓝画师串1\nX.Y.Z'), findsOneWidget);
+        final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
+        final layout =
+            grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+        expect(layout.crossAxisCount, embedded ? 2 : 9);
+        expect(layout.mainAxisExtent, lessThan(150));
+        expect(
+          find.descendant(
+            of: key('style-section-artist'),
+            matching: find.text('31'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: key('style-section-recent'),
+            matching: find.text('18'),
+          ),
+          findsOneWidget,
+        );
+        await captureDesktop(
+          tester,
+          capture,
+          embedded ? 'styles-sidebar' : 'styles-library',
+        );
+        await tap('inspiration-card-a1');
+        await tap('style-section-mixed');
+        expect(key('inspiration-card-a1'), findsNothing);
+        await tap('inspiration-card-m1');
+        await tap(embedded ? 'sidebar-tag-filter' : 'inspiration-all-tags');
+        final picker = key('inspiration-tag-picker');
+        expect(
+          find.descendant(of: picker, matching: find.text('混合风格串')),
+          findsNothing,
+        );
+        await tester.tap(
+          find.descendant(of: picker, matching: find.text('X.Y.Z')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(of: picker, matching: find.byType(CloseButton)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('X.Y.Z'), findsOneWidget);
+        expect(key('inspiration-card-m2'), findsOneWidget);
+        expect(key('inspiration-card-m3'), findsNothing);
+        await tap(embedded ? 'sidebar-tag-filter' : 'inspiration-all-tags');
+        await tap('inspiration-manage-tags');
+        expect(find.text('画风标签池'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await tap('style-section-recent');
+        final cards = find.byType(InspirationEntryCard);
+        expect(
+          tester
+              .widgetList<InspirationEntryCard>(cards)
+              .take(2)
+              .map((w) => w.entry.id),
+          ['a11', 'm1'],
+        );
+        expect(tester.widget<InspirationEntryCard>(key('m1')).selected, isTrue);
+        await tap('style-section-local');
+        expect(tester.widget<InspirationEntryCard>(key('a1')).selected, isTrue);
+        await tap(embedded ? 'sidebar-favorites-filter' : 'style-favorites');
+        expect(
+          tester.widgetList<InspirationEntryCard>(cards).single.entry.id,
+          'a8',
+        );
+        await tap('style-section-artist');
+        final search = key('tag-search-artist-style');
+        await tester.enterText(search, '蓝5 变体2');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widgetList<InspirationEntryCard>(cards).single.entry.id,
+          'a30',
+        );
+        if (!embedded) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+          final field = tester.widget<TextField>(search);
+          expect(field.focusNode!.hasFocus, isTrue);
+          expect(
+            field.controller!.selection.textInside(field.controller!.text),
+            '蓝5 变体2',
+          );
+        }
+        if (embedded) {
+          final title = tester.widget<Text>(
+            find.descendant(
+              of: find.byType(InspirationCardCaption),
+              matching: find.text('蓝画师串5（变体2风格化）'),
+            ),
+          );
+          expect(title.maxLines, 2);
+        }
+        await tap('style-section-mixed');
+        expect(cards, findsNothing);
+        await tester.tap(find.text('清除筛选'));
+        await tester.pumpAndSettle();
+        expect(key('inspiration-card-m1'), findsOneWidget);
+        await tap(embedded ? 'sidebar-scope-1' : 'inspiration-scope-public');
+        expect(key('style-section-local'), findsNothing);
+        await tap(embedded ? 'sidebar-scope-0' : 'inspiration-scope-mine');
+        expect(key('inspiration-card-m1'), findsOneWidget);
+        expect(key('inspiration-card-a1'), findsNothing);
+        await tap('$prefix-character');
+        expect(key('style-section-local'), findsNothing);
+        await tap('$prefix-artist');
+        expect(key('inspiration-card-m1'), findsOneWidget);
+        tester.view.physicalSize = embedded
+            ? const Size(310, 660)
+            : const Size(880, 550);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        await tap('style-section-local');
+        await captureDesktop(
+          tester,
+          capture,
+          embedded ? 'styles-small-sidebar' : 'styles-small-desktop',
+        );
+        expect(key('inspiration-card-a1').hitTestable(), findsOneWidget);
+        await finish(tester);
+      },
+    );
+  }
 
   testWidgets(
     'scene and other use the managed category names and omit sample actions',
@@ -593,10 +938,11 @@ void main() {
       expect(page('2 / 8'), findsOneWidget);
       await tester.tap(key('inspiration-enlarge-image'));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<Image>(key('reference-preview-image')).image,
-        FileImage(file),
-      );
+      final image =
+          tester.widget<Image>(key('reference-preview-image')).image
+              as FileImage;
+      expect(image.file.path, file.path);
+      expect(image.scale, 1.0);
       final viewer = find.descendant(
         of: key('reference-image-preview'),
         matching: find.byType(InteractiveViewer),
@@ -761,7 +1107,7 @@ void main() {
     },
   );
 
-  testWidgets('compact codex toolbar preserves tag search and filtering', (
+  testWidgets('compact toolbar keeps tag and codex searches and filters', (
     tester,
   ) async {
     await mount(tester);
@@ -826,6 +1172,9 @@ void main() {
     expect(button.hitTestable(), findsOneWidget);
     expect(query.hitTestable(), findsOneWidget);
     expect(tester.getRect(query).bottom, lessThan(tester.getRect(button).top));
+    await tester.tap(key('codex-view-grouped'));
+    await tester.pumpAndSettle();
+    expect(key('codex-grouped-gallery'), findsOneWidget);
     await tester.ensureVisible(key('inspiration-category-character'));
     await tester.pumpAndSettle();
     await tester.tap(key('inspiration-category-character'));
@@ -837,6 +1186,15 @@ void main() {
     );
     expect(key('inspiration-card-char0'), findsOneWidget);
     expect(key('inspiration-card-char1'), findsNothing);
+    expect(query, findsNothing);
+    await tester.ensureVisible(key('inspiration-category-codex'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('inspiration-category-codex'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(query).controller!.text, 'sunset');
+    expect(key('codex-grouped-gallery'), findsOneWidget);
+    expect(key('desktop-codex-card-sea'), findsOneWidget);
+    expect(key('desktop-codex-card-forest'), findsNothing);
     await finish(tester);
   });
 

@@ -1,4 +1,5 @@
 import 'l10n/l10n.dart';
+import 'core/platform/codex_bridge.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -80,7 +81,13 @@ Future<void> _startApplication() async {
         themeInitProvider.overrideWithValue(themeInit),
         localTagDbProvider.overrideWithValue(tagDb),
       ],
-      child: const PlanaApp(),
+      child: PlanaApp(
+        codexBridge:
+            Platform.isWindows &&
+            File(
+              '${stores.prefs.supportDirectory.path}/codex-local/enabled',
+            ).existsSync(),
+      ),
     ),
   );
   // 注册即挂到 binding 观察者列表(强引用,不会被 GC):
@@ -103,10 +110,12 @@ final _inputFocusGuard = InputFocusGuard();
 final _rootNavigator = GlobalKey<NavigatorState>();
 
 class PlanaApp extends ConsumerWidget {
-  const PlanaApp({super.key});
+  const PlanaApp({super.key, this.codexBridge = false});
+  final bool codexBridge;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (codexBridge) ref.watch(codexBridgeProvider);
     final ts = ref.watch(themeSettingsProvider);
     if (Platform.isWindows) ref.watch(recordDiagnosticEnvironmentProvider);
     final desktop = ref.watch(desktopModeProvider);

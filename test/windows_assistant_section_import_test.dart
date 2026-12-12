@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/net/backend_config.dart';
+import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/platform/session_history.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
@@ -19,6 +20,7 @@ import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/gen_jobs.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
+import 'package:plana_app/features/gallery/temporary_gallery_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/prompt_sections.dart';
@@ -30,6 +32,7 @@ import 'package:plana_app/features/inspiration/public_tags.dart';
 
 class _CaptureGeneration extends GenerationNotifier {
   final received = Completer<GenerateState>();
+  GallerySaveTarget? destination;
   @override
   GenPool build() => const GenPool();
   @override
@@ -41,6 +44,7 @@ class _CaptureGeneration extends GenerationNotifier {
     void Function(List<String> resultIds)? onResults,
     CanvasOrigin? origin,
   }) async {
+    destination = galleryTarget;
     received.complete(using!);
     return GenOutcome.ok;
   }
@@ -135,14 +139,65 @@ class _SemanticRules extends RulesLibraryNotifier {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final (legacy, semantic) in [
-    (false, false),
-    (true, false),
-    (false, true),
-    (true, true),
+  for (final temporary in [true, false]) {
+    test(
+      'auto generation keeps the source gallery after a canvas switch (temporary: $temporary)',
+      () async {
+        final stores = AppStores.ephemeral();
+        stores.assistant.initialCurrent = const [
+          AssistantMsg(
+            id: 'reply',
+            role: MsgRole.ai,
+            text: 'reply',
+            at: 1,
+            draw: DrawProposal(positive: 'clouds'),
+          ),
+        ];
+        final c = ProviderContainer(
+          overrides: [
+            appStoresProvider.overrideWithValue(stores),
+            desktopModeProvider.overrideWithValue(true),
+            generationProvider.overrideWith(_CaptureGeneration.new),
+          ],
+        );
+        try {
+          await c.read(assistantSettingsProvider.future);
+          final source = c.read(canvasWorkspaceProvider).active;
+          final other = c.read(canvasWorkspaceProvider.notifier).create();
+          c
+              .read(temporaryOptionsProvider.notifier)
+              .choose(temporary ? source.id : other, true);
+          await c
+              .read(assistantProvider.notifier)
+              .generateFrom('reply', canvasId: source.id, automatic: true);
+          final generation =
+              c.read(generationProvider.notifier) as _CaptureGeneration;
+          expect(
+            generation.destination!.canvasId,
+            temporary ? source.id : null,
+          );
+          expect(
+            generation.destination!.canvasName,
+            temporary ? source.name : null,
+          );
+          expect(c.read(canvasWorkspaceProvider).activeId, other);
+        } finally {
+          c.dispose();
+          await stores.flushForExit();
+        }
+      },
+    );
+  }
+  for (final (legacy, semantic, fixed) in [
+    (false, false, false),
+    (true, false, false),
+    (false, true, false),
+    (true, true, false),
+    (false, false, true),
+    (true, false, true),
   ]) {
     test(
-      'OC cover follows the source in automatic and manual imports (legacy: $legacy, semantic: $semantic)',
+      'OC cover follows the source in automatic and manual imports (legacy: $legacy, semantic: $semantic, fixed: $fixed)',
       () async {
         const oc = '1.4::blue hair, silver eyes::, {ribbon}, [boots]';
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -154,8 +209,9 @@ void main() {
           } else {
             payloads.add(await utf8.decoder.bind(req).join());
             final drawing = {
+              if (fixed) 'section': '换画风·A',
               'positive': channel
-                  ? 'garden'
+                  ? (fixed ? 'artist:foo, garden' : 'garden')
                   : '<<artist:A:artist:foo>>, garden',
               'characters': [
                 {
@@ -218,6 +274,7 @@ void main() {
                   libraryScope: LibraryScope.local,
                   autoImport: true,
                   autoGenerate: true,
+                  fixedStyleSubject: fixed,
                   ocPlaceholders: !semantic,
                   allowEditNegative: false,
                 ),
@@ -272,7 +329,9 @@ void main() {
             }
           });
           await HttpOverrides.runWithHttpOverrides(
-            () => c.read(assistantProvider.notifier).send('用礼服猫'),
+            () => c
+                .read(assistantProvider.notifier)
+                .send(fixed ? '用礼服猫和画风 A' : '用礼服猫'),
             _LocalHttp(),
           );
           await done.future.timeout(const Duration(seconds: 10));
@@ -319,7 +378,19 @@ void main() {
               '舞台装',
             );
           } else {
-            expect(draw.blocks.map((b) => b.name), [if (legacy) 'A', '礼服猫']);
+            expect(draw.blocks.map((b) => b.name), [
+              if (legacy && !fixed) 'A',
+              '礼服猫',
+            ]);
+          }
+          if (fixed) {
+            expect(payloads.single, contains('固定画风＋主体'));
+            expect(draw.selectedStyle?.id, 'a');
+            expect(draw.positive, 'garden');
+            final applied = c.read(generateProvider);
+            expect(applied.sections.map((s) => s.name), ['A', '主体']);
+            expect(composeSections(applied).prompt, 'artist:foo, garden');
+            expect(composeSections(submitted).prompt, 'artist:foo, garden');
           }
           final role = c.read(generateProvider).characters.single;
           for (final snapshot in [c.read(generateProvider), submitted]) {

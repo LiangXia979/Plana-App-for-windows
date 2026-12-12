@@ -20,12 +20,15 @@ import '../../core/util/image_pick.dart';
 import '../gallery/gallery_state.dart';
 import '../gallery/widgets/gallery_grid_sheet.dart';
 import '../generate/generate_state.dart';
+import '../generate/models.dart' show PromptSection;
 import '../generate/style_recipes.dart';
 import '../generate/widgets/common.dart'
     show ExpandBody, confirmDialog, hintSnack, measureText, sharedAxisRoute;
 import 'artist_models.dart';
 import 'external/oc_sources.dart' show OcSource;
 import 'public_tags.dart';
+import 'style_draft.dart';
+import 'style_examples.dart';
 import 'tag_library.dart';
 import 'tag_models.dart';
 import 'tag_preview_gen.dart';
@@ -39,6 +42,8 @@ Future<void> showTagEditor(
   required TagCategory cat,
   TagEntry? edit,
   TagDraft? draft,
+  PersonalStyleGroup? styleGroup,
+  StyleCapture? capture,
   List<TagCategory>? categories,
   String? lastPageKey,
   bool allowNegativeOnly = false,
@@ -61,6 +66,8 @@ Future<void> showTagEditor(
               cat: cat,
               edit: edit,
               draft: draft,
+              styleGroup: styleGroup,
+              capture: capture,
               categories: categories,
               lastPageKey: lastPageKey,
               allowNegativeOnly: allowNegativeOnly,
@@ -90,6 +97,8 @@ Future<void> showTagEditor(
           cat: cat,
           edit: edit,
           draft: draft,
+          styleGroup: styleGroup,
+          capture: capture,
           floating: true,
           categories: categories,
           lastPageKey: lastPageKey,
@@ -114,6 +123,14 @@ typedef TagDraft = ({
   List<String> tags,
 });
 
+/// 只携带发起保存时的内容。回看图片时，不能用工作台的当前状态补缺。
+typedef StyleCapture = ({
+  Uint8List? image,
+  StyleRecipe? recipe,
+  TagEntry? source,
+  List<PromptSection> candidates,
+});
+
 /// 折叠式条目编辑器(创建/编辑统一,4 分类字段差异由配置驱动;
 /// UI 框架对齐设计稿 handoff 的手风琴方案,配色走 app 主题):
 /// 头部(返回/图标块/标题/已发布 chip/创建态进度环)→ 校验横幅 →
@@ -127,6 +144,8 @@ class TagEditorPage extends ConsumerStatefulWidget {
     required this.cat,
     this.edit,
     this.draft,
+    this.styleGroup,
+    this.capture,
     this.floating = false,
     this.categories,
     this.lastPageKey,
@@ -145,6 +164,8 @@ class TagEditorPage extends ConsumerStatefulWidget {
 
   /// 新建时预填;[edit] 不为 null 时不看它。
   final TagDraft? draft;
+  final PersonalStyleGroup? styleGroup;
+  final StyleCapture? capture;
 
   @override
   ConsumerState<TagEditorPage> createState() => _TagEditorPageState();
@@ -191,10 +212,32 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
   };
 
   /// 适用模型(仅画风)。空 = 通用 —— 这是默认档,不是"没填完"。
-  late final Set<String> _models = {...?_edit?.models};
+  late final Set<String> _models = {
+    ...?_edit?.models,
+    ...?widget.capture?.source?.models,
+    if (widget.capture?.recipe case final r?) r.model,
+  };
 
   /// 推荐参数(仅画风),从创作页当前那张画布导入。
-  late StyleRecipe? _recipe = _edit?.recipe;
+  late StyleRecipe? _recipe = widget.capture?.recipe ?? _edit?.recipe;
+  late PersonalStyleGroup _styleGroup =
+      widget.styleGroup ??
+      (_edit != null
+          ? PersonalStyleGroup.of(_edit)
+          : PersonalStyleGroup.artist);
+  bool _moreStyle = false;
+  bool _moreExamples = false;
+  bool get _desktopStyle =>
+      _category == TagCategory.artist && ref.read(desktopModeProvider);
+  bool _changedSource = false;
+  TagEntry? get _original =>
+      _desktopStyle && !_changedSource ? widget.capture?.source : null;
+  bool get _fromResult => _desktopStyle && widget.capture?.image != null;
+  List<String> get _savedTags => [
+    for (final tag in _tags)
+      if (!_desktopStyle || !isStyleGroupTag(tag)) tag,
+    if (_desktopStyle) _styleGroup.tag,
+  ]..sort();
 
   int get _slotCount => !_hasPreview
       ? 0
@@ -212,6 +255,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     final s = _Slot();
     final prev = _edit?.previews ?? const [];
     if (i < prev.length) s.ref = prev[i];
+    if (i == 0 && _edit == null) s.bytes = widget.capture?.image;
     return s;
   });
 
@@ -327,7 +371,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       positive: _positive.text.trim(),
       negative: _negative.text.trim(),
       aliases: _def.key == TagCategory.character ? [..._aliases] : const [],
-      tags: _tags.toList()..sort(),
+      tags: _savedTags,
       models: _category == TagCategory.artist
           ? normalizeArtistModels(_models.toList())
           : const [],
@@ -373,19 +417,71 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     return entry;
   }
 
+  Future<void> _updateOriginal(TagEntry original) async {
+    if (_guardValidation()) return;
+    final next = original.copyWith(
+      positive: _positive.text.trim(),
+      negative: _negative.text.trim(),
+      tags: _savedTags,
+      models: normalizeArtistModels(_models.toList()),
+      recipe: _recipe ?? TagEntry.clearRecipe,
+    );
+    final image = _coverSlot?.bytes;
+    if (image != null) {
+      final saved = await saveStyleExample(context, next, image, update: true);
+      if (mounted && saved != null) Navigator.pop(context, saved);
+      return;
+    }
+    final ok = await confirmDialog(
+      context,
+      title: context.l10n.styleUpdateOriginal,
+      message: context.l10n.styleUpdateDetails(original.name),
+      confirmLabel: context.l10n.styleUpdateOriginal,
+      danger: false,
+    );
+    if (!mounted || !ok) return;
+    await _run(() async {
+      await ref
+          .read(tagLibraryProvider.notifier)
+          .upsert(next, requirePersistence: true);
+      if (mounted) _finishLocal(next);
+    });
+  }
+
   Future<void> _saveLocal() async {
     if (_guardValidation()) return;
     await _run(() async {
+      if (_desktopStyle && !_isEdit && _positiveOk) {
+        final lib = await ref.read(tagLibraryProvider.future);
+        if (!mounted) return;
+        final same = matchingStyle(
+          lib.of(TagCategory.artist),
+          _positive.text,
+          _negative.text,
+        );
+        if (same != null && same.origin != TagOrigin.favorited) {
+          final image = _coverSlot?.bytes;
+          if (image != null) {
+            final saved = await saveStyleExample(context, same, image);
+            if (mounted && saved != null) Navigator.pop(context, saved);
+          } else {
+            hintSnack(context, context.l10n.createInspirationExists(same.name));
+          }
+          return;
+        }
+      }
       final entry = await _persistEntry();
-      if (!mounted) return;
-      _rememberCategory();
-      Navigator.pop(context, entry);
-      hintSnack(
-        context,
-        context.l10n.savedLabel,
-        icon: Icons.check_circle_outline,
-      );
+      if (mounted) _finishLocal(entry);
     });
+  }
+
+  void _finishLocal(TagEntry entry) {
+    _rememberCategory();
+    final message = _desktopStyle
+        ? context.l10n.savedToNamed('${_styleGroup.label} · ${entry.name}')
+        : context.l10n.savedLabel;
+    Navigator.pop(context, entry);
+    hintSnack(context, message, icon: Icons.check_circle_outline);
   }
 
   void _rememberCategory() {
@@ -417,6 +513,8 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     setState(() {
       _category = picked;
       _cover = 0;
+      _moreStyle = false;
+      _moreExamples = false;
     });
   }
 
@@ -425,7 +523,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     await _run(() async {
       final source = _edit!;
       final entry = source.copyWith(
-        tags: _tags.toList()..sort(),
+        tags: _savedTags,
         models: normalizeArtistModels(_models.toList()),
         recipe: _recipe ?? TagEntry.clearRecipe,
       );
@@ -927,7 +1025,19 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
 
   /// 导入:角色分类优先取启用的角色卡提示词,否则主提示词(对齐 web)。
   (String label, VoidCallback run)? _importSource() {
+    if (_fromResult) {
+      final candidates = widget.capture!.candidates;
+      return candidates.isEmpty
+          ? null
+          : (context.l10n.styleChooseText, () => _chooseStyleText(candidates));
+    }
     final gen = ref.read(generateProvider);
+    if (_desktopStyle) {
+      final styles = activeStyleSections(gen.sections);
+      if (styles.isNotEmpty) {
+        return (context.l10n.styleFromCanvas, () => _fillStyleText(styles));
+      }
+    }
     if (_category == TagCategory.character) {
       final usable = [
         for (final c in gen.characters)
@@ -963,6 +1073,72 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     );
   }
 
+  Future<void> _chooseStyleText(List<PromptSection> candidates) async {
+    final selected = activeStyleSections(candidates).toSet();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: Text(context.l10n.styleChooseText),
+          scrollable: true,
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final row in candidates)
+                  CheckboxListTile(
+                    key: ValueKey('style-source-${row.id}'),
+                    value: selected.contains(row),
+                    title: Text(
+                      row.isMain ? context.l10n.sectionMain : row.name,
+                    ),
+                    subtitle: Text(
+                      row.positive,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onChanged: (v) => refresh(
+                      () => v! ? selected.add(row) : selected.remove(row),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: Text(context.l10n.confirm),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && mounted) {
+      _fillStyleText(candidates.where(selected.contains).toList());
+    }
+  }
+
+  void _fillStyleText(List<PromptSection> rows) {
+    final text = styleText(rows);
+    setState(() {
+      _positive.text = text.positive;
+      _negative.text = text.negative;
+      _showNegative = text.negative.isNotEmpty;
+      if (rows.length > 1) _styleGroup = PersonalStyleGroup.mixed;
+      if (widget.capture?.source != null &&
+          _positive.text != widget.draft?.positive) {
+        _changedSource = true;
+      }
+    });
+  }
+
   Future<void> _paste(TextEditingController c) async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim();
@@ -994,8 +1170,16 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       });
       return;
     }
+    if (_desktopStyle && files.length > _slots.where((s) => !s.filled).length) {
+      setState(() => _moreExamples = true);
+      hintSnack(context, context.l10n.stylePickReplacement);
+      return;
+    }
     final list = [for (final f in files.take(_slotCount)) f.bytes];
     setState(() {
+      if (_desktopStyle && (list.length > 1 || _slots.any((s) => s.filled))) {
+        _moreExamples = true;
+      }
       var idx = 0;
       for (final b in list) {
         // 先填空槽,满了从头覆盖
@@ -1040,6 +1224,9 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       return;
     }
     if (_generating) return;
+    if (_desktopStyle && indexes.length > 1) {
+      setState(() => _moreExamples = true);
+    }
     for (final i in indexes) {
       setState(() {
         _genIndex = i;
@@ -1263,17 +1450,62 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         required: true,
       ),
       _desktopField(
-        context.l10n.prompt,
+        _desktopStyle ? '' : context.l10n.prompt,
         _promptBody(scheme),
         invalid: !_promptOk,
         required: true,
       ),
-      if (_category == TagCategory.artist)
-        _desktopField(context.l10n.applicableModels, _modelsBody(scheme)),
-      if (_category == TagCategory.artist)
-        _desktopField(context.l10n.recommendedParams, _recipeBody(scheme)),
-      _desktopField(context.l10n.tagLabel, _tagsBody(scheme)),
-      if (_isEdit) _managementRow(scheme),
+      if (_desktopStyle) ...[
+        Row(
+          children: [
+            if (widget.capture?.recipe case final recipe?)
+              Expanded(
+                child: CheckboxListTile(
+                  key: const ValueKey('style-save-recipe'),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _recipe != null,
+                  onChanged: (checked) =>
+                      setState(() => _recipe = checked! ? recipe : null),
+                  title: Text(context.l10n.styleSaveRecipe),
+                  subtitle: Text(recipeBrief(_recipe ?? recipe)),
+                ),
+              ),
+            TextButton.icon(
+              key: const ValueKey('style-more-settings'),
+              icon: Icon(_moreStyle ? Icons.expand_less : Icons.expand_more),
+              label: Text(context.l10n.styleMoreSettings),
+              onPressed: () => setState(() => _moreStyle = !_moreStyle),
+            ),
+          ],
+        ),
+        if (_moreStyle) ...[
+          _desktopField(context.l10n.applicableModels, _modelsBody(scheme)),
+          if (!_fromResult || widget.capture?.recipe != null)
+            _desktopField(context.l10n.recommendedParams, _recipeBody(scheme)),
+          _desktopField(context.l10n.tagLabel, _tagsBody(scheme)),
+          if (_isEdit) _managementRow(scheme),
+          if (!_locked && ref.watch(extendedAccessProvider))
+            OutlinedButton.icon(
+              key: const ValueKey('style-publish'),
+              onPressed: _busy || !_positiveOk
+                  ? null
+                  : _edit?.origin == TagOrigin.created
+                  ? _syncPublic
+                  : _publish,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: Text(
+                _edit?.origin == TagOrigin.created
+                    ? context.l10n.desktopSaveAndSync
+                    : context.l10n.saveAndPublish,
+              ),
+            ),
+        ],
+      ] else ...[
+        _desktopField(context.l10n.tagLabel, _tagsBody(scheme)),
+        if (_isEdit) _managementRow(scheme),
+      ],
     ];
     return Scaffold(
       body: SafeArea(
@@ -1363,8 +1595,13 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(required ? '$title *' : title, style: context.texts.titleSmall),
-          const SizedBox(height: 8),
+          if (title.isNotEmpty) ...[
+            Text(
+              required ? '$title *' : title,
+              style: context.texts.titleSmall,
+            ),
+            const SizedBox(height: 8),
+          ],
           body,
         ],
       ),
@@ -1384,7 +1621,9 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           children: [
             Flexible(
               child: Text(
-                _isEdit
+                _fromResult
+                    ? context.l10n.saveStyle
+                    : _isEdit
                     ? context.l10n.editInCategory(_def.label)
                     : context.l10n.newInCategory(_def.label),
                 overflow: TextOverflow.ellipsis,
@@ -1808,6 +2047,30 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                 ),
               ),
         ),
+        if (_desktopStyle) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                context.l10n.styleGroupLabel,
+                style: context.texts.labelMedium,
+              ),
+              for (final group in PersonalStyleGroup.values)
+                ChoiceChip(
+                  key: ValueKey('style-group-${group.name}'),
+                  label: Text(group.label),
+                  selected: _styleGroup == group,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onSelected: (_) => setState(() => _styleGroup = group),
+                ),
+            ],
+          ),
+        ],
         if (widget.external && (_edit?.createdBy ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
           SelectableText('${context.l10n.author} · ${_edit!.createdBy}'),
@@ -1845,11 +2108,22 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_fromResult && _positive.text.trim().isEmpty) ...[
+          Text(
+            widget.capture!.candidates.isEmpty
+                ? context.l10n.styleNoInput
+                : context.l10n.styleManualHelp,
+            style: context.texts.bodySmall!.copyWith(color: scheme.primary),
+          ),
+          const SizedBox(height: 8),
+        ],
         LayoutBuilder(
           builder: (context, constraints) => Row(
             children: [
               Text(
-                context.l10n.positiveLabel,
+                _desktopStyle
+                    ? '${context.l10n.myArtistStrings} *'
+                    : context.l10n.positiveLabel,
                 style: context.texts.labelMedium!.copyWith(
                   color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
@@ -1884,7 +2158,11 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           controller: _positive,
           readOnly: _locked,
           maxLines: widget.floating ? 7 : 8,
-          minLines: widget.floating ? 4 : 5,
+          minLines: _desktopStyle
+              ? 3
+              : widget.floating
+              ? 4
+              : 5,
           style: mono(context, size: 12.5).copyWith(height: 1.6),
           decoration: _fieldDeco(switch (_category) {
             TagCategory.artist => context.l10n.exampleArtists,
@@ -1921,7 +2199,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
               controller: _negative,
               readOnly: _locked,
               maxLines: 4,
-              minLines: 3,
+              minLines: _desktopStyle ? 2 : 3,
               style: mono(context, size: 12.5).copyWith(height: 1.6),
               decoration: _fieldDeco(context.l10n.exampleNegative),
               onChanged: (_) => setState(() {}),
@@ -1967,7 +2245,16 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (desktop && single)
+        if (desktop && _desktopStyle && !_moreExamples)
+          Expanded(
+            child: _slotView(
+              _slots[_cover].filled
+                  ? _cover
+                  : math.max(0, _slots.indexWhere((slot) => slot.filled)),
+              fit: BoxFit.contain,
+            ),
+          )
+        else if (desktop && single)
           AspectRatio(
             key: const ValueKey('tag-editor-portrait'),
             aspectRatio: _def.previewAspect,
@@ -2017,20 +2304,35 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
               children: [for (var i = 0; i < _slotCount; i++) _slotView(i)],
             ),
           ),
+        if (_desktopStyle)
+          TextButton.icon(
+            key: const ValueKey('style-other-examples'),
+            onPressed: () => setState(() => _moreExamples = !_moreExamples),
+            icon: Icon(
+              _moreExamples ? Icons.expand_less : Icons.collections_outlined,
+              size: 16,
+            ),
+            label: Text(
+              '${context.l10n.styleOtherExamples} · ${_slots.where((s) => s.filled).length}/4',
+            ),
+          ),
         if (!_locked) ...[
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
               final count = _canGenerate ? 3 : 2;
+              final galleryLabel = _desktopStyle
+                  ? context.l10n.gallery
+                  : context.l10n.history;
+              final generateLabel = _desktopStyle
+                  ? context.l10n.styleGenerateExamples
+                  : context.l10n.generate;
               final available =
                   (constraints.maxWidth - 8 * (count - 1)) / count;
               final labels = [
                 context.l10n.upload,
-                context.l10n.history,
-                if (_canGenerate) ...[
-                  context.l10n.generate,
-                  context.l10n.generating,
-                ],
+                galleryLabel,
+                if (_canGenerate) ...[generateLabel, context.l10n.generating],
               ];
               final icons = labels.every(
                 (label) =>
@@ -2066,12 +2368,15 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                     child: OutlinedButton.icon(
                       style: style,
                       onPressed: _generating ? null : () => _pickFromGallery(),
-                      icon: icons ? const Icon(Icons.history, size: 16) : null,
-                      label: Text(
-                        context.l10n.history,
-                        maxLines: 1,
-                        softWrap: false,
-                      ),
+                      icon: icons
+                          ? Icon(
+                              _desktopStyle
+                                  ? Icons.photo_library_outlined
+                                  : Icons.history,
+                              size: 16,
+                            )
+                          : null,
+                      label: Text(galleryLabel, maxLines: 1, softWrap: false),
                     ),
                   ),
                   if (_canGenerate) ...[
@@ -2099,9 +2404,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
                                 size: 16,
                               ),
                         label: Text(
-                          _generating
-                              ? context.l10n.generating
-                              : context.l10n.generate,
+                          _generating ? context.l10n.generating : generateLabel,
                           maxLines: 1,
                           softWrap: false,
                         ),
@@ -2115,7 +2418,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              hint,
+              _desktopStyle ? context.l10n.styleCoverNote : hint,
               textAlign: TextAlign.center,
               style: context.texts.labelSmall!.copyWith(color: scheme.outline),
             ),
@@ -2365,12 +2668,22 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
   /// 按钮用预览图那排同款的整宽描边按钮。
   Widget _recipeBody(ColorScheme scheme) {
     final r = _recipe;
+    if (_fromResult) return StyleRecipeTable(widget.capture!.recipe!);
     final importButton = OutlinedButton.icon(
-      onPressed: () =>
-          setState(() => _recipe = recipeOf(ref.read(generateProvider).params)),
+      onPressed: () {
+        final current = ref.read(generateProvider);
+        setState(
+          () => _recipe = recipeOf(
+            current.params,
+            promptPresetId: current.promptPresetId,
+          ),
+        );
+      },
       icon: const Icon(Icons.download_outlined, size: 16),
       label: Text(
-        context.l10n.importToCreatePage,
+        _desktopStyle
+            ? context.l10n.styleImportParams
+            : context.l10n.importToCreatePage,
         maxLines: 1,
         softWrap: false,
       ),
@@ -2424,6 +2737,10 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
   }
 
   Widget _tagsBody(ColorScheme scheme) {
+    final selectedTags = [
+      for (final t in _tags)
+        if (!_desktopStyle || !isStyleGroupTag(t)) t,
+    ];
     final library = ref.watch(tagLibraryProvider).value;
     final known = {
       ...?library?.knownTags(_category),
@@ -2436,7 +2753,7 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         Row(
           children: [
             Text(
-              context.l10n.selectedCount(_tags.length),
+              context.l10n.selectedCount(selectedTags.length),
               style: context.texts.labelMedium!.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -2445,14 +2762,23 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
         ),
         const SizedBox(height: 8),
         _ChipPicker(
-          selected: _tags.toList(),
+          selected: selectedTags,
           pool: [
             for (final t in known)
-              if (!_tags.contains(t)) t,
+              if (!_tags.contains(t) && (!_desktopStyle || !isStyleGroupTag(t)))
+                t,
           ],
           chipPrefix: '#',
           placeholder: context.l10n.newTagEllipsis,
-          onAdd: (t) => setState(() => _tags.add(t)),
+          onAdd: (t) => setState(() {
+            if (_desktopStyle && isStyleGroupTag(t)) {
+              _styleGroup = PersonalStyleGroup.values.firstWhere(
+                (group) => group.tag == t,
+              );
+            } else {
+              _tags.add(t);
+            }
+          }),
           onRemove: (t) => setState(() => _tags.remove(t)),
         ),
       ],
@@ -2520,7 +2846,35 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
   Widget _footer(ColorScheme scheme) {
     final origin = _edit?.origin;
     final List<Widget> children;
-    if (!_isEdit) {
+    if (_desktopStyle) {
+      final original = _original;
+      children = [
+        if (original != null && original.origin != TagOrigin.favorited) ...[
+          Expanded(
+            child: OutlinedButton(
+              style: _outStyle(),
+              key: const ValueKey('style-update-original'),
+              onPressed: _busy ? null : () => _updateOriginal(original),
+              child: Text(context.l10n.styleUpdateOriginal),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: _primaryBtn(
+            icon: Icons.save_outlined,
+            label: _locked
+                ? context.l10n.saveTagChanges
+                : original != null
+                ? context.l10n.styleSaveVariant
+                : _isEdit && origin == TagOrigin.local
+                ? context.l10n.saveChanges
+                : context.l10n.saveLocal,
+            onPressed: _locked ? _saveTagsOnly : _saveLocal,
+          ),
+        ),
+      ];
+    } else if (!_isEdit) {
       children = ref.watch(extendedAccessProvider) && _def.hasPublic
           ? [
               Expanded(

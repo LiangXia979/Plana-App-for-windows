@@ -21,6 +21,7 @@ import '../../core/theme/theme_settings.dart';
 import '../../core/ui/pinch_columns.dart';
 import '../../core/ui/scroll_memory.dart';
 import '../../core/ui/selection_bar.dart';
+import '../editor/editor_state.dart' show editorSessionsProvider;
 import '../generate/canvas_state.dart';
 import '../generate/gen_modules.dart';
 import '../generate/generate_state.dart';
@@ -45,6 +46,7 @@ import 'widgets/desktop_inspiration_search.dart';
 import 'widgets/desktop_tag_filter_bar.dart';
 import 'widgets/scope_seg_tabs.dart';
 import 'widgets/sidebar_inspiration.dart';
+import 'widgets/personal_style_bar.dart';
 import 'widgets/inspiration_entry_card.dart';
 import 'widgets/inspiration_selection_bar.dart';
 import 'widgets/tag_filter_chips.dart';
@@ -111,11 +113,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   final _categoryScroll = ScrollController();
   final _scopeScroll = ScrollController();
   List<OcSource> _sources = const [];
-  static const _allExternal = 'all-external';
-  String? _sourceId, _lastRemote;
-  List<OcSource> get _activeSources => _sourceId == _allExternal
-      ? _sources
-      : _sources.where((s) => s.id == _sourceId).toList();
+  String? _characterScope, _lastRemote;
+  List<OcSource> get _activeSources => _sources.sourcesFor(_characterScope);
   bool get _publicAvailable =>
       _def.hasPublic && ref.read(extendedAccessProvider);
   bool get _isExternal => _activeSources.isNotEmpty;
@@ -125,9 +124,11 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           for (final s in _activeSources)
             ...s.tagsWithEdits(lib.externalTags, blocks: _externalBlocks[s.id]),
         }.toList()..sort())
+      : _inStyles
+      ? lib.knownTags(_cat).where((t) => !isStyleGroupTag(t)).toList()
       : lib.knownTags(_cat);
   int get _remoteIndex {
-    if (_lastRemote == _allExternal && _sources.isNotEmpty) {
+    if (_lastRemote == allExternalLibraries && _sources.isNotEmpty) {
       return _sources.length + 2;
     }
     final index = _sources.indexWhere((s) => s.id == _lastRemote);
@@ -159,19 +160,20 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   void _chooseScope(int index) {
     if (index == 1 && !_publicAvailable) return;
-    final id = index < 2
-        ? null
-        : index == _sources.length + 2
-        ? _allExternal
-        : _sources[index - 2].id;
-    setState(() {
-      if (_sourceId != id || (index < 2 && _tabIndex != index)) {
+    if (_characterScope != null) {
+      ref
+          .read(uiPrefsProvider.notifier)
+          .setLastPage(characterScopeKey, _sources.scopeAt(index));
+    } else {
+      setState(() {
         _authorFilter = null;
-      }
-      _sourceId = id;
-      if (index > 0) _lastRemote = id;
-    });
-    if (index < 2) _tab.animateTo(index);
+        if (_styles.isNotEmpty && index != _tabIndex) {
+          _filter = const InspirationTagFilter();
+          _modelFilter = null;
+        }
+      });
+      _tab.animateTo(index);
+    }
   }
 
   List<OcBrowseItem> _externalItems(TagLibraryState lib) =>
@@ -188,13 +190,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         blocks: _externalBlocks,
       );
   Widget _external(TagLibraryState lib) => ExternalOcBrowser(
-    key: ValueKey(_sourceId),
+    key: ValueKey(_characterScope),
     items: _externalItems(lib),
     tagOverrides: lib.externalTags,
     sources: _activeSources,
     query: _search,
     author: _authorFilter,
-    scope: _sourceId == _allExternal
+    scope: _characterScope == allExternalLibraries
         ? context.l10n.allExternalLibraries
         : _activeSources.first.label,
     sort: _sortMode,
@@ -220,8 +222,19 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   static String _revealKey(TagEntry e) => '${e.category.name}/${e.id}';
 
+  // 本地画风和仅在线上发布的条目分开看。分类只读，不改动原有标签。
+  String _styleId = 'local';
+  List<StyleSection> _styles = const [];
+  bool get _inStyles => _styles.isNotEmpty && _tabIndex == 0;
+  StyleSection get _style => _styles.firstWhere((s) => s.id == _styleId);
+  PersonalStyleGroup? get _currentStyleGroup =>
+      _inStyles ? PersonalStyleGroup.values.asNameMap()[_styleId] : null;
+  bool get _compactStyles => _styles.isNotEmpty;
+  bool get _recent => _inStyles && _styleId == 'recent';
+
   String _search = '';
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   double _gridWidth = 0;
   bool get _desktopLibrary => ref.read(desktopModeProvider) && !widget.embedded;
 
@@ -258,7 +271,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   /// 批量操作进行中(禁重入)。
   bool _busy = false;
 
-  int _tabIndex = 0;
+  int _animatedTab = 0;
+  int get _tabIndex => _characterScope == null
+      ? _animatedTab
+      : _characterScope == 'public'
+      ? 1
+      : 0;
 
   @override
   void initState() {
@@ -266,12 +284,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     // 只在整数位变化时 setState(筛选行随 scope 显隐)。
     _tab.animation!.addListener(() {
       final i = _tab.animation!.value.round();
-      if (i != _tabIndex && mounted) setState(() => _tabIndex = i);
+      if (i != _animatedTab && mounted) setState(() => _animatedTab = i);
     });
   }
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _searchController.dispose();
     _tab.dispose();
     _mineScroll.dispose();
@@ -313,7 +332,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   /// 滚动记忆的账本 key:每个分类的两个 scope 各记各的。
   String _scrollKey(TagCategory c, bool pub) =>
-      '${widget.manageBlocks ? 'inspiration.blocks' : 'inspiration'}.${c.name}.${pub ? 'public' : 'mine'}';
+      '${widget.manageBlocks ? 'inspiration.blocks' : 'inspiration'}.${c.name}.${pub ? 'public' : 'mine'}'
+      '${!pub && _inStyles ? '.$_styleId' : ''}';
 
   void _switchCategory(TagCategory c) {
     if (c == _cat) return;
@@ -321,14 +341,17 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     // 挂上控制器时从新分类的账上落位(见 [MemoScrollController])。
     setState(() {
       _cat = c;
-      _sourceId = null;
+      _characterScope = null;
       _lastRemote = null;
       _search = '';
       _searchController.clear();
       _filter = const InspirationTagFilter();
       _modelFilter = null;
       _authorFilter = null;
-      if (!tagCategoryDef(c).hasPublic) _tab.index = 0;
+      if (!tagCategoryDef(c).hasPublic ||
+          (c == TagCategory.artist && ref.read(desktopModeProvider))) {
+        _tab.index = 0;
+      }
     });
     // 换完 _cat 再换:上限跟着新分类的卡片形状走
     jumpGridColumns(_savedCols(c));
@@ -435,9 +458,14 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     final matchAny = ref.watch(
       themeSettingsProvider.select((s) => s.inspirationMatchAnyTag),
     );
-    final list = _byAuthor(_mineCandidates(_mineAll(lib), q, filter, matchAny));
-    _sort(list);
-    return list;
+    return _byAuthor(
+      _mineCandidates(
+        _inStyles ? _style.items : _mineAll(lib),
+        q,
+        filter,
+        matchAny,
+      ),
+    );
   }
 
   List<TagEntry> _mineCandidates(
@@ -445,10 +473,18 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     String q,
     InspirationTagFilter filter,
     bool matchAny,
-  ) => _byModel([
-    for (final e in all)
-      if (_matches(e, q) && filter.matches(e, matchAny: matchAny)) e,
-  ]);
+  ) {
+    final list = _byModel([
+      for (final e in all)
+        if ((_inStyles || _matches(e, q)) &&
+            filter.matches(e, matchAny: matchAny))
+          e,
+    ]);
+    if (!_recent) _sort(list);
+    return _inStyles && q.isNotEmpty
+        ? searchPersonalStyles(list, q, _authorNames)
+        : list;
+  }
 
   /// 适用模型筛选(只对画风有意义;别的分类 [_modelFilter] 恒 null)。
   List<TagEntry> _byModel(List<TagEntry> list) => _modelFilter == null
@@ -534,6 +570,10 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   Future<void> _afterConfirm(List<TagEntry> used, String message) async {
     // 写进的是此刻的当前画布,提示条里的「套用」也按它回写
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
+    if (_cat == TagCategory.artist &&
+        !ref.read(generateProvider.notifier).fixedStyleSubject) {
+      applyStylePromptPreset(ref, used);
+    }
     final libraryIds = [
       for (final e in used)
         if (!e.id.startsWith('ext:')) e.id,
@@ -570,6 +610,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   ]) async {
     final entries = external ?? _resolveSelected(lib);
     if (entries.isEmpty) return;
+    ref.read(editorSessionsProvider).flushPending();
     final cap = maxCharactersOf(ref.read(generateProvider).params.model);
     final pubPreview = ref.read(tagCoverPreviewsProvider(_cat));
     final added = ref
@@ -588,7 +629,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       return;
     }
     await _afterConfirm(
-      entries,
+      entries.take(added).toList(),
       added < entries.length
           ? context.l10n.addedCharsTruncated(added, cap)
           : context.l10n.addedChars(added),
@@ -603,7 +644,15 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   ]) async {
     final entries = external ?? _resolveSelected(lib);
     if (entries.isEmpty) return;
-    ref.read(generateProvider.notifier).addEntrySections(entries);
+    ref.read(editorSessionsProvider).flushPending();
+    final gen = ref.read(generateProvider.notifier);
+    if (_cat == TagCategory.artist && gen.fixedStyleSubject) {
+      final style = entries.last;
+      gen.addEntrySections([style]);
+      await _afterConfirm([style], '已应用画风「${style.name}」');
+      return;
+    }
+    gen.addEntrySections(entries);
     await _afterConfirm(entries, '已加入 ${entries.length} 个提示词分区');
   }
 
@@ -642,13 +691,47 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         _selected.clear();
       }
     });
-    _sources = _cat == TagCategory.character && ref.watch(desktopModeProvider)
+    final shared =
+        _cat == TagCategory.character && ref.watch(desktopModeProvider);
+    _sources = shared
         ? ref.watch(ocSourcesProvider).value ?? const []
         : const [];
+    final scope = shared ? ref.watch(characterLibraryScopeProvider) : null;
+    if (scope != _characterScope) {
+      _authorFilter = null;
+      _characterScope = scope;
+      if (scope != 'mine') _lastRemote = scope;
+    }
     _externalBlocks = _sources.isEmpty ? const {} : ref.watch(ocBlocksProvider);
     _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
+    _styles = _cat == TagCategory.artist && ref.watch(desktopModeProvider)
+        ? personalStyleSections(context, lib, _mineAll(lib))
+        : const [];
+    if (_styles.isNotEmpty && !_styles.any((s) => s.id == _styleId)) {
+      _styleId = 'local';
+    }
     if (ref.watch(desktopModeProvider) && !widget.embedded) {
-      return _desktopPage(scheme, lib);
+      return Focus(
+        autofocus: true,
+        skipTraversal: true,
+        onKeyEvent: (_, event) {
+          if (!_inStyles ||
+              _codex ||
+              !const SingleActivator(
+                LogicalKeyboardKey.keyF,
+                control: true,
+              ).accepts(event, HardwareKeyboard.instance)) {
+            return KeyEventResult.ignored;
+          }
+          _searchFocus.requestFocus();
+          _searchController.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _search.length,
+          );
+          return KeyEventResult.handled;
+        },
+        child: _desktopPage(scheme, lib),
+      );
     }
 
     // 标签库与法典两套正文都挂着、只显示其一:来回切换时两边的滚动位置、
@@ -687,6 +770,119 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     ),
   );
 
+  Widget _libraryTabs(TagLibraryState lib) {
+    if (_styles.isNotEmpty) {
+      return _inStyles ? _mineTab(lib) : _publicTab(lib);
+    }
+    if (_characterScope != null) {
+      return _characterScope == 'public' ? _publicTab(lib) : _mineTab(lib);
+    }
+    if (!_publicAvailable) return _mineTab(lib);
+    return TabBarView(
+      controller: _tab,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [_mineTab(lib), _publicTab(lib)],
+    );
+  }
+
+  void _changeSearch(String text) {
+    if (_inStyles && _mineScroll.hasClients) _mineScroll.jumpTo(0);
+    setState(() => _search = text);
+  }
+
+  void _clearStyleFilters() {
+    _searchController.clear();
+    _filter = const InspirationTagFilter();
+    _authorFilter = _modelFilter = null;
+    _changeSearch('');
+  }
+
+  Widget _styleBar(TagLibraryState lib, [int? visibleCount]) {
+    final l = context.l10n;
+    final scheme = context.scheme;
+    final compact = widget.embedded;
+    final tags = _tagPool(lib);
+    final filter = _validFilter(lib);
+    final choices = PersonalStyleBar(
+      sections: _styles,
+      selected: _styleId,
+      compact: compact,
+      onSelected: (id) => setState(() {
+        _styleId = id;
+        _filter = const InspirationTagFilter();
+        _authorFilter = _modelFilter = null;
+      }),
+      actions: [
+        IconButton(
+          key: ValueKey(
+            compact ? 'sidebar-favorites-filter' : 'style-favorites',
+          ),
+          tooltip: l.favorites,
+          color: filter.favorites ? scheme.primary : scheme.onSurfaceVariant,
+          isSelected: filter.favorites,
+          selectedIcon: const Icon(Icons.star_rounded),
+          icon: const Icon(Icons.star_border_rounded),
+          onPressed: () => setState(() => _filter = filter.toggleFavorites()),
+        ),
+        if (_publicAvailable)
+          TextButton.icon(
+            key: ValueKey(
+              compact ? 'sidebar-scope-1' : 'inspiration-scope-public',
+            ),
+            onPressed: () => _chooseScope(1),
+            icon: const Icon(Icons.public, size: 16),
+            label: Text(l.publicLibrary),
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onSurfaceVariant,
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+      ],
+    );
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(compact ? 30 : 36),
+          padding: const EdgeInsets.all(5),
+          iconSize: compact ? 18 : 20,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+      child: compact
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(_kEdge, 8, _kEdge, 2),
+              child: Align(alignment: Alignment.centerLeft, child: choices),
+            )
+          : Row(
+              children: [
+                Expanded(child: choices),
+                const SizedBox(width: 10),
+                if (visibleCount != _style.items.length)
+                  Text(
+                    l.visibleEntriesCount(visibleCount!),
+                    style: context.texts.bodySmall,
+                  ),
+                const SizedBox(width: 8),
+                StyleTagButton(
+                  key: const ValueKey('inspiration-all-tags'),
+                  tags: tags,
+                  selected: filter.tags,
+                  onChanged: _setFilterTags,
+                ),
+                if (!_recent) _sortButton(scheme),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 170),
+                  child: Builder(
+                    builder: (anchor) => _filterButton(scheme, anchor),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
   Widget _tagBody(ColorScheme scheme, TagLibraryState lib, TagCategoryDef def) {
     return Column(
       children: [
@@ -696,10 +892,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           child: TextField(
             key: ValueKey('tag-search-${def.webId}'),
             controller: _searchController,
-            onChanged: (v) => setState(() => _search = v),
+            focusNode: _searchFocus,
+            onChanged: _changeSearch,
             decoration: InputDecoration(
               isDense: true,
-              hintText: !_isExternal
+              hintText: _inStyles
+                  ? context.l10n.localStyleSearch
+                  : !_isExternal
                   ? def.searchHint
                   : context.l10n.externalOcSearch,
               prefixIcon: const Icon(Icons.search, size: 20),
@@ -720,7 +919,24 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_tagPool(lib).isNotEmpty)
+                        if (_inStyles && _search.isNotEmpty)
+                          IconButton(
+                            tooltip: context.l10n.clear,
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () {
+                              _searchController.clear();
+                              _changeSearch('');
+                            },
+                          ),
+                        if (_inStyles)
+                          StyleTagButton(
+                            key: const ValueKey('sidebar-tag-filter'),
+                            tags: _tagPool(lib),
+                            selected: _validFilter(lib).tags,
+                            onChanged: _setFilterTags,
+                          )
+                        else if (_tagPool(lib).isNotEmpty)
                           Builder(
                             builder: (anchor) {
                               final filter = _validFilter(lib);
@@ -779,7 +995,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             tags: _validFilter(lib).tags,
             onChanged: _setFilterTags,
           ),
-        if (widget.embedded)
+        if (_inStyles)
+          _styleBar(lib)
+        else if (widget.embedded)
           SidebarLibraryScope(
             publicAvailable: _publicAvailable,
             publicSelected: !_isExternal && _publicAvailable && _tabIndex == 1,
@@ -814,15 +1032,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           // (与场景/其他分类行为一致),scope 切换走分段控件点按。
           child: _isExternal
               ? _external(lib)
-              : pinchLayer(
-                  child: _publicAvailable
-                      ? TabBarView(
-                          controller: _tab,
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [_mineTab(lib), _publicTab(lib)],
-                        )
-                      : _mineTab(lib),
-                ),
+              : pinchLayer(child: _libraryTabs(lib)),
         ),
       ],
     );
@@ -1058,7 +1268,6 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   }
 
   Widget _desktopPage(ColorScheme scheme, TagLibraryState lib) {
-    final mine = _mineAll(lib);
     final inlineFilters = MediaQuery.sizeOf(context).width >= 1000;
     final barMode = ref.watch(
       themeSettingsProvider.select((s) => s.inspirationCategoryBar),
@@ -1087,8 +1296,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                     context,
                     key: ValueKey('tag-search-${_def.webId}'),
                     controller: _searchController,
-                    onChanged: (value) => setState(() => _search = value),
-                    hint: !external
+                    onChanged: _changeSearch,
+                    clearable: _inStyles,
+                    focusNode: _searchFocus,
+                    hint: _inStyles
+                        ? context.l10n.localStyleSearch
+                        : !external
                         ? context.l10n.desktopSearchNamesTagsOrPrompts
                         : context.l10n.externalOcSearch,
                   );
@@ -1122,6 +1335,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                             context,
                             cat: _cat,
                             categories: _categories(lib),
+                            styleGroup: _currentStyleGroup,
                           ),
                           icon: const Icon(Icons.add, size: 18),
                           label: ConstrainedBox(
@@ -1162,7 +1376,15 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
               );
             },
           ),
-          if (!_codex) ...[
+          if (!_codex && _inStyles) ...[
+            const SizedBox(height: 12),
+            _styleBar(lib, visibleCount),
+            if (_validFilter(lib).tags.isNotEmpty)
+              SelectedInspirationTags(
+                tags: _validFilter(lib).tags,
+                onChanged: _setFilterTags,
+              ),
+          ] else if (!_codex) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -1180,7 +1402,9 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                         children: [
                           _libraryChip(
                             key: const ValueKey('inspiration-scope-mine'),
-                            label: context.l10n.scopeMineN(mine.length),
+                            label: context.l10n.scopeMineN(
+                              _mineAll(lib).length,
+                            ),
                             icon: Icons.bookmark_outline,
                             index: 0,
                             selected: !external && !public,
@@ -1203,7 +1427,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                                 label: item.label,
                                 icon: Icons.collections_bookmark_outlined,
                                 index: i + 2,
-                                selected: _sourceId == item.id,
+                                selected: _characterScope == item.id,
                               ),
                             ),
                         ],
@@ -1244,29 +1468,32 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
     return Scaffold(
       key: const ValueKey('desktop-inspiration-page'),
-      body: _codex
-          ? CodexView(desktop: true, desktopHeaderBuilder: header)
-          : Column(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Keep the book's filters and layout, but mount the shared category
+          // strip (its controller and item keys) only in the visible header.
+          if (_codexBuilt)
+            _shown(
+              _codex,
+              _codex
+                  ? CodexView(desktop: true, desktopHeaderBuilder: header)
+                  : const CodexView(desktop: true),
+            ),
+          if (!_codex)
+            Column(
               children: [
                 header(),
-                if (!inlineFilters)
+                if (!inlineFilters && !_inStyles)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: _filterChips(lib),
                   ),
-                Expanded(
-                  child: external
-                      ? _external(lib)
-                      : _publicAvailable
-                      ? TabBarView(
-                          controller: _tab,
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [_mineTab(lib), _publicTab(lib)],
-                        )
-                      : _mineTab(lib),
-                ),
+                Expanded(child: external ? _external(lib) : _libraryTabs(lib)),
               ],
             ),
+        ],
+      ),
       bottomNavigationBar: _codex || external || _sel.isEmpty
           ? null
           : _desktopSelectionBar(lib),
@@ -1385,7 +1612,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                     ),
                   ),
                   _categoryManager(),
-                  _sortButton(scheme),
+                  if (!_recent) _sortButton(scheme),
                   IconButton(
                     tooltip: context.l10n.desktopDataBackup,
                     icon: const Icon(Icons.cloud_outlined, size: 18),
@@ -1398,15 +1625,17 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                       context,
                       cat: _cat,
                       categories: categories,
+                      styleGroup: _currentStyleGroup,
                     ),
                   ),
-                  Builder(
-                    builder: (anchor) => IconButton(
-                      tooltip: context.l10n.manageTags,
-                      icon: const Icon(Icons.settings_outlined, size: 18),
-                      onPressed: () => showTagPoolSheet(anchor, ref, _cat),
+                  if (!_inStyles)
+                    Builder(
+                      builder: (anchor) => IconButton(
+                        tooltip: context.l10n.manageTags,
+                        icon: const Icon(Icons.settings_outlined, size: 18),
+                        onPressed: () => showTagPoolSheet(anchor, ref, _cat),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -1765,18 +1994,19 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       final pub = widget.manageBlocks
           ? ref.read(publicTagsProvider(_cat)).value
           : ref.read(visiblePublicTagsProvider(_cat)).value;
+      final query = search.trim().toLowerCase();
       final entries = _tabIndex == 1 && _publicAvailable
           ? _publicCandidates(pub ?? const [], lib, matchAny)
           : _mineCandidates(
-              _def.hasPublic
-                  ? mergeMineTags(
+              _inStyles
+                  ? _style.items
+                  : mergeMineTags(
                       lib.of(_cat),
                       ref.read(botSessionProvider).value?.botUserId,
                       pub,
                       personalize: (e) => lib.publicCard(e, null),
-                    )
-                  : lib.of(_cat),
-              search.trim().toLowerCase(),
+                    ),
+              query,
               filter,
               matchAny,
             );
@@ -1837,6 +2067,19 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         _search.isNotEmpty || _validFilter(lib).active || _narrowed
             ? context.l10n.noCategoryMatches(_def.label)
             : context.l10n.emptyCategoryNew(_def.label),
+        action: _inStyles && _style.items.isNotEmpty
+            ? (context.l10n.desktopClearFilters, _clearStyleFilters)
+            : null,
+      );
+    }
+    if (_inStyles &&
+        (_recent ||
+            _search.trim().isNotEmpty ||
+            (_styleId != 'local' && _sortMode != TagSort.author))) {
+      return _grid(
+        [(header: const SizedBox.shrink(), items: list)],
+        _mineScroll,
+        false,
       );
     }
     // 按作者排序:整个 scope 改成一个作者一栏(我的这边同理 —— 自建的归自己
@@ -1848,14 +2091,31 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     // 自建/我发布的在上,公共库收藏来的单独一组在下(对齐 web)
     final mine = [
       for (final e in list)
-        if (e.origin != TagOrigin.favorited || !e.isFavorite) e,
+        if (_inStyles || e.origin != TagOrigin.favorited || !e.isFavorite) e,
     ];
     final fav = [
       for (final e in list)
-        if (e.origin == TagOrigin.favorited && e.isFavorite) e,
+        if (!_inStyles && e.origin == TagOrigin.favorited && e.isFavorite) e,
     ];
+    final styles = <PersonalStyleGroup, List<TagEntry>>{};
+    if (_cat == TagCategory.artist) {
+      for (final entry in mine) {
+        (styles[PersonalStyleGroup.of(entry)] ??= []).add(entry);
+      }
+    }
     final groups = <_Group>[
-      if (mine.isNotEmpty)
+      if (_cat == TagCategory.artist) ...[
+        for (final group in PersonalStyleGroup.values)
+          if (styles[group] case final items?)
+            (
+              header: _sectionHeader(
+                personalStyleIcon(group),
+                group.label,
+                items.length,
+              ),
+              items: items,
+            ),
+      ] else if (mine.isNotEmpty)
         (
           header: _sectionHeader(
             Icons.favorite,
@@ -1903,14 +2163,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       loading: () => pinchBuilder(
         (_) => LayoutBuilder(
           builder: (context, bounds) {
-            final library = _desktopLibrary;
-            final cols = library
-                ? _desktopColumns(bounds.maxWidth)
-                : gridColumns;
-            final edge = library ? _desktopEdge : _kEdge;
-            final gap = library ? _desktopGap : _gap;
-            final width =
-                (bounds.maxWidth - 2 * edge - gap * (cols - 1)) / cols;
+            final (:cols, :edge, :gap, :width) = _gridMetrics(bounds.maxWidth);
             return _SkeletonGrid(
               aspect: _cardAspect,
               cols: cols,
@@ -1921,6 +2174,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 width,
                 MediaQuery.textScalerOf(context),
                 blocklist: widget.manageBlocks,
+                compactStyle: _compactStyles,
               ),
             );
           },
@@ -2169,6 +2423,34 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   int _desktopColumns(double width) =>
       ((width - _desktopEdge * 2 + _desktopGap) / 230).floor().clamp(1, 10);
 
+  // Grid, loading placeholders and letter jumps must agree on row positions.
+  ({int cols, double edge, double gap, double width}) _gridMetrics(
+    double available,
+  ) {
+    final library = _desktopLibrary;
+    final edge = library ? _desktopEdge : _kEdge;
+    final gap = library && !_compactStyles ? _desktopGap : _gap;
+    final usable = available - 2 * edge;
+    var cols = library ? _desktopColumns(available) : gridColumns;
+    if (_compactStyles) {
+      final scale = MediaQuery.textScalerOf(context);
+      if (library) {
+        cols = InspirationEntryCard.styleColumns(usable, scale, gap);
+      } else if (!ref
+          .read(uiPrefsProvider)
+          .inspirationColumns
+          .containsKey(_cat.name)) {
+        cols = ((usable + gap) / (scale.scale(128) + gap)).floor().clamp(2, 3);
+      }
+    }
+    return (
+      cols: cols,
+      edge: edge,
+      gap: gap,
+      width: (usable - gap * (cols - 1)) / cols,
+    );
+  }
+
   /// 卡片 = 预览图比例:cover 下整图完整铺满、不裁切。
   double get _cardAspect => _def.hasPreview ? _def.previewAspect : 1.5;
 
@@ -2181,15 +2463,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
           // 远端预览按**落定**列数下的格宽解码(gridColumns 在换档过渡中是起点那一档)。
           // 不给的话 RemoteImage 按实时格宽解码,过渡那几百毫秒里每一帧都是一路新解码。
           final desktop = ref.watch(desktopModeProvider);
-          final library = desktop && !widget.embedded;
           _gridWidth = constraints.maxWidth;
-          final cols = library
-              ? _desktopColumns(constraints.maxWidth)
-              : gridColumns;
-          final edge = library ? _desktopEdge : _kEdge;
-          final gap = library ? _desktopGap : _gap;
-          final decodeW =
-              (constraints.maxWidth - edge * 2 - gap * (cols - 1)) / cols;
+          final (:cols, :edge, :gap, width: decodeW) = _gridMetrics(_gridWidth);
           final grid = CustomScrollView(
             key: ValueKey(_scrollKey(_cat, isPublic)),
             controller: ctrl,
@@ -2213,6 +2488,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                               decodeW,
                               MediaQuery.textScalerOf(context),
                               blocklist: widget.manageBlocks,
+                              compactStyle: _compactStyles,
                             ),
                             childAspectRatio: _cardAspect,
                           )
@@ -2264,6 +2540,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                             key: ValueKey(e.id),
                             entry: e,
                             preview: preview,
+                            compactStyle: _compactStyles,
                             width: decodeW,
                             blocklist: widget.manageBlocks,
                             masked: masked,
@@ -2393,6 +2670,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         for (final e in g.items)
           if (seen.add(letterOfName(e.name))) letterOfName(e.name),
     ];
+    if (_inStyles && letters.length < 2) return child;
     return Stack(
       children: [
         child,
@@ -2411,17 +2689,17 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   void _jumpToLetter(List<_Group> groups, ScrollController ctrl, String l) {
     if (!ctrl.hasClients) return;
-    final library = _desktopLibrary;
-    final cols = library ? _desktopColumns(_gridWidth) : gridColumns;
-    final edge = library ? _desktopEdge : _kEdge;
-    final rowGap = library ? _desktopGap : _gap;
-    final itemW = (_gridWidth - edge * 2 - rowGap * (cols - 1)) / cols;
+    final (:cols, gap: rowGap, width: itemW, edge: _) = _gridMetrics(
+      _gridWidth,
+    );
     final rowExtent =
         rowGap +
         InspirationEntryCard.extent(
           _def,
           itemW,
           MediaQuery.textScalerOf(context),
+          blocklist: widget.manageBlocks,
+          compactStyle: _compactStyles,
         );
     // 逐组累加(组头 + 该组行高),命中组内再按行偏移
     var offset = 0.0;

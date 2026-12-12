@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../gallery/albums/album_state.dart';
 import '../gallery/gallery_state.dart';
+import '../gallery/desktop_image_save.dart';
 import 'desktop_gallery_browser.dart';
 import '../../core/store/app_stores.dart';
 import '../generate/canvas_state.dart';
@@ -22,7 +23,6 @@ void returnToDesktopCreation(WidgetRef ref) =>
     ref.read(shellIndexProvider.notifier).select(kTabCreate);
 
 void openDesktopGallery(WidgetRef ref, {bool currentLibrary = false}) {
-  ref.read(desktopLibraryProvider.notifier).refreshDay();
   ref
       .read(desktopGalleryLocationProvider.notifier)
       .open(
@@ -51,17 +51,11 @@ Future<void> showDesktopLibraryPicker(
   ref.read(temporaryOptionsProvider.notifier).choose(canvas, false);
   // 浏览别的图库不等于主动改选历史图，保留当前任务的画布跟随。
   final following = ref.read(generationProvider).selected != null;
-  ref
-      .read(desktopLibraryProvider.notifier)
-      .choose(choice.albumId, automatic: choice.automatic);
-  if (!following) {
-    ref.read(generationProvider.notifier).select(null);
-    ref.read(galleryResultPreviewProvider.notifier).clear();
-    final images = ref.read(galleryViewProvider).results;
-    final selected = ref.read(galleryProvider).selectedId;
-    if (!images.any((r) => r.id == selected)) {
-      ref.read(galleryProvider.notifier).select(images.firstOrNull?.id);
-    }
+  ref.read(desktopLibraryProvider.notifier).choose(choice.albumId);
+  if (!following && ref.read(desktopAutoSaveProvider)) {
+    ref
+        .read(galleryProvider.notifier)
+        .select(ref.read(creationFilmViewProvider).selectedId);
   }
 }
 
@@ -113,8 +107,6 @@ class DesktopLibraryButton extends ConsumerWidget {
     final libraryIcon = Icon(
       temporary
           ? Icons.hourglass_empty
-          : selection.automatic
-          ? Icons.calendar_month_outlined
           : Icons.photo_library_outlined,
       size: 16,
     );
@@ -196,7 +188,7 @@ class DesktopLibraryButton extends ConsumerWidget {
                     }
                   },
                 ),
-                icon: const Icon(Icons.expand_less, size: 18),
+                icon: const Icon(Icons.grid_view_outlined, size: 18),
                 visualDensity: VisualDensity.compact,
               ),
           ],

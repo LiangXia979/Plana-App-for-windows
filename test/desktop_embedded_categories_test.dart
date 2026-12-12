@@ -343,6 +343,16 @@ void main() {
     }),
   );
 
+  test('local OC imports and batch favorites share the saved stars', () async {
+    final favorites = c.read(ocFavoritesProvider.notifier);
+    await favorites.include({'local', 'shared'});
+    await favorites.addAll(['shared', 'external', 'external']);
+    await favorites.include({'local'});
+    expect(c.refresh(ocFavoritesProvider), {'local', 'shared', 'external'});
+    await c.read(ocFavoritesProvider.notifier).toggle('shared');
+    expect(c.refresh(ocFavoritesProvider), {'local', 'external'});
+  });
+
   for (final embedded in [false, true]) {
     testWidgets(
       'external sorting, continuous scrolling and author filters work on both browsers (sidebar=$embedded)',
@@ -1650,9 +1660,19 @@ void main() {
       for (final cat in categories) {
         await tester.tap(tab(cat));
         await tester.pumpAndSettle();
-        final labels = tester.widget<Text>(key('inspiration-tags-${cat.name}'));
-        expect(labels.data, startsWith('柔光'));
-        expect(labels.overflow, TextOverflow.ellipsis);
+        if (cat == TagCategory.artist) {
+          expect(key('inspiration-tags-artist'), findsNothing);
+          expect(
+            find.byTooltip('条目\n柔光 · 长标签长标签长标签长标签长标签长标签 · 更多'),
+            findsOneWidget,
+          );
+        } else {
+          final labels = tester.widget<Text>(
+            key('inspiration-tags-${cat.name}'),
+          );
+          expect(labels.data, startsWith('柔光'));
+          expect(labels.overflow, TextOverflow.ellipsis);
+        }
         await tester.tap(
           key('inspiration-card-${cat.name}'),
           kind: PointerDeviceKind.mouse,

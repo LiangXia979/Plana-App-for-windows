@@ -16,7 +16,7 @@ import '../generate/canvas_models.dart';
 import '../generate/prompt_import_binding.dart';
 import '../generate/state_codec.dart' show decodePromptSections;
 import '../editor/editor_models.dart' show PromptFoldLink;
-import '../inspiration/tag_models.dart' show CharacterLibrarySource;
+import '../inspiration/tag_models.dart' show CharacterLibrarySource, TagEntry;
 import 'assistant_mode.dart';
 import 'prompt_diff.dart';
 import 'semantic_blocks.dart';
@@ -138,26 +138,31 @@ class PromptSnapshot {
     this.sections = const [],
     this.characters = const [],
     this.useCoords = false,
+    this.presetId,
   });
 
-  factory PromptSnapshot.of(GenerateState s) => PromptSnapshot(
-    positive: s.prompt,
-    negative: s.negativePrompt,
-    positiveRaw: s.promptRaw,
-    negativeRaw: s.negativePromptRaw,
-    foldLinks: s.promptFoldLinks,
-    sections: s.sections,
-    characters: List.of(s.characters),
-    useCoords: s.params.useCoords,
-  );
+  factory PromptSnapshot.of(GenerateState s, {bool withPreset = false}) =>
+      PromptSnapshot(
+        presetId: withPreset ? s.promptPresetId : null,
+        positive: s.prompt,
+        negative: s.negativePrompt,
+        positiveRaw: s.promptRaw,
+        negativeRaw: s.negativePromptRaw,
+        foldLinks: s.promptFoldLinks,
+        sections: s.sections,
+        characters: List.of(s.characters),
+        useCoords: s.params.useCoords,
+      );
 
   final String positive, negative, positiveRaw, negativeRaw;
   final List<PromptFoldLink> foldLinks;
   final List<PromptSection> sections;
   final List<CharacterPrompt> characters;
   final bool useCoords;
+  final String? presetId;
 
   CanvasPrompts restoreTo(CanvasPrompts p) => p.copyWith(
+    promptPresetId: presetId,
     prompt: positive,
     negativePrompt: negative,
     promptRaw: positiveRaw,
@@ -172,6 +177,7 @@ class PromptSnapshot {
     'positive': positive,
     'negative': negative,
     'useCoords': useCoords,
+    if (presetId != null) 'presetId': presetId,
     if (positiveRaw.isNotEmpty) 'positiveRaw': positiveRaw,
     if (negativeRaw.isNotEmpty) 'negativeRaw': negativeRaw,
     if (foldLinks.isNotEmpty)
@@ -213,6 +219,7 @@ class PromptSnapshot {
   };
 
   factory PromptSnapshot.fromJson(Map<String, dynamic> j) => PromptSnapshot(
+    presetId: j['presetId'] as String?,
     positive: j['positive']?.toString() ?? '',
     negative: j['negative']?.toString() ?? '',
     positiveRaw: j['positiveRaw']?.toString() ?? '',
@@ -428,12 +435,14 @@ class DrawProposal {
     this.characters = const [],
     this.blocks = const [],
     this.libraryBlocksOnly = false,
+    this.selectedStyle,
     this.clearNegative = false,
   });
 
   final List<PromptBlock> blocks;
   // Base presets only annotate library matches. Older chats keep their saved layout.
   final bool libraryBlocksOnly;
+  final TagEntry? selectedStyle;
   final String section;
   final String positive;
   final String negative;
@@ -446,6 +455,8 @@ class DrawProposal {
     if (section.isNotEmpty) 'section': section,
     if (includeBlocks && blocks.isNotEmpty)
       'promptBlocks': [for (final b in blocks) b.toJson()],
+    if (includeBlocks && selectedStyle != null)
+      'selectedStyle': selectedStyle!.toJson(),
     if (includeBlocks && libraryBlocksOnly) 'libraryBlocksOnly': true,
     if (includeBlocks && clearNegative) 'clearNegative': true,
     'positive': positive,
@@ -475,12 +486,16 @@ class DrawProposal {
       negative: negative,
       characters: characters,
       blocks: valid,
+      selectedStyle: selectedStyle,
       libraryBlocksOnly: libraryBlocksOnly,
       clearNegative: clearNegative,
     );
   }
 
   factory DrawProposal.fromJson(Map<String, dynamic> j) => DrawProposal(
+    selectedStyle: j['selectedStyle'] is Map<String, dynamic>
+        ? TagEntry.fromJson(j['selectedStyle'] as Map<String, dynamic>)
+        : null,
     section: assistantSectionName(j['section']),
     libraryBlocksOnly: j['libraryBlocksOnly'] == true,
     clearNegative: j['clearNegative'] == true,

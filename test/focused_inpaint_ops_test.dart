@@ -1,12 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/util/png_meta.dart';
 import 'package:plana_app/features/generate/char_position.dart';
 import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/generate/state_codec.dart';
 import 'package:plana_app/features/import/image_metadata.dart';
 import 'package:plana_app/features/inpaint/inpaint_ops.dart';
 
@@ -93,64 +96,217 @@ void main() {
       );
       expect(
         focusRegionError((x: 0, y: 0, w: 776, h: 768), 32, 1024, 1024),
-        isNotNull,
+        isNull,
       );
       expect(
-        focusRegionError((x: 192, y: 0, w: 128, h: 128), 32, 256, 256),
+        focusRegionError((x: 224, y: 0, w: 128, h: 128), 32, 256, 256),
         isNotNull,
       );
     },
   );
 
-  test(
-    'new frame and movement stay eight-aligned and inside all image edges',
-    () {
+  test('frame creation and movement stay eight-aligned beyond image edges', () {
+    expect(
+      snappedFocusRect(
+        const ui.Offset(8 - 1e-12, 512 - 1e-12),
+        const ui.Offset(136 - 1e-12, 640 + 1e-12),
+      ),
+      (x: 8, y: 512, w: 128, h: 128),
+    );
+    for (final pair in [
+      (const ui.Offset(17, 33), const ui.Offset(1001, 2001)),
+      (const ui.Offset(1001, 2001), const ui.Offset(-500, -500)),
+    ]) {
+      final wide = snappedFocusRect(pair.$1, pair.$2)!;
+      expect(wide.w * wide.h, greaterThan(kSmallFocusMaxPixels));
+      final rect = snappedFocusRect(pair.$1, pair.$2, limitArea: true)!;
       expect(
-        boundedFocusRect(
-          const ui.Offset(8 - 1e-12, 512 - 1e-12),
-          const ui.Offset(136 - 1e-12, 640 + 1e-12),
-          512,
-          768,
-        ),
-        (x: 8, y: 512, w: 128, h: 128),
+        [rect.x, rect.y, rect.w, rect.h].map((v) => v % 8),
+        everyElement(0),
       );
-      for (final pair in [
-        (const ui.Offset(17, 33), const ui.Offset(1001, 2001)),
-        (const ui.Offset(1001, 2001), const ui.Offset(-500, -500)),
-      ]) {
-        final rect = boundedFocusRect(pair.$1, pair.$2, 1024, 2048)!;
-        expect(
-          [rect.x, rect.y, rect.w, rect.h].map((v) => v % 8),
-          everyElement(0),
-        );
-        expect(rect.w * rect.h, lessThanOrEqualTo(kFocusMaxPixels));
-        expect(rect.x, greaterThanOrEqualTo(0));
-        expect(rect.y, greaterThanOrEqualTo(0));
-        expect(rect.x + rect.w, lessThanOrEqualTo(1024));
-        expect(rect.y + rect.h, lessThanOrEqualTo(2048));
+      expect(rect.w * rect.h, lessThanOrEqualTo(kSmallFocusMaxPixels));
+    }
+    expect(snappedFocusRect(ui.Offset.zero, const ui.Offset(7, 70)), isNull);
+    expect(moveFocusRect(outer, const ui.Offset(16, 24)), (
+      x: 24,
+      y: 40,
+      w: 128,
+      h: 192,
+    ));
+    expect(moveFocusRect(outer, const ui.Offset(904, 904)), (
+      x: 912,
+      y: 920,
+      w: 128,
+      h: 192,
+    ));
+    expect(moveFocusRect(outer, const ui.Offset(-904, -904)), (
+      x: -896,
+      y: -888,
+      w: 128,
+      h: 192,
+    ));
+  });
+
+  test('inner frame stays inside all edges for each supported context', () {
+    for (final margin in [32, 40, 64, 96]) {
+      final bounds = focusDragBounds(257, 513, margin);
+      for (final x in [-800, 800]) {
+        for (final y in [-800, 800]) {
+          final past = (x: x, y: y, w: 256, h: 256);
+          final frame = fitFocusFrame(past, bounds);
+          expect((frame.w, frame.h), (256, 256));
+          final inner = focusedInnerRect(frame, margin);
+          expect(x < 0 ? inner.x : inner.x + inner.w, x < 0 ? 0 : 256);
+          expect(y < 0 ? inner.y : inner.y + inner.h, y < 0 ? 0 : 512);
+          expect(focusRegionError(frame, margin, 257, 513), isNull);
+        }
       }
-      expect(
-        boundedFocusRect(ui.Offset.zero, const ui.Offset(7, 70), 256, 256),
-        isNull,
+    }
+    const old = (x: -48, y: 0, w: 128, h: 128);
+    expect(focusRegionError(old, 32, 256, 256), isNotNull);
+    expect(focusRegionError(old, 32, 256, 256, legacyPaste: true), isNull);
+  });
+
+  test(
+    'large focus survives history, uses the same request resolution and pastes on the original',
+    () async {
+      const w = 1536, h = 1280;
+      final prepared = await prepareFocusedInpaint(
+        original: _png(w, h),
+        grid: MaskGrid(w, h)..paintDot(800, 896, 8),
+        outer: (x: -32, y: 32, w: w, h: h),
+        strength: .7,
       );
-      expect(moveFocusRect(outer, const ui.Offset(16, 24), 256, 256), (
-        x: 24,
-        y: 40,
-        w: 128,
-        h: 192,
-      ));
-      expect(moveFocusRect(outer, const ui.Offset(900, 900), 257, 257), (
-        x: 128,
-        y: 64,
-        w: 128,
-        h: 192,
-      ));
-      expect(moveFocusRect(outer, const ui.Offset(-900, -900), 256, 256), (
+      expect((
+        width: prepared.width,
+        height: prepared.height,
+      ), focusedSendSize(w, h));
+      expect(prepared.width * prepared.height, lessThanOrEqualTo(1048576));
+      final root = await Directory.systemTemp.createTemp('plana_large_focus_');
+      addTearDown(() => root.delete(recursive: true));
+      final stores = await AppStores.open(rootOverride: root);
+      final state = GenerateState.initial().copyWith(inpaint: prepared.job);
+      final saved = await encodeGenerateState(state, stores.blobs);
+      final restored = (await decodeGenerateState(
+        saved.json,
+        stores.blobs,
+      )).inpaint!;
+      final frame = restored.paste!.focus!;
+      expect(frame.cropFromSource, isTrue);
+      expect((restored.paste!.sendX, restored.paste!.sendY), (0, 0));
+      expect((frame.x, frame.y, frame.width, frame.height), (-32, 32, w, h));
+      final result = img.decodePng(
+        await pasteFocusedInpaint(
+          job: restored,
+          patch: _png(prepared.width, prepared.height, pattern: true),
+        ),
+      )!;
+      expect((result.width, result.height), (w, h));
+      expect(_rgba(result.getPixel(64, 64)), [0, 255, 0, 255]);
+      expect(_rgba(result.getPixel(800, 896)), isNot([0, 255, 0, 255]));
+    },
+  );
+
+  test(
+    'off-canvas context aligns request pixels, mask and pasted patch at both corners',
+    () async {
+      final src = img.decodePng(source)!;
+      for (final (x, y) in [(-32, -32), (-32, 160), (160, -32), (160, 160)]) {
+        final area = (x: x, y: y, w: 128, h: 128);
+        final result = await prepareFocusedInpaint(
+          original: source,
+          grid: MaskGrid(256, 256),
+          outer: area,
+          strength: .7,
+        );
+        final originX = x < 0 ? 0 : 128, originY = y < 0 ? 0 : 128;
+        final req = img.decodePng(result.job.image)!;
+        final mask = img.decodePng(result.job.mask)!;
+        expect(
+          (result.job.paste!.sendX, result.job.paste!.sendY),
+          (originX, originY),
+        );
+        for (final n in [0, 8, 24, 40, 64, 88, 112, 127]) {
+          expect(
+            _rgba(req.getPixel(n * 8, n * 8)),
+            _rgba(src.getPixel(originX + n, originY + n)),
+          );
+        }
+        final mx = x + 64, my = y + 64;
+        expect(mask.getPixel((mx - originX) * 8, (my - originY) * 8).r, 255);
+        expect(mask.getPixel(x < 0 ? 1016 : 8, y < 0 ? 1016 : 8).r, 0);
+        // A spatially varying patch catches offsets that a solid fill cannot.
+        final patch = _png(128, 128, pattern: true);
+        final pasted = img.decodePng(
+          await pasteFocusedInpaint(
+            job: result.job,
+            patch: patch,
+            preview: true,
+          ),
+        )!;
+        expect(
+          _rgba(pasted.getPixel(mx, my)),
+          _rgba(img.decodePng(patch)!.getPixel(mx - originX, my - originY)),
+        );
+        expect(_rgba(pasted.getPixel(128, 128)), _rgba(src.getPixel(128, 128)));
+      }
+    },
+  );
+
+  test(
+    'source crop shifts inward or uses the whole axis; old jobs keep their own origin',
+    () async {
+      expect(focusSourceCrop((x: -96, y: 32, w: 1416, h: 1216), 1920, 1152), (
         x: 0,
         y: 0,
-        w: 128,
-        h: 192,
+        w: 1416,
+        h: 1152,
       ));
+      final prepared = await prepareFocusedInpaint(
+        original: source,
+        grid: MaskGrid(256, 256),
+        outer: (x: -32, y: -32, w: 288, h: 192),
+        strength: .7,
+      );
+      expect(
+        (prepared.width, prepared.height),
+        (focusedSendSize(256, 192).width, focusedSendSize(256, 192).height),
+      );
+      final current = GenerateState.initial().copyWith(
+        inpaint: prepared.job,
+        params: GenerateState.initial().params.copyWith(useCoords: true),
+        characters: [
+          const CharacterPrompt(id: 'a', name: 'a', position: '0.2500,0.2500'),
+        ],
+      );
+      expect(
+        focusedRequestState(current).characters.single.position,
+        '0.2500,0.3333',
+      );
+      final stores = AppStores.ephemeral();
+      final saved = await encodeGenerateState(current, stores.blobs);
+      final paste = saved.json['inpaint']['paste'] as Map;
+      (paste['focus'] as Map).remove('cropFromSource');
+      paste['sendX'] = -32;
+      paste['sendY'] = -32;
+      final old = await decodeGenerateState(saved.json, stores.blobs);
+      expect(old.inpaint!.paste!.focus!.cropFromSource, isFalse);
+      expect(
+        focusedRequestState(old).characters.single.position,
+        '0.3333,0.5000',
+      );
+      final patch = _png(288, 192, pattern: true);
+      final result = img.decodePng(
+        await pasteFocusedInpaint(
+          job: old.inpaint!,
+          patch: patch,
+          preview: true,
+        ),
+      )!;
+      expect(
+        _rgba(result.getPixel(64, 64)),
+        _rgba(img.decodePng(patch)!.getPixel(96, 96)),
+      );
     },
   );
 

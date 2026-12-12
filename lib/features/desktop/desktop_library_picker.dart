@@ -49,10 +49,8 @@ class _DesktopLibraryPicker extends ConsumerStatefulWidget {
 class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
   final _albumMenu = DesktopAlbumMenuController();
 
-  void _choose(String choice) => Navigator.pop(
-    context,
-    DesktopLibrarySelection(choice: choice, day: desktopDayKey(DateTime.now())),
-  );
+  void _choose(String choice) =>
+      Navigator.pop(context, DesktopLibrarySelection(choice: choice));
 
   @override
   Widget build(BuildContext context) {
@@ -76,13 +74,6 @@ class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
               .length
         : 0;
     final choices = [
-      if (selection != null)
-        (
-          id: 'auto',
-          name: context.l10n.autoByDate,
-          detail: selection.day,
-          scope: 'day_${selection.day}',
-        ),
       (
         id: '',
         name: albums.name(null, context.l10n),
@@ -185,9 +176,7 @@ class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
                       child: InkWell(
                         key: ValueKey('desktop-album-${entry.id}'),
                         onSecondaryTapDown:
-                            widget.browseOnly ||
-                                entry.id == 'auto' ||
-                                entry.id == temporaryLibraryId
+                            widget.browseOnly || entry.id == temporaryLibraryId
                             ? null
                             : (details) => _albumMenu.show(
                                 context,
@@ -204,14 +193,6 @@ class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
                                 child: entry.id == temporaryLibraryId
                                     ? Icon(
                                         Icons.hourglass_empty,
-                                        size: 36,
-                                        color: context.scheme.primary,
-                                      )
-                                    : entry.id == 'auto' &&
-                                          count == 0 &&
-                                          albums.cover(entry.scope) == null
-                                    ? Icon(
-                                        Icons.calendar_month_outlined,
                                         size: 36,
                                         color: context.scheme.primary,
                                       )

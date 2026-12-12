@@ -43,8 +43,7 @@ import 'prompt_reorder_scroll.dart';
 /// 没分区时正文是两行段落预览;分了区就一格一行,操作照角色卡:点行编辑这一格、
 /// 点名字改名、⏻ 停用、删除(可撤销)。
 /// 主体那一行就是原来的主提示词,停用 / 删除只管它的正向(负面那行是整张卡的)。
-/// 长按一格进多选:点行是勾选,拖左边的把手调顺序(顺序即拼接顺序);卡头换成
-/// 选择栏:退出、已选几格,停用 / 删除 / 存到灵感库 / 合并。
+/// 桌面右键分区标题或折叠预览，移动端长按分区，进入多选后可批量启停、删除、保存或合并。
 class PromptCard extends ConsumerStatefulWidget {
   const PromptCard({super.key});
 
@@ -55,7 +54,7 @@ class PromptCard extends ConsumerStatefulWidget {
 class _PromptCardState extends ConsumerState<PromptCard> {
   static const _mainCardKey = 'section/$kMainSectionId';
 
-  /// 多选态(长按一格进,点卡头的退出或做完一次合并 / 删除 / 存就退)。
+  /// 点卡头的退出或做完一次合并、删除、保存就退出多选。
   bool _selecting = false;
 
   /// 勾了哪几格(分区 id,主体是 [kMainSectionId])。
@@ -90,20 +89,27 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         index.any((m) => m.id == f.codexId && m.type == CodexType.string);
     // 一条一条按勾选顺序加:新格子都接在最后,顺序就是勾的先后
     final notifier = ref.read(generateProvider.notifier);
+    final artists = <TagEntry>[];
+    void addEntry(TagEntry entry) {
+      notifier.addEntrySections([entry]);
+      // 法典画师串也占画风位，最后选它就不能再提示前一条画风的配方。
+      if (entry.category == TagCategory.artist) artists.add(entry);
+    }
+
     var dropped = 0;
     for (final p in picks) {
       final t = p.tag, f = p.codex;
       if (t != null) {
-        notifier.addEntrySections([t.entry]);
+        addEntry(t.entry);
       } else if (f != null && artistString(f)) {
-        notifier.addEntrySections([
+        addEntry(
           TagEntry(
             id: 'codex_${f.entry.id}',
             category: TagCategory.artist,
             name: f.entry.title,
             positive: f.entry.tags,
           ),
-        ]);
+        );
       } else if (f != null) {
         dropped += codexAddToPrompt(ref, f.entry, asSection: true).dropped;
       }
@@ -117,12 +123,15 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       );
     }
     // 带推荐参数、且对得上当前模型的,弹窗问套不套(点了才写,不切模型)
-    final artists = [
-      for (final p in picks)
-        if (p.tag?.entry.category == TagCategory.artist) p.tag!.entry,
-    ];
     if (artists.isNotEmpty && context.mounted) {
-      await offerStyleRecipe(context, ref, artists, canvasId: canvasId);
+      // 固定画风已在 addEntrySections 中套用最后一条的预设。
+      if (!notifier.fixedStyleSubject) applyStylePromptPreset(ref, artists);
+      await offerStyleRecipe(
+        context,
+        ref,
+        notifier.fixedStyleSubject ? [artists.last] : artists,
+        canvasId: canvasId,
+      );
     }
   }
 
@@ -153,35 +162,26 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       (_, _) => _exitSelect(),
     );
     final selecting = _selecting && sections.isNotEmpty;
-    // web totalTokenCount 口径:主串 + 启用分区 + 启用角色串 + 激活预设(都实际
-    // 参与生成)。角色串取 countedCharactersProvider —— 模块不可见(anima 等)
-    // 时为空,不然会出现「切到 anima 计数凭空变大」的幽灵。
-    final tok = ref.watch(naiTokenizerProvider).value;
-    final preset = ref.watch(activePromptPresetProvider);
-    final chars = ref.watch(countedCharactersProvider);
-    final promptTokens = totalPromptTokens(
-      tok,
-      main: mainEnabled(sections) ? state.prompt : '',
-      parts: [
-        ...sectionTexts(sections, positive: true),
-        for (final c in chars) c.positive,
-      ],
-      preset: preset?.positive ?? '',
-    );
-    final negTokens = totalPromptTokens(
-      tok,
-      main: state.negativePrompt,
-      parts: [
-        ...sectionTexts(sections, positive: false),
-        for (final c in chars) c.negative,
-      ],
-      preset: preset?.negative ?? '',
-    );
-    // 上限按当前模型取(NAI 5 抬到 703/1471,其余 512),读数与编辑器顶栏同源。
-    final limit = tokenLimitOf(state.params.model);
-    final over = promptTokens > limit;
-    final ratio = (promptTokens / limit).clamp(0.0, 1.0);
-    final barColor = over ? scheme.error : scheme.primary;
+    // 桌面内嵌编辑器已有计数。仅在手机端读取卡头和负面预览需要的总量。
+    int mobileTokens({required bool positive}) {
+      final preset = ref.watch(activePromptPresetProvider);
+      final main = mainEnabled(sections) ? state.prompt : '';
+      return totalPromptTokens(
+        ref.watch(naiTokenizerProvider).value,
+        main: positive ? main : state.negativePrompt,
+        parts: [
+          ...sectionTexts(sections, positive: positive),
+          for (final c in ref.watch(countedCharactersProvider))
+            positive ? c.positive : c.negative,
+        ],
+        preset: (positive ? preset?.positive : preset?.negative) ?? '',
+      );
+    }
+
+    late final promptTokens = mobileTokens(positive: true);
+    late final limit = tokenLimitOf(state.params.model);
+    late final over = promptTokens > limit;
+    late final ratio = (promptTokens / limit).clamp(0.0, 1.0);
     // 窄屏只收紧公共圆形按钮尺寸,与角色卡头同一口径。
     final actionSize = MediaQuery.sizeOf(context).width < 350 ? 32.0 : 36.0;
     Widget editorTool(Widget button) => TapRegion(
@@ -190,79 +190,91 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       ),
       child: TextFieldTapRegion(child: button),
     );
+    final showPicker =
+        desktop &&
+        ref.watch(themeSettingsProvider.select((s) => s.showQuickInspiration));
+    final canClear = state.prompt.trim().isNotEmpty || sections.isNotEmpty;
+    final clearLabel = sections.isEmpty
+        ? context.l10n.clearPositivePrompt
+        : context.l10n.clearPromptAndSections;
     final headerActions = <Widget>[
-      if (desktop && sections.isNotEmpty)
-        RoundIconBtn(
-          Icons.checklist,
-          key: const ValueKey('prompt-section-select'),
-          size: actionSize,
-          tooltip: context.l10n.multiSelect,
-          color: scheme.onSurfaceVariant,
-          onTap: () => _enterSelect(sections.first.id),
-        ),
       if (desktop && sections.isEmpty)
         const PromptFullscreenButton(key: ValueKey('prompt-fullscreen-main')),
-      if (state.prompt.trim().isNotEmpty || sections.isNotEmpty)
+      if (desktop) editorTool(const PromptPresetMenuButton()),
+      if (!desktop && canClear)
         RoundIconBtn(
           Icons.delete_sweep_outlined,
           size: actionSize,
-          tooltip: sections.isEmpty
-              ? context.l10n.clearPositivePrompt
-              : context.l10n.clearPromptAndSections,
+          tooltip: clearLabel,
           color: scheme.onSurfaceVariant,
           onTap: () => _clearPositive(context, ref),
-        ),
-      if (desktop &&
-          ref.watch(
-            themeSettingsProvider.select((s) => s.showQuickInspiration),
-          ))
-        RoundIconBtn(
-          Icons.grid_view,
-          key: const ValueKey('prompt-quick-inspiration'),
-          size: actionSize,
-          color: scheme.onSurfaceVariant,
-          tooltip: context.l10n.inspirationLibrary,
-          onTap: () => _importFromLibrary(context, ref),
-        ),
-      if (desktop) editorTool(const PromptPresetMenuButton()),
-      if (desktop)
-        editorTool(
-          RoundIconBtn(
-            Icons.settings_outlined,
-            key: const ValueKey('desktop-editor-settings'),
-            tooltip: context.l10n.editorSettings,
-            size: actionSize,
-            color: scheme.onSurfaceVariant,
-            onTap: () => showDesktopEditorSettings(context),
-          ),
         ),
       RoundIconBtn(
         Icons.add,
         size: actionSize,
         tooltip: context.l10n.addSection,
-        onTap: notifier.addSection,
+        background: desktop ? scheme.primaryContainer : null,
+        onTap: () {
+          if (desktop) ref.read(editorSessionsProvider).flushPending();
+          notifier.addSection();
+        },
       ),
+      if (desktop)
+        editorTool(
+          PromptMoreButton(
+            key: const ValueKey('prompt-more'),
+            items: [
+              if (showPicker)
+                MenuItemButton(
+                  key: const ValueKey('prompt-quick-inspiration'),
+                  autofocus: true,
+                  leadingIcon: const Icon(Icons.library_add_outlined, size: 18),
+                  onPressed: () => _importFromLibrary(context, ref),
+                  child: Text(context.l10n.inspirationLibrary),
+                ),
+              editorTool(
+                MenuItemButton(
+                  key: const ValueKey('desktop-editor-settings'),
+                  autofocus: !showPicker,
+                  leadingIcon: const Icon(Icons.settings_outlined, size: 18),
+                  onPressed: () => showDesktopEditorSettings(context),
+                  child: Text(context.l10n.editorSettings),
+                ),
+              ),
+            ],
+            clearLabel: clearLabel,
+            onClear: canClear ? () => _clearPositive(context, ref) : null,
+          ),
+        ),
     ];
 
+    final canFoldMain = desktop && collapsible && sections.isEmpty;
     final header = Row(
       children: [
         IgnorePointer(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.subject, size: 20, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 9),
+              Icon(
+                canFoldMain
+                    ? (mainCollapsed ? Icons.chevron_right : Icons.expand_more)
+                    : Icons.subject,
+                size: desktop ? 18 : 20,
+                color: desktop ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              SizedBox(width: desktop ? 5 : 9),
               Text(
                 context.l10n.prompt,
                 style: context.texts.bodyLarge!.copyWith(
                   fontWeight: FontWeight.w600,
+                  fontSize: desktop ? 13 : null,
                 ),
               ),
             ],
           ),
         ),
         if (desktop) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: 2),
           Expanded(
             child: Wrap(
               alignment: WrapAlignment.end,
@@ -307,7 +319,9 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(selecting ? 9 : 15, 8, 13, 4),
+            padding: desktop
+                ? const EdgeInsets.fromLTRB(8, 0, 8, 4)
+                : EdgeInsets.fromLTRB(selecting ? 9 : 15, 8, 13, 4),
             child: selecting
                 ? _selectHeader(context, sections, state.prompt, actionSize)
                 : desktop && sections.isEmpty
@@ -353,7 +367,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
                     value: v,
                     minHeight: 3,
                     backgroundColor: scheme.surfaceContainerHighest,
-                    color: barColor,
+                    color: over ? scheme.error : scheme.primary,
                   ),
                 ),
               ),
@@ -444,7 +458,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
                     selecting: selecting,
                     picked: _picked,
                     onToggle: _togglePick,
-                    onHold: _enterSelect,
+                    onEnterSelect: _enterSelect,
                   ),
                 ),
               // 负面:块标 + 单行(+N)+ 独立计数
@@ -472,7 +486,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '$negTokens',
+                          '${mobileTokens(positive: false)}',
                           style: mono(
                             context,
                             size: 12,
@@ -505,8 +519,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       for (final s in sections)
         if (_picked.contains(s.id)) s,
     ];
-    final rows = picked;
-    final anyOn = rows.any((s) => s.enabled);
+    final anyOn = picked.any((s) => s.enabled);
     final canMerge = picked.length >= 2;
     final canSave = picked.any(
       (s) => sectionSaveText(s, mainPrompt).positive.isNotEmpty,
@@ -515,16 +528,16 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       RoundIconBtn(
         Icons.power_settings_new,
         size: size,
-        tooltip: rows.isEmpty || anyOn
+        tooltip: picked.isEmpty || anyOn
             ? context.l10n.disable
             : context.l10n.enable,
-        color: rows.isEmpty ? scheme.outline : scheme.primary,
-        onTap: rows.isEmpty
+        color: picked.isEmpty ? scheme.outline : scheme.primary,
+        onTap: picked.isEmpty
             ? null
             : () {
                 ref.read(editorSessionsProvider).flushPending();
                 notifier.setSectionsEnabled({
-                  for (final s in rows) s.id,
+                  for (final s in picked) s.id,
                 }, !anyOn);
               },
       ),
@@ -532,22 +545,15 @@ class _PromptCardState extends ConsumerState<PromptCard> {
         Icons.delete_outline,
         size: size,
         tooltip: context.l10n.delete,
-        color: rows.isEmpty ? scheme.outline : scheme.error,
-        onTap: rows.isEmpty ? null : () => _deletePicked(context, rows),
+        color: picked.isEmpty ? scheme.outline : scheme.error,
+        onTap: picked.isEmpty ? null : () => _deletePicked(context, picked),
       ),
-      // 分类猜不出来时分类下拉从这颗钮底下弹,要它自己的 context
-      Builder(
-        builder: (anchor) => RoundIconBtn(
-          Icons.save_outlined,
-          size: size,
-          tooltip: context.l10n.saveToInspiration,
-          color: canSave ? scheme.primary : scheme.outline,
-          onTap: !canSave
-              ? null
-              : picked.length == 1
-              ? () => _savePicked(anchor, picked.single)
-              : () => _savePickedAll(context, picked),
-        ),
+      RoundIconBtn(
+        Icons.save_outlined,
+        size: size,
+        tooltip: context.l10n.saveToInspiration,
+        color: canSave ? scheme.primary : scheme.outline,
+        onTap: canSave ? _savePicked : null,
       ),
       // 合并是这一栏的正事:勾够两格就填主色
       Tooltip(
@@ -680,33 +686,16 @@ class _PromptCardState extends ConsumerState<PromptCard> {
     );
   }
 
-  /// 勾的那一格进灵感页的新建页(见 saveSectionToLibrary),进了就退出多选。
-  Future<void> _savePicked(BuildContext anchor, PromptSection section) async {
+  /// 按画布中的顺序保存。取消选择保存方式时保留勾选。
+  Future<void> _savePicked() async {
     ref.read(editorSessionsProvider).flushPending();
     final current = ref.read(generateProvider);
-    final source = withMainRow(
-      current.sections,
-      current.prompt,
-    ).where((s) => s.id == section.id).firstOrNull;
-    if (source == null) return;
-    if (await saveSectionToLibrary(anchor, ref, source) && mounted) {
-      _exitSelect();
-    }
-  }
-
-  /// 勾了几格:按画布顺序合并正负向，在灵感新建页确认。
-  Future<void> _savePickedAll(
-    BuildContext context,
-    List<PromptSection> rows,
-  ) async {
-    ref.read(editorSessionsProvider).flushPending();
-    final current = ref.read(generateProvider);
-    final ids = {for (final row in rows) row.id};
     final sources = withMainRow(
       current.sections,
       current.prompt,
-    ).where((s) => ids.contains(s.id)).toList();
-    if (await saveSectionsToLibrary(context, ref, sources) && mounted) {
+    ).where((s) => _picked.contains(s.id)).toList();
+    if (sources.isEmpty) return;
+    if (await saveSectionsToLibrary(ref, sources) && mounted) {
       _exitSelect();
     }
   }
@@ -764,15 +753,14 @@ class _SectionRows extends ConsumerWidget {
     required this.selecting,
     required this.picked,
     required this.onToggle,
-    required this.onHold,
+    required this.onEnterSelect,
   });
 
   final bool selecting;
   final Set<String> picked;
   final ValueChanged<String> onToggle;
 
-  /// 移动布局长按一格(多选态之外)。
-  final ValueChanged<String> onHold;
+  final ValueChanged<String> onEnterSelect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -836,7 +824,7 @@ class _SectionRows extends ConsumerWidget {
             selecting: selecting,
             picked: picked.contains(s.id),
             onToggle: () => onToggle(s.id),
-            onHold: () => onHold(s.id),
+            onEnterSelect: () => onEnterSelect(s.id),
           ),
       ],
     );
@@ -874,7 +862,7 @@ class _SectionRow extends ConsumerStatefulWidget {
     this.selecting = false,
     this.picked = false,
     this.onToggle,
-    this.onHold,
+    this.onEnterSelect,
   });
 
   /// 多选态：点行／点名字都是勾选；桌面仍可从卡头排序。
@@ -885,8 +873,7 @@ class _SectionRow extends ConsumerStatefulWidget {
   /// 在列表里的位置(拖动排序用)。
   final int index;
 
-  /// 移动布局长按这一行(多选态之外)。
-  final VoidCallback? onHold;
+  final VoidCallback? onEnterSelect;
 
   final PromptSection section;
 
@@ -913,7 +900,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
   bool get selecting => widget.selecting;
   bool get picked => widget.picked;
   VoidCallback? get onToggle => widget.onToggle;
-  VoidCallback? get onHold => widget.onHold;
+  VoidCallback? get onEnterSelect => selecting ? null : widget.onEnterSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -959,6 +946,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
               splashFactory: NoSplash.splashFactory,
               canRequestFocus: false,
               onTap: selecting ? onToggle : null,
+              onSecondaryTap: selecting ? onToggle : null,
               child: Column(
                 children: [
                   Padding(
@@ -993,6 +981,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                                         ? context.l10n.expandSectionPrompt
                                         : context.l10n.collapseSectionPrompt,
                                     reorderIndex: index,
+                                    onEnterSelect: onEnterSelect,
                                     onTap: selecting
                                         ? onToggle
                                         : collapsible
@@ -1003,10 +992,24 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                                             canvases.togglePromptCard(cardKey);
                                           }
                                         : null,
+                                    child: !selecting && collapsible
+                                        ? Align(
+                                            alignment: Alignment.centerRight,
+                                            child: Icon(
+                                              collapsed
+                                                  ? Icons.chevron_right
+                                                  : Icons.expand_more,
+                                              size: 16,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          )
+                                        : null,
                                   ),
                                 ),
                                 Padding(
-                                  padding: const EdgeInsets.only(right: 4),
+                                  padding: EdgeInsets.only(
+                                    right: !selecting && collapsible ? 18 : 4,
+                                  ),
                                   child: SizedBox(
                                     width: double.infinity,
                                     child: Wrap(
@@ -1027,6 +1030,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                                           ),
                                           fallbackName: fallbackName,
                                           onSelect: selecting ? onToggle : null,
+                                          onEnterSelect: onEnterSelect,
                                           labelMaxWidth: 120,
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 10,
@@ -1140,28 +1144,32 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
                     ),
                   ),
                   if (selecting || collapsed)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: CollapsedPromptPreview(
-                              links: links,
-                              key: ValueKey('collapsed-section-${s.id}'),
-                              draft: draft,
-                              enabled: s.enabled,
-                              style: context.texts.bodyMedium!.copyWith(
-                                color: scheme.onSurfaceVariant,
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onSecondaryTap: onEnterSelect,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: CollapsedPromptPreview(
+                                links: links,
+                                key: ValueKey('collapsed-section-${s.id}'),
+                                draft: draft,
+                                enabled: s.enabled,
+                                style: context.texts.bodyMedium!.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          PromptTokenCounts(
-                            limit: limit,
-                            positive: tokens,
-                            negative: negTokens,
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            PromptTokenCounts(
+                              limit: limit,
+                              positive: tokens,
+                              negative: negTokens,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                 ],
@@ -1177,7 +1185,7 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
     // 与角色卡的开关 / 删除同一尺寸(窄屏同样收到 32)
     final btnSize = MediaQuery.sizeOf(context).width < 350 ? 32.0 : 36.0;
     return InkWell(
-      onLongPress: selecting ? null : onHold,
+      onLongPress: onEnterSelect,
       onTap: selecting
           ? onToggle
           : () => Navigator.of(context).push(

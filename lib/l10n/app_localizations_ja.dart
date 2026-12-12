@@ -241,10 +241,11 @@ class AppLocalizationsJa extends AppLocalizations {
       '暗号化ファイルの形式、整合性、またはバージョンを確認できません。ファイルを確認して再試行してください。';
 
   @override
-  String get quickInspirationButton => 'ひらめき選択ボタン';
+  String get quickInspirationButton => 'ひらめきのクイック追加';
 
   @override
-  String get quickInspirationButtonHint => 'メインとキャラクターのプロンプトの横にライブラリボタンを表示します。';
+  String get quickInspirationButtonHint =>
+      'プロンプトとキャラクターのメニューから一括選択し、アイコンからキャラクターを変更できます。';
 
   @override
   String get removeCurrentImage => '現在の画像を取り外す';
@@ -333,7 +334,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get canvasDirectorLabel => 'ディレクター';
 
   @override
-  String get canvasBaseImageLabel => 'ベース画像';
+  String get canvasBaseImageLabel => '元画像に設定';
 
   @override
   String get saveArtworkUi => '作品を保存';
@@ -2280,7 +2281,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get externalOcUrl => 'ライブラリ URL';
 
   @override
-  String get externalOcFile => 'ローカル JSON ファイル';
+  String get externalOcFile => 'ローカル資料庫（JSON / Aaalice）';
 
   @override
   String get externalOcName => '表示名（任意）';
@@ -4362,6 +4363,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get createPageModules => '作成画面のモジュール';
+
+  @override
+  String get desktopJumpToModule => '作成モジュールに移動';
 
   @override
   String modulesOn(int on, int total) {
@@ -8194,11 +8198,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopBrowseGallery => 'ギャラリーを閲覧';
 
   @override
-  String get desktopReadyToCreate => 'インスピレーションを待っています';
+  String get desktopReadyToCreate => '画像をドロップ、または Ctrl+V で貼り付け';
 
   @override
   String get desktopEnterAPromptToCreateYourFirstImage =>
-      'プロンプトを書いて最初の作品を作りましょう';
+      'プロンプトを入力して Ctrl+Enter で生成';
 
   @override
   String get desktopChooseOrCreateAGallery => 'ギャラリーを選択・作成';
@@ -8602,6 +8606,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopFullImageMask => '画像全体をマスク';
+
+  @override
+  String get focusAreaLimit => '選択面積を制限';
+
+  @override
+  String get focusAreaLimitHelp =>
+      '外枠の面積を 768 × 768 ピクセル相当までに制限します。オフにすると広い範囲を選択できます。';
 
   @override
   String get desktopContextMargin => 'コンテキストの余白';
@@ -11725,6 +11736,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get createClickRename => 'クリックして名前を変更';
 
   @override
+  String get createRightClickSelect => '右クリックで複数選択';
+
+  @override
   String get createDragOrder => 'ドラッグで並べ替え';
 
   @override
@@ -12158,6 +12172,189 @@ class AppLocalizationsJa extends AppLocalizations {
   String get createUpscaleMinimum => 'アップスケールには縦横ともに 16 ピクセル以上の画像が必要です。';
 
   @override
+  String get presetFurryFocus => 'ケモノ重視';
+
+  @override
+  String get worksDirectory => '作品フォルダー';
+
+  @override
+  String get customPresets => 'カスタムプリセット';
+
+  @override
+  String get officialMediumNegativePosition =>
+      'Medium は Heavy 固定。手入力のネガティブは適用されません';
+
+  @override
+  String get presetHumanFocus => '人物重視';
+
+  @override
+  String get myLegacyArtistStrings => '旧絵師串';
+
+  @override
+  String get officialPositivePreset => '公式の正のプリセット';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      'オンでは選択中のギャラリーに保存し、下部にその作品を表示します。オフでは生成履歴を表示し、「保存」で作品を追加します。';
+
+  @override
+  String get officialPositivePosition => '基本プロンプトの末尾（Text: または区切りの | の前）';
+
+  @override
+  String get combinedPresetActive => '組み合わせプリセットを使用中';
+
+  @override
+  String get recentStyles => '最近使用';
+
+  @override
+  String get localStyleSearch => '名前・番号・絵師で検索';
+
+  @override
+  String get myArtistStrings => '絵師串';
+
+  @override
+  String get officialNegativePreset => '公式の負のプリセット';
+
+  @override
+  String get generationHistoryLimit => '生成履歴の保存上限';
+
+  @override
+  String get myMixedStyles => 'ミックススタイル';
+
+  @override
+  String get appDataAndCacheHint => 'Plana のアプリデータとキャッシュの使用量です。';
+
+  @override
+  String get fixedStyleSubjectHint =>
+      '画風と対応するプリセットを一緒に切り替え、AI は主体と各キャラクター欄に書き込みます。';
+
+  @override
+  String get generationHistory => '生成履歴';
+
+  @override
+  String get officialNegativePosition => '手入力のネガティブプロンプトの前';
+
+  @override
+  String get autoSaveToWorksFolder => 'ギャラリーに自動保存';
+
+  @override
+  String get fixedStyleSubject => '画風と主体を固定';
+
+  @override
+  String get generationHistoryLimitHint =>
+      '上限を超えると古い履歴から削除します。ギャラリーに保存した作品は残ります。';
+
+  @override
+  String get desktopCanvasFocus => 'キャンバスに集中';
+
+  @override
+  String get desktopRestoreLayout => 'レイアウトを戻す';
+
+  @override
+  String get desktopReuseImage => '設定を再利用';
+
+  @override
+  String get desktopRedrawLarger => '拡大';
+
+  @override
+  String get desktopSuperResShort => '超解像';
+
+  @override
+  String get desktopDirectorShort => '監督';
+
+  @override
+  String get desktopBaseShort => '元画像';
+
+  @override
+  String get desktopWorkshop => 'アイデア工房';
+
+  @override
+  String get desktopStoreInGallery => 'ギャラリーに保存';
+
+  @override
+  String get desktopStoreInGalleryHint =>
+      '現在の標準ギャラリーに保存。右クリックまたは長押しで保存設定を開きます。';
+
+  @override
+  String get desktopSavedOriginalHint =>
+      'クリックで元画像のパスを表示。右クリックまたは長押しで保存設定を開きます。';
+
+  @override
+  String get saveStyle => '画風を保存';
+
+  @override
+  String get styleVariant => 'バリエーション';
+
+  @override
+  String get saveAsMixedStyle => '混合スタイルにまとめて保存';
+
+  @override
+  String get saveStylesSeparately => '個別に保存';
+
+  @override
+  String get styleSaveRecipe => '生成設定を保存';
+
+  @override
+  String get styleMoreSettings => 'その他の設定';
+
+  @override
+  String get styleGroupLabel => '分類';
+
+  @override
+  String get styleFromCanvas => '画風セクションを読み込む';
+
+  @override
+  String get styleImportParams => 'キャンバスの設定を取得';
+
+  @override
+  String get styleChooseText => '画風に使うプロンプトを選択';
+
+  @override
+  String get styleManualHelp => '画風セクションがありません。プロンプトを選択または貼り付けてください。';
+
+  @override
+  String get styleNoInput => 'この画像に利用可能なセクションがありません。画風を貼り付けてください。';
+
+  @override
+  String get styleSaveVariant => '別バージョンで保存';
+
+  @override
+  String get styleUpdateOriginal => '元の画風を更新';
+
+  @override
+  String styleUpdateDetails(Object name) {
+    return '「$name」の名前を維持してプロンプトと設定を更新します。';
+  }
+
+  @override
+  String get styleAddExample => 'サンプルを追加';
+
+  @override
+  String get styleGenerateExamples => '4枚生成';
+
+  @override
+  String get stylePickReplacement => '空きが足りません。差し替えるサンプルを選んでください。';
+
+  @override
+  String get styleFull => 'サンプルは4枚までです。差し替える画像を選んでください。';
+
+  @override
+  String get styleOtherExamples => 'サンプル';
+
+  @override
+  String styleExisting(Object name) {
+    return '「$name」と同じ画風です';
+  }
+
+  @override
+  String styleCoverAdded(Object name) {
+    return '「$name」に追加しました';
+  }
+
+  @override
+  String get styleCoverNote => '最初の画像が表紙になります。サンプルは4枚までです。';
+
+  @override
   String get preferSameOutfit => '衣装も参照する';
 
   @override
@@ -12272,4 +12469,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sortAlbumGroups => 'グループの並べ替え';
+
+  @override
+  String get loopCancelNow => '今回のループを今すぐ中止';
+
+  @override
+  String get queueRetryWarning =>
+      '前のリクエストでポイントが消費された可能性があります。再試行で二重に消費されないよう、生成履歴をご確認ください。';
 }

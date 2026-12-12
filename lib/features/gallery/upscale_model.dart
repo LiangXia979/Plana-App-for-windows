@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
 import '../../core/store/prefs_store.dart';
-import '../generate/models.dart' show isNai5Model;
+import '../generate/models.dart' show GenParams, isNai5Model;
 import '../../l10n/l10n.dart';
 
 /// 放大方式。全部走 NAI 远程、全部扣点 —— 本地 ncnn-vulkan 超分已于
@@ -208,23 +208,31 @@ class UpscaleSettings {
     this.enhanceScale = EnhanceScale.x15,
     this.strength = kRedrawStrength,
     this.noise = kRedrawNoise,
+    this.steps,
   });
 
   final UpscaleMethod method;
   final EnhanceScale enhanceScale;
   final double strength;
   final double noise;
+  final int? steps; // Follow the source snapshot until explicitly adjusted.
+
+  int redrawSteps(GenParams source) => source.isNaiMedium
+      ? source.activeSteps
+      : (steps ?? source.activeSteps).clamp(1, 50);
 
   UpscaleSettings copyWith({
     UpscaleMethod? method,
     EnhanceScale? enhanceScale,
     double? strength,
     double? noise,
+    int? steps,
   }) => UpscaleSettings(
     method: method ?? this.method,
     enhanceScale: enhanceScale ?? this.enhanceScale,
     strength: strength ?? this.strength,
     noise: noise ?? this.noise,
+    steps: steps ?? this.steps,
   );
 
   /// 当前强度/噪声正好命中哪一档 Magnitude;都不命中(手动微调过)= -1。
@@ -244,6 +252,7 @@ class UpscaleSettings {
     'enhanceScale': enhanceScale.name,
     'strength': strength,
     'noise': noise,
+    if (steps != null) 'steps': steps,
   };
 
   factory UpscaleSettings.fromJson(Map<String, dynamic> j) {
@@ -252,6 +261,7 @@ class UpscaleSettings {
     // 传统 4×)都没有对应档位了,由下面的 orElse 落到 V5 超分。
     final m = j['method'] == 'redraw15x' ? 'redraw' : j['method'];
     return UpscaleSettings(
+      steps: (j['steps'] as num?)?.round().clamp(1, 50),
       method: UpscaleMethod.values.firstWhere(
         (e) => e.name == m,
         orElse: () => UpscaleMethod.naiV5,

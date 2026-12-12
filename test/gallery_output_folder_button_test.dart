@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/core/platform/desktop_directory.dart';
 import 'package:plana_app/core/store/app_stores.dart';
@@ -141,18 +140,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(launcher.opened, 2);
       final root = stores.desktopOutput.root.path;
-      expect(launcher.roots, [root, p.join(root, '图库', 'album-42')]);
+      expect(launcher.roots, [root, root]);
       final location = container.read(desktopGalleryLocationProvider.notifier);
       location.open('day_2026-11-26');
       await tester.pumpAndSettle();
-      expect(
-        find.byTooltip('自动保存：${p.join(root, '2026-11-26')}'),
-        findsOneWidget,
-      );
+      expect(find.byTooltip('作品文件夹：$root'), findsOneWidget);
       await tester.tap(folder);
       launcher.requests.last.complete();
       await tester.pumpAndSettle();
-      expect(launcher.roots.last, p.join(root, '2026-11-26'));
+      expect(launcher.roots.last, root);
       for (final virtual in [null, favoritesId, savedGalleryId, trashId]) {
         location.open(virtual);
         await tester.pumpAndSettle();

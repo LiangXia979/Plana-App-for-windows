@@ -5,29 +5,17 @@ import '../../l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
-import '../../core/store/date_album.dart';
 import '../gallery/albums/album_models.dart';
 export '../../core/store/date_album.dart';
 
 class DesktopLibrarySelection {
-  const DesktopLibrarySelection({this.choice = 'auto', required this.day});
+  const DesktopLibrarySelection({this.choice = ''});
 
-  /// auto = follow local calendar; empty = all pictures; otherwise album ID.
   final String choice;
-  final String day;
-  bool get automatic => choice == 'auto';
-  String? get albumId => automatic
-      ? 'day_$day'
-      : choice.isEmpty
-      ? null
-      : choice;
-
-  GallerySaveTarget capture(DateTime now) {
-    final id = automatic ? dailyAlbumId(now) : albumId;
-    return id == null
-        ? const GallerySaveTarget.all()
-        : GallerySaveTarget.album(id);
-  }
+  GallerySaveTarget get target => albumId == null
+      ? const GallerySaveTarget.all()
+      : GallerySaveTarget.album(albumId!);
+  String? get albumId => choice.isEmpty ? null : choice;
 }
 
 final desktopLibraryProvider =
@@ -36,44 +24,22 @@ final desktopLibraryProvider =
     );
 
 class DesktopLibraryNotifier extends Notifier<DesktopLibrarySelection> {
-  Timer? _midnight;
   @override
   DesktopLibrarySelection build() {
+    final stored = ref.read(prefsStoreProvider).get('desktop_gallery_choice');
     final choice =
-        ref.read(prefsStoreProvider).get('desktop_gallery_choice') ?? 'auto';
-    _scheduleMidnight();
-    ref.onDispose(() => _midnight?.cancel());
-    return DesktopLibrarySelection(
-      choice: isFixedGallery(choice) ? '' : choice,
-      day: desktopDayKey(DateTime.now()),
-    );
+        stored == 'auto' ||
+            isFixedGallery(stored) ||
+            !ref.read(appStoresProvider).albums.data.exists(stored)
+        ? null
+        : stored;
+    return DesktopLibrarySelection(choice: choice ?? '');
   }
 
-  void _scheduleMidnight() {
-    _midnight?.cancel();
-    final now = DateTime.now();
-    final next = DateTime(now.year, now.month, now.day + 1);
-    _midnight = Timer(next.difference(now) + const Duration(seconds: 1), () {
-      if (!ref.mounted) return;
-      refreshDay();
-      _scheduleMidnight();
-    });
-  }
-
-  void refreshDay() {
-    final day = desktopDayKey(DateTime.now());
-    if (day != state.day) {
-      state = DesktopLibrarySelection(choice: state.choice, day: day);
-    }
-  }
-
-  void choose(String? albumId, {bool automatic = false}) {
-    if (isFixedGallery(albumId)) throw StateError('请选择普通图库作为生成保存目标');
-    final choice = automatic ? 'auto' : albumId ?? '';
-    state = DesktopLibrarySelection(
-      choice: isFixedGallery(choice) ? '' : choice,
-      day: desktopDayKey(DateTime.now()),
-    );
+  void choose(String? albumId) {
+    if (isFixedGallery(albumId)) throw StateError('收藏与回收站不能作为生成保存目标');
+    final choice = albumId ?? '';
+    state = DesktopLibrarySelection(choice: choice);
     unawaited(
       ref
           .read(prefsStoreProvider)
@@ -87,8 +53,5 @@ String desktopLibraryLabel(
   AlbumsData albums, [
   AppLocalizations? strings,
 ]) {
-  final album = albums.album(selection.albumId);
-  if (album != null) return album.name;
-  if (isDailyAlbum(selection.albumId)) return selection.albumId!.substring(4);
   return albums.name(selection.albumId, strings);
 }

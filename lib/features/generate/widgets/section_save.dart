@@ -4,15 +4,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/desktop.dart';
 import '../../../core/store/ui_prefs.dart';
 import '../../editor/editor_models.dart' show outputOf;
 import '../../inspiration/public_tags.dart';
+import '../../inspiration/save_style.dart';
+import '../../inspiration/style_draft.dart';
 import '../../inspiration/tag_editor_page.dart';
 import '../../inspiration/tag_library.dart';
 import '../../inspiration/tag_models.dart';
 import '../generate_state.dart';
 import '../models.dart' show PromptSection;
 import 'common.dart';
+
+export '../../inspiration/style_draft.dart'
+    show customSectionName, sameLibraryEntry;
 
 List<TagCategory> sectionSaveCategories(TagLibraryState library) =>
     library.visibleCategories.where((c) => c != TagCategory.other).toList();
@@ -37,45 +43,6 @@ TagCategory? sectionSaveCategory(PromptSection s, List<TagCategory> cats) {
   return null;
 }
 
-/// 自己起的分区名,存进灵感库时直接当条目名。主体、「分区 N」、分类名、
-/// 法典(含改过的名字)这类默认名不算。
-String? customSectionName(PromptSection s, List<TagCategory> cats) {
-  final name = s.name.trim();
-  if (name.isEmpty ||
-      name == '主体' ||
-      name == '法典' ||
-      name == codexTabLabel() ||
-      RegExp(r'^分区 \d+$').hasMatch(name) ||
-      kTagCategoryDefs.any((d) => d.label == name) ||
-      cats.any((c) => tagCategoryDef(c).label == name)) {
-    return null;
-  }
-  return name;
-}
-
-/// 库里同分类已有同样词的那条(逗号两边的空白不算)。
-TagEntry? sameLibraryEntry(
-  Iterable<TagEntry> entries,
-  TagCategory category,
-  String positive,
-  String negative,
-) {
-  String norm(String s) => outputOf(s)
-      .split(RegExp(r'[,，]'))
-      .map((x) => x.trim())
-      .where((x) => x.isNotEmpty)
-      .join(',');
-  final p = norm(positive), n = norm(negative);
-  for (final e in entries) {
-    if (e.category == category &&
-        norm(e.positive) == p &&
-        norm(e.negative) == n) {
-      return e;
-    }
-  }
-  return null;
-}
-
 /// 「存到灵感库」上次落的类别记在偏好里的这一格。
 const _kLastPage = 'sectionSave';
 
@@ -89,71 +56,42 @@ TagCategory _fallbackCategory(
   return c != null && cats.contains(c) ? c : cats.first;
 }
 
-String _cleanPiece(String s) =>
-    s.trim().replaceAll(RegExp(r'^[,，\s]+|[,，\s]+$'), '');
-
-/// 勾中的一格或多格合并后要存进灵感库的词:按行序拼接,去掉每段头尾多余逗号。
-({String positive, String negative}) sectionsSaveText(
-  List<PromptSection> sections,
-  String mainPrompt,
-) {
-  if (sections.isEmpty) return (positive: '', negative: '');
-  if (sections.length == 1) return sectionSaveText(sections.single, mainPrompt);
-  final parts = [for (final s in sections) sectionSaveText(s, mainPrompt)];
-  return (
-    positive: [
-      for (final p in parts) _cleanPiece(p.positive),
-    ].where((x) => x.isNotEmpty).join(', '),
-    negative: [
-      for (final p in parts) _cleanPiece(p.negative),
-    ].where((x) => x.isNotEmpty).join(', '),
-  );
-}
-
-/// 多选栏「存到灵感库」(勾一格或多格):这一格进灵感页的新建页,词、分类、画风编号
-/// 都填好,封面、标签在那页补,存不存也由那页定。分类猜不出来时落上次存到的
-/// 那类,新建页标题可点换类别。同分类里已有一样的词就不新建,提示是哪一条。
-/// 进了新建页(或碰到已有的)返回 true,调用方据此退出多选。
+/// 单格先进入编辑器。桌面画风即使已有同词条目，也能打开它补充样例。
 Future<bool> saveSectionToLibrary(
   BuildContext anchor,
   WidgetRef ref,
   PromptSection section,
 ) async {
-  return saveSectionsToLibrary(anchor, ref, [section]);
-}
-
-Future<bool> saveSectionsToLibrary(
-  BuildContext anchor,
-  WidgetRef ref,
-  List<PromptSection> sections,
-) async {
   final container = ProviderScope.containerOf(ref.context, listen: false);
-  final text = sectionsSaveText(
-    sections,
-    container.read(generateProvider).prompt,
-  );
+  final current = container.read(generateProvider);
+  final text = sectionSaveText(section, current.prompt);
   if (text.positive.isEmpty) return false;
   final lib = await container.read(tagLibraryProvider.future);
   if (!anchor.mounted) return false;
   final cats = sectionSaveCategories(lib);
   if (cats.isEmpty) return false;
-  final effective = sections
-      .where(
-        (row) => row.isMain
-            ? container.read(generateProvider).prompt.trim().isNotEmpty
-            : row.positive.trim().isNotEmpty || row.negative.trim().isNotEmpty,
-      )
-      .toList();
-  final matches = {for (final row in effective) sectionSaveCategory(row, cats)};
   final cat =
-      (matches.length == 1 ? matches.single : null) ??
-      _fallbackCategory(container, cats);
-  final custom = effective.length == 1
-      ? customSectionName(effective.single, cats)
-      : null;
-  // 调用方随后退出多选,这颗钮就没了:导航先拿在手里
-  final nav = Navigator.of(anchor);
-  final editorContext = nav.context;
+      sectionSaveCategory(section, cats) ?? _fallbackCategory(container, cats);
+  final editorContext = Navigator.of(anchor).context;
+  if (cat == TagCategory.artist && container.read(desktopModeProvider)) {
+    // 主体在列表里只保留位置。存为画风时也只带它自己的正向和关联来源。
+    final style = section.isMain
+        ? section.copyWith(
+            positive: text.positive,
+            positiveRaw: current.promptRaw,
+            foldLinks: current.promptFoldLinks,
+          )
+        : section;
+    unawaited(
+      showSectionStyleEditor(
+        anchor,
+        sections: [style],
+        categories: cats,
+        lastPageKey: _kLastPage,
+      ),
+    );
+    return true;
+  }
   if (sameLibraryEntry(lib.of(cat), cat, text.positive, text.negative)
       case final e?) {
     hintSnack(
@@ -174,7 +112,7 @@ Future<bool> saveSectionsToLibrary(
       editorContext,
       cat: cat,
       draft: (
-        name: custom ?? code ?? '',
+        name: customSectionName(section, cats) ?? code ?? '',
         positive: text.positive,
         negative: text.negative,
         tags: const [],
@@ -194,3 +132,129 @@ Set<String> _artistNames(ProviderContainer container, TagLibraryState lib) => {
           const <TagEntry>[])
     e.name,
 };
+
+/// 桌面端只在明确选中多个画风时提供合并。取消保留勾选，其他情况仍逐格保存。
+Future<bool> saveSectionsToLibrary(
+  WidgetRef ref,
+  List<PromptSection> sections,
+) async {
+  final context = ref.context;
+  if (sections.length == 1) {
+    return saveSectionToLibrary(context, ref, sections.single);
+  }
+  // 保存属于应用中的库;切走提示词页后仍应完成其余分区。
+  final container = ProviderScope.containerOf(context, listen: false);
+  final prompt = container.read(generateProvider).prompt;
+  final notifier = container.read(tagLibraryProvider.notifier);
+  var lib = await container.read(tagLibraryProvider.future);
+  final cats = sectionSaveCategories(lib);
+  if (cats.isEmpty) return false;
+  if (container.read(desktopModeProvider) &&
+      sections.every(
+        (s) => !s.isMain && sectionSaveCategory(s, cats) == TagCategory.artist,
+      )) {
+    if (!context.mounted) return false;
+    final combine = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.saveToInspiration),
+        content: Text(
+          sections.map((s) => s.name).join(' + '),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancel),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.saveStylesSeparately),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.saveAsMixedStyle),
+          ),
+        ],
+      ),
+    );
+    if (combine == null || !context.mounted) return false;
+    if (combine) {
+      unawaited(
+        showSectionStyleEditor(
+          context,
+          sections: sections,
+          categories: cats,
+          lastPageKey: _kLastPage,
+        ),
+      );
+      return true;
+    }
+  }
+  final fallback = _fallbackCategory(container, cats);
+  final occupied = _artistNames(container, lib);
+  var saved = 0, skipped = 0;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  for (final s in sections) {
+    final text = sectionSaveText(s, prompt);
+    if (text.positive.isEmpty) continue;
+    final cat = sectionSaveCategory(s, cats) ?? fallback;
+    if (sameLibraryEntry(lib.of(cat), cat, text.positive, text.negative) !=
+        null) {
+      skipped++;
+      continue;
+    }
+    final source =
+        cat == TagCategory.artist && container.read(desktopModeProvider)
+        ? styleSource(lib.of(cat), [s])
+        : null;
+    String? name = source == null
+        ? customSectionName(s, cats)
+        : nextStyleVariant(source.name, occupied);
+    if (name == null && cat == TagCategory.artist) {
+      name = suggestArtistCode(occupied);
+    }
+    name ??= _firstTag(text.positive);
+    occupied.add(name);
+    await notifier.upsert(
+      TagEntry(
+        id: TagLibrary.newId(cat),
+        category: cat,
+        name: notifier.uniqueName(cat, name),
+        positive: text.positive,
+        negative: text.negative,
+        tags: source?.tags ?? const [],
+        models: source?.models ?? const [],
+        recipe: source?.recipe,
+        createdAt: now + saved,
+      ),
+    );
+    lib = container.read(tagLibraryProvider).value ?? lib;
+    saved++;
+  }
+  if (context.mounted) {
+    hintSnack(
+      context,
+      saved == 0
+          ? context.l10n.inspirationAllExist
+          : skipped > 0
+          ? context.l10n.inspirationSavedSkipped(saved, skipped)
+          : context.l10n.inspirationSaved(saved),
+      icon: Icons.check_circle_outline,
+    );
+  }
+  return true;
+}
+
+/// 第一个词(去掉权重括号),太长截断,当条目名。
+String _firstTag(String positive) {
+  final first = outputOf(positive)
+      .split(RegExp(r'[,，]'))
+      .map((x) => x.trim())
+      .firstWhere((x) => x.isNotEmpty, orElse: () => '未命名');
+  final clean = first.replaceAll(RegExp(r'^[\[{(]+|[\]})]+$'), '');
+  final t = clean.isEmpty ? first : clean;
+  return t.length > 16 ? '${t.substring(0, 16)}…' : t;
+}

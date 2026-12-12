@@ -8,6 +8,91 @@ import 'package:plana_app/features/inspiration/artist_models.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 
 void main() {
+  test(
+    'personal style groups respect library tags and legacy model metadata',
+    () {
+      TagEntry entry({
+        List<String> tags = const [],
+        List<String> models = const [],
+      }) => TagEntry(
+        id: 'D11',
+        category: TagCategory.artist,
+        name: 'D11',
+        tags: tags,
+        models: models,
+      );
+      expect(PersonalStyleGroup.of(entry()), PersonalStyleGroup.artist);
+      expect(
+        PersonalStyleGroup.of(entry(tags: ['混合风格串'])),
+        PersonalStyleGroup.mixed,
+      );
+      expect(
+        PersonalStyleGroup.of(entry(models: ['v4.5-full'])),
+        PersonalStyleGroup.legacy,
+      );
+      expect(
+        PersonalStyleGroup.of(entry(models: ['v4.5-full', 'v5-full'])),
+        PersonalStyleGroup.artist,
+      );
+      expect(
+        PersonalStyleGroup.of(
+          entry(tags: ['旧画师串', '画师串'], models: ['v5-full']),
+        ),
+        PersonalStyleGroup.legacy,
+      );
+    },
+  );
+
+  group('personalStyleMatch', () {
+    const entry = TagEntry(
+      id: 'id-42',
+      category: TagCategory.artist,
+      name: 'X.Y.Z 夏日',
+      tags: ['清透'],
+      aliases: ['海风'],
+      positive: '1.5::artist:artist_name::, blue sky',
+      models: ['v4.5-full'],
+    );
+
+    test('空查询与精确原名最优，名称缩写和名称内多词优先于内容', () {
+      expect(personalStyleMatch(entry, ''), 0);
+      expect(personalStyleMatch(entry, 'x.y.z 夏日'), 0);
+      expect(personalStyleMatch(entry, '夏日 xyz'), 1);
+      expect(personalStyleMatch(entry, 'xyz 海风'), 2);
+      expect(personalStyleMatch(entry, 'xz'), isNull);
+    });
+
+    test('跨字段取交集，支持由模型推断的组名和画师名空格', () {
+      expect(personalStyleMatch(entry, '旧画师串  清透 海风 artist name'), 2);
+      expect(personalStyleMatch(entry, 'blue_sky'), 2);
+      expect(personalStyleMatch(entry, '夏日 秋色'), isNull);
+      expect(personalStyleMatch(entry, 'lin 清透', authorName: 'Lin'), 2);
+    });
+
+    test('数字仅匹配名称中的完整编号，忽略 ID、作者、模型及权重', () {
+      expect(personalStyleMatch(entry, '42', authorName: '42'), isNull);
+      expect(personalStyleMatch(entry, '1'), isNull);
+      expect(personalStyleMatch(entry, '夏日 5'), isNull);
+      expect(personalStyleMatch(entry.copyWith(name: 'A10'), '1'), isNull);
+      expect(personalStyleMatch(entry.copyWith(name: 'A10'), '10'), 1);
+      expect(personalStyleMatch(entry, '1.5::artist'), 2);
+    });
+
+    test('系列简称兼容带括号的变体，不误匹配更长编号', () {
+      final variant = entry.copyWith(name: '蓝画师串5（变体1）');
+      for (final query in ['5', '蓝5', '蓝串5', '蓝画师串5']) {
+        expect(personalStyleMatch(variant, query), 1);
+        expect(
+          personalStyleMatch(variant.copyWith(name: '蓝画师串50'), query),
+          isNull,
+        );
+      }
+      expect(personalStyleMatch(variant, '蓝1'), isNull);
+      expect(personalStyleMatch(variant, '蓝5 清透'), 2);
+      expect(personalStyleMatch(variant, '蓝画师串5（变体1）'), 0);
+    });
+  });
+
   group('normalizeArtistModels', () {
     test('丢空串、去重', () {
       expect(

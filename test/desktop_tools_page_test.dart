@@ -8,6 +8,7 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
+import 'package:plana_app/features/tools/metadata_tool_link.dart';
 import 'package:plana_app/features/tools/tools_page.dart';
 
 void main() {
@@ -133,6 +134,64 @@ void main() {
       expect(container.read(shellIndexProvider), kTabCreate);
       expect(container.read(generateProvider).prompt, converted);
       expect(find.byType(ToolsPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'desktop tool switches stay visible and preserve each editor scroll position',
+    (tester) async {
+      await mount(tester, size: const Size(640, 500), textScale: 1);
+      final input = key('weight-convert-input');
+      final weights = find.text('权重转换');
+      final metadata = find.text('图片元数据');
+      final compare = find.text('图片比对');
+      final firstTab = tester.getRect(weights);
+      await tester.ensureVisible(find.text('复制结果'));
+      await tester.pumpAndSettle();
+      final inputY = tester.getTopLeft(input).dy;
+      expect(inputY, lessThan(firstTab.top));
+      expect(metadata.hitTestable(), findsOneWidget);
+      await tester.tap(metadata);
+      await tester.pumpAndSettle();
+      expect(key('metadata-select-image').hitTestable(), findsOneWidget);
+      expect(find.text('图片预览'), findsNothing);
+      final page = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byKey(const PageStorageKey('desktop-tools-scroll')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      page.jumpTo(page.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final offset = page.pixels;
+      expect(offset, greaterThan(0));
+      expect(tester.getRect(weights), firstTab);
+      await tester.tap(compare);
+      await tester.pumpAndSettle();
+      await tester.drag(key('compare-drop-0'), const Offset(0, -260));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(weights), firstTab);
+      await tester.tap(weights);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(input).dy, inputY);
+      await tester.tap(metadata);
+      await tester.pumpAndSettle();
+      expect(page.pixels, offset);
+      await tester.tap(find.text('批量处理'));
+      await tester.pumpAndSettle();
+      expect(page.pixels, 0);
+      page.jumpTo(page.maxScrollExtent);
+      await tester.pumpAndSettle();
+      container.read(exportTemplateRequestProvider.notifier).open();
+      await tester.pumpAndSettle();
+      expect(page.pixels, 0);
+      expect(key('metadata-template-selector').hitTestable(), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       expect(tester.takeException(), isNull);
     },

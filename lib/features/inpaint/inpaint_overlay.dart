@@ -110,7 +110,9 @@ class _EditSnapshot {
     required this.mode,
     required this.tool,
     required this.context,
+    required this.limitFocusArea,
   });
+  final bool limitFocusArea;
   final Uint8List cells;
   final IntRect? crop;
   final bool cropMode, cropOptOut, cropResized;
@@ -157,6 +159,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
   final List<_EditSnapshot> _undo = [];
   final List<_EditSnapshot> _redo = [];
 
+  final _editorFocus = FocusNode();
   bool get _desktop => ref.read(desktopModeProvider);
 
   _Tool _tool = _Tool.brush;
@@ -182,6 +185,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
   Offset? _cropDismissOrigin; // 框外按下先等点击/拖动确认，避免取消时误涂。
   IntRect? _crop; // 发送框(w/h 恒 64 倍数,单边 ≤ _cropMaxSide)
   int _focusContext = 32;
+  late bool _limitFocusArea;
   bool _contextUndoSaved = false;
   double _brush = 50; // 笔刷直径(图像素),对齐 web 默认
   double _strength = 0.7;
@@ -275,6 +279,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
     acquireCensorSession();
     // 上次的手感。同步取值,面板一开就是对的,不会先画一帧默认值再跳。
     final p = ref.read(inpaintPrefsProvider);
+    _limitFocusArea = p.limitFocusArea;
     _brush = p.brush;
     _strength = p.strength;
     _assist = !_desktop && p.assist;
@@ -294,6 +299,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
       .save(
         InpaintPrefs(
           brush: _brush,
+          limitFocusArea: _limitFocusArea,
           strength: _strength,
           assist: _assist,
           brushShape: _brushShape,
@@ -362,11 +368,17 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
     if (data != null && grid.decodeInto(data)) setState(() => _rev++);
     final focus = job.paste?.focus;
     if (_desktop && focus != null) {
-      final outer = (x: focus.x, y: focus.y, w: focus.width, h: focus.height);
+      final outer = fitFocusFrame((
+        x: focus.x,
+        y: focus.y,
+        w: focus.width,
+        h: focus.height,
+      ), focusDragBounds(grid.imgW, grid.imgH, focus.context));
       if (focusRegionError(outer, focus.context, grid.imgW, grid.imgH) ==
           null) {
         _crop = outer;
         _focusContext = focus.context;
+        if (outer.w * outer.h > kSmallFocusMaxPixels) _limitFocusArea = false;
         _cropMode = true;
         _cropResized = true;
         _cropOptOut = false;
@@ -377,6 +389,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
   @override
   void dispose() {
     _censorDebounce?.cancel();
+    _editorFocus.dispose();
     _curve.dispose();
     _ac.dispose();
     _img?.dispose();
@@ -464,6 +477,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
     mode: _mode,
     tool: _tool,
     context: _focusContext,
+    limitFocusArea: _limitFocusArea,
   );
 
   void _pushUndo() {
@@ -482,6 +496,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
     _mode = snapshot.mode;
     _tool = snapshot.tool;
     _focusContext = snapshot.context;
+    _limitFocusArea = snapshot.limitFocusArea;
     _lastPaint = null;
     _hoverPoint = null;
     _rev++;
@@ -915,17 +930,14 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
       8,
       math.min(height ~/ 8 * 8, math.max(72, (height * .55) ~/ 8 * 8)),
     );
-    final outer = boundedFocusRect(
+    final outer = snappedFocusRect(
       Offset.zero,
       Offset(w.toDouble(), h.toDouble()),
-      width,
-      height,
+      limitArea: _limitFocusArea,
     )!;
     return moveFocusRect(
       outer,
       Offset((width - outer.w) / 2, (height - outer.h) / 2),
-      width,
-      height,
     );
   }
 
@@ -936,6 +948,31 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
         : focusRegionError(crop, _focusContext, img.width, img.height);
   }
 
+  void _setFocusAreaLimit(bool enabled) {
+    _pushUndo();
+    setState(() {
+      _limitFocusArea = enabled;
+      final c = _crop!;
+      if (enabled && c.w * c.h > kSmallFocusMaxPixels) {
+        final smaller = snappedFocusRect(
+          Offset.zero,
+          Offset(c.w.toDouble(), c.h.toDouble()),
+          limitArea: true,
+        );
+        _crop = smaller == null
+            ? _defaultFocus(_img!.width, _img!.height)
+            : moveFocusRect(
+                smaller,
+                Offset(
+                  c.x + (c.w - smaller.w) / 2,
+                  c.y + (c.h - smaller.h) / 2,
+                ),
+              );
+      }
+    });
+    _savePrefs();
+  }
+
   void _changeFocusContext(double value) {
     final next = (value / 8).round() * 8;
     if (next == _focusContext) return;
@@ -943,7 +980,15 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
       _pushUndo();
       _contextUndoSaved = true;
     }
-    setState(() => _focusContext = next);
+    setState(() {
+      _focusContext = next;
+      if (_crop case final crop?) {
+        _crop = fitFocusFrame(
+          crop,
+          focusDragBounds(_img!.width, _img!.height, next),
+        );
+      }
+    });
   }
 
   /// 居中默认框(约 55% 边长、不超过上限、64 对齐,原点也落 64 网格)。
@@ -1030,49 +1075,50 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
     final drag = _cropDrag, start = _cropStart, from = _cropDragFrom;
     final img = _img;
     if (drag == null || start == null || from == null || img == null) return;
-    if (_desktop && (drag.h == 0 && drag.v == 0 || _cropCreating)) {
-      final delta = imgPoint - from;
-      final IntRect next;
-      if (_cropCreating) {
-        final selected = boundedFocusRect(
-          from,
-          imgPoint,
-          img.width,
-          img.height,
-        );
-        if (selected == null) return;
-        next = selected;
-      } else {
-        next = moveFocusRect(start, delta, img.width, img.height);
-      }
-      _applyCropDrag(next);
-      return;
-    }
     if (_desktop) {
+      final bounds = focusDragBounds(img.width, img.height, _focusContext);
+      final right = bounds.x + bounds.w, bottom = bounds.y + bounds.h;
       final delta = imgPoint - from;
-      int span(int length, double change, int side, int available) => side == 0
+      if (_cropCreating) {
+        Offset limit(Offset p) => Offset(
+          p.dx.clamp(bounds.x, right).toDouble(),
+          p.dy.clamp(bounds.y, bottom).toDouble(),
+        );
+        final selected = snappedFocusRect(
+          limit(from),
+          limit(imgPoint),
+          limitArea: _limitFocusArea,
+        );
+        if (selected != null) _applyCropDrag(selected);
+        return;
+      }
+      if (drag.h == 0 && drag.v == 0) {
+        _applyCropDrag(fitFocusFrame(moveFocusRect(start, delta), bounds));
+        return;
+      }
+      int span(int length, double change, int side, int limit) => side == 0
           ? length
           : (length + side * (change / 8 + change.sign * 1e-7).truncate() * 8)
-                .clamp(8, available ~/ 8 * 8);
+                .clamp(8, limit);
       var w = span(
         start.w,
         delta.dx,
         drag.h,
-        drag.h < 0 ? start.x + start.w : img.width - start.x,
+        drag.h < 0 ? start.x + start.w - bounds.x : right - start.x,
       );
       var h = span(
         start.h,
         delta.dy,
         drag.v,
-        drag.v < 0 ? start.y + start.h : img.height - start.y,
+        drag.v < 0 ? start.y + start.h - bounds.y : bottom - start.y,
       );
-      if (w * h > kFocusMaxPixels) {
+      if (_limitFocusArea && w * h > kSmallFocusMaxPixels) {
         if (drag.h == 0) {
-          h = kFocusMaxPixels ~/ w ~/ 8 * 8;
+          h = kSmallFocusMaxPixels ~/ w ~/ 8 * 8;
         } else if (drag.v == 0) {
-          w = kFocusMaxPixels ~/ h ~/ 8 * 8;
+          w = kSmallFocusMaxPixels ~/ h ~/ 8 * 8;
         } else {
-          final ratio = math.sqrt(kFocusMaxPixels / (w * h));
+          final ratio = math.sqrt(kSmallFocusMaxPixels / (w * h));
           w = (w * ratio) ~/ 8 * 8;
           h = (h * ratio) ~/ 8 * 8;
         }
@@ -1183,13 +1229,11 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
       if (_desktop && _tool == _Tool.crop) {
         if (_cropMode && _hitCropHandle(p)) return;
         if (_cropMode) _cropDismissOrigin = d.localFocalPoint;
-        if (_insideImage(p)) {
-          _cropDrag = (h: 0, v: 0);
-          _cropDragFrom = p;
-          _cropStart = _crop ?? _defaultFocus(_img!.width, _img!.height);
-          _cropCreating = true;
-          _cropUndoSaved = false;
-        }
+        _cropDrag = (h: 0, v: 0);
+        _cropDragFrom = p;
+        _cropStart = _crop ?? _defaultFocus(_img!.width, _img!.height);
+        _cropCreating = true;
+        _cropUndoSaved = false;
         return;
       }
       if (_desktop && _cropMode && !_censorMode && _crop != null) {
@@ -1651,6 +1695,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
       await ref
           .read(galleryProvider.notifier)
           .addResultToGallery(
+            generated: true,
             target: galleryTarget,
             bytes: png,
             width: img.width,
@@ -1839,7 +1884,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
         ref.watch(shellIndexProvider) ==
         (ref.watch(desktopModeProvider) ? kTabCreate : kTabGallery);
 
-    return PopScope(
+    final editor = PopScope(
       canPop: !onGallery,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _close();
@@ -1886,6 +1931,9 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
                                         // raw 层手指计数:标记双指会话(其
                                         // 余波单指重启不算涂抹),全离手复位
                                         onPointerDown: (_) {
+                                          if (_desktop) {
+                                            _editorFocus.requestFocus();
+                                          }
                                           _rawPointers++;
                                           if (_rawPointers >= 2) {
                                             _pinchSession = true;
@@ -2078,6 +2126,29 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
           ),
         ),
       ),
+    );
+    if (!_desktop) return editor;
+    return Focus(
+      focusNode: _editorFocus,
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        final keys = HardwareKeyboard.instance;
+        if (event is! KeyDownEvent ||
+            event.logicalKey != LogicalKeyboardKey.keyZ ||
+            !keys.isControlPressed ||
+            keys.isAltPressed ||
+            keys.isMetaPressed ||
+            _firing ||
+            !onGallery ||
+            FocusManager.instance.primaryFocus?.context
+                    ?.findAncestorWidgetOfExactType<EditableText>() !=
+                null) {
+          return KeyEventResult.ignored;
+        }
+        keys.isShiftPressed ? _redoOnce() : _undoOnce();
+        return KeyEventResult.handled;
+      },
+      child: editor,
     );
   }
 
@@ -2363,49 +2434,96 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
 
   Widget _buildFocusControls() {
     final scheme = context.scheme;
-    return Container(
-      key: const ValueKey('inpaint-focus-controls'),
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .7)),
-      ),
-      child: Row(
-        children: [
-          Text(
-            context.l10n.desktopContextMargin,
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: SliderTheme(
-                data: compactSliderTheme,
-                child: Slider(
-                  key: const ValueKey('inpaint-focus-context'),
-                  value: _focusContext.toDouble(),
-                  min: 32,
-                  max: 96,
-                  divisions: 8,
-                  label: '$_focusContext px',
-                  onChangeStart: (_) => _contextUndoSaved = false,
-                  onChanged: _changeFocusContext,
-                  onChangeEnd: (_) => _contextUndoSaved = false,
-                ),
+    final labelStyle = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    final margin = Row(
+      children: [
+        Text(context.l10n.desktopContextMargin, style: labelStyle),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SliderTheme(
+              data: compactSliderTheme,
+              child: Slider(
+                key: const ValueKey('inpaint-focus-context'),
+                value: _focusContext.toDouble(),
+                min: 32,
+                max: 96,
+                divisions: 8,
+                label: '$_focusContext px',
+                onChangeStart: (_) => _contextUndoSaved = false,
+                onChanged: _changeFocusContext,
+                onChangeEnd: (_) => _contextUndoSaved = false,
               ),
             ),
           ),
-          SizedBox(
-            width: 42,
-            child: Text(
-              '$_focusContext px',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
+        ),
+        SizedBox(
+          width: 42,
+          child: Text(
+            '$_focusContext px',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
-        ],
+        ),
+      ],
+    );
+    final limit = Tooltip(
+      message: context.l10n.focusAreaLimitHelp,
+      child: MergeSemantics(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          canRequestFocus: false,
+          excludeFromSemantics: true,
+          onTap: () => _setFocusAreaLimit(!_limitFocusArea),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(context.l10n.focusAreaLimit, style: labelStyle),
+              const SizedBox(width: 6),
+              Switch(
+                key: const ValueKey('inpaint-limit-focus-area'),
+                value: _limitFocusArea,
+                onChanged: _setFocusAreaLimit,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Container(
+      key: const ValueKey('inpaint-focus-controls'),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .7)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 420) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: 40, child: margin),
+                const Divider(height: 1),
+                SizedBox(height: 40, child: limit),
+              ],
+            );
+          }
+          return SizedBox(
+            height: 42,
+            child: Row(
+              children: [
+                Expanded(child: margin),
+                const VerticalDivider(width: 18, indent: 10, endIndent: 10),
+                limit,
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -3081,7 +3199,8 @@ class _CanvasPainter extends CustomPainter {
       var label = '${c.w}×${c.h}';
       if (focusContext != null) {
         try {
-          final send = focusedSendSize(c.w, c.h);
+          final crop = focusSourceCrop(c, image.width, image.height);
+          final send = focusedSendSize(crop.w, crop.h);
           label += ' → ${send.width}×${send.height}';
         } on ArgumentError {
           // 拖到过窄的临时选区时仍显示选框，底栏提示调整后再保存。
@@ -3107,8 +3226,6 @@ class _CanvasPainter extends CustomPainter {
     );
     final inner = outer.deflate(c);
     final hasInner = inner.width > 0 && inner.height > 0;
-    canvas.save();
-    canvas.clipRect(imageBounds);
     canvas.drawPath(
       Path.combine(
         PathOperation.difference,
@@ -3148,7 +3265,6 @@ class _CanvasPainter extends CustomPainter {
           ..strokeWidth = 1.2 / scale,
       );
     }
-    canvas.restore();
     if (focusEditing) {
       for (final point in [
         outer.topLeft,

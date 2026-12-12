@@ -1,5 +1,4 @@
-import 'desktop_album_groups.dart';
-import '../../core/store/ui_prefs.dart';
+import 'dart:async';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../../l10n/l10n.dart';
 import 'dart:math' as math;
@@ -7,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/store/ui_prefs.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_settings.dart';
 import 'desktop_album_reorder_grid.dart';
@@ -16,12 +16,14 @@ import '../gallery/widgets/gallery_trash_content.dart';
 import '../gallery/albums/album_ui.dart' show AlbumCoverImage, showAlbumName;
 import '../gallery/gallery_date_filter.dart';
 import '../gallery/gallery_search.dart';
-import '../gallery/gallery_state.dart';
+import '../gallery/temporary_gallery_state.dart';
 import '../gallery/widgets/gallery_date_sheet.dart';
 import '../gallery/widgets/gallery_grid_sheet.dart';
 import '../gallery/widgets/gallery_output_folder_button.dart';
 import '../gallery/widgets/gallery_toolbar_button.dart';
+import '../gallery/gallery_state.dart' show galleryProvider;
 import '../generate/generation_controller.dart';
+import 'desktop_album_groups.dart';
 import 'desktop_album_menu.dart';
 import 'desktop_library_state.dart';
 import 'desktop_image_viewer.dart';
@@ -50,6 +52,7 @@ class DesktopGalleryBrowser extends ConsumerStatefulWidget {
 class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
     with AutomaticKeepAliveClientMixin {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final _dateAnchor = GlobalKey();
   var _date = const GalleryDateFilter.all();
   final _albumMenu = DesktopAlbumMenuController();
@@ -57,11 +60,15 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
   bool get wantKeepAlive => true;
   @override
   void dispose() {
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
 
   void _open(String? albumId) {
+    if (albumId == null) {
+      unawaited(ref.read(galleryProvider.notifier).refreshSharedWorks());
+    }
     // 切库影响浏览和后续生成；已提交任务继续跟随并保存到原目标。
     if (!isFixedGallery(albumId) &&
         ref.read(desktopLibraryProvider).albumId != albumId) {
@@ -108,11 +115,15 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
     if (id == null || !mounted) return;
     // Returning to the overview must also reveal the newly created library,
     // even if its name or creation date does not match the previous filters.
+    _clearFilters();
+    _open(id);
+  }
+
+  void _clearFilters() {
     setState(() {
       _search.clear();
       _date = const GalleryDateFilter.all();
     });
-    _open(id);
   }
 
   String _galleryName(AlbumsData data, String? id) =>
@@ -193,7 +204,9 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
       );
     }
 
-    final all = ref.watch(galleryProvider).results;
+    final all = ref.watch(libraryImagesProvider);
+    final library = ref.watch(desktopLibraryProvider);
+    final temporary = ref.watch(temporaryCanvasProvider) != null;
     final now = DateTime.now();
     final terms = searchTerms(_search.text);
     final summaries = ref.watch(albumSummariesProvider);
@@ -206,7 +219,9 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
           ..addAll(albums.ofImage(image.id));
       }
     }
-    final byAlbumId = {for (final album in albums.albums) album.id: album};
+    final collapsed = ref.watch(
+      uiPrefsProvider.select((p) => p.collapsedAlbumGroups),
+    );
     final entries = [
       (
         id: null,
@@ -216,36 +231,33 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
       for (final id in albums.overviewOrder)
         (
           id: id,
-          name: byAlbumId[id]?.name ?? _galleryName(albums, id),
-          createdAt: byAlbumId[id]?.createdAt ?? 0,
+          name: _galleryName(albums, id),
+          createdAt: albums.album(id)?.createdAt ?? 0,
         ),
     ];
-    final collapsed = ref.watch(
-      uiPrefsProvider.select((p) => p.collapsedAlbumGroups),
-    );
-    final libraries = entries.where((entry) {
-      if (isFixedGallery(entry.id)) return true;
-      final groupId = byAlbumId[entry.id]?.groupId;
-      if (terms.isEmpty && collapsed.contains(groupId)) return false;
+    final titles = <String?, String>{};
+    var matchCount = 0;
+    for (final entry in entries) {
+      final groupId = albums.album(entry.id)?.groupId;
+      if (terms.isEmpty && collapsed.contains(groupId)) continue;
+      final fixed = isFixedGallery(entry.id);
       final timeMatch =
-          _date.kind == GalleryDateKind.all ||
+          fixed ||
+          !_date.active ||
           dateHits.contains(entry.id) ||
           (summaries[entry.id]!.count == 0 &&
               _date.matches(entry.createdAt, now));
-      return timeMatch &&
-          searchMatch(
-            normalizeSearchText(
-              [
-                entry.name,
-                if (groupId != null) albums.groupName(groupId),
-              ].join(' '),
-            ),
-            terms,
-          );
-    }).toList();
-    final byId = {for (final entry in libraries) entry.id: entry};
+      final searchable = groupId == null
+          ? entry.name
+          : '${entry.name} ${albums.groupName(groupId)}';
+      final matches =
+          timeMatch && searchMatch(normalizeSearchText(searchable), terms);
+      if (matches) matchCount++;
+      // Fixed destinations stay available even when no album name matches.
+      if (fixed || matches) titles[entry.id] = entry.name;
+    }
 
-    return Padding(
+    final overview = Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Material(
         key: const ValueKey('desktop-gallery-libraries'),
@@ -263,13 +275,25 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    context.l10n.desktopGalleryCount(libraries.length),
-                    style: TextStyle(
-                      color: context.scheme.outline,
-                      fontSize: 12,
+                  Expanded(
+                    child: Text(
+                      matchCount == 0
+                          ? context.l10n.desktopNoMatchingGalleries
+                          : context.l10n.desktopGalleryCount(matchCount),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
+                  if (_date.active)
+                    TextButton.icon(
+                      onPressed: _clearFilters,
+                      icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                      label: Text(context.l10n.desktopClearFilters),
+                    ),
                 ],
               ),
               const SizedBox(height: 18),
@@ -284,6 +308,7 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                       child: TextField(
                         key: const ValueKey('desktop-gallery-search'),
                         controller: _search,
+                        focusNode: _searchFocus,
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           isDense: true,
@@ -327,7 +352,7 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                         GalleryToolbarButton(
                           key: const ValueKey('desktop-gallery-create'),
                           onPressed: _createAlbum,
-                          icon: Icons.create_new_folder_outlined,
+                          icon: Icons.photo_album_outlined,
                           label: context.l10n.desktopNewGallery,
                         ),
                       ],
@@ -340,45 +365,44 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
               else
                 const SizedBox(height: 22),
               Expanded(
-                child: libraries.isEmpty
-                    ? Center(
-                        child: Text(
-                          context.l10n.desktopNoMatchingGalleries,
-                          style: TextStyle(color: context.scheme.outline),
-                        ),
-                      )
-                    : DesktopAlbumReorderGrid(
-                        ids: [for (final e in libraries) e.id],
-                        feel: ref.watch(
-                          themeSettingsProvider.select(
-                            (s) => s.galleryDragFeel,
-                          ),
-                        ),
-                        onReorder: _reorder,
-                        tile: (id) => _GalleryTile(
-                          key: ValueKey('desktop-library-card-${id ?? 'all'}'),
-                          albumId: id,
-                          title: byId[id]!.name,
-                          detail: [
-                            context.l10n.desktopImageCount(
-                              summaries[id]!.count,
-                            ),
-                            if (byAlbumId[id]?.groupId case final group?)
-                              albums.groupName(group),
-                          ].join(' · '),
-                          onTap: () => _open(id),
-                          onSecondaryTapDown: (details) => _albumMenu.show(
-                            context,
-                            id,
-                            details.globalPosition,
-                          ),
-                        ),
-                      ),
+                child: DesktopAlbumReorderGrid(
+                  ids: titles.keys.toList(),
+                  feel: ref.watch(
+                    themeSettingsProvider.select((s) => s.galleryDragFeel),
+                  ),
+                  onReorder: _reorder,
+                  tile: (id) => _GalleryTile(
+                    key: ValueKey('desktop-library-card-${id ?? 'all'}'),
+                    albumId: id,
+                    active: !temporary && id == library.albumId,
+                    title: titles[id]!,
+                    detail: [
+                      context.l10n.desktopImageCount(summaries[id]!.count),
+                      if (albums.album(id)?.groupId case final group?)
+                        albums.groupName(group),
+                    ].join(' · '),
+                    onTap: () => _open(id),
+                    onMenu:
+                        id == favoritesId ||
+                            id == savedGalleryId ||
+                            (id == trashId && summaries[id]!.count == 0)
+                        ? null
+                        : (point) => _albumMenu.show(context, id, point),
+                  ),
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+    return Focus(
+      autofocus: true,
+      skipTraversal: true,
+      onKeyEvent: (_, event) => handleGalleryFind(event, _searchFocus, _search)
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored,
+      child: overview,
     );
   }
 }
@@ -387,28 +411,35 @@ class _GalleryTile extends StatelessWidget {
   const _GalleryTile({
     super.key,
     this.albumId,
+    required this.active,
     required this.title,
     required this.detail,
     required this.onTap,
-    required this.onSecondaryTapDown,
+    required this.onMenu,
   });
   final String? albumId;
+  final bool active;
   final String title, detail;
   final VoidCallback onTap;
-  final GestureTapDownCallback onSecondaryTapDown;
+  final ValueChanged<Offset>? onMenu;
   @override
   Widget build(BuildContext context) => Material(
     color: context.scheme.surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
       side: BorderSide(
-        color: context.scheme.outlineVariant.withValues(alpha: .6),
+        color: active
+            ? context.scheme.primary
+            : context.scheme.outlineVariant.withValues(alpha: .6),
+        width: active ? 2 : 1,
       ),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
-      onSecondaryTapDown: onSecondaryTapDown,
+      onSecondaryTapDown: onMenu == null
+          ? null
+          : (details) => onMenu!(details.globalPosition),
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Column(
@@ -420,40 +451,64 @@ class _GalleryTile extends StatelessWidget {
                 fallbackFit: BoxFit.contain,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Row(
               children: [
-                Icon(
-                  albumId == favoritesId
-                      ? Icons.favorite_border
-                      : albumId == savedGalleryId
-                      ? Icons.download_done
-                      : albumId == trashId
-                      ? Icons.delete_outline
-                      : Icons.folder_outlined,
-                  size: 16,
-                  color: context.scheme.primary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                if (active) ...[
+                  Tooltip(
+                    message: context.l10n.guideCurrentGallery,
+                    child: Icon(
+                      Icons.folder_open,
+                      size: 18,
+                      color: context.scheme.primary,
                     ),
                   ),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Tooltip(
+                        message: title,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                if (onMenu != null)
+                  IconButton(
+                    key: ValueKey('desktop-library-menu-${albumId ?? 'all'}'),
+                    tooltip: context.l10n.more,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      final card = context.findRenderObject() as RenderBox;
+                      onMenu!(
+                        card.localToGlobal(card.size.bottomRight(Offset.zero)),
+                      );
+                    },
+                    icon: const Icon(Icons.more_horiz, size: 20),
+                  ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              detail,
-              style: TextStyle(fontSize: 11, color: context.scheme.outline),
-            ),
-            const SizedBox(height: 4),
           ],
         ),
       ),

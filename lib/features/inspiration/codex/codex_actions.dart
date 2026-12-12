@@ -29,7 +29,21 @@ import 'codex_models.dart';
   WidgetRef ref,
   CodexEntry e, {
   bool asSection = true,
+  CodexType? bookType,
 }) {
+  if (bookType == CodexType.string &&
+      e.tags.trim().isNotEmpty &&
+      ref.read(generateProvider.notifier).fixedStyleSubject) {
+    ref.read(generateProvider.notifier).addEntrySections([
+      TagEntry(
+        id: 'codex_${e.id}',
+        category: TagCategory.artist,
+        name: e.title,
+        positive: e.tags,
+      ),
+    ]);
+    return (added: 0, dropped: 0);
+  }
   final gen = ref.read(generateProvider);
   final asBlocks = ref.read(themeSettingsProvider).foldLibraryImports;
   final isNai = providerOfModel(gen.params.model) == GenProvider.nai;

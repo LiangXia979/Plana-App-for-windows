@@ -262,7 +262,7 @@ void main() {
       ))!;
       await mount(tester);
       final positive = find.text('正向提示词');
-      final presetTitle = find.text('提示词预设 · ${preset.name}');
+      final presetTitle = find.textContaining('提示词预设 · ');
       final titleStyle = tester.widget<Text>(positive).style!;
       final left = tester.getTopLeft(positive).dx;
       final check = key('import-select-正向提示词');
@@ -727,7 +727,7 @@ void main() {
           container.read(generateProvider).negativePrompt,
           'keep negative',
         );
-        expect(container.read(activePromptPresetIdProvider), presetId);
+        expect(container.read(activePromptPresetIdProvider), 'official/${presetId.substring(3)}/heavy');
         expect(
           container.read(modelPresetMemoryProvider)['NAI 5.0 Full']?.activeId ??
               'none',

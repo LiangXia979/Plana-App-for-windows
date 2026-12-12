@@ -52,6 +52,9 @@ final loopStatusProvider = NotifierProvider<LoopNotifier, LoopStatus>(
 /// 则每轮随机、停止让当前张跑完)。与 web 不同:单张失败即停(移动端挂机
 /// 连续失败无意义),错误由单张生成流程弹出。
 class LoopNotifier extends Notifier<LoopStatus> {
+  // 同一画布也能并行手动生成，只收集这轮循环提交的任务。
+  final _inFlight = <String>{};
+
   @override
   LoopStatus build() => const LoopStatus();
 
@@ -133,11 +136,17 @@ class LoopNotifier extends Notifier<LoopStatus> {
         if (total != 0 && dispatched >= total) break;
         dispatched++;
         // 非 ok 一律停(含用户取消):挂机连续失败无意义,也不该替用户决定重试
+        String? jobId;
         final outcome = await gen.generate(
           using: snapshot,
           galleryTarget: galleryTarget,
           origin: (canvasId: canvasId, content: roundPrompts),
+          onJob: (id) {
+            jobId = id;
+            _inFlight.add(id);
+          },
         );
+        _inFlight.remove(jobId);
         if (outcome != GenOutcome.ok) {
           ok = false;
           break;
@@ -153,6 +162,7 @@ class LoopNotifier extends Notifier<LoopStatus> {
     } catch (_) {
       ok = false;
     } finally {
+      _inFlight.clear();
       state = const LoopStatus();
     }
 
@@ -187,14 +197,14 @@ class LoopNotifier extends Notifier<LoopStatus> {
     if (state.active) state = state.copyWith(stopping: true);
   }
 
-  /// 强停循环:停止后续续张并取消池中全部在途任务。
+  /// 强停当前循环，保留手动生成和其他来源的任务。
   void forceCancel() {
+    if (!state.active) return;
     stop();
-    ref.read(genQueueProvider.notifier).stopAfterCurrent();
     final gen = ref.read(generationProvider.notifier);
-    final ids = [for (final j in ref.read(generationProvider).jobs) j.id];
-    for (final id in ids) {
+    for (final id in _inFlight) {
       gen.cancelJob(id);
     }
+    _inFlight.clear();
   }
 }

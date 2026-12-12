@@ -12,6 +12,7 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/prefs_store.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/gallery/desktop_image_save.dart';
+import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
@@ -31,6 +32,22 @@ class _FolderPicker extends FilePicker {
   }) async {
     calls++;
     return directory;
+  }
+}
+
+class _RecordingGallery extends GalleryNotifier {
+  String? savedId;
+
+  @override
+  GalleryState build() => const GalleryState(results: [], selectedId: null);
+
+  @override
+  Future<String> saveHistoryToLibrary(
+    String id, {
+    GallerySaveTarget? target,
+  }) async {
+    savedId = id;
+    return 'saved-image';
   }
 }
 
@@ -203,7 +220,63 @@ void main() {
   }
 
   testWidgets(
-    'all six canvas tools stay on one line as labels switch to icons',
+    'Save on a history image archives it without opening a folder picker',
+    (tester) async {
+      final gallery = _RecordingGallery();
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          appStoresProvider.overrideWithValue(stores),
+          galleryProvider.overrideWith(() => gallery),
+        ],
+      );
+      result = ResultImage(
+        id: 'history_1',
+        width: 32,
+        height: 48,
+        seed: 123,
+        bytes: result.bytes,
+      );
+      await mount(tester);
+      expect(find.byTooltip('保存到当前标准图库。右键或长按打开保存设置。'), findsOneWidget);
+      final folder = key('desktop-gallery-folder');
+      final copy = key('canvas-copy-image');
+      expect(tester.getSize(folder).height, tester.getSize(copy).height);
+      expect(
+        tester.widget<TextButton>(folder).style,
+        tester.widget<TextButton>(copy).style,
+      );
+      await tester.tap(key('canvas-save'));
+      await tester.pumpAndSettle();
+      expect(picker.calls, 0);
+      expect(gallery.savedId, result.id);
+    },
+  );
+
+  testWidgets(
+    'director results keep one way to continue processing without a misleading regenerate button',
+    (tester) async {
+      result = ResultImage(
+        id: 'processed',
+        width: 32,
+        height: 48,
+        seed: 0,
+        badge: ResultBadge.director,
+        bytes: result.bytes,
+      );
+      await mount(tester);
+      expect(key('canvas-regenerate'), findsNothing);
+      expect(
+        tester.widget<TextButton>(key('canvas-director-tools')).onPressed,
+        isNotNull,
+      );
+      expect(key('canvas-save').hitTestable(), findsOneWidget);
+      expect(key('canvas-inpaint').hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'all six canvas tools stay on one line with full, short or icon labels',
     (tester) async {
       for (final language in ['en', 'ja', 'zh']) {
         final locale = Locale(language);
@@ -227,7 +300,12 @@ void main() {
           await tester.pumpAndSettle();
           final labels = find.descendant(of: bar, matching: find.byType(Text));
           final wide = width > 360;
-          expect(labels, wide ? findsNWidgets(6) : findsNothing);
+          final shortLabels = language == 'zh' && width == 360;
+          expect(labels, wide || shortLabels ? findsNWidgets(6) : findsNothing);
+          if (shortLabels) {
+            expect(find.text(l.desktopBaseShort), findsOneWidget);
+            expect(find.text(l.desktopSuperResShort), findsOneWidget);
+          }
           expect(
             find.text(l.canvasDirectorLabel),
             wide ? findsOneWidget : findsNothing,
@@ -336,10 +414,9 @@ void main() {
         tester.widget<TextButton>(key('canvas-use-base')).onPressed,
         isNull,
       );
-      expect(
-        tester.widget<FilledButton>(key('canvas-regenerate')).onPressed,
-        isNull,
-      );
+      expect(key('canvas-regenerate'), findsNothing);
+      expect(key('canvas-copy-image'), findsNothing);
+      expect(key('canvas-save'), findsNothing);
       expect(
         tester.widget<TextButton>(key('canvas-save-folder')).onPressed,
         isNotNull,

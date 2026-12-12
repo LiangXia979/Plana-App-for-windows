@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../core/util/png_meta.dart' show withPngITxt;
-import '../../core/util/prompt_tokens.dart' show cleanPromptToken;
 import '../../core/util/webp_to_png.dart' show isWebp, withWebpText;
 import 'models.dart';
 import 'prompt_sections.dart' show joinSections;
@@ -67,53 +66,28 @@ List<PromptSection>? decodeSectionLayout(String? text) {
   }
 }
 
-/// [rows] 拼出来是不是 [text](逗号两边的空白不计),兼容旧版去重拼出的图。
+/// 不同版本的正负向拼接方式各异,核对时同时认可保留原词和跨格去重两种结果。
 bool sectionLayoutMatches(
   List<PromptSection> rows,
   String text, {
   required bool positive,
 }) {
   final main = rows.where((x) => x.isMain).firstOrNull;
-  final sections = [
-    for (final r in rows) r.isMain ? PromptSection.main(name: r.name) : r,
-  ];
   final mainText = main == null
       ? ''
       : (positive ? main.positive : main.negative);
   final want = _norm(text);
-  if (_norm(joinSections(sections, mainText, positive: positive)) == want) {
-    return true;
+  bool matches(bool deduplicate) {
+    final joined = joinSections(
+      rows,
+      mainText,
+      positive: positive,
+      deduplicate: deduplicate,
+    );
+    return _norm(joined) == want;
   }
-  return _norm(_joinLegacyDedup(rows, positive: positive)) == want;
-}
 
-final _legacySyntax = RegExp(r'[{}\[\]:~<>#|\n]');
-final _edgeComma = RegExp(r'^[,，\s]+|[,，\s]+$');
-
-String _trimEdges(String s) => s.trim().replaceAll(_edgeComma, '');
-
-String _joinLegacyDedup(List<PromptSection> rows, {required bool positive}) {
-  final seen = <String>{};
-  final parts = <String>[];
-  for (final r in rows) {
-    if (!((r.isMain && !positive) || r.enabled)) continue;
-    final text = _trimEdges(positive ? r.positive : r.negative);
-    if (text.isEmpty) continue;
-    final own = <String>{};
-    final kept = <String>[];
-    for (final piece in text.split(RegExp(r'[,，]'))) {
-      final key = _legacySyntax.hasMatch(piece) ? '' : cleanPromptToken(piece);
-      if (key.isNotEmpty) {
-        if (seen.contains(key)) continue;
-        own.add(key);
-      }
-      kept.add(piece);
-    }
-    seen.addAll(own);
-    final cleaned = _trimEdges(kept.join(','));
-    if (cleaned.isNotEmpty) parts.add(cleaned);
-  }
-  return parts.join(', ');
+  return matches(false) || matches(true);
 }
 
 String _norm(String s) => s
