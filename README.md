@@ -10,7 +10,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64-3572A5)](#界面预览)
-[![Status](https://img.shields.io/badge/状态-桌面版测试中-6A5ACD)](#项目状态)
+[![Status](https://img.shields.io/badge/状态-Windows%20x64-6A5ACD)](#项目状态)
 [![Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 
 [本次更新](CHANGELOG.md) · [界面预览](#界面预览) · [桌面版亮点](#桌面版亮点) · [贡献者](#贡献者) · [问题反馈](https://github.com/LiangXia979/Plana-App-for-windows/issues) · [上游项目](https://github.com/mc5024/Plana-App)
@@ -20,15 +20,15 @@
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。
-当前源码为 **1.2.6-windows.69（构建 89，测试中）**。最近公开发布的版本为 **windows.66（构建 86）**，提供中文安装包、便携 ZIP 和 SHA-256 校验清单。[windows.66 下载](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.5-windows.66)
+当前版本为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
 - Android 原版介绍与下载请前往[上游仓库](https://github.com/mc5024/Plana-App)。
 
-## windows.69 测试版
+## 本次更新 · windows.69
 
-图库支持分组与拖动排序。公共库和外部库可批量打标签或收藏。可在「我的」设置回收站保留时长、紧凑比例预设和导出模板。助手支持切换工作区并查看订阅额度。本批还修复了双参考图闪退、账号额度显示和中文补全等问题。[构建 87 至 89 更新说明](CHANGELOG.md)
+图库支持分组与拖动排序。公共库和外部库可批量打标签或收藏。可在「我的」设置回收站保留时长、紧凑比例预设和导出模板。助手支持切换工作区并查看订阅额度。本批还修复了双参考图闪退、账号额度显示和中文补全等问题。[完整更新说明](CHANGELOG.md)
 
 ## windows.66 更新
 
@@ -150,9 +150,9 @@ windows.60 发布时的 Bot 强度问题已在 windows.61 更正为客户端漏�
 
 ## 下载与安装
 
-- [中文安装包（Windows x64，构建 86）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.66/Plana-Windows-1.2.5-windows.66-x64-build86-setup.exe)
-- [便携版 ZIP（构建 86）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.66/Plana-Windows-1.2.5-windows.66-x64-build86.zip)
-- [SHA-256 校验清单（构建 86）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.5-windows.66/Plana-Windows-1.2.5-windows.66-x64-build86-SHA256.txt)
+- [中文安装包（Windows x64，构建 89）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe)
+- [便携版 ZIP（构建 89）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89.zip)
+- [SHA-256 校验清单（构建 89）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-SHA256.txt)
 
 升级前请关闭旧版。作品自动保存到程序旁的 `output` 文件夹，卸载保留个人数据。发布包不附带个人账号、API/Bot/Web 授权、提示词草稿或私人 tag 库，首次使用请自行配置。当前安装包未进行代码签名。
 
@@ -196,7 +196,7 @@ windows.60 发布时的 Bot 强度问题已在 windows.61 更正为客户端漏�
 ## 账号与使用
 
 绘图需使用者自行配置 NovelAI 等相应服务；AI 助手需自行配置可用接口或相应服务授权。
-测试包不附带开发者的 API 密钥、Web／Bot 授权、会话 Cookie 或个人图库。
+发布包不附带开发者的 API 密钥、Web／Bot 授权、会话 Cookie 或个人图库。
 
 ## 反馈与上游
 

@@ -155,9 +155,7 @@ GithubRelease? _parseReleaseFeed(String source, String current) {
       'tag_name': tag,
       'html_url': url.toString(),
       'name': entry.getElement('title')?.innerText.trim() ?? '',
-      // Windows build tags on this repository use -windows.N for public releases.
-      'prerelease':
-          isPrerelease(tag) && !RegExp(r'-windows\.\d+$').hasMatch(tag),
+      'prerelease': isPrerelease(tag),
       'body_html':
           entry.getElement('content')?.innerText ??
           entry.getElement('summary')?.innerText ??

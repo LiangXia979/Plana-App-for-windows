@@ -250,6 +250,9 @@ void main() {
       expect(isPrerelease('1.0.0-beta.1'), isTrue);
       expect(isPrerelease('v1.0.0'), isFalse);
       expect(isPrerelease('1.0.0+3'), isFalse);
+      expect(isPrerelease('v1.2.6-windows.69+89'), isFalse);
+      expect(isPrerelease('1.2.6-windows.69-beta.1'), isTrue);
+      expect(kIsPrerelease, isPrerelease(kAppVersion));
     });
   });
 
@@ -282,6 +285,14 @@ void main() {
 
     test('草稿不算数', () {
       expect(pickNewer('1.0.0', [rel('v2.0.0', draft: true)]), isNull);
+    });
+
+    test('Windows 正式版跳过预发布并按构建序号选择新版', () {
+      const current = '1.2.6-windows.69';
+      final candidate = rel('v1.2.7-beta.1', pre: true);
+      expect(pickNewer(current, [candidate]), isNull);
+      final stable = rel('v1.2.6-windows.70');
+      expect(pickNewer(current, [candidate, stable])?.tag, stable['tag_name']);
     });
 
     test('正式版用户不会被推预发布', () {

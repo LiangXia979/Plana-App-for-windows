@@ -13,8 +13,14 @@ const kAppTagline = 'NovelAI 桌面创作端';
 const kAppVersion = '1.2.6-windows.69';
 const kAppBuild = '89';
 
-/// 预发布版(版号带 `-`):关于页加内测标,免得测试反馈回来分不清版本。
-bool get kIsPrerelease => kAppVersion.contains('-');
+/// 桌面正式版沿用 -windows.N 编号。关于页与更新检查使用相同的发布渠道。
+bool isPrereleaseVersion(String version) {
+  final tag = version.trim().split('+').first;
+  return tag.contains('-') &&
+      !RegExp(r'^[vV]?\d+\.\d+\.\d+-windows\.\d+$').hasMatch(tag);
+}
+
+bool get kIsPrerelease => isPrereleaseVersion(kAppVersion);
 
 /// 法典图鉴的数据来源。
 const kCodexSourceUrl = 'https://novelai.quicktagcloud.com/';

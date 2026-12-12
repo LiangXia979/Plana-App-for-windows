@@ -218,7 +218,7 @@ int compareSemver(String a, String b) {
 }
 
 /// 该版本串是否是预发布(带 `-beta` 之类)。
-bool isPrerelease(String v) => _split(v).$2.isNotEmpty;
+bool isPrerelease(String v) => isPrereleaseVersion(v);
 
 // ── 检查 ─────────────────────────────────────────────────────────────────
 

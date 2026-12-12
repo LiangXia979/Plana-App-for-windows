@@ -118,7 +118,7 @@ Plana source for this version is included as ../source-code.zip.
 "@ | Set-Content -LiteralPath (Join-Path $licenses 'WINDOWS-RUNTIME-NOTICES.txt') -Encoding UTF8
 
     @"
-Plana Windows 测试版 $version
+Plana Windows $version
 适用：Windows 10 / Windows 11，64 位（x64）。
 
 使用方法
@@ -149,11 +149,11 @@ Plana Windows 测试版 $version
 已使用过本程序的 Windows 用户重装后，仍会读取自己的本地存档；这些存档不会随安装包分享给别人。
 
 反馈问题时，请提供版本 $version、操作步骤和出错截图。
-这是测试版，程序和安装包尚未进行代码签名。
+程序和安装包尚未进行代码签名。可用发布页的 SHA-256 清单校验下载文件。
 
 开源文件
 LICENSE.txt 和 THIRD_PARTY_NOTICES.md 为许可与第三方声明。
-source-code.zip 包含本版本 Windows 构建源码，测试使用时无需解压。
+source-code.zip 包含本版本 Windows 构建源码，使用程序时无需解压源码。
 "@ | Set-Content -LiteralPath (Join-Path $bundle '使用说明.txt') -Encoding UTF8
 
     # Include matching source without local build caches, logs, personal data or SDK paths.
