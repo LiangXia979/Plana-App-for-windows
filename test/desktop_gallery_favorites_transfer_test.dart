@@ -395,6 +395,7 @@ void main() {
         );
         await press.up();
         await until(tester, () => find.text('导入').evaluate().isNotEmpty);
+        expect(find.text('保存画风'), findsOneWidget);
         expect(find.text('分享'), findsNothing);
         expect(find.text('移动'), findsOneWidget);
         await tester.tap(find.text('复制'));

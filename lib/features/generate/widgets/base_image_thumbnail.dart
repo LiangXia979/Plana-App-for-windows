@@ -69,8 +69,31 @@ class _BaseImageThumbnailState extends State<BaseImageThumbnail> {
             if (widget.mask != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Opacity(
-                  opacity: .55,
+                // The API mask is opaque black/white. Only selected pixels
+                // receive the same translucent purple as the paint editor.
+                child: ColorFiltered(
+                  colorFilter: const ColorFilter.matrix([
+                    0,
+                    0,
+                    0,
+                    0,
+                    168,
+                    0,
+                    0,
+                    0,
+                    0,
+                    85,
+                    0,
+                    0,
+                    0,
+                    0,
+                    247,
+                    140 / 255,
+                    0,
+                    0,
+                    0,
+                    0,
+                  ]),
                   child: Image.memory(
                     widget.mask!,
                     fit: BoxFit.contain,

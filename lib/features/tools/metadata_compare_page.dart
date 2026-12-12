@@ -88,13 +88,8 @@ class _Comparison {
 }
 
 class MetadataCompareView extends ConsumerStatefulWidget {
-  const MetadataCompareView({
-    super.key,
-    this.desktopViewportHeight,
-    this.desktopTabs,
-  });
+  const MetadataCompareView({super.key, this.desktopTabs});
 
-  final double? desktopViewportHeight;
   final Widget? desktopTabs;
   @override
   ConsumerState<MetadataCompareView> createState() =>
@@ -226,7 +221,7 @@ class _MetadataCompareViewState extends ConsumerState<MetadataCompareView> {
       drop: (slot, files) => _fill(slot, () async => files),
     );
     final any = _sides.any((s) => s != null);
-    final desktop = widget.desktopViewportHeight != null;
+    final desktop = widget.desktopTabs != null;
     final actions = Wrap(
       alignment: desktop ? WrapAlignment.end : WrapAlignment.start,
       spacing: 6,
@@ -262,25 +257,39 @@ class _MetadataCompareViewState extends ConsumerState<MetadataCompareView> {
       child: LayoutBuilder(
         builder: (context, box) {
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          final height = widget.desktopViewportHeight ?? box.maxHeight;
+          final height = box.maxHeight;
           final wide = box.maxWidth >= 860 * scale && height >= 470 * scale;
           final body = _inspector(wide);
           final gap = SizedBox(height: desktop ? 16 : 8);
           if (!wide) {
             final children = [
-              toolbar,
-              gap,
               if (_loading) const LinearProgressIndicator(minHeight: 2),
               SizedBox(height: 450 * scale, child: preview),
               const SizedBox(height: 12),
               body,
             ];
-            return desktop
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children,
-                  )
-                : ListView(primary: false, children: children);
+            if (!desktop) {
+              return ListView(
+                primary: false,
+                children: [toolbar, gap, ...children],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                toolbar,
+                gap,
+                Expanded(
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                  ),
+                ),
+              ],
+            );
           }
           final width = box.maxWidth - 14;
           final previewWidth = (width * _fraction)

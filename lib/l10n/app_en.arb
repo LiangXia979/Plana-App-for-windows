@@ -72,8 +72,8 @@
   "vaultAmbiguous": "Several key files were found. Use the matching recovery file to select the vault.",
   "vaultWrong": "The recovery file or key does not match a vault in this account.",
   "vaultInvalid": "The encrypted file failed its format, integrity or version check. Verify the file and try again.",
-  "quickInspirationButton": "Quick inspiration picker buttons",
-  "quickInspirationButtonHint": "Show a library button beside the main and character prompts.",
+  "quickInspirationButton": "Quick inspiration import",
+  "quickInspirationButtonHint": "Allow batch selection from the prompt and character menus and character replacement from an avatar.",
   "removeCurrentImage": "Remove current image",
   "selectInspiration": "Choose inspiration",
   "selectCharacter": "Choose a character",
@@ -102,7 +102,7 @@
   "loadingImageUi": "Loading",
   "baseImageAction": "Use as base image",
   "canvasDirectorLabel": "Director",
-  "canvasBaseImageLabel": "Base image",
+  "canvasBaseImageLabel": "Set as base",
   "saveArtworkUi": "Save artwork",
   "allTimeUi": "All time",
   "noGroupUi": "Ungrouped",
@@ -681,7 +681,7 @@
   "externalOcLibraries": "External libraries",
   "externalOcImportHint": "Add a character library from a URL or a local JSON file",
   "externalOcUrl": "Library URL",
-  "externalOcFile": "Local JSON file",
+  "externalOcFile": "Local library (JSON / Aaalice)",
   "externalOcName": "Display name (optional)",
   "externalOcPassword": "Visitor password (if required)",
   "externalOcConnect": "Connect",
@@ -1289,6 +1289,7 @@
   "unitTimes": "times",
   "galleryDefaultSave": "Gallery Save Defaults",
   "createPageModules": "Create Page Modules",
+  "desktopJumpToModule": "Jump to a creation module",
   "modulesOn": "{on}/{total} on",
   "pngLossless": "PNG Lossless",
   "jpgLossy": "JPG Lossy",
@@ -2285,7 +2286,7 @@
   "desktopExportedFiles": "Exported files",
   "desktopAuthorized": "Authorized",
   "desktopImageSettingsReloaded": "Image settings reloaded",
-  "desktopNewImagesAreSavedToTheGalleryYou": "New images are saved to the gallery you are viewing.",
+  "desktopNewImagesAreSavedToTheGalleryYou": "New works join the selected gallery. Files are organized by creation date in the works folder.",
   "desktopOpenOutputFolder": "Open output folder",
   "desktopExtensions": "Extensions",
   "desktopBatchProcessing": "Batch processing",
@@ -2469,8 +2470,8 @@
   "desktopChooseAGalleryOrKeepUsingTheCurrent": "Choose a gallery or keep using the current one.",
   "desktopAlsoSaveNewImagesToThisGallery": "Also save new images to this gallery",
   "desktopBrowseGallery": "Browse gallery",
-  "desktopReadyToCreate": "Ready to create",
-  "desktopEnterAPromptToCreateYourFirstImage": "Enter a prompt to create your first image",
+  "desktopReadyToCreate": "Drop an image or paste with Ctrl+V",
+  "desktopEnterAPromptToCreateYourFirstImage": "Enter a prompt and press Ctrl+Enter",
   "desktopChooseOrCreateAGallery": "Choose or create a gallery",
   "desktopSaveNewImagesHere": "Save new images here",
   "desktopCouldNotPrepareTheImageForCopyingTry": "Could not prepare the image for copying. Try again.",
@@ -2595,6 +2596,8 @@
   "desktopExtendCanvas": "Extend canvas",
   "desktopThisImageIsTooSmallForAFocused": "This image is too small for a focused inpaint area",
   "desktopFullImageMask": "Full-image mask",
+  "focusAreaLimit": "Limit selection area",
+  "focusAreaLimitHelp": "Limit the outer frame to the area of 768 × 768 pixels. Turn off for larger selections.",
   "desktopContextMargin": "Context margin",
   "desktopExtendEdges": "Extend edges",
   "desktopLoadingPreview": "Loading preview…",
@@ -3010,11 +3013,29 @@
   "codexWideHistory": "View history",
   "codexWideHideHistory": "Close history",
   "rulesDropUnsupported": "Choose a YAML or JSON rule preset for import ({file}).",
-  "@rulesDropUnsupported": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnsupported": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "rulesDropUnreadable": "Could not read {file}.",
-  "@rulesDropUnreadable": {"placeholders": {"file": {"type": "String"}}},
+  "@rulesDropUnreadable": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "metadataRemoveBatchImage": "Remove {name} from this batch",
-  "@metadataRemoveBatchImage": {"placeholders": {"name": {"type": "String"}}},
+  "@metadataRemoveBatchImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "proxyExpandDetails": "Expand proxy details",
   "proxyCollapseDetails": "Collapse proxy details",
   "modelPresetMemory": "Selections are saved per model",
@@ -3046,12 +3067,30 @@
   "promptPresetSelectJson": "Choose a JSON preset file",
   "promptPresetFileTooLarge": "Each preset file must be 5 MB or smaller",
   "promptPresetsImported": "Imported {count, plural, =1{1 preset} other{{count} presets}}. Matching IDs were updated.",
-  "@promptPresetsImported": {"placeholders": {"count": {"type": "int"}}},
+  "@promptPresetsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "promptPresetSaveFailed": "Could not save the presets. Check available space and file permissions, then try again.",
   "emptyTemporaryPrompt": "{side} prompt is empty. Type here to add tags.",
-  "@emptyTemporaryPrompt": {"placeholders": {"side": {"type": "String"}}},
+  "@emptyTemporaryPrompt": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
   "releaseToAction": "Drop to {action}",
-  "@releaseToAction": {"placeholders": {"action": {"type": "String"}}},
+  "@releaseToAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "codexWideRelated": "{category} · {count} matching entries",
   "@codexWideRelated": {
     "placeholders": {
@@ -3571,6 +3610,7 @@
   "createTokensMedium": "Positive: {pos} · Medium uses a fixed negative prompt",
   "createTokens": "Positive: {pos} · Negative: {neg}",
   "createClickRename": "Click to rename",
+  "createRightClickSelect": "Right-click to multi-select",
   "createDragOrder": "Drag to reorder",
   "createReferencePreview": "Reference preview",
   "createWalletBalance": "Wallet balance",
@@ -3687,6 +3727,63 @@
   "galleryZipSelection": "Selected",
   "createPngConvertFailed": "The image could not be converted to PNG.",
   "createUpscaleMinimum": "Upscaling requires an image at least 16 × 16 pixels.",
+  "presetFurryFocus": "Furry focus",
+  "worksDirectory": "Works folder",
+  "customPresets": "Custom presets",
+  "officialMediumNegativePosition": "Medium uses Heavy and ignores your negative prompt",
+  "presetHumanFocus": "Human focus",
+  "myLegacyArtistStrings": "Legacy artist strings",
+  "officialPositivePreset": "Official positive preset",
+  "autoSaveToWorksFolderHint": "When on, new images are saved to the selected gallery and shown in the filmstrip. When off, the filmstrip shows history. Select Save to keep a work.",
+  "officialPositivePosition": "End of the base prompt, before Text: or a | separator",
+  "combinedPresetActive": "Combined preset active",
+  "recentStyles": "Recently used",
+  "localStyleSearch": "Search by name, number or artist",
+  "myArtistStrings": "Artist strings",
+  "officialNegativePreset": "Official negative preset",
+  "generationHistoryLimit": "Generation history limit",
+  "myMixedStyles": "Mixed styles",
+  "appDataAndCacheHint": "Includes Plana app data and cache.",
+  "fixedStyleSubjectHint": "Replace the style and its linked preset together. AI writes to the subject and character fields.",
+  "generationHistory": "History",
+  "officialNegativePosition": "Before your negative prompt",
+  "autoSaveToWorksFolder": "Auto-save to gallery",
+  "fixedStyleSubject": "Fixed style and subject",
+  "generationHistoryLimitHint": "The oldest history images are removed when this limit is exceeded. Saved gallery works are kept.",
+  "desktopCanvasFocus": "Focus canvas",
+  "desktopRestoreLayout": "Restore layout",
+  "desktopReuseImage": "Reuse settings",
+  "desktopRedrawLarger": "Enhance",
+  "desktopSuperResShort": "Upscale",
+  "desktopDirectorShort": "Director",
+  "desktopBaseShort": "Base",
+  "desktopWorkshop": "Idea Workshop",
+  "desktopStoreInGallery": "Save to gallery",
+  "desktopStoreInGalleryHint": "Save to the current standard gallery. Right-click or hold for save settings.",
+  "desktopSavedOriginalHint": "Click to see the original file path. Right-click or hold for save settings.",
+  "saveStyle": "Save style",
+  "styleVariant": "Variant",
+  "saveAsMixedStyle": "Combine into one mixed style",
+  "saveStylesSeparately": "Save separately",
+  "styleSaveRecipe": "Save generation settings",
+  "styleMoreSettings": "More settings",
+  "styleGroupLabel": "Category",
+  "styleFromCanvas": "Import style sections",
+  "styleImportParams": "Get canvas settings",
+  "styleChooseText": "Choose style prompts",
+  "styleManualHelp": "No separate style section. Select or paste the style prompt.",
+  "styleNoInput": "No prompt sections available for this image. Paste a style prompt.",
+  "styleSaveVariant": "Save as variant",
+  "styleUpdateOriginal": "Update original",
+  "styleUpdateDetails": "Update the prompts and settings of “{name}” and keep its name.",
+  "styleAddExample": "Add example",
+  "styleGenerateExamples": "Generate 4",
+  "stylePickReplacement": "Not enough free slots. Choose an example to replace.",
+  "styleFull": "All four slots are full. Choose an image to replace.",
+  "styleOtherExamples": "Examples",
+  "styleExisting": "Same style prompt as “{name}”",
+  "styleCoverAdded": "Added to “{name}”",
+  "styleCoverNote": "The first image is the cover. Save up to four examples.",
   "preferSameOutfit": "Prefer same outfit",
   "cantReachUpdateServer": "Can't reach the server; check your network and try again",
   "newAlbumGroup": "New group",
@@ -3720,5 +3817,7 @@
   "savePublicWithTag": "Save with tag",
   "showTagWiki": "Examples and Wiki",
   "randomWorkCharacter": "Random character",
-  "sortAlbumGroups": "Sort groups"
+  "sortAlbumGroups": "Sort groups",
+  "loopCancelNow": "Cancel this loop now",
+  "queueRetryWarning": "The last request may have been charged. Check your generation history before retrying to avoid another charge."
 }

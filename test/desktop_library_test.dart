@@ -7,6 +7,7 @@ import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/desktop_output_store.dart';
 import 'package:plana_app/features/desktop/desktop_library_state.dart';
+import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
@@ -14,42 +15,46 @@ import 'package:plana_app/features/gallery/models.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('跨日提交使用本地新日期，手动图库保持不变', () {
-    const auto = DesktopLibrarySelection(day: '2026-09-30');
-    const manual = DesktopLibrarySelection(
-      choice: 'my_album',
-      day: '2026-09-30',
-    );
-    expect(
-      auto.capture(DateTime(2026, 9, 30, 23, 59)).albumId,
-      'day_2026-09-30',
-    );
-    expect(auto.capture(DateTime(2026, 10, 1)).albumId, 'day_2026-10-01');
-    expect(manual.capture(DateTime(2026, 10, 1)).albumId, 'my_album');
+  test('升级清除自动日期分组，保留手建同名图库和用户改过名的图库', () {
+    final data = AlbumsData.fromJson({
+      'v': 1,
+      'albums': [
+        {'id': 'day_2026-11-27', 'name': '2026-11-27'},
+        {'id': 'day_2026-11-26', 'name': '留存'},
+        {'id': 'mine', 'name': '2026-11-27'},
+      ],
+      'memberships': {
+        'gen1': ['day_2026-11-27', 'mine'],
+        'gen2': ['day_2026-11-26'],
+      },
+    });
+    expect(data.albums.map((a) => a.name), ['留存', '2026-11-27']);
+    expect(data.ofImage('gen1'), {'mine'});
+    expect(data.ofImage('gen2'), {'day_2026-11-26'});
   });
 
   test('首次成功保存才建日期目录，同日复用，缺失目录重建', () async {
     final root = await Directory.systemTemp.createTemp('plana_desktop_output_');
     final output = DesktopOutputStore(Directory('${root.path}/作品'));
-    ResultImage result(String id) => ResultImage(
+    ResultImage result(String id, {int day = 30}) => ResultImage(
       id: id,
       width: 1,
       height: 1,
       seed: 1,
-      createdAt: DateTime(2026, 9, 30, 22).millisecondsSinceEpoch,
+      createdAt: DateTime(2026, 9, day, 22).millisecondsSinceEpoch,
       bytes: Uint8List.fromList([137, 80, 78, 71]),
     );
     expect(await output.root.exists(), isFalse);
-    final a = await output.save(result('gen0'), albumId: 'day_2026-09-30');
-    final b = await output.save(result('gen1'), albumId: 'day_2026-09-30');
+    final a = await output.save(result('gen0'));
+    final b = await output.save(result('gen1'));
     expect(a.parent.path, b.parent.path);
     expect(a.parent.path, endsWith('2026-09-30'));
     expect(await a.readAsBytes(), [137, 80, 78, 71]);
-    expect(await File(a.path.replaceAll('.png', '.json')).exists(), isTrue);
+    expect(await File(a.path.replaceAll('.png', '.json')).exists(), isFalse);
     await a.parent.delete(recursive: true);
-    final c = await output.save(result('gen2'), albumId: 'day_2026-09-30');
+    final c = await output.save(result('gen2'));
     expect(await c.exists(), isTrue);
-    final next = await output.save(result('gen3'), albumId: 'day_2026-10-01');
+    final next = await output.save(result('gen3', day: 31));
     expect(next.parent.path, endsWith('2026-10-01'));
     await root.delete(recursive: true);
   });
@@ -65,7 +70,7 @@ void main() {
       createdAt: DateTime(2026, 9, 30).millisecondsSinceEpoch,
       bytes: Uint8List.fromList([1, 2, 3]),
     );
-    await expectLater(a.save(image, albumId: '../escape'), throwsArgumentError);
+
     final files = await Future.wait([
       for (var i = 0; i < 8; i++) (i.isEven ? a : b).save(image),
     ]);
@@ -95,7 +100,7 @@ void main() {
       ],
     );
     final today = dailyAlbumId(DateTime.now());
-    expect(c.read(galleryBrowseAlbumProvider), today);
+    expect(c.read(galleryBrowseAlbumProvider), isNull);
     expect(c.read(albumsProvider).exists(today), isFalse);
     expect(await stores.desktopOutput.root.exists(), isFalse);
     final target = c.read(gallerySaveTargetProvider);
@@ -113,14 +118,14 @@ void main() {
           seed: 7,
           target: target,
         );
-    expect(c.read(albumsProvider).contains(today, image.id), isTrue);
+    expect(c.read(albumsProvider).exists(today), isFalse);
     expect(c.read(albumsProvider).contains(custom, image.id), isFalse);
     expect(c.read(galleryViewProvider).results, isEmpty);
     expect(
-      await stores.desktopOutput.folderFor(today, DateTime.now()).exists(),
+      await stores.desktopOutput.folderFor(DateTime.now()).exists(),
       isTrue,
     );
-    c.read(desktopLibraryProvider.notifier).choose(null, automatic: true);
+    c.read(desktopLibraryProvider.notifier).choose(null);
     expect(c.read(galleryViewProvider).results.single.id, image.id);
     await stores.prefs.write(key: 'desktop_gallery_choice', value: custom);
     stores.flushNow();
@@ -136,7 +141,7 @@ void main() {
     );
     expect(again.read(galleryBrowseAlbumProvider), custom);
     expect(again.read(gallerySaveTargetProvider).albumId, custom);
-    expect(again.read(albumsProvider).contains(today, image.id), isTrue);
+    expect(again.read(albumsProvider).exists(today), isFalse);
     expect(await reopened.gallery.readImage(image.id), bytes);
     again.dispose();
     await root.delete(recursive: true);

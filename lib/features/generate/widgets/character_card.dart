@@ -86,9 +86,25 @@ class CharacterCard extends ConsumerWidget {
     }
     final cap = maxCharactersOf(state.params.model);
     final canAdd = chars.length < cap;
-    final actionSize =
-        !ref.watch(desktopModeProvider) &&
-            MediaQuery.sizeOf(context).width < 350
+    final showPicker =
+        desktop &&
+        ref.watch(themeSettingsProvider.select((s) => s.showQuickInspiration));
+    Future<void> pickCharacters() async {
+      final picks = await showCharPickSheet(context, max: cap - chars.length);
+      if (picks == null ||
+          !context.mounted ||
+          ref.read(canvasWorkspaceProvider).activeId != canvasId) {
+        return;
+      }
+      ref.read(editorSessionsProvider).flushPending();
+      final covers = {for (final p in picks) p.entry.id: p.preview};
+      notifier.addEntryCharacters(
+        picks.map((p) => p.entry),
+        previewOf: (e) => covers[e.id],
+      );
+    }
+
+    final actionSize = !desktop && MediaQuery.sizeOf(context).width < 350
         ? 32.0
         : 36.0;
     // 读数按**启用**数算:上限管的是进载荷的那几个,停用的不占额度。切模型时
@@ -98,9 +114,7 @@ class CharacterCard extends ConsumerWidget {
 
     final card = SectionCard(
       icon: Icons.group_outlined,
-      title: ref.watch(desktopModeProvider)
-          ? context.l10n.characterPrompts
-          : context.l10n.characters,
+      title: desktop ? context.l10n.characterPrompts : context.l10n.characters,
       reorderIndex: reorderIndex,
       badge: CountBadge('$active / $cap', error: active > cap),
       actions: [
@@ -139,7 +153,7 @@ class CharacterCard extends ConsumerWidget {
               }
             },
           ),
-        if (chars.isNotEmpty)
+        if (!desktop && chars.isNotEmpty)
           RoundIconBtn(
             Icons.delete_sweep_outlined,
             size: actionSize,
@@ -147,54 +161,39 @@ class CharacterCard extends ConsumerWidget {
             color: scheme.onSurfaceVariant,
             onTap: () => _confirmClear(context, notifier),
           ),
-        if (desktop &&
-            ref.watch(
-              themeSettingsProvider.select((s) => s.showQuickInspiration),
-            ))
-          RoundIconBtn(
-            Icons.grid_view,
-            key: const ValueKey('character-quick-inspiration'),
-            size: actionSize,
-            tooltip: context.l10n.selectCharacter,
-            color: scheme.onSurfaceVariant,
-            onTap: canAdd
-                ? () async {
-                    final picks = await showCharPickSheet(
-                      context,
-                      max: cap - chars.length,
-                    );
-                    if (picks == null ||
-                        !context.mounted ||
-                        ref.read(canvasWorkspaceProvider).activeId !=
-                            canvasId) {
-                      return;
-                    }
-                    ref.read(editorSessionsProvider).flushPending();
-                    final covers = {
-                      for (final p in picks) p.entry.id: p.preview,
-                    };
-                    notifier.addEntryCharacters(
-                      picks.map((p) => p.entry),
-                      previewOf: (e) => covers[e.id],
-                    );
-                  }
-                : null,
-          ),
         RoundIconBtn(
           Icons.add,
           size: actionSize,
           tooltip: context.l10n.addCharacter,
+          background: desktop && canAdd ? scheme.primaryContainer : null,
           color: canAdd ? null : scheme.outline,
           onTap: canAdd ? notifier.addCharacter : null,
         ),
+        if (desktop && (showPicker || chars.isNotEmpty))
+          PromptMoreButton(
+            key: const ValueKey('character-more'),
+            items: [
+              if (showPicker)
+                MenuItemButton(
+                  key: const ValueKey('character-quick-inspiration'),
+                  autofocus: true,
+                  leadingIcon: const Icon(Icons.group_add_outlined, size: 18),
+                  onPressed: canAdd ? pickCharacters : null,
+                  child: Text(context.l10n.selectCharacter),
+                ),
+            ],
+            clearLabel: context.l10n.clearAllCharacters,
+            focusClear: !showPicker || !canAdd,
+            onClear: chars.isNotEmpty
+                ? () => _confirmClear(context, notifier)
+                : null,
+          ),
       ],
-      // 没有角色时整卡不可展开(展开体本就是空的),但保留一个静态 chevron 占位,
-      // 让空卡卡头与下方各功能卡视觉对齐;箭头不接手势、不旋转、不点开空白。
+      empty: chars.isEmpty,
       expanded: chars.isNotEmpty && state.openPanels.contains(Panel.characters),
       onHeaderTap: chars.isEmpty
-          ? null
+          ? (desktop && canAdd ? notifier.addCharacter : null)
           : () => notifier.togglePanel(Panel.characters),
-      chevronPlaceholder: chars.isEmpty,
       body: chars.isEmpty
           ? null
           // Desktop headers sort immediately; mobile retains long-press drag.
@@ -202,7 +201,7 @@ class CharacterCard extends ConsumerWidget {
               // Duplicated canvases share character IDs. Cancel an old drag
               // when changing canvases instead of reusing it on the new list.
               key: desktop ? ValueKey(('characters', canvasId)) : null,
-              buildDefaultDragHandles: !ref.watch(desktopModeProvider),
+              buildDefaultDragHandles: !desktop,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               proxyDecorator: desktop ? desktopPromptDragProxy : dragProxy,
@@ -427,137 +426,123 @@ class _CharacterTileState extends ConsumerState<_CharacterTile> {
     return Opacity(
       opacity: promptCardOpacity(enabled),
       child: Material(
-        color: desktop ? scheme.surface : scheme.surfaceContainerHigh,
+        color: scheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: desktop
-              ? BorderSide(color: scheme.outlineVariant)
-              : BorderSide.none,
+          side: BorderSide(color: scheme.outlineVariant),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: desktop
-              ? null
-              : () => Navigator.of(context).push(
-                  sharedAxisRoute(EditorPage(positive: true, charId: char.id)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KeyedSubtree(
+                key: _editorHeaderKey,
+                child: _header(
+                  context,
+                  ref,
+                  notifier,
+                  autoPos: autoPos,
+                  isV5: isV5,
+                  compact: compact,
+                  collapsible: collapsible,
                 ),
-          child: Padding(
-            // 上边距保持 10:行 1 高度由那枚删除按钮(40)定死,加了也只是把
-            // 开关和名字整体往下推。加高的是下边距,见行 2 那里。
-            padding: desktop
-                ? const EdgeInsets.all(12)
-                : const EdgeInsets.fromLTRB(12, 10, 8, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                KeyedSubtree(
-                  key: _editorHeaderKey,
-                  child: _header(
-                    context,
-                    ref,
-                    notifier,
-                    autoPos: autoPos,
-                    isV5: isV5,
-                    compact: compact,
-                    collapsible: collapsible,
-                  ),
-                ),
-                if (compact)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: InkWell(
-                      onTap: _toggleCard,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
+              ),
+              if (compact)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: InkWell(
+                    onTap: _toggleCard,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              CollapsedPromptPreview(
+                                links: char.foldLinks,
+                                key: ValueKey(
+                                  'collapsed-character-${char.id}-positive',
+                                ),
+                                draft: pickEditorText(
+                                  char.positiveRaw,
+                                  char.positive,
+                                ),
+                                emptyText: context.l10n.tapExpandPrompt,
+                                enabled: enabled,
+                                maxLines: 2,
+                                style: context.texts.bodyMedium,
+                              ),
+                              if (!ref.watch(
+                                    generateProvider.select(
+                                      (s) => s.params.isNaiMedium,
+                                    ),
+                                  ) &&
+                                  char.negative.isNotEmpty)
                                 CollapsedPromptPreview(
                                   links: char.foldLinks,
                                   key: ValueKey(
-                                    'collapsed-character-${char.id}-positive',
+                                    'collapsed-character-${char.id}-negative',
                                   ),
                                   draft: pickEditorText(
-                                    char.positiveRaw,
-                                    char.positive,
+                                    char.negativeRaw,
+                                    char.negative,
                                   ),
-                                  emptyText: context.l10n.tapExpandPrompt,
                                   enabled: enabled,
-                                  maxLines: 2,
-                                  style: context.texts.bodyMedium,
+                                  maxLines: 1,
+                                  style: context.texts.bodySmall!.copyWith(
+                                    color: scheme.error,
+                                  ),
                                 ),
-                                if (!ref.watch(
-                                      generateProvider.select(
-                                        (s) => s.params.isNaiMedium,
-                                      ),
-                                    ) &&
-                                    char.negative.isNotEmpty)
-                                  CollapsedPromptPreview(
-                                    links: char.foldLinks,
-                                    key: ValueKey(
-                                      'collapsed-character-${char.id}-negative',
-                                    ),
-                                    draft: pickEditorText(
-                                      char.negativeRaw,
-                                      char.negative,
-                                    ),
-                                    enabled: enabled,
-                                    maxLines: 1,
-                                    style: context.texts.bodySmall!.copyWith(
-                                      color: scheme.error,
-                                    ),
-                                  ),
-                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        PromptTokenCounts(
+                          limit: ref.watch(
+                            generateProvider.select(
+                              (s) => tokenLimitOf(s.params.model),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          PromptTokenCounts(
-                            limit: ref.watch(
-                              generateProvider.select(
-                                (s) => tokenLimitOf(s.params.model),
-                              ),
-                            ),
-                            positive: totalPromptTokens(
-                              ref.watch(naiTokenizerProvider).value,
-                              main: char.positive,
-                            ),
-                            negative:
-                                ref.watch(
-                                  generateProvider.select(
-                                    (s) => s.params.isNaiMedium,
-                                  ),
-                                )
-                                ? null
-                                : totalPromptTokens(
-                                    ref.watch(naiTokenizerProvider).value,
-                                    main: char.negative,
-                                  ),
+                          positive: totalPromptTokens(
+                            ref.watch(naiTokenizerProvider).value,
+                            main: char.positive,
                           ),
-                        ],
-                      ),
+                          negative:
+                              ref.watch(
+                                generateProvider.select(
+                                  (s) => s.params.isNaiMedium,
+                                ),
+                              )
+                              ? null
+                              : totalPromptTokens(
+                                  ref.watch(naiTokenizerProvider).value,
+                                  main: char.negative,
+                                ),
+                        ),
+                      ],
                     ),
                   ),
-                Visibility(
-                  visible: !compact,
-                  maintainState: true,
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 8),
-                      Divider(
-                        height: 16,
-                        color: scheme.outlineVariant.withValues(alpha: .6),
-                      ),
-                      DesktopPromptCard(
-                        key: ValueKey(char.id),
-                        scrollAnchor: _editorHeaderKey,
-                        charId: char.id,
-                      ),
-                    ],
-                  ),
                 ),
-              ],
-            ),
+              Visibility(
+                visible: !compact,
+                maintainState: true,
+                child: Column(
+                  children: [
+                    Divider(
+                      height: 16,
+                      color: scheme.outlineVariant.withValues(alpha: .6),
+                    ),
+                    DesktopPromptCard(
+                      key: ValueKey(char.id),
+                      scrollAnchor: _editorHeaderKey,
+                      charId: char.id,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -707,7 +692,16 @@ class _CharacterTileState extends ConsumerState<_CharacterTile> {
             ],
           ),
         ),
-        const SizedBox(width: emptyWidth),
+        if (collapsible)
+          IgnorePointer(
+            child: Icon(
+              compact ? Icons.chevron_right : Icons.expand_more,
+              size: emptyWidth,
+              color: scheme.onSurfaceVariant,
+            ),
+          )
+        else
+          const SizedBox(width: emptyWidth),
       ],
     );
     final actions = Wrap(

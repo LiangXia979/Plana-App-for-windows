@@ -1,3 +1,4 @@
+import '../inspiration/external/oc_manager.dart';
 import '../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,34 +20,35 @@ import 'desktop_tools_page.dart';
 enum _Section {
   account(Icons.manage_accounts_outlined, AccountPage()),
   network(Icons.settings_ethernet, NetworkSettingsPage()),
-  dataImport(Icons.import_export, BackupPage()),
+  stats(Icons.query_stats, StatsPage()),
   generation(Icons.tune, GenSettingsPage()),
   presets(Icons.bookmark_outline, PromptPresetManagePage()),
+  ocManagement(Icons.badge_outlined, OcManagerPage()),
+  tools(Icons.handyman_outlined, null),
   appearance(Icons.color_lens_outlined, AppearancePage()),
   storage(Icons.storage_outlined, StoragePage()),
-  tools(Icons.handyman_outlined, null),
-  stats(Icons.query_stats, StatsPage()),
+  dataImport(Icons.import_export, BackupPage()),
   about(Icons.info_outline, AboutPage());
 
   const _Section(this.icon, this.page);
   String label(AppLocalizations l) => switch (this) {
     _Section.account => l.accountAccess,
     _Section.network => l.desktopNetworkAndProxy,
-    _Section.dataImport => l.desktopBackupAndImport,
+    _Section.stats => l.stats,
     _Section.generation => l.generationSettings,
     _Section.presets => l.promptPresets,
+    _Section.ocManagement => 'OC 管理',
+    _Section.tools => l.toolbox,
     _Section.appearance => l.desktopAppearanceAndExperience,
     _Section.storage => l.storage,
-    _Section.tools => l.toolbox,
-    _Section.stats => l.stats,
+    _Section.dataImport => l.desktopBackupAndImport,
     _Section.about => l.desktopAboutPlana,
   };
-  String group(AppLocalizations l) => switch (this) {
-    _Section.account ||
-    _Section.network ||
-    _Section.dataImport => l.desktopAccountsAndServices,
-    _Section.generation || _Section.presets => l.desktopCreationPreferences,
-    _ => l.desktopApplication,
+  String? heading(AppLocalizations l) => switch (this) {
+    _Section.account => l.desktopAccountsAndServices,
+    _Section.generation => l.desktopCreationPreferences,
+    _Section.appearance => l.desktopApplication,
+    _ => null,
   };
   final IconData icon;
 
@@ -137,48 +139,37 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.only(left: sidebar ? 22 : 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l.desktopAccountsCreationPreferencesAndAppSettings,
-                        style: context.texts.bodySmall!.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+              if (!sidebar) ...[
+                PopupMenuButton<_Section>(
+                  key: const ValueKey('profile-section-menu'),
+                  tooltip: l.desktopSettingsCategories,
+                  initialValue: _selected,
+                  onSelected: _select,
+                  itemBuilder: (context) => [
+                    for (final section in sections) ...[
+                      if (section != _Section.account &&
+                          section.heading(l) != null)
+                        const PopupMenuDivider(),
+                      CheckedPopupMenuItem(
+                        value: section,
+                        checked: section == _selected,
+                        child: Text(section.label(l)),
                       ),
-                    ),
-                    if (!sidebar)
-                      PopupMenuButton<_Section>(
-                        key: const ValueKey('profile-section-menu'),
-                        tooltip: l.desktopSettingsCategories,
-                        initialValue: _selected,
-                        onSelected: _select,
-                        itemBuilder: (context) => [
-                          for (final section in sections)
-                            CheckedPopupMenuItem(
-                              value: section,
-                              checked: section == _selected,
-                              child: Text(section.label(l)),
-                            ),
-                        ],
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_selected.label(l)),
-                              const SizedBox(width: 8),
-                              const Icon(Icons.expand_more, size: 18),
-                            ],
-                          ),
-                        ),
-                      ),
+                    ],
                   ],
+                  child: ListTile(
+                    dense: true,
+                    tileColor: scheme.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    leading: Icon(_selected.icon, size: 20),
+                    title: Text(_selected.label(l)),
+                    trailing: const Icon(Icons.expand_more, size: 20),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 18),
+                const SizedBox(height: 8),
+              ],
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -198,66 +189,64 @@ class _DesktopProfilePageState extends ConsumerState<DesktopProfilePage>
                             ),
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
-                            children: [
-                              for (final group in [
-                                l.desktopAccountsAndServices,
-                                l.desktopCreationPreferences,
-                                l.desktopApplication,
-                              ]) ...[
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    18,
-                                    12,
-                                    8,
-                                  ),
-                                  child: Text(
-                                    group,
-                                    style: context.texts.labelSmall!.copyWith(
-                                      color: scheme.outline,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final section in sections) ...[
+                                  if (section.heading(l) case final group?)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        10,
+                                        12,
+                                        4,
+                                      ),
+                                      child: Text(
+                                        group,
+                                        style: context.texts.labelSmall!
+                                            .copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                                for (final section in sections.where(
-                                  (s) => s.group(l) == group,
-                                ))
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: ListTile(
-                                      key: ValueKey(
-                                        'profile-section-${section.name}',
-                                      ),
-                                      dense: true,
-                                      minTileHeight: 48,
-                                      visualDensity: VisualDensity.standard,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                          ),
-                                      minLeadingWidth: 20,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      selected: _selected == section,
-                                      selectedTileColor: scheme.primaryContainer
-                                          .withValues(alpha: .65),
-                                      selectedColor: scheme.primary,
-                                      leading: Icon(section.icon, size: 22),
-                                      title: Text(
-                                        section.label(l),
-                                        style: TextStyle(
-                                          fontWeight: _selected == section
-                                              ? FontWeight.w700
-                                              : FontWeight.w400,
-                                        ),
-                                      ),
-                                      onTap: () => _select(section),
+                                  ListTile(
+                                    key: ValueKey(
+                                      'profile-section-${section.name}',
                                     ),
+                                    dense: true,
+                                    minTileHeight: constraints.maxHeight < 630
+                                        ? 38
+                                        : 44,
+                                    visualDensity: VisualDensity.standard,
+                                    horizontalTitleGap: 12,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    minLeadingWidth: 20,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    selected: _selected == section,
+                                    selectedTileColor: scheme.primaryContainer
+                                        .withValues(alpha: .65),
+                                    selectedColor: scheme.primary,
+                                    leading: Icon(section.icon, size: 20),
+                                    title: Text(
+                                      section.label(l),
+                                      style: TextStyle(
+                                        fontWeight: _selected == section
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                    onTap: () => _select(section),
                                   ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),

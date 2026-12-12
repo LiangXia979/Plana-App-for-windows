@@ -10,6 +10,8 @@ import '../gallery/gallery_state.dart';
 import '../gallery/albums/gallery_transfer_dialog.dart';
 import '../gallery/models.dart';
 import '../gallery/result_clipboard.dart';
+import '../gallery/result_style.dart';
+import '../gallery/widgets/gallery_toolbar_button.dart';
 import '../gallery/widgets/result_canvas.dart';
 import '../generate/models.dart';
 import '../shell/shell_state.dart';
@@ -59,6 +61,7 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
   bool _hasFrame = false;
   bool _loading = true;
   bool _transferring = false;
+  bool _detailsVisible = true;
   int _loadSequence = 0;
   final _transform = TransformationController();
   final _infoScroll = ScrollController(keepScrollOffset: false);
@@ -258,11 +261,6 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
       key: const ValueKey('desktop-image-info'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10nNow.desktopImageDetails,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 20),
         Expanded(
           child: Scrollbar(
             controller: _infoScroll,
@@ -278,20 +276,16 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                     '${result.width} × ${result.height} px',
                     style: TextStyle(color: context.scheme.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    input == null
-                        ? (_hasFrame
-                              ? context.l10n.galleryNoSettings
-                              : context.l10n.galleryReadingParams)
-                        : context.l10n.galleryModelSteps(
-                            input.params.activeSteps,
-                            input.params.model,
-                          ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: context.scheme.onSurfaceVariant),
-                  ),
+                  if (input != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      context.l10n.galleryModelSteps(
+                        input.params.activeSteps,
+                        input.params.model,
+                      ),
+                      style: TextStyle(color: context.scheme.onSurfaceVariant),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -308,17 +302,6 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                           ClipboardData(text: '${result.seed}'),
                         ),
                       ),
-                      // 图片复制与种子复制放在同一行，底部保留作品操作。
-                      GalleryImageDrag(
-                        result: result,
-                        child: IconButton(
-                          key: const ValueKey('desktop-image-copy-image'),
-                          tooltip: l10nNow.desktopClickToCopyOrDragToAnotherApp,
-                          icon: const Icon(Icons.content_copy, size: 16),
-                          onPressed: () =>
-                              copyResultToClipboard(context, ref, result),
-                        ),
-                      ),
                     ],
                   ),
                   Text(
@@ -332,11 +315,16 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text(
-                    l10nNow.desktopPositivePrompt,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
+                  if (input != null) ...[
+                    Text(
+                      context.l10n.desktopPositivePrompt,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   prompts,
                 ],
               ),
@@ -386,202 +374,195 @@ class _DesktopImageViewerState extends ConsumerState<_DesktopImageViewer> {
         ),
       ],
     );
-    return Dialog(
-      key: const ValueKey('desktop-image-viewer'),
-      insetPadding: const EdgeInsets.all(20),
-      constraints: const BoxConstraints(maxWidth: 1500),
-      child: PopScope(
-        canPop: true,
-        child: SizedBox(
-          width: size.width - 40,
-          height: size.height - 40,
-          child: Stack(
-            children: [
-              CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(LogicalKeyboardKey.escape): _close,
-                  const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-                      _step(-1),
-                  const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-                      _step(1),
-                },
-                child: Focus(
-                  autofocus: true,
-                  onKeyEvent: (_, event) {
-                    if (event is! KeyDownEvent ||
-                        event.logicalKey != LogicalKeyboardKey.keyC ||
-                        !HardwareKeyboard.instance.isControlPressed ||
-                        HardwareKeyboard.instance.isAltPressed ||
-                        HardwareKeyboard.instance.isShiftPressed ||
-                        HardwareKeyboard.instance.isMetaPressed) {
-                      return KeyEventResult.ignored;
-                    }
-                    final focused = FocusManager.instance.primaryFocus?.context;
-                    if (focused?.widget is EditableText ||
-                        focused?.findAncestorStateOfType<EditableTextState>() !=
-                            null) {
-                      return KeyEventResult.ignored;
-                    }
-                    unawaited(copyResultToClipboard(context, ref, result));
-                    return KeyEventResult.handled;
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                context.l10n.galleryImageInLibrary(
-                                  widget.libraryName,
-                                  result.id.replaceFirst('gen', ''),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${_index + 1} / ${widget.images.length}',
-                              style: TextStyle(color: context.scheme.outline),
-                            ),
-                            const SizedBox(width: 14),
-                            IconButton(
-                              key: const ValueKey('desktop-image-close'),
-                              tooltip: l10nNow.desktopCloseEsc,
-                              onPressed: _close,
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: ColoredBox(
-                                    color: context.scheme.surface,
-                                    child: Column(
-                                      children: [
-                                        Expanded(
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              _image == null
-                                                  ? Center(
-                                                      child: _loading
-                                                          ? const CircularProgressIndicator()
-                                                          : Text(
-                                                              l10nNow.cantReadImage,
-                                                            ),
-                                                    )
-                                                  : InteractiveViewer(
-                                                      transformationController:
-                                                          _transform,
-                                                      minScale: .5,
-                                                      maxScale: 8,
-                                                      child: SizedBox.expand(
-                                                        child: Image(
-                                                          key: const ValueKey(
-                                                            'desktop-viewer-image',
-                                                          ),
-                                                          image:
-                                                              displayedImage!,
-                                                          fit: BoxFit.contain,
-                                                          gaplessPlayback: true,
-                                                        ),
-                                                      ),
-                                                    ),
-                                              if (result.hasInpaintComparison)
-                                                Positioned(
-                                                  right: 12,
-                                                  bottom: 12,
-                                                  child: ResultActions(
-                                                    key: ValueKey(
-                                                      'desktop-image-comparison-${result.id}',
-                                                    ),
-                                                    result: result,
-                                                    canvasBar: CanvasActionBar
-                                                        .comparison,
-                                                    enabled: _image != null,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.all(8),
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              IconButton(
-                                                key: const ValueKey(
-                                                  'desktop-image-previous',
-                                                ),
-                                                tooltip: l10nNow.desktopPreviousImageLabel,
-                                                onPressed: _targetIndex > 0
-                                                    ? () => _step(-1)
-                                                    : null,
-                                                icon: const Icon(
-                                                  Icons.chevron_left,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              TextButton.icon(
-                                                onPressed: () =>
-                                                    _transform.value =
-                                                        Matrix4.identity(),
-                                                icon: const Icon(
-                                                  Icons.fit_screen,
-                                                  size: 18,
-                                                ),
-                                                label: Text(l10nNow.desktopFitToWindow),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              IconButton(
-                                                key: const ValueKey(
-                                                  'desktop-image-next',
-                                                ),
-                                                tooltip: l10nNow.desktopNextImageLabel,
-                                                onPressed:
-                                                    _targetIndex <
-                                                        widget.images.length - 1
-                                                    ? () => _step(1)
-                                                    : null,
-                                                icon: const Icon(
-                                                  Icons.chevron_right,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 24),
-                              SizedBox(
-                                width: (size.width * .26).clamp(260, 340),
-                                child: info,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+    final title = context.l10n.galleryImageInLibrary(
+      widget.libraryName,
+      result.id.replaceFirst('gen', ''),
+    );
+    final compact =
+        size.width < 600 * MediaQuery.textScalerOf(context).scale(1);
+    void copyImage() => copyResultToClipboard(context, ref, result);
+
+    final toolbar = Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: title,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        if (widget.images.length > 1) ...[
+          IconButton(
+            key: const ValueKey('desktop-image-previous'),
+            tooltip: context.l10n.desktopPreviousImageLabel,
+            onPressed: _targetIndex > 0 ? () => _step(-1) : null,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Text(
+            '${_index + 1} / ${widget.images.length}',
+            style: TextStyle(color: context.scheme.onSurfaceVariant),
+          ),
+          IconButton(
+            key: const ValueKey('desktop-image-next'),
+            tooltip: context.l10n.desktopNextImageLabel,
+            onPressed: _targetIndex < widget.images.length - 1
+                ? () => _step(1)
+                : null,
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+        IconButton(
+          key: const ValueKey('desktop-image-fit'),
+          tooltip: context.l10n.desktopFitToWindow,
+          onPressed: () => _transform.value = Matrix4.identity(),
+          icon: const Icon(Icons.fit_screen),
+        ),
+        const SizedBox(width: 6),
+        GalleryImageDrag(
+          key: const ValueKey('desktop-image-copy-image'),
+          result: result,
+          child: Tooltip(
+            message: context.l10n.desktopClickToCopyOrDragToAnotherApp,
+            child: compact
+                ? IconButton(
+                    onPressed: copyImage,
+                    icon: const Icon(Icons.copy_outlined),
+                  )
+                : GalleryToolbarButton(
+                    onPressed: copyImage,
+                    icon: Icons.copy_outlined,
+                    label: context.l10n.desktopCopyImage,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Tooltip(
+          message: _detailsVisible
+              ? context.l10n.desktopCollapseRight
+              : context.l10n.desktopExpandRight,
+          child: GalleryToolbarButton(
+            key: const ValueKey('desktop-image-toggle-details'),
+            onPressed: () => setState(() => _detailsVisible = !_detailsVisible),
+            active: _detailsVisible,
+            icon: Icons.view_sidebar_outlined,
+            label: context.l10n.desktopImageDetails,
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          key: const ValueKey('desktop-image-close'),
+          tooltip: context.l10n.desktopCloseEsc,
+          onPressed: _close,
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    );
+    final preview = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: ColoredBox(
+        color: context.scheme.surface,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (displayedImage == null)
+              Center(
+                child: _loading
+                    ? const CircularProgressIndicator()
+                    : Text(context.l10n.cantReadImage),
+              )
+            else
+              ResultImageMenu(
+                result: _image == null
+                    ? result
+                    : result.withContent(_image!.bytes, input),
+                child: InteractiveViewer(
+                  transformationController: _transform,
+                  minScale: .5,
+                  maxScale: 8,
+                  child: SizedBox.expand(
+                    child: Image(
+                      key: const ValueKey('desktop-viewer-image'),
+                      image: displayedImage,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
                     ),
                   ),
                 ),
               ),
-            ],
+            if (result.hasInpaintComparison)
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: ResultActions(
+                  key: ValueKey('desktop-image-comparison-${result.id}'),
+                  result: result,
+                  canvasBar: CanvasActionBar.comparison,
+                  enabled: _image != null,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    return Dialog(
+      key: const ValueKey('desktop-image-viewer'),
+      insetPadding: const EdgeInsets.all(20),
+      constraints: const BoxConstraints(maxWidth: 1500),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _close,
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _step(-1),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => _step(1),
+        },
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: (_, event) {
+            if (!const SingleActivator(
+              LogicalKeyboardKey.keyC,
+              control: true,
+              includeRepeats: false,
+            ).accepts(event, HardwareKeyboard.instance)) {
+              return KeyEventResult.ignored;
+            }
+            final focused = FocusManager.instance.primaryFocus?.context;
+            if (focused?.widget is EditableText ||
+                focused?.findAncestorStateOfType<EditableTextState>() != null) {
+              return KeyEventResult.ignored;
+            }
+            copyImage();
+            return KeyEventResult.handled;
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                toolbar,
+                const SizedBox(height: 14),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: preview),
+                      Visibility(
+                        visible: _detailsVisible,
+                        maintainState: true,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 20),
+                          child: SizedBox(
+                            width: (size.width * .26).clamp(260, 340),
+                            child: info,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

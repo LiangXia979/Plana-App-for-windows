@@ -24,12 +24,12 @@ void main() {
       );
       final file = await DesktopOutputStore(old).save(result);
       expect(p.extension(file.path), '.webp');
-      expect(
-        jsonDecode(
-          await File(p.setExtension(file.path, '.json')).readAsString(),
-        )['format'],
-        'webp',
-      );
+      final legacyMetadata = File(p.setExtension(file.path, '.json'));
+      expect(legacyMetadata.existsSync(), isFalse);
+      await legacyMetadata.writeAsString(jsonEncode({
+        'managedBy': 'plana-gallery', 'id': result.id,
+        'createdAt': result.createdAt, 'format': 'webp',
+      }));
       final other = File(p.setExtension(file.path, '.png'));
       await other.writeAsString('private');
       final store = DesktopOutputStore(next, legacyRoots: [old]);

@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -24,7 +24,6 @@ import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/loop_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
-import 'package:plana_app/features/generate/prompt_presets.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
 
 class _Auth extends AuthModeNotifier {
@@ -170,7 +169,12 @@ void main() {
             hasLength(1),
           );
         }
-        expect(c.read(galleryProvider).results, hasLength(1));
+        final results = c.read(galleryProvider).results;
+        expect(results.where((r) => r.isHistoryEntry), hasLength(1));
+        expect(
+          results.where((r) => !r.isHistoryEntry).single.savedFromHistory,
+          results.firstWhere((r) => r.isHistoryEntry).id,
+        );
         final target = File('${root.path}/report.zip');
         await WindowsIncidentReport(
           Directory('${root.path}/logs'),
@@ -278,7 +282,7 @@ void main() {
         await work.timeout(const Duration(seconds: 10));
         expect(client.count, 7);
         expect(client.requests[7].isCompleted, isFalse);
-        expect(c.read(galleryProvider).results, hasLength(7));
+        expect(c.read(libraryImagesProvider), hasLength(7));
         expect(c.read(loopStatusProvider).active, isFalse);
         expect(gen.state.params.loopCount, 2);
       } finally {
@@ -320,7 +324,7 @@ void main() {
         client.finish[0].complete();
         expect(await work, GenOutcome.ok);
         await stores.gallery.idle;
-        final result = c.read(galleryProvider).results.single;
+        final result = c.read(libraryImagesProvider).single;
         expect((result.width, result.height), (128, 96));
         final saved = (await stores.gallery.readInput(result.id))!;
         expect((saved.params.width, saved.params.height), (1024, 1024));
@@ -328,9 +332,7 @@ void main() {
             .list(recursive: true)
             .where((f) => f.path.endsWith('.json'))
             .toList();
-        final meta =
-            jsonDecode(await File(sidecars.single.path).readAsString()) as Map;
-        expect((meta['width'], meta['height']), (128, 96));
+        expect(sidecars, isEmpty);
       } finally {
         c.dispose();
         stores.flushNow();
@@ -393,20 +395,7 @@ void main() {
           .list(recursive: true)
           .where((f) => f.path.endsWith('.json'))
           .toList();
-      expect(sidecars, hasLength(2));
-      for (final f in sidecars) {
-        final m = jsonDecode(await File(f.path).readAsString()) as Map;
-        expect(m['naiEffort'], 'medium');
-        expect(m['steps'], 14);
-        expect(m['sampler'], 'Euler Ancestral');
-        expect(m['cfgRescale'], 0);
-        expect(
-          m['negativePrompt'],
-          kDefaultPromptPresets
-              .firstWhere((p) => p.id == 'v5-standard')
-              .negative,
-        );
-      }
+      expect(sidecars, isEmpty);
     } finally {
       c.dispose();
       stores.flushNow();
@@ -463,7 +452,7 @@ void main() {
           scenario.stop ? kTabCreate : kTabAssistant,
         );
         expect(client.count, count);
-        expect(c.read(galleryProvider).results, hasLength(count));
+        expect(c.read(libraryImagesProvider), hasLength(count));
         expect(c.read(generationProvider).jobs, isEmpty);
         expect(c.read(loopStatusProvider).active, isFalse);
       } finally {
@@ -490,9 +479,7 @@ void main() {
       await c.read(authModeProvider.future);
       await c.read(naiKeysStoreProvider.future);
       final albums = c.read(albumsProvider.notifier);
-      final a = automatic
-          ? dailyAlbumId(DateTime.now())
-          : await albums.create('提交时图库');
+      final a = automatic ? null : await albums.create('提交时图库');
       final b = await albums.create('后来查看的图库');
       if (!automatic) c.read(desktopLibraryProvider.notifier).choose(a);
       final work = c
@@ -507,9 +494,9 @@ void main() {
       expect(await work, GenOutcome.ok);
       expect(c.read(shellIndexProvider), kTabGallery);
       expect(c.read(galleryBrowseAlbumProvider), b);
-      final image = c.read(galleryProvider).results.single;
-      expect(c.read(albumsProvider).ofImage(image.id), {a});
-      final directory = stores.desktopOutput.folderFor(a, DateTime.now());
+      final image = c.read(libraryImagesProvider).single;
+      expect(c.read(albumsProvider).ofImage(image.id), {?a});
+      final directory = stores.desktopOutput.folderFor(DateTime.now());
       final output = await directory
           .list()
           .where((f) => f.path.endsWith('.png'))

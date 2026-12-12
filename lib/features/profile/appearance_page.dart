@@ -4,6 +4,8 @@ import '../../l10n/l10n.dart';
 import '../../core/auth/extended_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/store/storage_settings.dart';
+import '../gallery/desktop_image_save.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -355,6 +357,17 @@ class AppearancePage extends ConsumerWidget {
             SettingsCard(
               children: [
                 _SwitchRow(
+                  key: const ValueKey('gallery-auto-save'),
+                  icon: Icons.add_photo_alternate_outlined,
+                  title: context.l10n.autoSaveToWorksFolder,
+                  subtitle: context.l10n.autoSaveToWorksFolderHint,
+                  value: ref.watch(desktopAutoSaveProvider),
+                  onChanged: ref
+                      .read(desktopAutoSaveProvider.notifier)
+                      .setEnabled,
+                ),
+                const _HistoryLimitRow(),
+                _SwitchRow(
                   key: const ValueKey('appearance-saved-gallery'),
                   icon: Icons.collections_bookmark_outlined,
                   title: context.l10n.temporaryCollectSaved,
@@ -651,6 +664,74 @@ class _LanguageRow extends StatelessWidget {
           ],
         );
         if (context.mounted && picked != null) onChanged(picked);
+      },
+    );
+  }
+}
+
+class _HistoryLimitRow extends ConsumerWidget {
+  const _HistoryLimitRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final limit =
+        ref.watch(storageSettingsProvider).value?.historyCap ??
+        StorageSettings.defaultHistoryCap;
+    return SettingsRow(
+      key: const ValueKey('gallery-history-limit'),
+      icon: Icons.history_rounded,
+      title: context.l10n.generationHistoryLimit,
+      value: '$limit ${context.l10n.unitImages}',
+      onTap: () async {
+        var draft = limit.toString();
+        final chosen = await showDialog<int>(
+          context: context,
+          builder: (dialog) => StatefulBuilder(
+            builder: (context, update) {
+              int? current() => int.tryParse(draft);
+              final valid = (current() ?? 0) > 0;
+              void submit() {
+                final count = current();
+                if (count != null && count > 0) Navigator.pop(dialog, count);
+              }
+
+              return AlertDialog(
+                title: Text(context.l10n.generationHistoryLimit),
+                content: TextFormField(
+                  initialValue: limit.toString(),
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  decoration: InputDecoration(
+                    suffixText: context.l10n.unitImages,
+                    helperText: context.l10n.generationHistoryLimitHint,
+                    helperMaxLines: 3,
+                  ),
+                  onChanged: (value) => update(() => draft = value),
+                  onFieldSubmitted: (_) => submit(),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(context.l10n.cancel),
+                  ),
+                  FilledButton(
+                    onPressed: valid ? submit : null,
+                    child: Text(context.l10n.ok),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+        if (chosen != null && context.mounted) {
+          await ref
+              .read(storageSettingsProvider.notifier)
+              .patch((s) => s.copyWith(historyCap: chosen));
+        }
       },
     );
   }

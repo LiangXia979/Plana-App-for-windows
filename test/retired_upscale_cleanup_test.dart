@@ -81,7 +81,7 @@ void main() {
     expect(keepBlob.existsSync(), isTrue);
   });
 
-  test('AppStores.clearRetiredFiles 启动清理遗留超分模型与旧角色库缓存', () async {
+  test('旧模型和角色缓存保留，手动清理只处理已识别的模型', () async {
     final modelBin = File('${supDir.path}/digital-art-4x.bin')
       ..writeAsBytesSync([1, 2, 3]);
     final modelParam = File('${supDir.path}/digital-art-4x.param')
@@ -91,21 +91,28 @@ void main() {
     final stores = await AppStores.open(rootOverride: supDir);
     final blobHash = await stores.blobs.put(Uint8List.fromList([4, 5, 6]));
 
-    await stores.clearRetiredFiles();
-
+    final other = File('${supDir.path}/user-model.bin')
+      ..writeAsBytesSync([1, 2]);
+    final rep = await scanStorage();
+    expect(rep['models']?.bytes, 8);
+    expect(roleLexicon.existsSync(), isTrue);
+    expect(modelBin.existsSync(), isTrue);
+    expect(modelParam.existsSync(), isTrue);
+    await clearRetiredUpscaleModels(root: stores.prefs.supportDirectory);
+    expect(other.existsSync(), isTrue);
     expect(modelBin.existsSync(), isFalse);
     expect(modelParam.existsSync(), isFalse);
-    expect(roleLexicon.existsSync(), isFalse);
+    expect(roleLexicon.existsSync(), isTrue);
     expect(await stores.blobs.get(blobHash), equals([4, 5, 6]));
   });
 
-  test('scanStorage 不再包含 models 分类', () async {
+  test('空目录不包含 models 分类', () async {
     final rep = await scanStorage();
     expect(rep['models'], isNull);
     expect(rep.categories.map((c) => c.key), isNot(contains('models')));
   });
 
-  testWidgets('StoragePage 不再展示超分模型遗留项', (tester) async {
+  testWidgets('StoragePage 没有遗留模型时隐藏清理项', (tester) async {
     final stores = await tester.runAsync(
       () => AppStores.open(rootOverride: supDir),
     );

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
@@ -18,6 +19,7 @@ import 'package:plana_app/features/editor/widgets/annotated_field.dart';
 import 'package:plana_app/features/editor/data/suggestions.dart';
 import 'package:plana_app/features/editor/data/tag_translation_service.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
+import 'package:plana_app/features/generate/models.dart' show maxCharactersOf;
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/widgets/character_card.dart';
 import 'package:plana_app/features/generate/widgets/prompt_card.dart';
@@ -689,8 +691,65 @@ void main() {
       await finish(tester);
     },
   );
+  testWidgets('adding the first section keeps uncommitted chip input', (
+    tester,
+  ) async {
+    final gen = container.read(generateProvider.notifier);
+    gen.setPrompts(positive: 'sunrise, mist', negative: 'rain');
+    await mount(tester, const PromptCard());
+    await tap(tester, 'desktop-prompt-mode');
+    final tail = find.descendant(
+      of: find.byType(ChipFlowView),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(tail, 'unfinished words');
+    expect(gen.state.prompt, 'sunrise, mist');
+    await tester.tap(find.byTooltip('添加分区'));
+    await tester.pumpAndSettle();
+    expect(gen.state.sections, isNotEmpty);
+    expect(gen.state.prompt, 'sunrise, mist, unfinished words');
+    expect(gen.state.negativePrompt, 'rain');
+    await finish(tester);
+  });
+
+  testWidgets('clear from more preserves negative and offers undo', (
+    tester,
+  ) async {
+    final gen = container.read(generateProvider.notifier);
+    gen.setPrompts(positive: 'red scarf', negative: 'hat');
+    await mount(tester, const PromptCard());
+    await tap(tester, 'prompt-more');
+    await tester.tap(find.text('清空正向提示词'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(gen.state.prompt, isEmpty);
+    expect(gen.state.negativePrompt, 'hat');
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(gen.state.prompt, 'red scarf');
+    expect(gen.state.negativePrompt, 'hat');
+    await finish(tester);
+  });
+
+  testWidgets('character menu disables picking when full', (tester) async {
+    final gen = container.read(generateProvider.notifier);
+    final cap = maxCharactersOf(gen.state.params.model);
+    for (var i = 0; i < cap; i++) {
+      gen.addCharacter();
+    }
+    await mount(tester, const CharacterCard());
+    await tap(tester, 'character-more');
+    final pick = key('character-quick-inspiration');
+    expect(tester.widget<MenuItemButton>(pick).enabled, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(pick, findsNothing);
+    expect(gen.state.characters, hasLength(cap));
+    await finish(tester);
+  });
+
   testWidgets(
-    'creation headers own the tools and choose the requested role by ID',
+    'secondary commands stay in menus and fullscreen selects roles by ID',
     (tester) async {
       final gen = container.read(generateProvider.notifier);
       await mount(
@@ -699,8 +758,16 @@ void main() {
         width: 360,
       );
       expect(key('character-fullscreen'), findsNothing);
-      expect(find.byTooltip('灵感库'), findsOneWidget);
-      expect(find.byTooltip('选择角色'), findsOneWidget);
+      expect(key('prompt-quick-inspiration'), findsNothing);
+      expect(key('character-quick-inspiration'), findsNothing);
+      expect(find.byIcon(Icons.grid_view), findsNothing);
+      await tap(tester, 'character-more');
+      expect(key('character-quick-inspiration'), findsOneWidget);
+      expect(find.text('清空全部角色'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(key('character-quick-inspiration'), findsNothing);
+      expect(container.read(generateProvider).characters, isEmpty);
       gen.setPrompts(positive: 'garden');
       gen.addCharacter();
       gen.addCharacter();
@@ -709,24 +776,52 @@ void main() {
       gen.updateCharacter(roles.last.id, name: '旅人', positive: 'red cloak');
       await tester.pumpAndSettle();
       final title = tester.getRect(find.text('提示词').first);
-      for (final control in [
-        'desktop-prompt-preset',
-        'desktop-editor-settings',
-      ]) {
+      for (final control in ['desktop-prompt-preset', 'prompt-more']) {
         expect(
           tester.getRect(key(control)).center.dy,
           closeTo(title.center.dy, 1),
         );
       }
       final fullscreen = tester.getCenter(key('prompt-fullscreen-main')).dx;
-      final clear = tester.getCenter(find.byTooltip('清空正向提示词')).dx;
       final preset = tester.getCenter(key('desktop-prompt-preset')).dx;
-      expect(fullscreen, lessThan(clear));
-      expect(clear, lessThan(preset));
+      expect(fullscreen, lessThan(preset));
+      expect(preset, lessThan(tester.getCenter(key('prompt-more')).dx));
       expect(
-        preset,
-        lessThan(tester.getCenter(key('desktop-editor-settings')).dx),
+        tester.getCenter(key('prompt-more')).dx,
+        tester.getCenter(key('character-more')).dx,
       );
+      for (final id in ['prompt-more', 'character-more']) {
+        await tester.drag(key(id), const Offset(-60, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(input('desktop-prompt'), findsOneWidget);
+      expect(input('desktop-character-${roles.first.id}'), findsOneWidget);
+      await tap(tester, 'prompt-more');
+      await captureDesktop(tester, overlayCapture, 'desktop-prompt-more');
+      expect(key('prompt-quick-inspiration'), findsOneWidget);
+      expect(key('prompt-section-select'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('清空正向提示词')).dy,
+        greaterThan(tester.getBottomLeft(key('desktop-editor-settings')).dy),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(key('prompt-quick-inspiration'), findsNothing);
+      expect(input('desktop-prompt'), findsOneWidget);
+      await tap(tester, 'character-more');
+      expect(
+        tester.getTopLeft(find.text('清空全部角色')).dy,
+        greaterThan(
+          tester.getBottomLeft(key('character-quick-inspiration')).dy,
+        ),
+      );
+      await captureDesktop(tester, overlayCapture, 'desktop-character-more');
+      await tester.tap(find.text('清空全部角色'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(container.read(generateProvider).characters, hasLength(2));
       final expand = key('character-fullscreen');
       expect(
         tester.getRect(expand).center.dy,

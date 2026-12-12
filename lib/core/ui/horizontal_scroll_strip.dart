@@ -76,7 +76,7 @@ class HorizontalScrollStrip extends StatelessWidget {
         scrollbars: false,
       ),
       child: Listener(
-        onPointerSignal: showTrack ? _onWheel : null,
+        onPointerSignal: _onWheel,
         // Flutter uses the painted thumb height for mouse hit testing. Give
         // the reserved gutter its own native drag target and paint a slim
         // Material scrollbar over the same scroll position.

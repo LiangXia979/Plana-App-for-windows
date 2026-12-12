@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/storage_settings.dart';
+import 'package:plana_app/core/store/ui_prefs.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/gallery/gallery_dates.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
@@ -169,6 +170,29 @@ void main() {
         1,
       );
       expect(galleryDaysSince(DateTime(2051).millisecondsSinceEpoch, now), 0);
+    },
+  );
+
+  test(
+    'disabling expiry keeps deleted images until the chosen duration is reached',
+    () async {
+      final prefs = container.read(uiPrefsProvider.notifier);
+      final id = add(1);
+      final deleted = DateTime.utc(2050, 1, 1, 18);
+      await gallery().deleteResults([id], now: deleted);
+      prefs.patch((p) => p.copyWith(galleryTrashKeepDays: 0));
+      await gallery().purgeExpiredTrash(
+        now: deleted.add(const Duration(days: 400)),
+      );
+      expect(trash(), [id]);
+      prefs.patch((p) => p.copyWith(galleryTrashKeepDays: 7));
+      final expires = deleted.add(const Duration(days: 7));
+      await gallery().purgeExpiredTrash(
+        now: expires.subtract(const Duration(minutes: 1)),
+      );
+      expect(trash(), [id]);
+      await gallery().purgeExpiredTrash(now: expires);
+      expect(trash(), isEmpty);
     },
   );
 

@@ -14,6 +14,19 @@ import 'preview_tone.dart';
 /// 打码时预览只解出这么多像素宽,再按最近邻放大成方块。
 const _kMosaicCells = 12;
 
+/// A local library can replace a thumbnail at the same path.
+class RevisedFileImage extends FileImage {
+  const RevisedFileImage(super.file, this.revision);
+  final int revision;
+  @override
+  bool operator ==(Object other) =>
+      other is RevisedFileImage &&
+      other.file.path == file.path &&
+      other.revision == revision;
+  @override
+  int get hashCode => Object.hash(file.path, revision);
+}
+
 /// 卡片预览图:无图 = 名称定色相的斜纹占位;http 走磁盘缓存;本机路径直读。
 /// 加载完淡入,让预览逐张柔和显现而非硬蹦(只淡第一次,见 [FadeInOnce])。
 /// 灵感页网格和角色卡头像共用。
@@ -31,6 +44,7 @@ class TagCardPreview extends StatelessWidget {
     this.hold = false,
     this.onShown,
     this.providerDecorator,
+    this.localRevision,
   });
 
   final String? url;
@@ -59,6 +73,7 @@ class TagCardPreview extends StatelessWidget {
   /// 图头一回出帧(见 [FadeInOnce.onShown])。
   final VoidCallback? onShown;
   final RemoteImageProviderDecorator? providerDecorator;
+  final int? localRevision;
 
   ImageProvider<Object> localProvider(String path, double dpr) {
     final width = mosaic
@@ -69,7 +84,9 @@ class TagCardPreview extends StatelessWidget {
     final provider = ResizeImage.resizeIfNeeded(
       width,
       null,
-      FileImage(File(path)),
+      localRevision == null
+          ? FileImage(File(path))
+          : RevisedFileImage(File(path), localRevision!),
     );
     return providerDecorator?.call(provider) ?? provider;
   }

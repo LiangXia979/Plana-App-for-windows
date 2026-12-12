@@ -14,6 +14,7 @@ import 'package:plana_app/features/editor/widgets/chip_flow_view.dart';
 import 'package:plana_app/features/editor/widgets/inline_editor_chrome.dart';
 import 'package:plana_app/features/editor/widgets/prompt_preset_menu_button.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
+import 'package:plana_app/features/generate/models.dart' show NaiEffort;
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/preset_manage_page.dart';
 import 'package:plana_app/features/generate/prompt_presets.dart';
@@ -342,9 +343,36 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets('official positive and negative can be selected independently', (
+    tester,
+  ) async {
+    gen.setModel('NAI 5.0 Full');
+    gen.setPromptPreset('none');
+    await mount(tester);
+    await open(tester);
+    expect(find.text('自定义预设'), findsOneWidget);
+    expect(find.text('主提示词末尾，在 Text: 或分段符 | 之前'), findsOneWidget);
+    expect(find.text('手写负面提示词之前'), findsOneWidget);
+    await tap(tester, key('preset-positive-standard'));
+    expect(
+      OfficialPromptChoice.forModel('NAI 5.0 Full', presets.activeId)?.positive,
+      'standard',
+    );
+    await tap(tester, key('preset-negative-light'));
+    expect(
+      OfficialPromptChoice.forModel('NAI 5.0 Full', presets.activeId)?.negative,
+      'light',
+    );
+    gen.setNaiEffort(NaiEffort.medium);
+    await tester.pumpAndSettle();
+    expect(find.text('Medium 固定使用 Heavy，忽略手写负面词'), findsOneWidget);
+    expect(find.text('手写负面提示词之前'), findsNothing);
+    await finish(tester);
+  });
+
   for (final size in [(310.0, 1.0), (220.0, 1.4)]) {
     testWidgets(
-      'main preset and settings stay above the editor at width ${size.$1}, scale ${size.$2}',
+      'main preset and more stay above the editor at width ${size.$1}, scale ${size.$2}',
       (tester) async {
         gen.addCharacter();
         final charId = gen.state.characters.single.id;
@@ -355,9 +383,10 @@ void main() {
         final mode = tester.getRect(key('desktop-prompt-mode'));
         final preset = tester.getRect(key('desktop-prompt-preset'));
         expect(preset.bottom, lessThan(mode.top));
+        expect(tester.getRect(key('prompt-more')).bottom, lessThan(mode.top));
         expect(
-          tester.getRect(key('desktop-editor-settings')).bottom,
-          lessThan(mode.top),
+          tester.getCenter(key('prompt-more')).dy,
+          closeTo(preset.center.dy, 1),
         );
         expect(
           find.descendant(
@@ -528,7 +557,7 @@ void main() {
     },
   );
 
-  testWidgets('preset selection retains uncommitted chip input and selection', (
+  testWidgets('more and presets retain uncommitted chip input and selection', (
     tester,
   ) async {
     gen.setPrompts(positive: 'sunrise, mist', negative: 'rain');
@@ -550,6 +579,14 @@ void main() {
     final generation = gen.state;
     final draft = before.input.value;
     final selected = Set<int>.of(before.selection);
+    await tap(tester, key('prompt-more'));
+    expect(key('desktop-editor-settings'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(key('desktop-editor-settings'), findsNothing);
+    expect(tester.widget<ChipFlowView>(flowFinder).input.value, draft);
+    expect(tester.widget<ChipFlowView>(flowFinder).selection, selected);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
     await open(tester);
     await select(tester, 'none');
     await close(tester);

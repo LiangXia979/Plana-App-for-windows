@@ -12,6 +12,7 @@ import 'package:plana_app/core/auth/nai_keys.dart';
 import 'package:plana_app/core/net/nai_endpoint.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
@@ -174,7 +175,7 @@ void main() {
             expect(content.containsKey('stream'), isFalse);
           }
           await stores.gallery.idle;
-          final results = c.read(galleryProvider).results;
+          final results = c.read(generationHistoryViewProvider).results;
           expect(results, hasLength(2));
           final saved = [
             for (final result in results)

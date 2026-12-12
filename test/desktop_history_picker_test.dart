@@ -43,14 +43,14 @@ void main() {
     stores.gallery.initialResults = [
       for (var i = 0; i < count; i++)
         ResultImage(
-          id: 'gen$i',
+          id: allowedIds == null ? 'history_$i' : 'gen$i',
           width: 832,
           height: 1216,
           seed: i,
           bytes: bytes,
         ),
     ];
-    stores.gallery.initialSelectedId = 'gen4';
+    stores.gallery.initialSelectedId = 'history_4';
     container = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),
@@ -94,7 +94,7 @@ void main() {
   }
 
   bool checked(WidgetTester tester, int id) =>
-      tester.widget<GalleryImageTile>(key('history-image-gen$id')).picked;
+      tester.widget<GalleryImageTile>(key('history-image-history_$id')).picked;
 
   Future<void> finish(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
@@ -113,18 +113,18 @@ void main() {
             .every((tile) => tile.selecting),
         isTrue,
       );
-      await tester.tap(key('history-image-gen0'));
-      await tester.tap(key('history-image-gen1'));
+      await tester.tap(key('history-image-history_0'));
+      await tester.tap(key('history-image-history_1'));
       await tester.pumpAndSettle();
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.tap(key('history-image-gen2'));
+      await tester.tap(key('history-image-history_2'));
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(
         [for (var i = 0; i < 5; i++) checked(tester, i)],
         [true, true, true, false, false],
       );
-      await tester.tap(key('history-image-gen1'));
+      await tester.tap(key('history-image-history_1'));
       await tester.pumpAndSettle();
       expect(
         [for (var i = 0; i < 5; i++) checked(tester, i)],
@@ -134,8 +134,8 @@ void main() {
       await captureDesktop(tester, capture, 'windows27-history-selection');
       await tester.tap(key('history-confirm-selection'));
       await tester.pumpAndSettle();
-      expect(picked!.map((e) => e.id), ['gen0', 'gen2']);
-      expect(container.read(galleryProvider).selectedId, 'gen4');
+      expect(picked!.map((e) => e.id), ['history_0', 'history_2']);
+      expect(container.read(galleryProvider).selectedId, 'history_4');
       await finish(tester);
     },
   );
@@ -144,7 +144,7 @@ void main() {
     'a vertical history drag scrolls without changing the selection',
     (tester) async {
       await mount(tester, count: 40);
-      await tester.tap(key('history-image-gen0'));
+      await tester.tap(key('history-image-history_0'));
       await tester.pumpAndSettle();
       expect(key('history-selection-rectangle'), findsNothing);
       final gridKey = find.byKey(const PageStorageKey('metadata-history-grid'));
@@ -159,7 +159,7 @@ void main() {
       expect(checked(tester, 1), isFalse);
       await tester.tap(key('history-confirm-selection'));
       await tester.pumpAndSettle();
-      expect(picked!.map((e) => e.id), ['gen0']);
+      expect(picked!.map((e) => e.id), ['history_0']);
       await finish(tester);
     },
   );
@@ -169,9 +169,10 @@ void main() {
       '${kind.name} history sweep adds or removes an ordered range and restores it when shrinking',
       (tester) async {
         await mount(tester);
-        await tester.tap(key('history-image-gen4'));
+        await tester.tap(key('history-image-history_4'));
         await tester.pumpAndSettle();
-        Offset point(int id) => tester.getCenter(key('history-image-gen$id'));
+        Offset point(int id) =>
+            tester.getCenter(key('history-image-history_$id'));
         List<int> selected() => [
           for (var i = 0; i < 5; i++)
             if (checked(tester, i)) i,
@@ -213,8 +214,8 @@ void main() {
         await captureDesktop(tester, capture, 'windows28-history-sweep');
         await tester.tap(key('history-confirm-selection'));
         await tester.pumpAndSettle();
-        expect(picked!.map((e) => e.id), ['gen4']);
-        expect(container.read(galleryProvider).selectedId, 'gen4');
+        expect(picked!.map((e) => e.id), ['history_4']);
+        expect(container.read(galleryProvider).selectedId, 'history_4');
         await finish(tester);
       },
     );
@@ -227,12 +228,12 @@ void main() {
       final gridKey = find.byKey(const PageStorageKey('metadata-history-grid'));
       final grid = tester.widget<GridView>(gridKey);
       final viewport = tester.getRect(gridKey);
-      final endX = tester.getCenter(key('history-image-gen2')).dx;
+      final endX = tester.getCenter(key('history-image-history_2')).dx;
       final mouse = await tester.startGesture(
-        tester.getCenter(key('history-image-gen0')),
+        tester.getCenter(key('history-image-history_0')),
         kind: PointerDeviceKind.mouse,
       );
-      await mouse.moveTo(tester.getCenter(key('history-image-gen2')));
+      await mouse.moveTo(tester.getCenter(key('history-image-history_2')));
       await tester.pump();
       await mouse.moveTo(Offset(endX, viewport.bottom - 2));
       for (var i = 0; i < 40; i++) {
@@ -250,7 +251,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(picked!.length, greaterThan(9));
       expect(picked!.map((image) => image.id), [
-        for (var i = 0; i < picked!.length; i++) 'gen$i',
+        for (var i = 0; i < picked!.length; i++) 'history_$i',
       ]);
       await finish(tester);
     },
@@ -260,7 +261,7 @@ void main() {
     'wheel scrolling cancels a pending history click or sweep at a boundary',
     (tester) async {
       await mount(tester, count: 2);
-      final point = tester.getCenter(key('history-image-gen0'));
+      final point = tester.getCenter(key('history-image-history_0'));
       final mouse = await tester.startGesture(
         point,
         kind: PointerDeviceKind.mouse,
@@ -288,7 +289,7 @@ void main() {
     (tester) async {
       await mount(tester);
       final mouse = await tester.startGesture(
-        tester.getCenter(key('history-image-gen0')),
+        tester.getCenter(key('history-image-history_0')),
         kind: PointerDeviceKind.mouse,
       );
       expect(checked(tester, 0), isFalse);
@@ -320,21 +321,23 @@ void main() {
       expect(key('history-marquee-area'), findsNothing);
       expect(key('history-confirm-selection'), findsNothing);
       expect(
-        tester.widget<GalleryImageTile>(key('history-image-gen2')).selecting,
+        tester
+            .widget<GalleryImageTile>(key('history-image-history_2'))
+            .selecting,
         isFalse,
       );
       final mouse = await tester.startGesture(
-        tester.getCenter(key('history-image-gen0')),
+        tester.getCenter(key('history-image-history_0')),
         kind: PointerDeviceKind.mouse,
       );
-      await mouse.moveTo(tester.getCenter(key('history-image-gen2')));
+      await mouse.moveTo(tester.getCenter(key('history-image-history_2')));
       await mouse.up();
       await tester.pumpAndSettle();
       expect(picked, isNull);
-      await tester.tap(key('history-image-gen2'));
+      await tester.tap(key('history-image-history_2'));
       await tester.pumpAndSettle();
-      expect(picked!.map((e) => e.id), ['gen2']);
-      expect(container.read(galleryProvider).selectedId, 'gen4');
+      expect(picked!.map((e) => e.id), ['history_2']);
+      expect(container.read(galleryProvider).selectedId, 'history_4');
       await finish(tester);
     },
   );
@@ -383,14 +386,14 @@ void main() {
       await mount(tester);
       tester.view.physicalSize = const Size(480, 640);
       await tester.pumpAndSettle();
-      expect(key('history-image-gen0').hitTestable(), findsOneWidget);
-      await tester.tap(key('history-image-gen0'));
+      expect(key('history-image-history_0').hitTestable(), findsOneWidget);
+      await tester.tap(key('history-image-history_0'));
       await tester.pumpAndSettle();
       expect(key('history-select-all').hitTestable(), findsOneWidget);
       expect(key('history-confirm-selection').hitTestable(), findsOneWidget);
       await tester.tap(key('history-confirm-selection'));
       await tester.pumpAndSettle();
-      expect(picked!.map((e) => e.id), ['gen0']);
+      expect(picked!.map((e) => e.id), ['history_0']);
       await finish(tester);
     },
   );

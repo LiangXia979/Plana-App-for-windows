@@ -133,6 +133,7 @@ class _Img2ImgCardState extends ConsumerState<Img2ImgCard> {
 
     if (hasMask) return _maskBody(state, notifier, job, expanded);
 
+    final desktop = ref.watch(desktopModeProvider);
     final card = SectionCard(
       icon: Icons.image_outlined,
       title: context.l10n.img2img,
@@ -155,8 +156,11 @@ class _Img2ImgCardState extends ConsumerState<Img2ImgCard> {
           onTap: _onPick,
         ),
       ],
+      empty: !hasImage,
       expanded: expanded && hasImage,
-      onHeaderTap: () => notifier.togglePanel(Panel.i2i),
+      onHeaderTap: desktop && !hasImage
+          ? _onPick
+          : () => notifier.togglePanel(Panel.i2i),
       body: !hasImage
           ? null
           : Column(
@@ -203,7 +207,7 @@ class _Img2ImgCardState extends ConsumerState<Img2ImgCard> {
               ],
             ),
     );
-    return ref.watch(desktopModeProvider)
+    return desktop
         ? ImageDropRegion(
             key: ValueKey(
               ref.watch(canvasWorkspaceProvider.select((w) => w.activeId)),
@@ -250,8 +254,7 @@ class _Img2ImgCardState extends ConsumerState<Img2ImgCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 底图上叠遮罩:遮罩 PNG 是黑底白区,半透明压上去白区正好提亮,
-              // 一眼看得出这次要重画的是哪块。整块可点 = 回编辑器接着涂。
+              // 只标出要重绘的部分，周围显示送出的底图原色。点击可回编辑器。
               BaseImageThumbnail(
                 key: const ValueKey('inpaint-base-thumbnail'),
                 image: job.image,

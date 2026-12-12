@@ -69,7 +69,9 @@ String officialTierLabel(
 };
 
 bool reservedPromptPresetId(String id) =>
-    _legacyPresets.containsKey(id) || id.startsWith(_officialPrefix);
+    _legacyPresets.containsKey(id) ||
+    id.startsWith(_officialPrefix) ||
+    OfficialPromptPair.parse(id) != null;
 
 /// A compact, self-contained canvas/history ID also works for a one-sided preset.
 class OfficialPromptChoice {
@@ -118,6 +120,15 @@ class OfficialPromptChoice {
   /// Translate tier names only when an old preset or a different model is imported.
   static OfficialPromptChoice? forModel(String model, String id) {
     if (!presetModelLabels.containsKey(model)) return null;
+    final old = OfficialPromptPair.parse(id)?.forModel(model);
+    if (old != null) {
+      final pos = old.quality.name;
+      return OfficialPromptChoice(
+        model,
+        officialPositiveTiers(model).containsKey(pos) ? pos : 'heavy',
+        old.negative.name,
+      );
+    }
     final parsed = parse(id);
     if (parsed?.model == model) return parsed;
     final source = _presetOfficialSource[id];
@@ -145,6 +156,18 @@ PromptPreset? resolvePromptPreset(
   String model,
 ) {
   final effective = remapPromptPresetId(id, library, model);
+  final pair = OfficialPromptPair.parse(effective);
+  if (pair != null) {
+    return PromptPreset(
+      id: pair.id,
+      name:
+          '${qualityTierName(l10nNow, pair.quality)} / ${negativeTierName(l10nNow, pair.negative)}',
+      positive: pair.positiveText(model),
+      negative: pair.negativeText(model),
+      suffixPositive: true,
+      isDefault: true,
+    );
+  }
   return OfficialPromptChoice.parse(effective)?.preset ??
       library.where((p) => p.id == effective).firstOrNull;
 }
@@ -198,7 +221,9 @@ class ModelPresetMemory extends Notifier<Map<String, ModelPresetSlot>> {
   static Map<String, ModelPresetSlot> _fromWorkspace(WorkspaceStore workspace) {
     final migrated = <String, ModelPresetSlot>{};
     void remember(String model, String id) {
-      final official = OfficialPromptChoice.forModel(model, id)?.id;
+      final official =
+          OfficialPromptPair.parse(id)?.forModel(model).id ??
+          OfficialPromptChoice.forModel(model, id)?.id;
       migrated[model] = (
         activeId: official ?? id,
         officialId: official ?? 'none',

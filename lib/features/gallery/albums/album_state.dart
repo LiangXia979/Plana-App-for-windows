@@ -11,6 +11,8 @@ import '../../desktop/desktop_library_state.dart';
 import '../../../core/store/ui_prefs.dart';
 import '../../generate/generation_controller.dart';
 import '../gallery_state.dart';
+import '../desktop_image_save.dart' show desktopAutoSaveProvider;
+import '../models.dart';
 import 'album_models.dart';
 import 'album_summary.dart';
 import '../temporary_gallery_state.dart';
@@ -20,10 +22,20 @@ final albumsProvider = NotifierProvider<AlbumsNotifier, AlbumsData>(
   AlbumsNotifier.new,
 );
 
+final libraryImagesProvider = Provider<List<ResultImage>>((ref) {
+  final images = ref.watch(galleryProvider.select((state) => state.results));
+  return _libraryImages(images, ref.read(galleryProvider.notifier));
+});
+
+List<ResultImage> _libraryImages(List<ResultImage> images, GalleryNotifier gallery) =>
+    images.where((image) => !image.isHistoryEntry && gallery.hasOriginal(image.id)).toList(growable: false);
+
 final albumSummariesProvider = Provider<Map<String?, AlbumSummary>>((ref) {
   final albums = ref.watch(albumsProvider);
-  final images = ref.watch(galleryProvider.select((state) => state.results));
-  final trash = ref.watch(galleryProvider.select((state) => state.trash));
+  final images = ref.watch(libraryImagesProvider);
+  final trashCount = ref.watch(
+    galleryProvider.select((state) => state.trash.where((entry) => !entry.image.isHistoryEntry).length),
+  );
   return Map.unmodifiable({
     ...summarizeAlbums(albums, images),
     favoritesId: (
@@ -36,7 +48,7 @@ final albumSummariesProvider = Provider<Map<String?, AlbumSummary>>((ref) {
       first: null,
       cover: null,
     ),
-    trashId: (count: trash.length, first: null, cover: null),
+    trashId: (count: trashCount, first: null, cover: null),
   });
 });
 
@@ -44,46 +56,92 @@ final galleryBrowseAlbumProvider = Provider<String?>((ref) {
   if (ref.watch(desktopModeProvider)) {
     final selection = ref.watch(desktopLibraryProvider);
     final id = selection.albumId;
-    if (selection.automatic) return id;
     return ref.watch(albumsProvider).exists(id) ? id : null;
   }
   final id = ref.watch(uiPrefsProvider).galleryBrowseAlbum;
   return id.isEmpty || !ref.watch(albumsProvider).exists(id) ? null : id;
 });
 
-final gallerySaveTargetProvider = Provider<GallerySaveTarget>((ref) {
-  final temp = ref.watch(temporaryCanvasProvider);
-  if (temp != null) {
-    final name = ref.watch(
-      canvasWorkspaceProvider.select((w) => w.active.name),
-    );
-    return GallerySaveTarget.temporary(temp, name);
-  }
-  if (ref.watch(desktopModeProvider)) {
-    final selection = ref.watch(desktopLibraryProvider);
-    final captured = selection.capture(DateTime.now());
-    return selection.automatic ||
-            ref.watch(albumsProvider).exists(captured.albumId)
-        ? captured
-        : const GallerySaveTarget.all();
-  }
-  final id = ref.watch(uiPrefsProvider).gallerySaveAlbum;
-  return id.isEmpty || !ref.watch(albumsProvider).exists(id)
-      ? const GallerySaveTarget.all()
-      : GallerySaveTarget.album(id);
-});
+final gallerySaveTargetProvider = gallerySaveTargetForCanvasProvider(null);
+
+// 助手回复时，用户可能已切换画布。临时图库按发起委托的画布选择。
+final gallerySaveTargetForCanvasProvider = Provider.autoDispose
+    .family<GallerySaveTarget, String?>((ref, canvasId) {
+      if (ref.watch(desktopModeProvider)) {
+        final String canvas =
+            canvasId ??
+            ref.watch(canvasWorkspaceProvider.select((w) => w.activeId));
+        final temporary = ref.watch(
+          temporaryOptionsProvider.select((o) => o.canvases.contains(canvas)),
+        );
+        if (temporary) {
+          final name = ref.watch(
+            canvasWorkspaceProvider.select((w) => w.find(canvas)?.name),
+          );
+          return GallerySaveTarget.temporary(canvas, name ?? canvas);
+        }
+        final id = ref.watch(galleryBrowseAlbumProvider);
+        return id == null
+            ? const GallerySaveTarget.all()
+            : GallerySaveTarget.album(id);
+      }
+      final id = ref.watch(uiPrefsProvider).gallerySaveAlbum;
+      return id.isEmpty || !ref.watch(albumsProvider).exists(id)
+          ? const GallerySaveTarget.all()
+          : GallerySaveTarget.album(id);
+    });
 
 /// 全量结果留在 galleryProvider；这里只派生浏览集合。
-final galleryViewProvider = Provider<GalleryState>((ref) {
+GalleryState _historyView(Ref ref) {
+  final all = ref.watch(galleryProvider);
+  final images = all.results
+      .where((image) => image.isHistoryEntry)
+      .toList(growable: false);
+  final selected = all.selected;
+  final historyId = selected?.savedFromHistory ?? selected?.id;
+  return GalleryState(
+    results: images,
+    selectedId: images.any((r) => r.id == historyId)
+        ? historyId
+        : images.firstOrNull?.id,
+  );
+}
+
+final generationHistoryViewProvider = Provider<GalleryState>(
+  (ref) => ref.watch(desktopModeProvider) ? _historyView(ref) : _albumView(ref),
+);
+
+/// The desktop canvas and its strip always browse the same collection.
+/// Read the source providers directly so a tab resuming during layout does
+/// not synchronously invalidate a second, paused view provider.
+final creationFilmViewProvider = Provider<GalleryState>((ref) {
+  if (!ref.watch(desktopModeProvider) || ref.watch(desktopAutoSaveProvider)) {
+    return _albumView(ref);
+  }
+  return _historyView(ref);
+});
+
+final galleryViewProvider = Provider<GalleryState>(_albumView);
+
+GalleryState _albumView(Ref ref) {
   final all = ref.watch(galleryProvider);
   final scope = ref.watch(galleryBrowseAlbumProvider);
   final albums = ref.watch(albumsProvider);
-  final images = albums.imagesIn(scope, all.results);
-  final id = images.any((r) => r.id == all.selectedId)
-      ? all.selectedId
-      : images.firstOrNull?.id;
+  final images = albums.imagesIn(scope, _libraryImages(all.results, ref.read(galleryProvider.notifier)));
+  // Older desktop selections may point to the history entry for a saved work.
+  final selected = all.selectedId;
+  final id =
+      images
+          .where(
+            (r) =>
+                r.id == selected ||
+                (selected != null && r.savedFromHistory == selected),
+          )
+          .firstOrNull
+          ?.id ??
+      images.firstOrNull?.id;
   return GalleryState(results: images, selectedId: id);
-});
+}
 
 final albumCoverProvider = FutureProvider.autoDispose
     .family<Uint8List?, String>(
@@ -122,27 +180,6 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
   Set<String> get _live => {
     for (final r in ref.read(galleryProvider).results) r.id,
   };
-
-  /// Created only after the first successful image save. The store serializes
-  /// updates, so parallel generations share one date album.
-  Future<void> ensureDailyAlbum(String id) async {
-    if (!isDailyAlbum(id)) throw ArgumentError.value(id, 'id');
-    if (state.exists(id)) return;
-    await _edit(
-      (d) => d.exists(id)
-          ? d
-          : d.copyWith(
-              albums: [
-                GalleryAlbum(
-                  id: id,
-                  name: id.substring(4),
-                  createdAt: DateTime.now().millisecondsSinceEpoch,
-                ),
-                ...d.albums,
-              ],
-            ),
-    );
-  }
 
   Future<void> _edit(
     AlbumsData Function(AlbumsData) change, {

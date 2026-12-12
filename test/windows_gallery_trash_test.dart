@@ -60,6 +60,88 @@ void main() {
   });
 
   test(
+    'exit retries private history and public images without duplicating either',
+    () async {
+      final workBlock = await Directory(
+        '${root.path}/gallery/original-paths.json.tmp',
+      ).create();
+      final work = gallery.addResult(
+        bytes: png,
+        width: 8,
+        height: 12,
+        seed: 81,
+        input: GenerateState.initial().copyWith(prompt: 'work'),
+      );
+      final historyBlock = await Directory(
+        '${stores.gallery.historyDirectory.path}/history_${stores.gallery.seq}.png.tmp',
+      ).create();
+      final history = gallery.addResult(
+        bytes: png,
+        width: 8,
+        height: 12,
+        seed: 82,
+        input: GenerateState.initial().copyWith(prompt: 'history'),
+        history: true,
+      );
+      await expectLater(
+        stores.flushForExit(),
+        throwsA(isA<FileSystemException>()),
+      );
+      final index = jsonDecode(
+        await File('${root.path}/gallery/index.json').readAsString(),
+      );
+      expect(index['items'], isEmpty);
+      expect(index['selectedId'], isNull);
+      expect(await outputs(), isEmpty);
+      await workBlock.delete();
+      await historyBlock.delete();
+      await stores.flushForExit();
+      await stores.flushForExit();
+      final reopened = await AppStores.open(rootOverride: root);
+      expect(reopened.gallery.initialSelectedId, history.id);
+      expect(reopened.gallery.initialResults.map((r) => r.id), [
+        history.id,
+        work.id,
+      ]);
+      expect(
+        reopened.gallery.publicOriginal(work.id)?.uri,
+        (await outputs()).single.uri,
+      );
+      expect(reopened.gallery.publicOriginal(history.id), isNull);
+      expect(await reopened.gallery.readImage(history.id), png);
+      expect((await reopened.gallery.readInput(history.id))?.prompt, 'history');
+      expect((await reopened.gallery.readInput(work.id))?.prompt, 'work');
+      await reopened.flushForExit();
+    },
+  );
+
+  test(
+    'a rolled back history export is not retried as an independent work',
+    () async {
+      final history = gallery.addResult(
+        bytes: png,
+        width: 8,
+        height: 12,
+        seed: 83,
+        history: true,
+      );
+      await stores.flushForExit();
+      final blocker = await Directory(
+        '${root.path}/gallery/original-paths.json.tmp',
+      ).create();
+      await expectLater(
+        gallery.saveHistoryToLibrary(history.id),
+        throwsA(isA<FileSystemException>()),
+      );
+      await blocker.delete();
+      await stores.flushForExit();
+      expect(await outputs(), isEmpty);
+      expect(await stores.gallery.readImage(history.id), png);
+      expect(stores.gallery.initialResults.single.id, history.id);
+    },
+  );
+
+  test(
     'index failure retains images and a retry saves the newest active and trash state',
     () async {
       final a = await add(1), b = await add(2);
@@ -95,14 +177,14 @@ void main() {
       final outputBytes = await output.readAsBytes();
       await gallery.deleteResults([image.id]);
       expect(await output.exists(), isTrue);
-      expect(await metadata.exists(), isTrue);
+      expect(await metadata.exists(), isFalse);
       expect((await stores.gallery.readInput(image.id))!.prompt, 'cat 1');
       await output.delete();
       await Directory(output.path).create();
       expect(await gallery.purgeTrash([image.id]), isEmpty);
       expect(c.read(galleryProvider).trash.single.image.id, image.id);
-      expect(await stores.gallery.readImage(image.id), png);
-      expect(await metadata.exists(), isTrue);
+      expect(await stores.gallery.readImage(image.id), isNull);
+      expect(await metadata.exists(), isFalse);
       await Directory(output.path).delete();
       await output.writeAsBytes(outputBytes);
       expect(await gallery.purgeTrash([image.id]), {image.id});
@@ -122,7 +204,10 @@ void main() {
       await File('${original.path}.bak').writeAsBytes(png);
       final blocker = await Directory('${original.path}.tmp').create();
       expect(await gallery.purgeTrash([image.id]), isEmpty);
-      expect(await original.exists(), isTrue);
+      expect(
+        await stores.gallery.imageFileForPreview(image.id).exists(),
+        isTrue,
+      );
       expect(c.read(galleryProvider).trash, hasLength(1));
       await blocker.delete();
       expect(await gallery.purgeTrash([image.id]), {image.id});

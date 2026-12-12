@@ -15,6 +15,7 @@ import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/gen_queue.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
+import 'package:plana_app/features/generate/loop_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
 
 class _Auth extends AuthModeNotifier {
@@ -142,6 +143,64 @@ void main() {
       } finally {
         gate.release(held.slot);
       }
+    },
+  );
+
+  test(
+    'force stop cancels only loop jobs, leaving independent jobs on both canvases',
+    () async {
+      final gate = c.read(naiGateProvider);
+      final held = await gate.acquire(paid: true);
+      final params = c
+          .read(generateProvider)
+          .params
+          .copyWith(width: 1536, height: 1536, loop: LoopCount.x4);
+      final loop = c.read(loopStatusProvider.notifier);
+      final gen = c.read(generationProvider.notifier);
+      final manualIds = <String>[];
+      final manual = <Future<GenOutcome>>[];
+      try {
+        c.read(generateProvider.notifier).applyParams(params);
+        final work = loop.start();
+        await until(() => c.read(generationProvider).jobs.isNotEmpty);
+        manual.add(gen.generate(onJob: manualIds.add));
+        c.read(canvasWorkspaceProvider.notifier).create();
+        c.read(generateProvider.notifier).applyParams(params);
+        manual.add(gen.generate(onJob: manualIds.add));
+        loop.stop();
+        expect(c.read(loopStatusProvider).stopping, isTrue);
+        expect(c.read(generationProvider).jobs.length, greaterThan(2));
+        loop.forceCancel();
+        await work.timeout(const Duration(seconds: 3));
+        expect(c.read(loopStatusProvider).active, isFalse);
+        expect(c.read(generationProvider).jobs.map((j) => j.id), manualIds);
+        expect(client.sent, isEmpty);
+      } finally {
+        gate.release(held.slot);
+      }
+      expect(await Future.wait(manual), [GenOutcome.ok, GenOutcome.ok]);
+      expect(client.sent, ['main-test-only', 'main-test-only']);
+    },
+  );
+
+  test(
+    'Codex and assistant callbacks each receive their own stored result IDs',
+    () async {
+      final gen = c.read(generationProvider.notifier);
+      final codex = <String>[];
+      final assistant = <String>[];
+      expect(
+        await gen.generateForCodex(
+          using: c.read(generateProvider),
+          onJob: (_) {},
+          onStored: codex.addAll,
+        ),
+        GenOutcome.ok,
+      );
+      expect(await gen.generate(onResults: assistant.addAll), GenOutcome.ok);
+      expect(codex, hasLength(1));
+      expect(assistant, hasLength(1));
+      expect(codex.single, isNot(assistant.single));
     },
   );
 

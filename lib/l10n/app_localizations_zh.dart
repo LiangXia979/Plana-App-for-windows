@@ -232,10 +232,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vaultInvalid => '加密文件格式、完整性或版本校验失败。请检查文件后重试。';
 
   @override
-  String get quickInspirationButton => '快捷灵感弹窗按钮';
+  String get quickInspirationButton => '快捷导入灵感';
 
   @override
-  String get quickInspirationButtonHint => '在提示词和角色提示词旁显示灵感库按钮。';
+  String get quickInspirationButtonHint => '在提示词和角色的「更多」菜单中提供批量选择，也可从角色头像换人。';
 
   @override
   String get removeCurrentImage => '移除当前图片';
@@ -324,7 +324,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get canvasDirectorLabel => '导演工具';
 
   @override
-  String get canvasBaseImageLabel => '基础图像';
+  String get canvasBaseImageLabel => '设为底图';
 
   @override
   String get saveArtworkUi => '保存作品';
@@ -2250,7 +2250,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalOcUrl => '资料库网址';
 
   @override
-  String get externalOcFile => '本地 JSON 文件';
+  String get externalOcFile => '本地资料库（JSON / Aaalice 词库）';
 
   @override
   String get externalOcName => '显示名称（可选）';
@@ -4327,6 +4327,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get createPageModules => '创作页模块';
+
+  @override
+  String get desktopJumpToModule => '跳转到创作模块';
 
   @override
   String modulesOn(int on, int total) {
@@ -7594,7 +7597,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopImageSettingsReloaded => '已重新读取图片中的参数';
 
   @override
-  String get desktopNewImagesAreSavedToTheGalleryYou => '当前图库同时用于浏览和保存新图。';
+  String get desktopNewImagesAreSavedToTheGalleryYou =>
+      '新图归入选中的图库，原图按生成日期存入作品文件夹。';
 
   @override
   String get desktopOpenOutputFolder => '打开输出文件夹';
@@ -8129,10 +8133,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopBrowseGallery => '浏览图库';
 
   @override
-  String get desktopReadyToCreate => '等待灵感落笔';
+  String get desktopReadyToCreate => '拖入图片或按 Ctrl+V 粘贴';
 
   @override
-  String get desktopEnterAPromptToCreateYourFirstImage => '写下提示词，开始第一张创作';
+  String get desktopEnterAPromptToCreateYourFirstImage =>
+      '输入提示词后按 Ctrl+Enter 生成';
 
   @override
   String get desktopChooseOrCreateAGallery => '选择 / 创建图库';
@@ -8525,6 +8530,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopFullImageMask => '整图蒙版';
+
+  @override
+  String get focusAreaLimit => '限制选框面积';
+
+  @override
+  String get focusAreaLimitHelp => '开启后，外框面积最多相当于 768 × 768 像素。关闭后可以框选更大范围。';
 
   @override
   String get desktopContextMargin => '上下文边距';
@@ -11596,6 +11607,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createClickRename => '单击重命名';
 
   @override
+  String get createRightClickSelect => '右键多选';
+
+  @override
   String get createDragOrder => '按住拖动排序';
 
   @override
@@ -12023,6 +12037,184 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createUpscaleMinimum => '超分辨率需要图片宽高均不少于 16 像素';
 
   @override
+  String get presetFurryFocus => '兽人专注';
+
+  @override
+  String get worksDirectory => '作品文件夹';
+
+  @override
+  String get customPresets => '自定义预设';
+
+  @override
+  String get officialMediumNegativePosition => 'Medium 固定使用 Heavy，忽略手写负面词';
+
+  @override
+  String get presetHumanFocus => '人物专注';
+
+  @override
+  String get myLegacyArtistStrings => '旧画师串';
+
+  @override
+  String get officialPositivePreset => '官方正面预设';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      '开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。';
+
+  @override
+  String get officialPositivePosition => '主提示词末尾，在 Text: 或分段符 | 之前';
+
+  @override
+  String get combinedPresetActive => '当前使用组合预设';
+
+  @override
+  String get recentStyles => '最近使用';
+
+  @override
+  String get localStyleSearch => '搜画师串，如 主5 变体2';
+
+  @override
+  String get myArtistStrings => '画师串';
+
+  @override
+  String get officialNegativePreset => '官方负面预设';
+
+  @override
+  String get generationHistoryLimit => '生图历史保留上限';
+
+  @override
+  String get myMixedStyles => '混合风格串';
+
+  @override
+  String get appDataAndCacheHint => '仅统计 Plana 的应用数据和缓存。';
+
+  @override
+  String get fixedStyleSubjectHint => '换串时替换画风并应用关联预设，AI 写入主体和各角色栏。';
+
+  @override
+  String get generationHistory => '历史记录';
+
+  @override
+  String get officialNegativePosition => '手写负面提示词之前';
+
+  @override
+  String get autoSaveToWorksFolder => '自动保存到图库';
+
+  @override
+  String get fixedStyleSubject => '固定画风＋主体';
+
+  @override
+  String get generationHistoryLimitHint => '超出上限会删除最早的历史图，已存入图库的作品会保留。';
+
+  @override
+  String get desktopCanvasFocus => '专注画布';
+
+  @override
+  String get desktopRestoreLayout => '恢复布局';
+
+  @override
+  String get desktopReuseImage => '复用参数';
+
+  @override
+  String get desktopRedrawLarger => '放大';
+
+  @override
+  String get desktopSuperResShort => '超分';
+
+  @override
+  String get desktopDirectorShort => '导演';
+
+  @override
+  String get desktopBaseShort => '底图';
+
+  @override
+  String get desktopWorkshop => '灵感工坊';
+
+  @override
+  String get desktopStoreInGallery => '存入图库';
+
+  @override
+  String get desktopStoreInGalleryHint => '保存到当前标准图库。右键或长按打开保存设置。';
+
+  @override
+  String get desktopSavedOriginalHint => '点击查看原图路径。右键或长按打开保存设置。';
+
+  @override
+  String get saveStyle => '保存画风';
+
+  @override
+  String get styleVariant => '变体';
+
+  @override
+  String get saveAsMixedStyle => '合并为混合风格串';
+
+  @override
+  String get saveStylesSeparately => '分别保存';
+
+  @override
+  String get styleSaveRecipe => '保存出图参数';
+
+  @override
+  String get styleMoreSettings => '更多设置';
+
+  @override
+  String get styleGroupLabel => '分类';
+
+  @override
+  String get styleFromCanvas => '导入画风分区';
+
+  @override
+  String get styleImportParams => '从画布读取参数';
+
+  @override
+  String get styleChooseText => '选择画风用词';
+
+  @override
+  String get styleManualHelp => '这张图没有独立的画风分区，请选取或粘贴画师串。';
+
+  @override
+  String get styleNoInput => '这张图没有可用的分区记录，请粘贴画师串。';
+
+  @override
+  String get styleSaveVariant => '另存为变体';
+
+  @override
+  String get styleUpdateOriginal => '更新原画风';
+
+  @override
+  String styleUpdateDetails(Object name) {
+    return '将更新「$name」的画师串和设置，保留原名称。';
+  }
+
+  @override
+  String get styleAddExample => '添加样例';
+
+  @override
+  String get styleGenerateExamples => '生成四张';
+
+  @override
+  String get stylePickReplacement => '空位不足，请点选要替换的样例。';
+
+  @override
+  String get styleFull => '已有 4 张样例，请选择要替换的图片。';
+
+  @override
+  String get styleOtherExamples => '样例图';
+
+  @override
+  String styleExisting(Object name) {
+    return '画师串与「$name」相同';
+  }
+
+  @override
+  String styleCoverAdded(Object name) {
+    return '已添加到「$name」';
+  }
+
+  @override
+  String get styleCoverNote => '首张图作为封面，最多保存 4 张样例。';
+
+  @override
   String get preferSameOutfit => '同时参考服装';
 
   @override
@@ -12137,4 +12329,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sortAlbumGroups => '分组排序';
+
+  @override
+  String get loopCancelNow => '立即取消本轮生成';
+
+  @override
+  String get queueRetryWarning => '上次请求可能已扣点，重试可能再次扣点。请先核对生成记录。';
 }

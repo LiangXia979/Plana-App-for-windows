@@ -60,75 +60,32 @@ class GenerateTopBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(generateProvider);
+    final desktop = ref.watch(desktopModeProvider);
+    final params = ref.watch(generateProvider.select((s) => s.params));
     final extended = ref.watch(extendedAccessProvider);
     final rentalActive = extended && ref.watch(gpuRentalProvider).active;
     final scheme = context.scheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      padding: desktop
+          ? const EdgeInsets.fromLTRB(12, 6, 12, 4)
+          : const EdgeInsets.fromLTRB(14, 10, 14, 8),
       // 右边那枚胶囊撑到多宽由它自己说了算(NAI 5 时点数+额度两个数并排),
       // 所以让模型名这边先让步:spaceBetween 把右胶囊钉在右边,模型胶囊拿余量
       // 且只在真放不下时才打省略号 —— 换成 Spacer 会跟 Flexible 对半分余量。
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!ref.watch(desktopModeProvider))
+          if (!desktop)
             _mobileBar(context, ref)
           else
             LayoutBuilder(
               builder: (context, constraints) => Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // 模型选择
-                  Flexible(
+                  const Flexible(
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ref.watch(desktopModeProvider)
-                          ? const _DesktopModelDropdown()
-                          : Material(
-                              color: scheme.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(19),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () => _pickModel(context, ref),
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 14,
-                                    right: 8,
-                                  ),
-                                  child: SizedBox(
-                                    height: 42,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: AnimatedSwitcher(
-                                            duration: Motion.fast,
-                                            child: Text(
-                                              state.params.model,
-                                              key: ValueKey(state.params.model),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: context.texts.bodyMedium!
-                                                  .copyWith(
-                                                    fontWeight: FontWeight.w600,
-                                                    color: scheme.onSurface,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 2),
-                                        Icon(
-                                          Icons.expand_more,
-                                          size: 20,
-                                          color: scheme.outline,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                      padding: EdgeInsets.only(right: 8),
+                      child: _DesktopModelDropdown(),
                     ),
                   ),
                   // 右侧那个位置给谁,看当前模型花的是哪种钱:
@@ -141,7 +98,7 @@ class GenerateTopBar extends ConsumerWidget {
                   // 让 NAI 之外的路径**不订阅** gpuRentalProvider —— 那样冷启动时
                   // 没人把它建起来,也就不会去问「我上次那台还在不在跑」。
                   if (extended &&
-                      (m.isModalModel(state.params.model) || rentalActive))
+                      (m.isModalModel(params.model) || rentalActive))
                     const RentalSourceChip(height: 42)
                   else
                     // 余额 / NAI 5 额度(点开是「点数与额度」弹层)
@@ -149,8 +106,7 @@ class GenerateTopBar extends ConsumerWidget {
                 ],
               ),
             ),
-          if (!ref.watch(desktopModeProvider) &&
-              m.naiSupportsEffort(state.params.model)) ...[
+          if (!desktop && m.naiSupportsEffort(params.model)) ...[
             const SizedBox(height: 10),
             Row(
               children: [
@@ -180,13 +136,13 @@ class GenerateTopBar extends ConsumerWidget {
                         label: Text('High', key: ValueKey('nai-effort-high')),
                       ),
                     ],
-                    selected: {state.params.naiEffort},
+                    selected: {params.naiEffort},
                     onSelectionChanged: (value) {
                       ref
                           .read(generateProvider.notifier)
                           .setNaiEffort(value.single);
                       if (value.single == m.NaiEffort.medium &&
-                          state.enabledCharRefs > 0) {
+                          ref.read(generateProvider).enabledCharRefs > 0) {
                         hintSnack(
                           context,
                           context.l10n.mediumPausesPreciseRefs,
@@ -198,7 +154,7 @@ class GenerateTopBar extends ConsumerWidget {
                 ),
               ],
             ),
-            if (state.params.isNaiMedium) ...[
+            if (params.isNaiMedium) ...[
               const SizedBox(height: 5),
               Text(
                 l10nNow.desktopMedium14FixedStepsEulerAncestral,

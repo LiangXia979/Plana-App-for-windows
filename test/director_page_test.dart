@@ -41,7 +41,7 @@ void main() {
       ('Segoe UI', 'C:/Windows/Fonts/segoeui.ttf'),
       (
         'MaterialIcons',
-        'D:/Android/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+        '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/MaterialIcons-Regular.otf',
       ),
     ]) {
       final file = File(font.$2);
@@ -111,6 +111,7 @@ void main() {
               height: source.height,
               seed: 123,
               target: const GallerySaveTarget.all(),
+              generated: true,
             );
         await c.read(directorProvider.notifier).addHistory(image);
         c.read(directorProvider.notifier).selectPreview(image);
@@ -274,7 +275,7 @@ void main() {
         await tester.pump();
       }
       expect(c.read(directorProvider).inputs.length, 2);
-      expect(c.read(galleryProvider).results.length, 1);
+      expect(c.read(generationHistoryViewProvider).results.length, 1);
       expect(c.read(galleryProvider).selectedId, selected);
       await tester.pumpWidget(const SizedBox());
     },

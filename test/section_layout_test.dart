@@ -90,6 +90,20 @@ void main() {
     expect(sectionLayoutMatches(rows, '1girl, night', positive: true), isFalse);
   });
 
+  test('还原分区兼容旧图正负向去重和新版完整保留重复词两种拼法', () {
+    final rows = composeSections(_state()).composedSections;
+    for (final positive in [
+      'artist:wlop, smile, 1girl, night',
+      'artist:wlop, smile, 1girl, smile, night',
+    ]) {
+      expect(sectionLayoutMatches(rows, positive, positive: true), isTrue);
+    }
+    for (final negative in ['lowres, blurry', 'lowres, blurry, lowres']) {
+      expect(sectionLayoutMatches(rows, negative, positive: false), isTrue);
+    }
+    expect(sectionLayoutMatches(rows, 'lowres', positive: false), isFalse);
+  });
+
   test('完全覆盖:换成勾的几格;新建分区:接在最后、保留各格原词', () {
     final rows = decodeSectionLayout(
       encodeSectionLayout(composeSections(_state()).composedSections),
@@ -134,8 +148,11 @@ void main() {
     expect(add.prompt, 'cat');
     expect([for (final s in add.sections) s.name], ['主体', '画风', '分区 1', '场景']);
     expect(add.sections[1].artist, isTrue);
-    // 重复词也要保留在原始分区中。
     expect(add.sections[2].positive, '1girl, smile');
     expect(add.sections[2].negative, 'lowres, bad hands');
+    expect(
+      composeSections(add).negativePrompt,
+      'bad, lowres, blurry, bad hands',
+    );
   });
 }

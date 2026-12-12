@@ -1,3 +1,4 @@
+import '../../core/util/prompt_block.dart';
 import '../../core/util/prompt_tokens.dart' show cleanPromptToken;
 import '../editor/editor_models.dart'
     show
@@ -6,6 +7,8 @@ import '../editor/editor_models.dart'
         outputOf,
         pickEditorText,
         parseFolds,
+        parseToks,
+        deleteTok,
         setUnitsDisabled,
         stripFolds,
         topLevelUnits,
@@ -47,22 +50,47 @@ bool mainEnabled(List<PromptSection> list) => list
 
 /// 按行序把主体和启用的分区拼成一整串。[main] 是主体那一侧的词(正或负)。
 ///
-/// 正负向都按分区顺序拼接，保留各分区内的原始权重与重复词。
+/// 正向按分区完整拼接,不同画师串／角色中的相同词也保留。
+/// 负面仍合并重复的普通词,不改动任何分区保存的原文。
+/// 读图核对其他版本的分区时可用 [deduplicate] 指定当时的拼接方式。
 String joinSections(
   List<PromptSection> sections,
   String main, {
   required bool positive,
+  bool? deduplicate,
 }) {
   if (sections.isEmpty) return main;
-  return [
-    for (final s in _withMain(sections))
-      if (_on(s, positive: positive))
-        _clean(s.isMain ? main : (positive ? s.positive : s.negative)),
-  ].where((p) => p.isNotEmpty).join(', ');
+  final seen = (deduplicate ?? !positive) ? <String>{} : null;
+  final parts = <String>[];
+  for (final s in _withMain(sections)) {
+    if (!_on(s, positive: positive)) continue;
+    final text = _clean(s.isMain ? main : (positive ? s.positive : s.negative));
+    final part = seen == null ? text : _dropSeen(text, seen);
+    if (part.isNotEmpty) parts.add(part);
+  }
+  return parts.join(', ');
 }
 
 /// 带记号(权重、折叠、禁用、换行)的词不参与去重:拆开比对会拆坏它们。
 final _syntax = RegExp(r'[{}\[\]:~<>#|\n]');
+
+/// 去掉 [text] 里 [seen] 已有的普通词,再把这一格的普通词记进 [seen]。
+/// 同一格里自己重复的照原样留着。
+String _dropSeen(String text, Set<String> seen) {
+  if (text.isEmpty) return text;
+  final own = <String>{};
+  final kept = <String>[];
+  for (final piece in text.split(RegExp(r'[,，]'))) {
+    final key = _syntax.hasMatch(piece) ? '' : cleanPromptToken(piece);
+    if (key.isNotEmpty) {
+      if (seen.contains(key)) continue;
+      own.add(key);
+    }
+    kept.add(piece);
+  }
+  seen.addAll(own);
+  return _clean(kept.join(','));
+}
 
 /// 去重比对用的键:普通词按 [cleanPromptToken],带记号的按原样(空白归一)。
 String _wordKey(String piece) {
@@ -455,8 +483,10 @@ List<PromptSection> _sectionsAfterMainImport(
 }
 
 (String, String, List<PromptFoldLink>) _mergeDraftParts(
-  List<({String positive, String negative, List<PromptFoldLink> links})> parts,
-) {
+  List<({String positive, String negative, List<PromptFoldLink> links})>
+  parts, {
+  bool deduplicate = true,
+}) {
   final reservedPos = {
     for (final p in parts)
       for (final f in parseFolds(p.positive)) f.name,
@@ -466,6 +496,7 @@ List<PromptSection> _sectionsAfterMainImport(
       for (final f in parseFolds(p.negative)) f.name,
   };
   final usedPos = <String>{}, usedNeg = <String>{}, ids = <String>{};
+  final seenNeg = <String>{};
   final positives = <String>[], negatives = <String>[];
   final links = <PromptFoldLink>[];
   for (final part in parts) {
@@ -485,7 +516,7 @@ List<PromptSection> _sectionsAfterMainImport(
       reservedNeg,
     );
     final pos = positive;
-    final neg = negative;
+    final neg = deduplicate ? _dropSeenDraft(negative, seenNeg) : negative;
     if (_clean(pos).isNotEmpty) positives.add(_clean(pos));
     if (_clean(neg).isNotEmpty) negatives.add(_clean(neg));
     final posFolds = parseFolds(pos), negFolds = parseFolds(neg);
@@ -547,6 +578,25 @@ List<PromptSection> _sectionsAfterMainImport(
   return (raw, names);
 }
 
+/// Remove the same ordinary duplicates as joinSections, preserving disabled
+/// tokens, weights and fold structure. Unusual syntax falls back per section.
+String _dropSeenDraft(String raw, Set<String> seen) {
+  final previous = {...seen};
+  final expected = _dropSeen(_clean(outputOf(raw)), seen);
+  var draft = raw;
+  final tokens = parseToks(draft);
+  for (final original in tokens.reversed) {
+    if (original.disabled || original.groupMult != 1) continue;
+    final piece = draft.substring(original.coreStart, original.coreEnd);
+    if (_syntax.hasMatch(piece) ||
+        !previous.contains(cleanPromptToken(piece))) {
+      continue;
+    }
+    draft = deleteTok(draft, original).$1;
+  }
+  return _clean(outputOf(draft)) == expected ? draft : expected;
+}
+
 /// 生成快照:分区拼进主提示词,快照里不再带分区。
 ///
 /// 入库、「重新生成」、图库搜索、图片元数据都按这一整串走,和发给 NAI 的一致;
@@ -597,6 +647,7 @@ GenerateState composeSections(GenerateState s) {
             positive: _clean(x.positive),
             negative: _clean(x.negative),
             artist: x.artist,
+            sources: x.sources,
           ),
     ],
   );
@@ -606,7 +657,7 @@ GenerateState composeSections(GenerateState s) {
 /// 主体行里);[mainNegative] 为 null 时负面不动。
 ///
 /// 完全覆盖:主提示词换成这几格,主体没选就空着。新建分区:每格接在最后,
-/// 主体那格叫「分区 N」,已有的词不再写进去(同 [importPromptsInto]);
+/// 主体那格叫「分区 N」,各格保留原词;
 /// [mainNegative] 跟着主体那格走,主体没选就跟第一格。
 GenerateState importSectionsInto(
   GenerateState s,
@@ -758,7 +809,7 @@ GenerateState? mergeSectionsIn(GenerateState s, Set<String> ids) {
         negative: side(x, neg(x), positive: false),
         links: x.isMain ? s.promptFoldLinks : x.foldLinks,
       ),
-  ]);
+  ], deduplicate: false);
   final p = outputOf(pDraft), n = outputOf(nDraft);
   final rest = [
     for (final x in s.sections)
@@ -817,6 +868,125 @@ List<PromptSection> restoreSection(
       : [...list];
   out.insert(index.clamp(0, out.length), removed);
   return normalizeSections(out);
+}
+
+const _emptyStyle = PromptSection(id: 'fixed-style', name: '画风', artist: true);
+
+PromptSection? primaryStyle(List<PromptSection> rows) =>
+    rows.where((s) => s.artist && s.enabled).firstOrNull ??
+    rows.where((s) => s.artist).firstOrNull;
+
+/// Retain hand-edited legacy sections; one style participates in generation.
+List<PromptSection> fixedStyleRows(
+  List<PromptSection> rows, {
+  PromptSection? replacement,
+}) {
+  final previous = primaryStyle(rows);
+  final style = replacement ?? previous ?? _emptyStyle;
+  final main =
+      rows.where((r) => r.isMain).firstOrNull ?? const PromptSection.main();
+  if (replacement == null &&
+      rows.length >= 2 &&
+      identical(rows.first, style) &&
+      identical(rows[1], main) &&
+      !rows
+          .skip(2)
+          .any(
+            (r) => r.id == style.id || r.isMain || (r.artist && r.enabled),
+          )) {
+    return rows;
+  }
+  return [
+    style,
+    main,
+    for (final row in rows)
+      if (!row.isMain && row != previous && row.id != style.id)
+        if (row.artist && row.enabled) row.copyWith(enabled: false) else row,
+  ];
+}
+
+/// Remove a complete library fragment, including a fold or weight around it.
+/// Other weights, disabled tags, line breaks and fold markers stay editable.
+String withoutLibraryCopy(String field, String source) {
+  if (source.trim().isEmpty || field.isEmpty) return field;
+  final spans = PromptBlock.libraryCopies(field, source).toList();
+  for (final fold in parseFolds(field)) {
+    final body = field.substring(fold.bodyStart, fold.bodyEnd);
+    if (PromptBlock.libraryCopies(
+      body.trim(),
+      source,
+    ).any((s) => s.$1 == 0 && s.$2 == body.trim().length)) {
+      spans.removeWhere((s) => s.$1 >= fold.start && s.$2 <= fold.end);
+      spans.add((fold.start, fold.end));
+    }
+  }
+  spans.sort((a, b) => b.$1.compareTo(a.$1));
+  var result = field;
+  for (final (a, b) in spans) {
+    final left = result.substring(0, a).replaceFirst(RegExp(r'[,，\s]+$'), '');
+    final right = result.substring(b).replaceFirst(RegExp(r'^[,，\s]+'), '');
+    result = [
+      if (left.isNotEmpty) left,
+      if (right.isNotEmpty) right,
+    ].join(', ');
+  }
+  return result;
+}
+
+GenerateState applyFixedStyle(
+  GenerateState state,
+  TagEntry entry, {
+  required bool asBlocks,
+}) {
+  if (entry.positive.trim().isEmpty && entry.negative.trim().isEmpty) {
+    return state;
+  }
+  final previous = primaryStyle(state.sections);
+  final row = withEntrySections(
+    const [],
+    '',
+    [entry],
+    newId: () => previous?.id ?? _emptyStyle.id,
+    asBlocks: asBlocks,
+  ).last;
+  if (!row.artist) return state;
+  String clean(String field) {
+    if (previous != null) field = withoutLibraryCopy(field, previous.positive);
+    return withoutLibraryCopy(field, row.positive);
+  }
+
+  CharacterPrompt cleanCharacter(CharacterPrompt c) {
+    final original = pickEditorText(c.positiveRaw, c.positive);
+    final raw = clean(original);
+    if (raw == original) return c;
+    final plain = outputOf(raw);
+    return c.copyWith(
+      positive: plain,
+      positiveRaw: draftOf(raw, plain),
+      foldLinks: validPromptFoldLinks(
+        raw,
+        pickEditorText(c.negativeRaw, c.negative),
+        c.foldLinks,
+      ),
+    );
+  }
+
+  final pos = clean(pickEditorText(state.promptRaw, state.prompt));
+  final plain = outputOf(pos);
+  return state.copyWith(
+    sections: fixedStyleRows(state.sections, replacement: row),
+    promptPresetId: providerOfModel(state.params.model) == GenProvider.nai
+        ? entry.stylePromptPresetId
+        : null,
+    prompt: plain,
+    promptRaw: draftOf(pos, plain),
+    promptFoldLinks: validPromptFoldLinks(
+      pos,
+      pickEditorText(state.negativePromptRaw, state.negativePrompt),
+      state.promptFoldLinks,
+    ),
+    characters: state.characters.map(cleanCharacter).toList(),
+  );
 }
 
 /// 为每个条目新建同名分区，按导入顺序追加。正负两侧的草稿都遵循 [asBlocks]。

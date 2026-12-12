@@ -6,7 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show SliverConstraints, SliverGridGeometry, SliverGridLayout;
 import 'package:flutter/services.dart'
-    show KeyDownEvent, KeyEvent, LogicalKeyboardKey, PlatformException;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        LogicalKeyboardKey,
+        PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:share_plus/share_plus.dart';
@@ -41,6 +46,7 @@ import '../gallery_state.dart';
 import '../models.dart';
 import '../phone_gallery_save.dart';
 import '../result_clipboard.dart';
+import '../result_style.dart';
 import '../save_pipeline.dart';
 import '../save_settings.dart';
 import '../share_pipeline.dart';
@@ -53,6 +59,25 @@ import '../../../l10n/l10n.dart';
 
 typedef GalleryLibraryChooser =
     void Function(BuildContext context, WidgetRef ref);
+
+bool handleGalleryFind(
+  KeyEvent event,
+  FocusNode focus,
+  TextEditingController controller,
+) {
+  if (!const SingleActivator(
+    LogicalKeyboardKey.keyF,
+    control: true,
+  ).accepts(event, HardwareKeyboard.instance)) {
+    return false;
+  }
+  focus.requestFocus();
+  controller.selection = TextSelection(
+    baseOffset: 0,
+    extentOffset: controller.text.length,
+  );
+  return true;
+}
 
 /// 「›」展开:全部作品网格弹层。默认按时间分段;可切成**按角色 / 按画风堆叠**
 /// —— 一个角色(或一个画风)收成一张封面卡,点开才展开该堆的网格
@@ -70,6 +95,7 @@ Future<ResultImage?> showGalleryGrid(
   BuildContext context, {
   bool desktop = false,
   bool pickImage = false,
+  bool history = false,
   GalleryLibraryChooser? onChooseAlbum,
 }) {
   final contentKey = GlobalKey<GalleryGridContentState>();
@@ -105,6 +131,7 @@ Future<ResultImage?> showGalleryGrid(
         child: GalleryGridContent(
           key: contentKey,
           desktop: desktop,
+          history: history,
           embedded: true,
           onChooseAlbum: onChooseAlbum,
           onClose: () => Navigator.pop(route),
@@ -121,8 +148,8 @@ Future<ResultImage?> showGalleryGrid(
       builder: (dialogContext) => Focus(
         // The close button is outside the grid's own focus subtree. Keep the
         // same Escape behavior when keyboard navigation lands on that button.
-        onKeyEvent: (node, event) =>
-            contentKey.currentState?._onDesktopKey(node, event) ??
+        onKeyEvent: (_, event) =>
+            contentKey.currentState?._onDesktopKey(event) ??
             KeyEventResult.ignored,
         child: Dialog(
           insetPadding: const EdgeInsets.all(32),
@@ -205,6 +232,7 @@ class GalleryGridContent extends ConsumerStatefulWidget {
   const GalleryGridContent({
     super.key,
     this.embedded = false,
+    this.history = false,
     this.desktop = false,
     this.onClose,
     this.onChooseAlbum,
@@ -214,6 +242,7 @@ class GalleryGridContent extends ConsumerStatefulWidget {
   });
 
   final bool embedded;
+  final bool history;
   final bool desktop;
   final VoidCallback? onClose;
   final GalleryLibraryChooser? onChooseAlbum;
@@ -244,10 +273,14 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
   bool _organizing = false;
   bool get _picking => widget.onPickImage != null;
   String? _pickerAlbumId;
+  bool get _historyGrid => widget.history;
+
   String? get _scope => _picking
       ? _pickerAlbumId
       : widget.browser != null
       ? widget.browser!.albumId
+      : _historyGrid
+      ? null
       : ref.read(galleryBrowseAlbumProvider);
   late String _scopeKey = _scope ?? '';
   String get _memoryKey =>
@@ -419,9 +452,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                     : _organizePicked
               : null,
           icon: const Icon(Icons.drive_file_move_outline, size: 18),
-          label: _fitLabel(context.l10n.movePickedUi(_picked.length)),
+          label: _fitLabel(
+            '${_historyGrid ? '保存到图库' : '移动'} (${_picked.length})',
+          ),
         ),
-        if (widget.desktop)
+        if (widget.desktop && !_historyGrid)
           FilledButton.tonalIcon(
             key: const ValueKey('gallery-batch-copy'),
             style: primary,
@@ -941,6 +976,20 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
   }
 
   Future<void> _transferPicked({required bool copy, Set<String>? only}) async {
+    if (_historyGrid) {
+      final gallery = ref.read(galleryProvider.notifier);
+      try {
+        for (final id in only ?? _picked.toSet()) {
+          await gallery.saveHistoryToLibrary(id);
+          if (!mounted) return;
+        }
+        hintSnack(context, '已保存到图库');
+        _exitSelect();
+      } catch (error) {
+        if (mounted) hintSnack(context, '保存失败：$error');
+      }
+      return;
+    }
     if (_organizing) return;
     setState(() => _organizing = true);
     try {
@@ -1041,6 +1090,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
               controller: _searchCtrl,
               focusNode: _searchFocus,
               onChanged: _onSearchChanged,
+              onSubmitted: (value) {
+                _searchDebounce?.cancel();
+                setState(() => _query = value);
+                _keyboardFocus.requestFocus();
+              },
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search, size: 20),
@@ -1077,10 +1131,10 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                 ),
               ),
               if (_scope != null && !isFixedGallery(_scope))
-                GalleryOutputFolderButton(albumId: _scope),
+                GalleryOutputFolderButton(),
             ],
           ),
-          if (widget.browser == null)
+          if (widget.browser == null && !_historyGrid)
             GalleryToolbarButton(
               key: const ValueKey('quick-gallery-library'),
               label: context.l10n.desktopSwitchGallery,
@@ -1106,18 +1160,19 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
             onPressed: () => _pickModelFilter(results, search.byId),
             dropdown: true,
           ),
-          GalleryToolbarButton(
-            key: const ValueKey('gallery-favorites-filter'),
-            icon: _favoritesOnly
-                ? Icons.star_rounded
-                : Icons.star_border_rounded,
-            label: context.l10n.favorites,
-            active: _favoritesOnly,
-            onPressed: () {
-              _dragSelectionKey.currentState?.cancel();
-              setState(() => _favoritesOnly = !_favoritesOnly);
-            },
-          ),
+          if (_scope != favoritesId)
+            GalleryToolbarButton(
+              key: const ValueKey('gallery-favorites-filter'),
+              icon: _favoritesOnly
+                  ? Icons.star_rounded
+                  : Icons.star_border_rounded,
+              label: context.l10n.favorites,
+              active: _favoritesOnly,
+              onPressed: () {
+                _dragSelectionKey.currentState?.cancel();
+                setState(() => _favoritesOnly = !_favoritesOnly);
+              },
+            ),
           if (search.building)
             Text(
               context.l10n.indexingProgress(search.done, search.total),
@@ -1351,11 +1406,33 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     });
   }
 
-  KeyEventResult _onDesktopKey(FocusNode node, KeyEvent event) {
-    if (!widget.desktop ||
-        _picking ||
-        event.logicalKey != LogicalKeyboardKey.escape ||
-        ModalRoute.of(context)?.isCurrent == false) {
+  KeyEventResult _onDesktopKey(
+    KeyEvent event, [
+    List<ResultImage> selectable = const [],
+  ]) {
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    if (handleGalleryFind(event, _searchFocus, _searchCtrl)) {
+      return KeyEventResult.handled;
+    }
+    if (_picking) return KeyEventResult.ignored;
+    if (!_searchFocus.hasFocus &&
+        selectable.isNotEmpty &&
+        !_saving &&
+        !_zipping &&
+        !_organizing &&
+        const SingleActivator(
+          LogicalKeyboardKey.keyA,
+          control: true,
+        ).accepts(event, HardwareKeyboard.instance)) {
+      setState(() {
+        _selection.enter();
+        _picked.addAll(selectable.map((image) => image.id));
+      });
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
     if (event is KeyDownEvent) {
@@ -1669,11 +1746,12 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     if (_saving) return;
     final albumId = _scope;
     final albums = ref.read(albumsProvider);
-    final albumName =
-        albums.album(albumId)?.name ??
-        (isDailyAlbum(albumId)
-            ? albumId!.substring(4)
-            : albums.name(albumId, context.l10n));
+    final albumName = _historyGrid
+        ? '生图历史'
+        : albums.album(albumId)?.name ??
+              (isDailyAlbum(albumId)
+                  ? albumId!.substring(4)
+                  : albums.name(albumId, context.l10n));
     setState(() {
       _saving = true;
       _saveDone = 0;
@@ -1824,8 +1902,14 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     switch (picked) {
       case 'import':
         await _importOne(id);
+      case 'save-style':
+        await saveResultStyle(context, ref, r, loadedBytes: warm);
       case 'save':
-        await _downloadPicked(only: {id});
+        if (_historyGrid) {
+          await _transferPicked(copy: false, only: {id});
+        } else {
+          await _downloadPicked(only: {id});
+        }
       case 'clipboard':
         final result = _resultOf(id);
         if (result != null && mounted) {
@@ -1975,11 +2059,18 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     final browser = widget.browser;
     final creationScope = browser == null && !_picking;
     final state = creationScope
-        ? ref.watch(galleryViewProvider)
-        : ref.watch(galleryProvider);
+        ? ref.watch(
+            _historyGrid ? generationHistoryViewProvider : galleryViewProvider,
+          )
+        : GalleryState(
+            results: ref.watch(libraryImagesProvider),
+            selectedId: null,
+          );
     final albums = ref.watch(albumsProvider);
     if (_picking && !albums.exists(_pickerAlbumId)) _pickerAlbumId = null;
-    final scope = creationScope
+    final scope = _historyGrid
+        ? null
+        : creationScope
         ? ref.watch(galleryBrowseAlbumProvider)
         : (browser?.albumId ?? _pickerAlbumId);
     final now = DateTime.now();
@@ -2180,7 +2271,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                                   child: Text(
                                     open?.label ??
                                         browser?.title ??
-                                        widget.libraryLabel ??
+                                        (_historyGrid
+                                            ? '生图历史'
+                                            : widget.libraryLabel) ??
                                         (widget.desktop && !_picking
                                             ? desktopLibraryLabel(
                                                 ref.watch(
@@ -2217,6 +2310,20 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                               ],
                             ),
                           ),
+                          if (widget.desktop &&
+                              filtered.isNotEmpty &&
+                              (_modelFilter != null ||
+                                  _dateFilter.active ||
+                                  _favoritesOnly))
+                            TextButton.icon(
+                              key: const ValueKey('gallery-clear-filters'),
+                              onPressed: _clearFilters,
+                              icon: const Icon(
+                                Icons.filter_alt_off_outlined,
+                                size: 18,
+                              ),
+                              label: Text(context.l10n.desktopClearFilters),
+                            ),
                           _topButton(scheme, hasList: filtered.isNotEmpty),
                           if (browser == null && !widget.desktop)
                             IconButton(
@@ -2448,7 +2555,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
       focusNode: _keyboardFocus,
       autofocus: true,
       skipTraversal: true,
-      onKeyEvent: _onDesktopKey,
+      onKeyEvent: (_, event) => _onDesktopKey(event, selectable),
       child: Listener(
         onPointerDown: (_) {
           if (!_keyboardFocus.hasFocus &&
@@ -2820,9 +2927,9 @@ class _LiftedThumb extends ConsumerWidget {
   static const _margin = 16.0;
   static const _gap = 12.0;
   static const _menuW = 200.0;
-  static const _itemH = 46.0;
+  double get _itemH => desktop ? 40.0 : 46.0;
   static const _dividerH = 9.0;
-  double get _menuH => _itemH * (desktop ? 7 : 5) + _dividerH + 16;
+  double get _menuH => _itemH * (desktop ? 8 : 5) + _dividerH + 16;
 
   /// 抬起的图占「可用框」(去掉边距与菜单之后那块)的面积比例。
   static const _fill = .42;
@@ -2962,8 +3069,20 @@ class _LiftedThumb extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 8),
-          _item(context, Icons.input, context.l10n.importLabel, 'import'),
-          _item(context, Icons.download, context.l10n.save, 'save'),
+          _item(context, Icons.input, '导入', 'import'),
+          if (desktop)
+            _item(
+              context,
+              Icons.palette_outlined,
+              context.l10n.saveStyle,
+              'save-style',
+            ),
+          _item(
+            context,
+            Icons.download,
+            result.isHistoryEntry ? '保存到图库' : '保存',
+            'save',
+          ),
           _item(
             context,
             result.favorite ? Icons.favorite : Icons.favorite_border,

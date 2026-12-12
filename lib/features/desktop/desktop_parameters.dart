@@ -45,7 +45,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
       AnimatedContainer(
         key: _anchors[target],
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           color: _highlight == target
               ? context.scheme.primaryContainer
@@ -81,7 +81,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ref.watch(generateProvider).params;
+    final p = ref.watch(generateProvider.select((s) => s.params));
     ref.listen(generateProvider.select((s) => s.params.seed), (_, value) {
       if (seed.text != value) seed.text = value;
     });
@@ -140,23 +140,23 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
             key: const ValueKey('desktop-generation-settings'),
             onTap: _toggleExpanded,
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
               child: Row(
                 children: [
-                  const Icon(Icons.tune_rounded, size: 18),
-                  const SizedBox(width: 9),
+                  Icon(
+                    expanded ? Icons.expand_more : Icons.chevron_right,
+                    size: 18,
+                    color: context.scheme.primary,
+                  ),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: Text(
                       context.l10n.generationSettings,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 18,
                   ),
                 ],
               ),
@@ -164,7 +164,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
           ),
           if (expanded)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               child: Column(
                 children: [
                   if (!p.isNaiMedium) ...[
@@ -186,7 +186,6 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                         onChanged: (v) => apply(p.withActiveSteps(v.round())),
                       ),
                     ),
-                    const SizedBox(height: 12),
                   ],
                   _setting(
                     GenerationSettingTarget.guidance,
@@ -208,7 +207,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _setting(
                     GenerationSettingTarget.seed,
                     TextField(
@@ -219,6 +218,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                       decoration: InputDecoration(
                         labelText: context.l10n.desktopSeed,
                         hintText: context.l10n.seedEmptyRandom,
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
                         isDense: true,
                         suffixIcon: IconButton(
                           tooltip: context.l10n.randomSeed,
@@ -231,7 +231,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                     ),
                   ),
                   if (!p.isNaiMedium) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
                       key: ValueKey('desktop-sampler-${p.model}-$sampler'),
                       initialValue: sampler,
@@ -274,7 +274,7 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                         }
                       },
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                   ],
                   if (modal)
                     DropdownButtonFormField<String>(
@@ -310,8 +310,6 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                       },
                     ),
                   if (!modal && !p.isNaiMedium) ...[
-                    const Divider(height: 1),
-                    const SizedBox(height: 14),
                     ParamSlider(
                       key: const ValueKey('desktop-rescale'),
                       label: context.l10n.desktopGuidanceRescale,
@@ -345,7 +343,6 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
                           if (v != null) apply(p.copyWith(noiseSchedule: v));
                         },
                       ),
-                      const SizedBox(height: 8),
                       CheckboxListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,

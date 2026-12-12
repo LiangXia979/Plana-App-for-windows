@@ -1,3 +1,4 @@
+import '../../../core/auth/extended_access.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -8,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/bot_session_store.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_settings.dart';
 import '../../../core/platform/desktop.dart';
 import '../../../core/store/ui_prefs.dart';
 import '../../../core/ui/selection_bar.dart';
@@ -15,15 +17,20 @@ import '../../../core/ui/horizontal_scroll_strip.dart';
 import '../../desktop/library_controls.dart' show LibrarySelectionMark;
 import '../../gallery/widgets/gallery_drag_selection.dart';
 import '../../generate/widgets/common.dart' show hintSnack;
+import '../artist_models.dart' show isStyleGroupTag, searchPersonalStyles;
 import '../codex/codex_card.dart';
 import '../codex/codex_favorites.dart';
 import '../codex/codex_models.dart';
 import '../codex/codex_providers.dart';
 import '../codex/codex_sheets.dart' show showCodexDetailSheet;
+import '../external/oc_sources.dart';
+import '../external/oc_blocks.dart';
+import '../external/oc_browser.dart';
 import '../public_tags.dart';
 import '../tag_library.dart';
 import '../tag_models.dart';
 import 'inspiration_entry_card.dart';
+import 'personal_style_bar.dart';
 import 'tag_filter_chips.dart';
 import 'tag_sheets.dart';
 import '../../../l10n/l10n.dart';
@@ -50,7 +57,7 @@ List<TagCategory> panelTagCats(TagLibraryState lib) => [
 /// 从灵感角色库选角色 —— 角色卡的头像、角色卡头的「角色库」共用。
 /// 形态照相册「移动到」那张面板:标题 + 封面卡网格,卡片就是灵感页那种竖版封面卡。
 ///
-/// 仅展示「我的」角色，带用户标签筛选。
+/// 桌面端与灵感页共用所选角色资料库。
 /// [max] 为 1:点一张即选定并关闭,卡上不画选择圈(给单张角色卡换人)。
 /// 大于 1:点卡勾选,底栏「加入角色」确认,最多 [max] 个。取消返回 null。
 Future<List<PickedChar>?> showCharPickSheet(
@@ -61,7 +68,7 @@ Future<List<PickedChar>?> showCharPickSheet(
   return picks == null ? null : [for (final p in picks) ?p.tag];
 }
 
-/// 从灵感库挑 —— 提示词卡头的「灵感库」。角色、画风、场景只列「我的」,法典只列
+/// 从灵感库挑 —— 提示词卡头的「灵感库」。角色跟随灵感页，画风、场景列「我的」，法典只列
 /// 收藏;顶上一排分段切换分类,勾选跨分类保留,底栏「加入」一次带走。
 Future<LibraryPicks?> showLibraryPickSheet(BuildContext context) =>
     _showPickSheet(context, library: true, max: 99);
@@ -86,7 +93,7 @@ Future<LibraryPicks?> _showPickSheet(
         ),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
-          width: 980,
+          width: library ? 1280 : 980,
           height: MediaQuery.sizeOf(context).height * .9,
           child: _PickSheet(library: library, max: max),
         ),
@@ -130,6 +137,8 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
   final _gridScroll = ScrollController(keepScrollOffset: false);
   final _trayScroll = ScrollController(keepScrollOffset: false);
   String _search = '';
+  String _styleId = 'local';
+  final _revealed = <String>{};
   var _filter = const InspirationTagFilter();
 
   /// 已勾选的,插入序即勾选顺序(也就是加进去的顺序)。标签库条目的键带分类
@@ -221,7 +230,9 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     final byCat = <TagCategory, List<String>>{};
     for (final p in picks) {
       final t = p.tag;
-      if (t != null) (byCat[t.entry.category] ??= []).add(t.entry.id);
+      if (t != null && !t.entry.id.startsWith('ext:')) {
+        (byCat[t.entry.category] ??= []).add(t.entry.id);
+      }
     }
     final lib = ref.read(tagLibraryProvider.notifier);
     for (final MapEntry(key: cat, value: ids) in byCat.entries) {
@@ -230,46 +241,111 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     Navigator.pop(context, picks);
   }
 
-  bool _matches(TagEntry e, String q) {
+  bool _matches(TagEntry e, String q, Map<String, String> authors) {
     if (q.isEmpty) return true;
     bool has(String s) => s.toLowerCase().contains(q);
     return has(e.name) ||
         e.aliases.any(has) ||
         has(e.positive) ||
-        e.tags.any(has);
+        e.tags.any(has) ||
+        (e.createdBy != null &&
+            (has(authors[e.createdBy] ?? '') ||
+                (q.length >= 5 && has(e.createdBy!))));
   }
 
   InspirationTagFilter _validFilter(TagCategory cat, TagLibraryState lib) =>
       _filter.validFor(lib.knownTags(cat));
 
+  List<TagEntry> _mine(TagCategory cat, TagLibraryState lib) => mergeMineTags(
+    lib.of(cat),
+    ref.watch(botSessionProvider).value?.botUserId,
+    ref.watch(visiblePublicTagsProvider(cat)).value,
+    personalize: (entry) => lib.publicCard(entry, null),
+  );
+
   /// 我的:自建 / 我发布的在前,收藏来的在后。组内画风按编号自然序
   /// (A1 < A2 < A10),其余最新在前,各自同灵感页的默认排法。
-  List<TagEntry> _mineList(
+  List<TagEntry> _tagList(
     TagCategory cat,
     TagLibraryState lib,
-    List<TagEntry>? pub,
+    List<TagEntry>? publicEntries,
+    StyleSection? style,
   ) {
     final q = _search.trim().toLowerCase();
     final filter = _validFilter(cat, lib);
-    final copyOf = lib.publicCopyLookup(cat);
+    final matchAny = ref.watch(
+      themeSettingsProvider.select((s) => s.inspirationMatchAnyTag),
+    );
+    final authors =
+        ref.watch(tagAuthorNamesProvider).value ?? const <String, String>{};
+    final Iterable<TagEntry> candidates;
+    if (publicEntries != null) {
+      final copyOf = lib.publicCopyLookup(cat);
+      candidates = publicEntries.map((e) => lib.publicCard(e, copyOf(e)));
+    } else {
+      candidates = style?.items ?? _mine(cat, lib);
+    }
+    final styleSearch = style != null && q.isNotEmpty;
     final list = [
-      for (final e in mergeMineTags(
-        lib.of(cat),
-        ref.watch(botSessionProvider).value?.botUserId,
-        pub,
-        personalize: (entry) => lib.publicCard(entry, copyOf(entry)),
-      ))
-        if (_matches(e, q) && filter.matches(e)) e,
+      for (final e in candidates)
+        if ((styleSearch || _matches(e, q, authors)) &&
+            filter.matches(e, matchAny: matchAny))
+          e,
     ];
     int fav(TagEntry e) => e.origin == TagOrigin.favorited ? 1 : 0;
-    list.sort((a, b) {
-      final c = fav(a) - fav(b);
-      if (c != 0) return c;
-      return cat == TagCategory.artist
-          ? naturalCompare(a.name, b.name)
-          : b.createdAt.compareTo(a.createdAt);
-    });
-    return list;
+    if (style?.id != 'recent') {
+      list.sort((a, b) {
+        final c = publicEntries != null || style != null ? 0 : fav(a) - fav(b);
+        if (c != 0) return c;
+        return cat == TagCategory.artist
+            ? naturalCompare(a.name, b.name)
+            : b.createdAt.compareTo(a.createdAt);
+      });
+    }
+    return styleSearch ? searchPersonalStyles(list, q, authors) : list;
+  }
+
+  Widget _styleFilters(
+    TagLibraryState lib,
+    List<StyleSection> sections,
+    StyleSection style,
+  ) {
+    const cat = TagCategory.artist;
+    final tags = lib
+        .knownTags(cat)
+        .where((tag) => !isStyleGroupTag(tag))
+        .toList();
+    final filter = _filter.validFor(tags);
+    void apply(InspirationTagFilter next) {
+      _scrollToTop();
+      setState(() => _filter = next);
+    }
+
+    return PersonalStyleBar(
+      sections: sections,
+      selected: style.id,
+      compact: true,
+      onSelected: (id) {
+        _styleId = id;
+        apply(const InspirationTagFilter());
+      },
+      actions: [
+        IconButton(
+          key: const ValueKey('quick-picker-style-favorites'),
+          tooltip: context.l10n.favorites,
+          isSelected: filter.favorites,
+          selectedIcon: const Icon(Icons.star_rounded),
+          icon: const Icon(Icons.star_border_rounded),
+          onPressed: () => apply(filter.toggleFavorites()),
+        ),
+        StyleTagButton(
+          key: const ValueKey('quick-picker-style-tags'),
+          tags: tags,
+          selected: filter.tags,
+          onChanged: (value) => apply(filter.withTags(value)),
+        ),
+      ],
+    );
   }
 
   @override
@@ -282,23 +358,74 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     }
     final cat = _cat;
     final tabs = widget.library ? _catTabs(lib, desktop) : null;
-    final search = _searchField(cat, desktop);
-    final filters = cat == null
+    final shared = desktop && cat == TagCategory.character;
+    final sources = shared
+        ? ref.watch(ocSourcesProvider).value ?? const <OcSource>[]
+        : const <OcSource>[];
+    final scope = shared ? ref.watch(characterLibraryScopeProvider) : null;
+    final active = sources.sourcesFor(scope);
+    final styles = desktop && cat == TagCategory.artist
+        ? personalStyleSections(context, lib, _mine(TagCategory.artist, lib))
+        : const <StyleSection>[];
+    final style =
+        styles.where((s) => s.id == _styleId).firstOrNull ?? styles.firstOrNull;
+    final search = _searchField(cat, desktop, external: active.isNotEmpty);
+    final filters = scope != null
+        ? DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              key: const ValueKey('quick-picker-character-scope'),
+              value: scope,
+              isDense: true,
+              menuWidth: 250,
+              items: [
+                for (final (i, label) in [
+                  context.l10n.scopeMine,
+                  context.l10n.publicLibrary,
+                  ...sources.map((s) => s.label),
+                  if (sources.isNotEmpty) context.l10n.allExternalLibraries,
+                ].indexed)
+                  if (i != 1 || ref.watch(extendedAccessProvider))
+                    DropdownMenuItem(
+                      value: sources.scopeAt(i),
+                      child: Text(label, overflow: TextOverflow.ellipsis),
+                    ),
+              ],
+              isExpanded: true,
+              onChanged: (value) {
+                if (value == null) return;
+                _scrollToTop();
+                ref
+                    .read(uiPrefsProvider.notifier)
+                    .setLastPage(characterScopeKey, value);
+              },
+            ),
+          )
+        : cat == null
         ? null
+        : style != null
+        ? _styleFilters(lib, styles, style)
         : TagFilterChips(
             tags: lib.knownTags(cat),
             filter: _validFilter(cat, lib),
-            onChanged: (filter) {
+            onChanged: (value) {
               _scrollToTop();
-              setState(() => _filter = filter);
+              setState(() => _filter = value);
             },
             onManageTags: () => showTagPoolSheet(context, ref, cat),
             edge: _pad,
             compact: desktop,
           );
-    final grid = cat == null
+    final grid = active.isNotEmpty
+        ? _externalGrid(scope!, active, lib)
+        : cat == null
         ? _codexGrid(desktop)
-        : _tagGrid(cat, lib, desktop);
+        : _tagGrid(
+            cat,
+            lib,
+            desktop,
+            publicScope: scope == 'public',
+            style: style,
+          );
     final confirm = FilledButton.icon(
       key: const ValueKey('quick-picker-confirm'),
       onPressed: _count > 0 ? () => _done(_picks.values.toList()) : null,
@@ -320,6 +447,7 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
                   ? context.l10n.selectInspiration
                   : context.l10n.selectCharacter,
               tabs: tabs,
+              hasSourcePicker: shared,
               search: search,
               filters:
                   filters ??
@@ -373,7 +501,11 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     );
   }
 
-  Widget _searchField(TagCategory? cat, bool desktop) {
+  Widget _searchField(
+    TagCategory? cat,
+    bool desktop, {
+    required bool external,
+  }) {
     final scheme = context.scheme;
     void update(String value) {
       _scrollToTop();
@@ -394,6 +526,10 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
         isDense: true,
         hintText: cat == null
             ? context.l10n.searchTitlePromptHint
+            : external
+            ? context.l10n.externalOcSearch
+            : desktop && cat == TagCategory.artist
+            ? context.l10n.localStyleSearch
             : tagCategoryDef(cat).searchHint,
         hintStyle: desktop ? context.texts.bodySmall : null,
         prefixIcon: const Icon(Icons.search, size: 18),
@@ -446,11 +582,70 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
           );
   }
 
-  Widget _tagGrid(TagCategory cat, TagLibraryState lib, bool desktop) {
+  Widget _externalGrid(
+    String scope,
+    List<OcSource> active,
+    TagLibraryState lib,
+  ) {
+    const filter = InspirationTagFilter();
+    final matchAny = ref.watch(
+      themeSettingsProvider.select((s) => s.inspirationMatchAnyTag),
+    );
+    final selected = {
+      for (final pick in _picks.values)
+        if (pick.tag case final tag? when tag.entry.id.startsWith('ext:'))
+          tag.entry.id,
+    };
+    return ExternalOcBrowser(
+      key: ValueKey(scope),
+      items: matchingOcCharacters(
+        active,
+        search: _search,
+        author: null,
+        filter: filter,
+        matchAny: matchAny,
+        favorites: ref.watch(ocFavoritesProvider),
+        tagOverrides: lib.externalTags,
+        blocks: ref.watch(ocBlocksProvider),
+      ),
+      sources: active,
+      query: _search,
+      filter: filter,
+      tagOverrides: lib.externalTags,
+      sort: defaultTagSort(TagCategory.character),
+      matchAny: matchAny,
+      embedded: true,
+      scope: scope == allExternalLibraries
+          ? context.l10n.allExternalLibraries
+          : active.first.label,
+      limit: widget.max - (_count - selected.length),
+      picker: (selected: selected, toggle: (e) => _toggle(e, e.previewUrl)),
+    );
+  }
+
+  Widget _tagGrid(
+    TagCategory cat,
+    TagLibraryState lib,
+    bool desktop, {
+    required bool publicScope,
+    required StyleSection? style,
+  }) {
     final def = tagCategoryDef(cat);
-    final pub = ref.watch(visiblePublicTagsProvider(cat));
+    final pub = publicScope ? ref.watch(visiblePublicTagsProvider(cat)) : null;
     final previews = ref.watch(tagCoverPreviewsProvider(cat));
-    final list = _mineList(cat, lib, pub.value);
+    if (pub != null && !pub.hasValue) {
+      if (pub.isLoading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return Center(
+        child: TextButton.icon(
+          onPressed: () => ref.invalidate(publicTagsProvider(cat)),
+          icon: const Icon(Icons.refresh),
+          label: Text(context.l10n.publicUnavailable),
+        ),
+      );
+    }
+    final list = _tagList(cat, lib, pub?.value, style);
     if (list.isEmpty) {
       return _empty(
         def.icon,
@@ -471,7 +666,13 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
       },
       tile: (pick, width, number) {
         final tag = pick.tag!;
-        void details() => showTagDetailSheet(context, tag.entry);
+        final masked =
+            publicScope &&
+            tag.entry.mosaic &&
+            !_revealed.contains(tag.entry.id);
+        void reveal() => setState(() => _revealed.add(tag.entry.id));
+        void details() =>
+            masked ? reveal() : showTagDetailSheet(context, tag.entry);
         return GestureDetector(
           onLongPress: details,
           onSecondaryTap: details,
@@ -480,11 +681,13 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
             entry: tag.entry,
             preview: tag.preview,
             width: width,
+            compactStyle: style != null,
             selected: number != null,
-            masked: false,
+            masked: masked,
+            onReveal: masked ? reveal : null,
             selectionNumber: desktop ? number : null,
             showFavoriteBadge: desktop,
-            onSelect: () => _toggle(tag.entry, tag.preview),
+            onSelect: masked ? reveal : () => _toggle(tag.entry, tag.preview),
           ),
         );
       },
@@ -579,21 +782,31 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     final order = entries.keys.toList(growable: false);
     final numbers = {for (final (i, id) in _picks.keys.indexed) id: i + 1};
     final wide = (category?.previewAspect ?? 1) > 1.2;
+    final compactStyle = desktop && category?.key == TagCategory.artist;
     return LayoutBuilder(
       builder: (context, box) {
         final edge = desktop ? 18.0 : _pad;
         final gap = desktop ? 10.0 : _gap;
         final usable = math.max(1.0, box.maxWidth - edge * 2);
-        final columns = desktop
+        final scale = MediaQuery.textScalerOf(context);
+        final columns = compactStyle
+            ? InspirationEntryCard.styleColumns(usable, scale, gap)
+            : desktop
             ? ((usable + gap) / (wide ? 265 : 172)).floor().clamp(
                 1,
                 wide ? 3 : 5,
               )
             : (category == null || wide ? 2 : 3);
         final width = (usable - (columns - 1) * gap) / columns;
-        final scale = MediaQuery.textScalerOf(context);
         final extent = category == null
             ? width / .78
+            : compactStyle
+            ? InspirationEntryCard.extent(
+                category,
+                width,
+                scale,
+                compactStyle: true,
+              )
             : desktop && category.hasPreview
             ? width /
                       (wide

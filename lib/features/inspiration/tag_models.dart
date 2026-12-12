@@ -1,3 +1,4 @@
+import '../generate/official_prompt_pair.dart';
 import '../../l10n/l10n.dart';
 
 import 'package:flutter/material.dart' show IconData, Icons;
@@ -373,6 +374,10 @@ class TagEntry {
 
   /// 推荐参数(仅画风;见 [StyleRecipe])。null = 没记。
   final StyleRecipe? recipe;
+  // Some older styles kept only the preset choices, without a sampling recipe.
+  String? get stylePromptPresetId =>
+      recipe?.promptPresetId ??
+      OfficialPromptPair.fromAaalice(extra['aaaliceStyleSettings'])?.id;
   final Map<String, dynamic> extra;
 
   /// 公共库预览要先打码(服务端给);只在公共库列表里有,不落盘、不进备份。
@@ -476,7 +481,10 @@ class TagEntry {
           : [if (j['previewUrl'] is String) j['previewUrl'] as String],
       createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
       createdBy: j['createdBy'] as String?,
-      recipe: StyleRecipe.fromJson(j['recipe']),
+      recipe: StyleRecipe.fromJson(
+        j['recipe'],
+        legacy: extra['aaaliceStyleSettings'],
+      ),
       extra: extra,
     );
   }
@@ -496,6 +504,7 @@ class StyleRecipe {
     required this.scheduler,
     this.cfgRescale = 0,
     this.varietyPlus = false,
+    this.promptPresetId,
   });
 
   /// 记下时的模型,用与 web 互通的模型 id(见 artist_models.dart);
@@ -511,6 +520,7 @@ class StyleRecipe {
   /// 仅 NAI 有。
   final double cfgRescale;
   final bool varietyPlus;
+  final String? promptPresetId;
 
   Map<String, dynamic> toJson() => {
     'model': model,
@@ -520,10 +530,11 @@ class StyleRecipe {
     'scheduler': scheduler,
     'cfgRescale': cfgRescale,
     'varietyPlus': varietyPlus,
+    if (promptPresetId != null) 'promptPresetId': promptPresetId,
   };
 
   /// 缺关键字段就当没有 —— 半套参数套出去比不套更难查。
-  static StyleRecipe? fromJson(Object? j) {
+  static StyleRecipe? fromJson(Object? j, {Object? legacy}) {
     if (j is! Map) return null;
     final model = j['model'];
     final steps = j['steps'];
@@ -549,6 +560,9 @@ class StyleRecipe {
         _ => 0,
       },
       varietyPlus: j['varietyPlus'] == true,
+      promptPresetId: j['promptPresetId'] is String
+          ? j['promptPresetId'] as String
+          : OfficialPromptPair.fromAaalice(legacy)?.id,
     );
   }
 }
@@ -971,7 +985,10 @@ TagEntry? decodeBackupEntry(TagCategory cat, Map<String, dynamic> j) {
       final num n => '$n',
       _ => null,
     },
-    recipe: StyleRecipe.fromJson(j['recipe']),
+    recipe: StyleRecipe.fromJson(
+      j['recipe'],
+      legacy: extra['aaaliceStyleSettings'],
+    ),
     extra: extra,
   );
 }

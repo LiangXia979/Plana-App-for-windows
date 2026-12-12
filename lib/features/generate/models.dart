@@ -376,6 +376,8 @@ class InpaintJob {
   return w > 0 && h > 0 ? (w, h) : null;
 }
 
+const kSmallFocusMaxPixels = 768 * 768;
+
 /// 框选外框包含上下文边距，坐标始终属于未缩放的原图。
 class InpaintFocus {
   const InpaintFocus({
@@ -384,9 +386,26 @@ class InpaintFocus {
     required this.width,
     required this.height,
     this.context = 32,
+    this.cropFromSource = false,
   });
 
   final int x, y, width, height, context;
+
+  /// Older saved requests filled off-canvas context with repeated edge pixels.
+  final bool cropFromSource;
+  bool overlapsImage(int w, int h) =>
+      x + context < w &&
+      y + context < h &&
+      x + width - context > 0 &&
+      y + height - context > 0;
+  // Early small-frame jobs could extend beyond the image on reopen.
+  bool canPasteOn(int w, int h) =>
+      overlapsImage(w, h) &&
+      (width * height <= kSmallFocusMaxPixels ||
+          (x >= -context &&
+              y >= -context &&
+              x + width <= w + context &&
+              y + height <= h + context));
 }
 
 /// 局部重绘贴回:旧任务沿用 tight；新框选任务记录原外框和有效蒙版。

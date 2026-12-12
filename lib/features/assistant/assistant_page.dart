@@ -154,8 +154,21 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     unawaited(_navigation.toBottom());
   }
 
-  /// [canvas] 给开场白用:那几句自带「要不要引用创作页」的答案,不必先让用户
-  /// 去按一下按钮。其余情况一律看用户勾没勾。
+  void _useSuggestion(String text, bool canvas) {
+    if (!ref.read(desktopModeProvider)) {
+      unawaited(_send(preset: text, canvas: canvas));
+      return;
+    }
+    final draft = _input.text;
+    final next = draft.isEmpty ? text : '$draft\n$text';
+    _input.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    setState(() => _withCanvas = _withCanvas || canvas);
+    _inputFocus.requestFocus();
+  }
+
   Future<void> _send({String? preset, bool? canvas}) async {
     if (_sending) return;
     final text = preset ?? _input.text;
@@ -690,7 +703,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                   borderRadius: BorderRadius.circular(12),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: () => _send(preset: s.text, canvas: s.canvas),
+                    onTap: _sending
+                        ? null
+                        : () => _useSuggestion(s.text, s.canvas),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,

@@ -55,55 +55,62 @@ class OcSourcePage extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onTap: () => edit(source),
-                        trailing: Wrap(
-                          children: [
-                            IconButton(
-                              tooltip: l.externalOcRefresh,
-                              icon: const Icon(Icons.refresh),
-                              onPressed: () => edit(source),
-                            ),
-                            IconButton(
-                              tooltip: l.externalOcRemove,
-                              icon: const Icon(Icons.link_off),
-                              onPressed: () async {
-                                final confirmed = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: Text(l.externalOcRemove),
-                                    content: Text(source.label),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, false),
-                                        child: Text(l.cancel),
-                                      ),
-                                      FilledButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, true),
-                                        child: Text(l.confirm),
-                                      ),
-                                    ],
+                        onTap: source.managed ? null : () => edit(source),
+                        trailing: source.managed
+                            ? const Text("在「我的 → OC 管理」编辑")
+                            : Wrap(
+                                children: [
+                                  IconButton(
+                                    tooltip: l.externalOcRefresh,
+                                    icon: const Icon(Icons.refresh),
+                                    onPressed: () => edit(source),
                                   ),
-                                );
-                                if (confirmed != true || !context.mounted) {
-                                  return;
-                                }
-                                try {
-                                  await ref
-                                      .read(ocRepositoryProvider)
-                                      .remove(source);
-                                } catch (_) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('移除失败，请重试')),
-                                    );
-                                  }
-                                }
-                              },
-                            ),
-                          ],
-                        ),
+                                  IconButton(
+                                    tooltip: l.externalOcRemove,
+                                    icon: const Icon(Icons.link_off),
+                                    onPressed: () async {
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: Text(l.externalOcRemove),
+                                          content: Text(source.label),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx, false),
+                                              child: Text(l.cancel),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx, true),
+                                              child: Text(l.confirm),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed != true ||
+                                          !context.mounted) {
+                                        return;
+                                      }
+                                      try {
+                                        await ref
+                                            .read(ocRepositoryProvider)
+                                            .remove(source);
+                                      } catch (_) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('移除失败，请重试'),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
                       ),
                     ),
                 ],
@@ -221,7 +228,7 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
                               final picked = await FilePicker.platform
                                   .pickFiles(
                                     type: FileType.custom,
-                                    allowedExtensions: ['json'],
+                                    allowedExtensions: ['json', 'hive'],
                                   );
                               final path = picked?.files.singleOrNull?.path;
                               if (path != null && mounted) {

@@ -188,7 +188,7 @@ void main() {
             container.read(galleryProvider).results.isNotEmpty &&
             container.read(generationProvider).jobs.isEmpty,
       );
-      final result = container.read(galleryProvider).results.single;
+      final result = container.read(libraryImagesProvider).single;
       expect(container.read(shellIndexProvider), kTabInspiration);
       expect(result.badge, ResultBadge.upscaled2x);
       expect((result.width, result.height), (128, 192));
@@ -294,7 +294,7 @@ void main() {
         tester,
         () => container.read(generationProvider).jobs.isEmpty,
       );
-      expect(container.read(galleryProvider).results, hasLength(1));
+      expect(container.read(libraryImagesProvider), hasLength(1));
       await finish(tester);
     },
   );

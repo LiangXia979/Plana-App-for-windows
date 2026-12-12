@@ -17,6 +17,14 @@
 
 </div>
 
+## 从源码体验灵感工坊
+
+Windows 版顶部的「灵感工坊」可手动搭配素材，也可让已配置的助手模型筛选星座牌。首次打开选择「使用内置素材库」即可抽取，也可以导入已有的 Idea 库。内置 45 个分类、39 套规则，共 70,550 条已审核素材，其中 4,797 条为常用精选。不需要个人角色库。
+
+此功能需要 Python 3.10+ 和 Node.js 18+，请将 `pythonw.exe` 和 `node.exe` 加入 PATH。详见[首次使用、抽取与导入说明](windows/workshop/README.md)。
+
+创作页可切换历史与图库。开启「自动保存到图库」会按生成时选择的图库保存原图，关闭后可在历史中挑选要保存的作品。
+
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。

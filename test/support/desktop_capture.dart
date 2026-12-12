@@ -19,7 +19,7 @@ Future<void> loadDesktopFonts() async {
     ('monospace', r'C:\Windows\Fonts\consola.ttf'),
     (
       'MaterialIcons',
-      r'D:\Android\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf',
+      '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/MaterialIcons-Regular.otf',
     ),
   ]) {
     final file = File(font.$2);

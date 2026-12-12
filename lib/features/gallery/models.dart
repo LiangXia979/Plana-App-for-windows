@@ -37,7 +37,7 @@ extension ResultBadgeX on ResultBadge {
   };
 }
 
-/// 回收站按本地自然日保留 30 天。
+/// 回收站默认保留 30 天，可在设置里调整或关闭自动清理。
 const kTrashKeepDays = 30;
 
 /// 原文件和图库归属不变；相邻 ID 用于恢复独立副本的实际排列顺序。
@@ -81,6 +81,7 @@ class ResultImage {
     this.inpaintFrom,
     this.inpaintHistoryCleared = false,
     this.favorite = false,
+    this.savedFromHistory,
     this.saved = false,
     bool? hasInput,
   }) : hasInput = hasInput ?? input != null;
@@ -97,6 +98,10 @@ class ResultImage {
   final String? inpaintFrom;
   final bool inpaintHistoryCleared;
   final bool favorite;
+  final String? savedFromHistory;
+
+  static bool isHistoryId(String id) => id.startsWith('history_');
+  bool get isHistoryEntry => isHistoryId(id);
   final bool saved;
   bool get fromTemporaryGallery => id.startsWith('temp_');
 
@@ -147,6 +152,7 @@ class ResultImage {
           inpaintFrom: inpaintFrom,
           inpaintHistoryCleared: inpaintHistoryCleared,
           favorite: favorite,
+          savedFromHistory: savedFromHistory,
           saved: saved,
           hasInput: hasInput,
           operation: operation,
@@ -165,6 +171,7 @@ class ResultImage {
     inpaintFrom: inpaintFrom,
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite,
+    savedFromHistory: savedFromHistory,
     saved: saved,
     bytes: bytes,
     input: input,
@@ -185,6 +192,7 @@ class ResultImage {
     hasInput: hasInput,
     inpaintHistoryCleared: true,
     favorite: favorite,
+    savedFromHistory: savedFromHistory,
     saved: saved,
   );
 
@@ -204,6 +212,7 @@ class ResultImage {
         inpaintFrom: inpaintFrom,
         inpaintHistoryCleared: inpaintHistoryCleared,
         favorite: favorite,
+    savedFromHistory: savedFromHistory,
         saved: saved,
         hasInput: hasInput,
         operation: operation,
@@ -226,6 +235,7 @@ class ResultImage {
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite ?? this.favorite,
     saved: saved ?? this.saved,
+    savedFromHistory: savedFromHistory,
     operation: operation,
   );
 }

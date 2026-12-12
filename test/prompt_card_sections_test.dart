@@ -5,12 +5,15 @@
 // 被外层「点行进编辑器」抢走。
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show kLongPressTimeout;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kLongPressTimeout, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/store/ui_prefs.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/editor/editor_page.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
@@ -18,6 +21,7 @@ import 'package:plana_app/features/generate/prompt_presets.dart';
 import 'package:plana_app/features/generate/widgets/common.dart'
     show RoundIconBtn;
 import 'package:plana_app/features/generate/widgets/prompt_card.dart';
+import 'package:plana_app/features/inspiration/artist_models.dart';
 import 'package:plana_app/features/inspiration/public_tags.dart';
 import 'package:plana_app/features/inspiration/tag_editor_page.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
@@ -60,6 +64,13 @@ const _a12 = TagEntry(
   name: 'A12',
   positive: 'artist:wlop, artist:ask, year 2024',
 );
+const _b = TagEntry(
+  id: 't2',
+  category: TagCategory.artist,
+  name: '冷色',
+  positive: '1.3::artist:blue::',
+  negative: 'glare',
+);
 
 // A folded preview can show the same name as its single-line section title.
 Finder _sectionTitle(String name) => find.byWidgetPredicate(
@@ -76,13 +87,17 @@ Future<GenerateNotifier> _pumpCard(
   WidgetTester tester, {
   List<TagEntry> library = const [],
   Future<void>? saveGate,
+  bool desktop = false,
 }) async {
-  tester.view.physicalSize = const Size(369 * 3, 800 * 3);
-  tester.view.devicePixelRatio = 3;
+  tester.view.physicalSize = desktop
+      ? const Size(1240, 940)
+      : const Size(369 * 3, 800 * 3);
+  tester.view.devicePixelRatio = desktop ? 1 : 3;
   addTearDown(tester.view.reset);
   final c = ProviderContainer(
     overrides: [
       appStoresProvider.overrideWithValue(AppStores.ephemeral()),
+      desktopModeProvider.overrideWithValue(desktop),
       promptPresetsProvider.overrideWith(_Presets.new),
       tagLibraryProvider.overrideWith(() => _Library(library, saveGate)),
       publicTagsProvider(
@@ -393,6 +408,141 @@ void main() {
   TagDraft? draftOf(WidgetTester tester) =>
       tester.widget<TagEditorPage>(find.byType(TagEditorPage)).draft;
 
+  Future<void> saveFromDesktop(WidgetTester tester, List<String> ids) async {
+    await tester.pumpAndSettle();
+    for (final id in ids) {
+      final name = find.byKey(ValueKey('prompt-section-name-$id'));
+      await tester.ensureVisible(name);
+      await tester.tap(
+        name,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+    }
+    final save = find.byTooltip('存到灵感库');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('桌面单个画风与库中画风相同时直接打开原条目编辑', (tester) async {
+    final gen = await _pumpCard(tester, desktop: true, library: const [_a12]);
+    await saveFromDesktop(tester, [gen.state.sections[1].id]);
+    final page = tester.widget<TagEditorPage>(find.byType(TagEditorPage));
+    expect(page.edit?.id, _a12.id);
+    expect(libOf(tester, TagCategory.artist), [_a12]);
+    expect(find.text('灵感库里已有「A12」'), findsNothing);
+    await _settleTimers(tester);
+  });
+
+  testWidgets('桌面修改已有画风后另存为变体，不会覆盖源条目', (tester) async {
+    final gen = await _pumpCard(tester, desktop: true, library: const [_a12]);
+    final id = gen.state.sections[1].id;
+    const edited = '1.2::artist:sky::, ~hat~';
+    final field = find.descendant(
+      of: find.byKey(ValueKey('desktop-section-$id-text')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(field, edited);
+    await saveFromDesktop(tester, [id]);
+    expect(draftOf(tester)?.name, 'A12 变体1');
+    expect(draftOf(tester)?.positive, '1.2::artist:sky::');
+    await tester.tap(find.text('另存为变体'));
+    await tester.pumpAndSettle();
+    final entries = libOf(tester, TagCategory.artist);
+    expect(entries, hasLength(2));
+    expect(entries.first, same(_a12));
+    expect(entries.last.name, 'A12 变体1');
+    expect(entries.last.positive, '1.2::artist:sky::');
+    expect(gen.state.sections[1].positiveRaw, edited);
+    await _settleTimers(tester);
+  });
+
+  testWidgets('桌面默认分类是画风时，可将主体正向单独存为画风', (tester) async {
+    final gen = await _pumpCard(tester, desktop: true);
+    ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+      listen: false,
+    ).read(uiPrefsProvider.notifier).setLastPage('sectionSave', 'artist-style');
+    await saveFromDesktop(tester, ['main']);
+    final page = tester.widget<TagEditorPage>(find.byType(TagEditorPage));
+    expect(page.cat, TagCategory.artist);
+    expect(page.styleGroup, PersonalStyleGroup.artist);
+    expect(page.draft?.positive, gen.state.prompt);
+    expect(page.draft?.negative, isEmpty);
+    await _settleTimers(tester);
+  });
+
+  testWidgets('桌面多画风按分区顺序合为一条混合风格串，保留原画布', (tester) async {
+    final gen = await _pumpCard(tester, desktop: true);
+    gen.addEntrySections([_b]);
+    final before = gen.state.sections;
+    await saveFromDesktop(tester, [before.last.id, before[1].id]);
+    expect(find.widgetWithText(FilledButton, '合并为混合风格串'), findsOneWidget);
+    await tester.tap(find.text('合并为混合风格串'));
+    await tester.pumpAndSettle();
+    final page = tester.widget<TagEditorPage>(find.byType(TagEditorPage));
+    expect(page.styleGroup, PersonalStyleGroup.mixed);
+    expect(page.draft?.positive, '${_a12.positive}, ${_b.positive}');
+    expect(page.draft?.negative, _b.negative);
+    expect(libOf(tester, TagCategory.artist), isEmpty);
+    await tester.tap(find.text('保存到本地'));
+    await tester.pumpAndSettle();
+    final saved = libOf(tester, TagCategory.artist).single;
+    expect(PersonalStyleGroup.of(saved), PersonalStyleGroup.mixed);
+    expect(saved.positive, page.draft?.positive);
+    expect(saved.negative, _b.negative);
+    expect(gen.state.sections.map((s) => s.id), before.map((s) => s.id));
+    await _settleTimers(tester);
+  });
+
+  testWidgets('桌面取消保存方式保留勾选，分别保存仍逐格落库', (tester) async {
+    final gen = await _pumpCard(tester, desktop: true);
+    gen.addEntrySections([_b]);
+    await saveFromDesktop(tester, [
+      gen.state.sections[1].id,
+      gen.state.sections.last.id,
+    ]);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 2'), findsOneWidget);
+    expect(libOf(tester, TagCategory.artist), isEmpty);
+    await tester.tap(find.byTooltip('存到灵感库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分别保存'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TagEditorPage), findsNothing);
+    expect(find.text('已选 2'), findsNothing);
+    expect(libOf(tester, TagCategory.artist).map((e) => e.positive), [
+      _a12.positive,
+      _b.positive,
+    ]);
+    await _settleTimers(tester);
+  });
+
+  testWidgets('桌面混选主体和画风仍按格直接保存', (tester) async {
+    final gen = await _pumpCard(tester, desktop: true);
+    await saveFromDesktop(tester, ['main', gen.state.sections[1].id]);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      libOf(tester, TagCategory.character).single.positive,
+      gen.state.prompt,
+    );
+    expect(libOf(tester, TagCategory.artist).single.positive, _a12.positive);
+    await _settleTimers(tester);
+  });
+
+  testWidgets('移动端多个画风仍按格直接保存', (tester) async {
+    final gen = await _pumpCard(tester);
+    gen.addEntrySections([_b]);
+    await tester.pumpAndSettle();
+    await openSave(tester, ['画风', '冷色']);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(libOf(tester, TagCategory.artist), hasLength(2));
+    await _settleTimers(tester);
+  });
+
   testWidgets('存到灵感库:画风格直接进新建画风页,词和空编号填好;存完回来多选已退出', (tester) async {
     await _pumpCard(
       tester,
@@ -456,7 +606,7 @@ void main() {
     await _settleTimers(tester);
   });
 
-  testWidgets('存到灵感库:确认保存后离开提示词页仍完成合并条目', (tester) async {
+  testWidgets('存到灵感库:保存期间离开提示词页仍完成所有分区', (tester) async {
     final saveGate = Completer<void>();
     await _pumpCard(tester, saveGate: saveGate.future);
     final container = ProviderScope.containerOf(
@@ -464,11 +614,6 @@ void main() {
       listen: false,
     );
     await openSave(tester, ['画风', '主体']);
-    final pendingDraft = draftOf(tester)!;
-    await tester.enterText(find.byType(TextField).first, '合并测试');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存到本地'));
-    await tester.pump();
     expect(container.read(tagLibraryProvider).requireValue.entries, isEmpty);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -479,93 +624,34 @@ void main() {
     saveGate.complete();
     await tester.pumpAndSettle();
     final entries = container.read(tagLibraryProvider).requireValue.entries;
-    expect(entries.single.name, '合并测试');
-    expect(entries.single.positive, pendingDraft.positive);
-    expect(entries.single.negative, pendingDraft.negative);
+    expect(entries, hasLength(2));
+    expect(
+      entries.map((e) => e.positive),
+      containsAll([
+        'artist:wlop, artist:ask, year 2024',
+        startsWith('1girl, solo'),
+      ]),
+    );
     await _settleTimers(tester);
   });
 
-  testWidgets('存到灵感库:勾多格按行序合并正负向进新建页;保存后退出多选,同词提示已有', (tester) async {
-    final gen = await _pumpCard(tester, library: const [_a12]);
-    gen.addPromptSection(positive: ', night, rain,', negative: 'daytime,');
-    gen.updateSection(gen.state.sections.last.id, name: '夜景');
-    await tester.pumpAndSettle();
-
-    // 勾选顺序乱序,结果按分区行序合并(主体 → A12 → 夜景),且不带主负面
-    await openSave(tester, ['夜景', '主体', '画风']);
-    expect(find.byType(TagEditorPage), findsOneWidget);
-    expect(find.text('新建角色'), findsOneWidget);
-    final d = draftOf(tester)!;
-    expect(d.name, isEmpty); // 多格合并不套用单格名字
-    expect(
-      d.positive,
-      '1girl, solo, silver hair, long hair, blue eyes, white dress, '
-      'looking at viewer, smile, artist:wlop, artist:ask, year 2024, '
-      'night, rain',
-    );
-    expect(d.negative, 'daytime');
-    await tester.enterText(find.byType(TextField).first, '雨夜角色');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存到本地'));
-    await tester.pumpAndSettle();
+  testWidgets('存到灵感库:勾几格直接各存一条,不进新建页;已有的跳过', (tester) async {
+    await _pumpCard(tester);
+    await openSave(tester, ['画风', '主体', '分区 1']);
     expect(find.byType(TagEditorPage), findsNothing);
-    expect(find.text('已选 3'), findsNothing);
+    final art = libOf(tester, TagCategory.artist);
+    expect(art.single.name, 'A1'); // 画风格用新编号
+    expect(art.single.positive, 'artist:wlop, artist:ask, year 2024');
     final chars = libOf(tester, TagCategory.character);
-    expect(chars.single.name, '雨夜角色');
-    expect(chars.single.positive, d.positive);
-    expect(chars.single.negative, 'daytime');
-
+    expect(chars.single.name, '1girl'); // 主体猜不出:落第一类,名字取第一个词
+    expect(find.text('已存 2 条到灵感库'), findsOneWidget);
+    expect(find.text('已选 3'), findsNothing); // 多选已退出
     await _settleTimers(tester);
 
-    // 再以同样几格保存:命中同分类已有条目
-    await openSave(tester, ['主体', '画风', '夜景']);
-    expect(find.byType(TagEditorPage), findsNothing);
-    expect(find.text('灵感库里已有「雨夜角色」'), findsOneWidget);
-    await _settleTimers(tester);
-
-    // 只有一个有效格(另一格为空):沿用这一格的自起名
-    await openSave(tester, ['夜景', '分区 1']);
-    expect(find.byType(TagEditorPage), findsOneWidget);
-    expect(draftOf(tester)!.name, '夜景');
-    expect(draftOf(tester)!.positive, 'night, rain');
-    expect(draftOf(tester)!.negative, 'daytime');
-    await _settleTimers(tester);
-  });
-
-  testWidgets('存到灵感库:勾多个画风格合并直接进新建画风并配新编号', (tester) async {
-    final gen = await _pumpCard(
-      tester,
-      library: const [
-        TagEntry(
-          id: 'x',
-          category: TagCategory.artist,
-          name: 'A1',
-          positive: 'artist:foo',
-        ),
-        _a12,
-      ],
-    );
-    gen.addEntrySections([
-      const TagEntry(
-        id: 't2',
-        category: TagCategory.artist,
-        name: '水彩厚涂',
-        positive: 'watercolor, impasto',
-        negative: '3d',
-      ),
-    ]);
-    await tester.pumpAndSettle();
-
-    await openSave(tester, ['画风', '水彩厚涂']);
-    expect(find.byType(TagEditorPage), findsOneWidget);
-    expect(find.text('新建画风'), findsOneWidget);
-    final d = draftOf(tester)!;
-    expect(d.name, 'A2');
-    expect(
-      d.positive,
-      'artist:wlop, artist:ask, year 2024, watercolor, impasto',
-    );
-    expect(d.negative, '3d');
+    // 再存一次:都已有
+    await openSave(tester, ['画风', '主体']);
+    expect(libOf(tester, TagCategory.artist), hasLength(1));
+    expect(find.text('灵感库里都已有了'), findsOneWidget);
     await _settleTimers(tester);
   });
 }

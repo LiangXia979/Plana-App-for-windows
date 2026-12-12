@@ -11,6 +11,7 @@ import '../../../core/ui/desktop_popover.dart';
 import '../../../l10n/l10n.dart';
 import '../../desktop/library_controls.dart';
 import '../../generate/widgets/reference_image_preview.dart';
+import '../artist_models.dart';
 import '../tag_models.dart';
 import 'prompt_chips.dart';
 import 'tag_card.dart';
@@ -67,6 +68,7 @@ class _InspirationPromptDialogState extends State<InspirationPromptDialog> {
     final images = widget.browseImages ? entry.previews : const <String>[];
     final url = images.isEmpty ? widget.previewOf(entry) : images[imageIndex];
     final preview = TagCardPreview(
+      localRevision: entry.createdAt,
       url: url,
       name: entry.name,
       mosaic: masked,
@@ -91,7 +93,7 @@ class _InspirationPromptDialogState extends State<InspirationPromptDialog> {
                           url,
                           version: RemoteImageStore.versionOf(url),
                         )
-                      : FileImage(File(url)),
+                      : RevisedFileImage(File(url), entry.createdAt),
                 ),
                 child: preview,
               ),
@@ -393,6 +395,7 @@ class InspirationEntryCard extends StatelessWidget {
     this.onFavorite,
     this.selectionNumber,
     this.showFavoriteBadge = false,
+    this.compactStyle = false,
     this.blocklist = false,
     this.onReveal,
     this.providerDecorator,
@@ -408,17 +411,26 @@ class InspirationEntryCard extends StatelessWidget {
   final VoidCallback? onFavorite, onReveal;
   final VoidCallback? onBlockCharacter, onBlockAuthor;
   final int? selectionNumber;
-  final bool showFavoriteBadge;
+  final bool showFavoriteBadge, compactStyle;
   final bool blocklist;
   final RemoteImageProviderDecorator? providerDecorator;
   final ValueChanged<InspirationEntryAction>? onMenu;
+
+  static int styleColumns(double availableWidth, TextScaler scale, double gap) {
+    final minWidth = scale.scale(150).clamp(150.0, 180.0);
+    return ((availableWidth + gap) / (minWidth + gap)).floor().clamp(1, 12);
+  }
 
   static double extent(
     TagCategoryDef category,
     double width,
     TextScaler scale, {
     bool blocklist = false,
+    bool compactStyle = false,
   }) {
+    if (compactStyle) {
+      return width / category.previewAspect + 12 + scale.scale(18);
+    }
     final aspect = category.hasPreview
         ? math.max(kInspirationPortraitCardAspect, category.previewAspect)
         : 1.5;
@@ -620,6 +632,7 @@ class InspirationEntryCard extends StatelessWidget {
                       name: entry.name,
                       tags: entry.tags,
                       entryId: entry.id,
+                      compactStyle: compactStyle,
                     ),
             ),
           ],
@@ -636,22 +649,40 @@ class InspirationCardCaption extends StatelessWidget {
     required this.name,
     this.tags = const [],
     this.entryId,
+    this.compactStyle = false,
   });
   final String name;
   final List<String> tags;
   final String? entryId;
+  final bool compactStyle;
 
   @override
   Widget build(BuildContext context) {
     final titleStyle = context.texts.titleSmall!.copyWith(
       fontWeight: FontWeight.w700,
     );
+    if (compactStyle) {
+      final details = tags.where((tag) => !isStyleGroupTag(tag));
+      return Tooltip(
+        message: [name, if (details.isNotEmpty) details.join(' · ')].join('\n'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          child: Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle.copyWith(fontSize: 13, height: 1.25),
+          ),
+        ),
+      );
+    }
     final tagStyle = context.texts.labelSmall!.copyWith(
       color: context.scheme.onSurfaceVariant,
     );
     final label = tags.join(' · ');
+    const padding = EdgeInsets.fromLTRB(9, 6, 7, 4);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(9, 6, 7, 4),
+      padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

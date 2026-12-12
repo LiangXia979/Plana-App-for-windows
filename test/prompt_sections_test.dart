@@ -90,7 +90,7 @@ void main() {
     expect(joinSections(const [], 'x', positive: true), 'x');
   });
 
-  test('跨格重复的负面普通词、带记号的词和格内重复原样保留', () {
+  test('前面已有的普通词后面不再重复;带记号的词和格内重复原样留着', () {
     const sections = [
       PromptSection.main(),
       PromptSection(
@@ -101,7 +101,7 @@ void main() {
     ];
     expect(
       joinSections(sections, 'lowres, bad anatomy, lowres', positive: false),
-      'lowres, bad anatomy, lowres, Lowres, blurry, {lowres}, jpeg artifacts',
+      'lowres, bad anatomy, lowres, blurry, {lowres}, jpeg artifacts',
     );
   });
 
@@ -334,7 +334,7 @@ void main() {
       gen.updateSection(kMainSectionId, enabled: false);
       final snap = stripHiddenModules(st(), const GenModuleSettings());
       expect(snap.prompt, 'artist:wlop, artist:ask');
-      expect(snap.negativePrompt, 'lowres, lowres, blurry');
+      expect(snap.negativePrompt, 'lowres, blurry');
       expect(mainEnabled(st().sections), isFalse);
       // 外头写进了新的主体正向:主体自己打开
       gen.setPrompts(positive: '2girls');
@@ -351,7 +351,7 @@ void main() {
       expect(_names(st().sections), ['A12']);
       expect(
         stripHiddenModules(st(), const GenModuleSettings()).negativePrompt,
-        'lowres, lowres, blurry',
+        'lowres, blurry',
       );
       // 读图导入写进了正向:主体那一行补回最上面,也照样进载荷
       gen.setPrompts(positive: '2girls');
@@ -420,7 +420,7 @@ void main() {
     expect(st().negativePrompt, 'bad anatomy'); // 主体的负面留着
   });
 
-  test('读图导入新建分区:正负向成一格接在最后,原有的不动、保留重复词', () {
+  test('读图导入新建分区:正负向原样接在最后,生成时去掉跨格重复的普通负面词', () {
     gen.setPrompts(positive: '1girl', negative: 'lowres');
     gen.addEntrySections([_a12]);
     gen.addPromptSection(
@@ -431,6 +431,7 @@ void main() {
     final added = st().sections.last;
     expect(added.positive, 'artist:wlop, 2girls, smile');
     expect(added.negative, 'lowres, bad hands');
+    expect(composeSections(st()).negativePrompt, 'lowres, blurry, bad hands');
     expect(st().prompt, '1girl');
     expect(st().negativePrompt, 'lowres');
     // 没分区时连主体一起建出来

@@ -194,6 +194,7 @@ class _VibeCardState extends ConsumerState<VibeCard> {
     // 挂着遮罩时这组 Vibe 不发(见 withoutInpaintReferences),卡片照常可编辑
     final idle = state.inpaint != null && vibes.isNotEmpty;
 
+    final desktop = ref.watch(desktopModeProvider);
     final card = SectionCard(
       icon: Icons.palette_outlined,
       title: context.l10n.vibeTransfer,
@@ -228,8 +229,11 @@ class _VibeCardState extends ConsumerState<VibeCard> {
           onTap: _onAdd,
         ),
       ],
+      empty: vibes.isEmpty,
       expanded: expanded,
-      onHeaderTap: () => notifier.togglePanel(Panel.vibe),
+      onHeaderTap: desktop && vibes.isEmpty
+          ? _onAdd
+          : () => notifier.togglePanel(Panel.vibe),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -288,7 +292,7 @@ class _VibeCardState extends ConsumerState<VibeCard> {
         ],
       ),
     );
-    return ref.watch(desktopModeProvider)
+    return desktop
         ? ImageDropRegion(
             key: ValueKey(
               ref.watch(canvasWorkspaceProvider.select((w) => w.activeId)),

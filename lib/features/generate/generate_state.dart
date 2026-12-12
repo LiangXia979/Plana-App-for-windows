@@ -5,9 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
 import '../../core/theme/theme_settings.dart';
+import '../assistant/assistant_settings.dart';
 import '../editor/editor_models.dart' show PromptFoldLink, draftOf, outputOf;
 import '../inspiration/tag_models.dart'
-    show TagEntry, entryPromptDraft, tagCategoryDef;
+    show TagCategory, TagEntry, entryPromptDraft, tagCategoryDef;
 import '../vibe_library/naiv4vibe_codec.dart' show kModelToEncodingKey;
 import 'agent_chars.dart';
 import 'canvas_state.dart';
@@ -53,13 +54,37 @@ class GenerateNotifier extends Notifier<GenerateState> {
     listenSelf((_, next) {
       ref.read(canvasWorkspaceProvider.notifier).record(next, idSeq: _idSeq);
     });
-    final fresh = GenerateState.initial();
-    return _pauseMediumRefs(
-      ws.initial ??
-          fresh.copyWith(
-            promptPresetId: remembered[fresh.params.model]?.activeId ?? 'none',
-          ),
+    ref.listen(
+      assistantSettingsProvider.select(
+        (s) => s.value?.fixedStyleSubject == true,
+      ),
+      (_, on) {
+        if (on) state = _fixedLayout(state);
+      },
     );
+    final fresh = GenerateState.initial();
+    return _fixedLayout(
+      _pauseMediumRefs(
+        ws.initial ??
+            fresh.copyWith(
+              promptPresetId:
+                  remembered[fresh.params.model]?.activeId ?? 'none',
+            ),
+      ),
+    );
+  }
+
+  bool get fixedStyleSubject => assistantSettingsOf(ref).fixedStyleSubject;
+
+  @override
+  set state(GenerateState next) => super.state = _fixedLayout(next);
+
+  GenerateState _fixedLayout(GenerateState value) {
+    if (!fixedStyleSubject) return value;
+    final rows = fixedStyleRows(value.sections);
+    return identical(rows, value.sections)
+        ? value
+        : value.copyWith(sections: rows);
   }
 
   /// 换上另一张画布的那组内容;张数、循环档、面板开合等全局设置原样不动。
@@ -1056,6 +1081,26 @@ class GenerateNotifier extends Notifier<GenerateState> {
                   : e.name),
         ),
     ];
+    if (fixedStyleSubject &&
+        named.any((e) => e.category == TagCategory.artist)) {
+      final blocks = ref.read(themeSettingsProvider).foldLibraryImports;
+      var next = state;
+      for (final entry in named) {
+        next = entry.category == TagCategory.artist
+            ? applyFixedStyle(next, entry, asBlocks: blocks)
+            : next.copyWith(
+                sections: withEntrySections(
+                  next.sections,
+                  next.prompt,
+                  [entry],
+                  newId: _newId,
+                  asBlocks: blocks,
+                ),
+              );
+      }
+      state = next;
+      return;
+    }
     final sections = withEntrySections(
       _rows,
       state.prompt,

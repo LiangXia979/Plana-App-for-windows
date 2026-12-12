@@ -133,6 +133,7 @@ class _KreaStyleRefCardState extends ConsumerState<KreaStyleRefCard> {
               : _onAdd,
         ),
       ],
+      empty: refs.isEmpty,
       expanded: expanded,
       onHeaderTap: refs.isEmpty
           ? _onAdd

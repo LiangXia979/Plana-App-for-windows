@@ -34,8 +34,7 @@ class _Gallery extends GalleryNotifier {
 
 class _Library extends DesktopLibraryNotifier {
   @override
-  DesktopLibrarySelection build() =>
-      const DesktopLibrarySelection(choice: '', day: '2026-10-03');
+  DesktopLibrarySelection build() => const DesktopLibrarySelection();
 }
 
 class _Generation extends GenerationNotifier {

@@ -26,6 +26,7 @@ import 'package:plana_app/features/generate/gen_jobs.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/generate/nai_request.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
 
 class _Canvas extends GenerateNotifier {
@@ -45,8 +46,7 @@ class _Balance extends AnlasNotifier {
 
 class _Library extends DesktopLibraryNotifier {
   @override
-  DesktopLibrarySelection build() =>
-      const DesktopLibrarySelection(choice: '', day: '2026-10-03');
+  DesktopLibrarySelection build() => const DesktopLibrarySelection();
 }
 
 class _Generation extends GenerationNotifier {
@@ -375,7 +375,7 @@ void main() {
         );
         expect(
           tester.widgetList<Slider>(find.byType(Slider)).map((s) => s.value),
-          edited,
+          [28, ...edited],
         );
         expect(
           tester.widget<FilledButton>(key('upscale-confirm')).onPressed,
@@ -407,7 +407,7 @@ void main() {
           EnhanceScale.x15,
         );
         final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
-        expect(sliders.map((slider) => slider.value), [.35, .12]);
+        expect(sliders.map((slider) => slider.value), [28, .35, .12]);
         await tester.tap(scales);
         await tester.pumpAndSettle();
         await tester.tap(find.text('2×').last);
@@ -429,7 +429,7 @@ void main() {
         );
         expect(
           tester.widgetList<Slider>(find.byType(Slider)).map((s) => s.value),
-          [.7, .1],
+          [28, .7, .1],
         );
         expect(upscale.calls, isEmpty);
         expect(generation.calls, isEmpty);
@@ -462,11 +462,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(upscale.calls, isEmpty);
         expect(generation.calls, isEmpty);
+        final steps = tester.widget<Slider>(
+          find.descendant(
+            of: key('upscale-redraw-steps'),
+            matching: find.byType(Slider),
+          ),
+        );
+        steps.onChanged!(37);
+        await tester.pump();
         await tester.tap(key('upscale-confirm'));
         await spinUntil(tester, () => generation.calls.isNotEmpty);
         await tester.pumpAndSettle();
         final call = generation.calls.single;
         final input = call.input!;
+        expect(input.params.activeSteps, 37);
+        final payload = buildNaiPayload(input, presetId: 'none').body;
+        expect(payload['parameters']['steps'], 37);
         expect(input.inpaint, isNull);
         expect(input.img2img!.image, red);
         expect(input.img2img!.strength, .35);
@@ -510,10 +521,10 @@ void main() {
         await spinUntil(
           tester,
           () =>
-              container.read(galleryProvider).results.length == 3 &&
+              container.read(libraryImagesProvider).length == 3 &&
               container.read(generationProvider).jobs.isEmpty,
         );
-        final result = container.read(galleryProvider).results.first;
+        final result = container.read(libraryImagesProvider).first;
         expect(container.read(shellIndexProvider), tab);
         expect(result.id, isNot(source.id));
         expect(result.width, 256);
@@ -522,19 +533,14 @@ void main() {
         expect(result.badge.label, '2x');
         expect(ResultBadge.upscaled.label, '4x');
         expect(result.seed, 111);
-        expect(result.input?.prompt, 'source red image');
-        expect(result.input?.negativePrompt, 'source negative');
-        expect(result.input?.params.seed, '111');
+        final input = await tester.runAsync(() => stores.gallery.readInput(result.id));
+        expect(input?.prompt, 'source red image');
+        expect(input?.negativePrompt, 'source negative');
+        expect(input?.params.seed, '111');
         expect(container.read(albumsProvider).ofImage(result.id), {albumA});
         expect(
           await tester.runAsync(() => stores.gallery.readImage(result.id)),
           output,
-        );
-        expect(
-          (await tester.runAsync(
-            () => stores.gallery.readInput(result.id),
-          ))?.prompt,
-          'source red image',
         );
         expect(
           await tester.runAsync(() => stores.gallery.readImage(source.id)),
@@ -661,7 +667,7 @@ void main() {
         expect(getPanel(), findsNothing);
         expect(key('upscale-progress'), findsNothing);
         expect(upscale.calls, isEmpty);
-        expect(container.read(galleryProvider).results, hasLength(2));
+        expect(container.read(libraryImagesProvider), hasLength(2));
         expect(container.read(galleryProvider).selectedId, source.id);
         await finish(tester);
       },
@@ -684,7 +690,7 @@ void main() {
     await spinUntil(
       tester,
       () =>
-          container.read(galleryProvider).results.length == 3 &&
+          container.read(libraryImagesProvider).length == 3 &&
           container.read(generationProvider).jobs.isEmpty,
     );
     expect(upscale.calls, hasLength(1));
@@ -709,13 +715,14 @@ void main() {
       await spinUntil(
         tester,
         () =>
-            container.read(galleryProvider).results.length == 3 &&
+            container.read(libraryImagesProvider).length == 3 &&
             container.read(generationProvider).jobs.isEmpty,
       );
-      final result = container.read(galleryProvider).results.first;
+      final result = container.read(libraryImagesProvider).first;
       expect(result.seed, source.seed);
-      expect(result.input?.prompt, 'source red image');
-      expect(result.input?.params.seed, '111');
+      final input = await tester.runAsync(() => stores.gallery.readInput(result.id));
+      expect(input?.prompt, 'source red image');
+      expect(input?.params.seed, '111');
       expect(upscale.calls.single.bytes, red);
       expect(container.read(albumsProvider).ofImage(result.id), {albumA});
       expect(container.read(galleryProvider).selectedId, other.id);

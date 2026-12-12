@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/ui/horizontal_scroll_strip.dart';
 import 'package:plana_app/core/util/prompt_block.dart';
@@ -34,10 +35,14 @@ import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/features/inspiration/inspiration_page.dart';
 import 'package:plana_app/features/inspiration/codex/codex_models.dart';
 import 'package:plana_app/features/inspiration/codex/codex_sheets.dart';
+import 'package:plana_app/features/inspiration/external/oc_catalog.dart';
+import 'package:plana_app/features/inspiration/external/oc_sources.dart';
+import 'package:plana_app/features/inspiration/widgets/inspiration_entry_card.dart';
 import 'package:plana_app/features/inspiration/public_tags.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 import 'package:plana_app/features/inspiration/widgets/char_pick_sheet.dart';
+import 'package:plana_app/features/inspiration/widgets/tag_filter_chips.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
 import 'support/desktop_capture.dart';
 import 'support/pump_until.dart';
@@ -94,10 +99,16 @@ void main() {
   late ProviderContainer container;
   late GenerateNotifier gen;
   late GlobalKey capture;
+  late List<OcSource> sources;
+  late List<TagEntry> publicCharacters;
+  late List<TagEntry> publicStyles;
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     capture = GlobalKey();
+    sources = [];
+    publicCharacters = [];
+    publicStyles = [];
     temp = Directory.systemTemp.createTempSync('plana_fold_import_ui_');
     File('${temp.path}/tag_library.json').writeAsStringSync(
       jsonEncode({'entries': entries.map((e) => e.toJson()).toList()}),
@@ -121,8 +132,20 @@ void main() {
       overrides: [
         appStoresProvider.overrideWithValue(stores),
         desktopModeProvider.overrideWithValue(true),
+        ocSourcesProvider.overrideWith((ref) async => sources),
         promptPresetsProvider.overrideWith(_MemoryPresets.new),
-        publicTagsProvider.overrideWith((ref, category) async => []),
+        botSessionProvider.overrideWithBuild(
+          (ref, _) async => publicStyles.isEmpty
+              ? null
+              : const BotSession(sessionId: 'test', botUserId: 'owner'),
+        ),
+        publicTagsProvider.overrideWith(
+          (ref, category) async => switch (category) {
+            TagCategory.character => publicCharacters,
+            TagCategory.artist => publicStyles,
+            _ => [],
+          },
+        ),
         tagAuthorNamesProvider.overrideWith((ref) async => {}),
         tagTranslationServiceProvider.overrideWith((ref) {
           final service = TagTranslationService(enabled: false, baseUrl: '');
@@ -145,6 +168,23 @@ void main() {
   });
 
   Finder key(String name) => find.byKey(ValueKey(name));
+
+  void expectCharacterToolbar(WidgetTester tester) {
+    final source = tester.getRect(key('quick-picker-character-scope'));
+    final search = tester.getRect(key('quick-picker-search'));
+    expect(source.center.dy, closeTo(search.center.dy, 1));
+    expect(source.right, lessThan(search.left));
+    expect(source.width, lessThanOrEqualTo(180));
+    expect(search.width, greaterThan(source.width));
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TagFilterChips),
+      ),
+      findsNothing,
+    );
+  }
+
   Finder flowIn(String prefix) => find.descendant(
     of: key('$prefix-tags'),
     matching: find.byType(ChipFlowView),
@@ -156,6 +196,7 @@ void main() {
     WidgetTester tester, {
     Widget? proposal,
     bool withCharacterCard = false,
+    bool sidebar = false,
   }) async {
     tester.view.physicalSize = const Size(1300, 1000);
     tester.view.devicePixelRatio = 1;
@@ -207,7 +248,7 @@ void main() {
                       ),
                     ),
                   ),
-                  const InspirationPage(),
+                  InspirationPage(embedded: sidebar),
                 ],
               ),
             ),
@@ -223,6 +264,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(finder);
     await tester.pumpAndSettle();
+  }
+
+  Future<void> openPicker(WidgetTester tester, String section) async {
+    final item = key('$section-quick-inspiration');
+    expect(item, findsNothing);
+    await tap(tester, key('$section-more'));
+    await tap(tester, item);
   }
 
   Future<void> importEntries(
@@ -311,7 +359,7 @@ void main() {
       await tester.pumpAndSettle();
       final settings = container.read(themeSettingsProvider.notifier);
       settings.patch((s) => s.copyWith(foldLibraryImports: false));
-      await tap(tester, key('prompt-quick-inspiration'));
+      await openPicker(tester, 'prompt');
       final dialog = find.byType(Dialog);
       final l = tester.element(dialog).l10n;
       await tap(
@@ -325,7 +373,7 @@ void main() {
       expect(gen.state.sections.last.positive, contains('artist:wlop'));
       expect(gen.state.sections.last.foldLinks, isEmpty);
       settings.patch((s) => s.copyWith(foldLibraryImports: true));
-      await tap(tester, key('character-quick-inspiration'));
+      await openPicker(tester, 'character');
       expect(find.text(l.catStyle), findsNothing);
       await tap(tester, key('inspiration-select-traveler'));
       await tap(tester, find.text(l.addCharsN(1)));
@@ -336,8 +384,12 @@ void main() {
       expect(added.foldLinks, isNotEmpty);
       settings.patch((s) => s.copyWith(showQuickInspiration: false));
       await tester.pumpAndSettle();
-      expect(key('character-quick-inspiration'), findsNothing);
-      expect(key('prompt-quick-inspiration'), findsNothing);
+      for (final section in ['prompt', 'character']) {
+        await tap(tester, key('$section-more'));
+        expect(key('$section-quick-inspiration'), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
       expect(
         ThemeSettings.fromJson(
           container.read(themeSettingsProvider).toJson(),
@@ -345,6 +397,350 @@ void main() {
         isFalse,
       );
       expect(ThemeSettings.fromJson({}).showQuickInspiration, isTrue);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'character picker follows the sidebar and writes the selected form and cover',
+    (tester) async {
+      final cover = File(
+        'examples/inspiration-previews/coastal-station.png',
+      ).absolute;
+      expect(cover.existsSync(), isTrue);
+      final source = OcSource(
+        File('${temp.path}/settings.hive').uri,
+        'Linked OC library',
+        OcCatalog.parse({
+          'characters': [
+            {
+              'id': 'oc',
+              'name': 'Moon',
+              'owner': 'Artist',
+              'aliases': ['Luna'],
+              'forms': [
+                {
+                  'id': 'base',
+                  'name': 'Base',
+                  'prompt': 'silver hair',
+                  'negative': 'bangs',
+                },
+                {
+                  'id': 'winter',
+                  'name': 'Winter',
+                  'prompt': 'red coat',
+                  'negative': 'sandals',
+                  'image': cover.path,
+                },
+              ],
+            },
+          ],
+        }),
+        false,
+      );
+      sources.add(source);
+      await mount(tester, withCharacterCard: true, sidebar: true);
+      expect(container.read(characterLibraryScopeProvider), source.id);
+      await tap(tester, key('sidebar-scope-0'));
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      await openPicker(tester, 'character');
+      final dropdown = key('quick-picker-character-scope');
+      expect(tester.widget<DropdownButton<String>>(dropdown).value, 'mine');
+      expectCharacterToolbar(tester);
+      await tap(tester, key('inspiration-select-traveler'));
+      await tap(tester, dropdown);
+      await tap(tester, find.text(source.label).hitTestable().last);
+      final dialog = find.byType(Dialog);
+      expectCharacterToolbar(tester);
+      await tester.enterText(key('quick-picker-search'), 'artist winter');
+      await tester.pumpAndSettle();
+      final winter = find.descendant(
+        of: dialog,
+        matching: find.byType(InspirationEntryCard),
+      );
+      expect(winter, findsOneWidget);
+      final card = tester.widget<InspirationEntryCard>(winter);
+      expect(card.entry.name, 'Moon · Winter');
+      expect(File(card.preview!).uri, cover.uri);
+      await tap(tester, key('inspiration-select-${card.entry.id}'));
+      await tap(tester, key('quick-picker-confirm'));
+      expect(gen.state.characters.map((c) => c.source), [
+        'traveler',
+        card.entry.id,
+      ]);
+      final added = gen.state.characters.last;
+      expect(added.name, card.entry.name);
+      expect(added.positive, 'red coat');
+      expect(added.negative, 'sandals');
+      expect(added.avatar, card.preview);
+      expect(added.source, card.entry.id);
+      container.read(shellIndexProvider.notifier).select(kTabInspiration);
+      await tester.pumpAndSettle();
+      expect(key('external-library-list'), findsOneWidget);
+      expect(key('inspiration-select-${card.entry.id}'), findsOneWidget);
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        key('character-avatar-${added.id}'),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<String>>(dropdown).value, source.id);
+      await tester.enterText(key('quick-picker-search'), 'Base');
+      await tester.pumpAndSettle();
+      final base = tester.widget<InspirationEntryCard>(
+        find.descendant(
+          of: dialog,
+          matching: find.byType(InspirationEntryCard),
+        ),
+      );
+      await tap(tester, key('inspiration-select-${base.entry.id}'));
+      await tap(
+        tester,
+        find.text(tester.element(find.byType(AlertDialog)).l10n.replace).last,
+      );
+      final replaced = gen.state.characters.last;
+      expect(gen.state.characters.first.source, 'traveler');
+      expect(replaced.id, added.id);
+      expect(replaced.source, base.entry.id);
+      expect(replaced.positive, 'silver hair');
+      expect(replaced.negative, 'bangs');
+      expect(replaced.avatar, isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'the character chooser switches between a connected catalogue and public characters',
+    (tester) async {
+      final website = OcSource(
+        Uri.parse('https://example.invalid/'),
+        'Connected library',
+        OcCatalog.parse({
+          'characters': [
+            {'id': 'web', 'name': 'Atlas OC', 'prompt': 'green scarf'},
+          ],
+        }),
+        false,
+      );
+      sources.add(website);
+      publicCharacters.add(
+        const TagEntry(
+          id: 'pub_guest',
+          category: TagCategory.character,
+          name: 'Public OC',
+          positive: 'gold scarf',
+        ),
+      );
+      await mount(tester, withCharacterCard: true);
+      await tap(tester, key('inspiration-source-${website.id}'));
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      await openPicker(tester, 'character');
+      final chooser = key('quick-picker-character-scope');
+      expect(tester.widget<DropdownButton<String>>(chooser).value, website.id);
+      final dialog = find.byType(Dialog);
+      final remote = tester.widget<InspirationEntryCard>(
+        find.descendant(
+          of: dialog,
+          matching: find.byType(InspirationEntryCard),
+        ),
+      );
+      expect(remote.entry.name, 'Atlas OC');
+      await tap(tester, key('inspiration-select-${remote.entry.id}'));
+      await tap(tester, chooser);
+      await tap(
+        tester,
+        find.text(tester.element(dialog).l10n.publicLibrary).hitTestable().last,
+      );
+      await tap(tester, key('inspiration-select-pub_guest'));
+      await tap(tester, key('quick-picker-confirm'));
+      expect(gen.state.characters.map((c) => c.positive), [
+        'green scarf',
+        'gold scarf',
+      ]);
+      container.read(shellIndexProvider.notifier).select(kTabInspiration);
+      await tester.pumpAndSettle();
+      expect(key('inspiration-select-pub_guest'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'desktop picker uses compact local style groups, recent order and published styles',
+    (tester) async {
+      const mixed = TagEntry(
+        id: 'mixed',
+        category: TagCategory.artist,
+        name: '秋日水彩画师串2（暖色调 · 柔光变体）',
+        positive: 'artist:sample',
+        tags: ['混合风格串', '暖色'],
+        favorite: true,
+        extra: {
+          'aaaliceStyleSettings': {'qualityPreset': 'standard', 'ucPreset': 1},
+        },
+      );
+      const legacy = TagEntry(
+        id: 'legacy',
+        category: TagCategory.artist,
+        name: 'B5',
+        models: ['v4.5-full'],
+      );
+      final series = [
+        for (var i = 1; i <= 10; i++)
+          TagEntry(id: 'c$i', category: TagCategory.artist, name: 'C$i'),
+      ];
+      publicStyles = [
+        const TagEntry(
+          id: 'pub_online',
+          publicId: 'online',
+          category: TagCategory.artist,
+          name: 'Online',
+          createdBy: 'owner',
+        ),
+      ];
+      File('${temp.path}/tag_library.json').writeAsStringSync(
+        jsonEncode({
+          'entries': [
+            for (final entry in [...entries, mixed, legacy, ...series])
+              entry.toJson(),
+          ],
+          'usage': {
+            'artist-style': ['legacy', 'missing', 'a12'],
+          },
+        }),
+      );
+      await mount(tester);
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      await openPicker(tester, 'prompt');
+      final grid = key('quick-picker-grid');
+      final cards = find.descendant(
+        of: grid,
+        matching: find.byType(InspirationEntryCard),
+      );
+      Iterable<String> ids() => tester
+          .widgetList<InspirationEntryCard>(cards)
+          .map((card) => card.entry.id);
+      expect(ids(), [
+        'a12',
+        'a13',
+        'legacy',
+        ...series.map((e) => e.id),
+        'mixed',
+      ]);
+      for (final (width, columns) in [(760.0, 4), (980.0, 5), (1250.0, 7)]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        final layout =
+            tester.widget<GridView>(grid).gridDelegate
+                as SliverGridDelegateWithFixedCrossAxisCount;
+        expect(layout.crossAxisCount, columns, reason: 'width $width');
+        final top = tester.getTopLeft(cards.first).dy;
+        expect(tester.getTopLeft(cards.at(columns - 1)).dy, top);
+        expect(tester.getTopLeft(cards.at(columns)).dy, greaterThan(top));
+        await captureDesktop(tester, capture, 'quick-picker-styles-$columns');
+        final card = tester.widget<InspirationEntryCard>(cards.first);
+        expect(card.compactStyle, isTrue);
+        expect(
+          layout.mainAxisExtent,
+          InspirationEntryCard.extent(
+            tagCategoryDef(TagCategory.artist),
+            card.width,
+            TextScaler.noScaling,
+            compactStyle: true,
+          ),
+        );
+      }
+      expect(find.byTooltip('${mixed.name}\n暖色'), findsOneWidget);
+      await tap(tester, key('quick-picker-style-tags'));
+      final tags = key('inspiration-tag-picker');
+      expect(
+        find.descendant(of: tags, matching: find.text('混合风格串')),
+        findsNothing,
+      );
+      await tap(tester, find.descendant(of: tags, matching: find.text('暖色')));
+      await tap(
+        tester,
+        find.descendant(of: tags, matching: find.byType(CloseButton)),
+      );
+      expect(ids(), ['mixed']);
+      await tap(tester, key('style-section-artist'));
+      expect(ids(), ['a12', 'a13', ...series.map((e) => e.id)]);
+      await tap(tester, key('style-section-legacy'));
+      expect(ids(), ['legacy']);
+      await tap(tester, key('style-section-local'));
+      await tap(tester, key('quick-picker-style-favorites'));
+      expect(ids(), ['mixed']);
+      await tap(tester, key('style-section-mixed'));
+      await tap(tester, key('inspiration-select-mixed'));
+      await tap(tester, key('style-section-recent'));
+      expect(ids(), ['legacy', 'a12']);
+      await tap(tester, key('style-section-published'));
+      expect(ids(), ['pub_online']);
+      expect(gen.fixedStyleSubject, isFalse);
+      expect(gen.state.promptPresetId, isNot('official/standard/light'));
+      await tap(tester, key('quick-picker-confirm'));
+      expect(gen.state.promptPresetId, 'official/standard/light');
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'desktop quick picker matches whole style numbers and ranks abbreviated names',
+    (tester) async {
+      TagEntry style(
+        String name, {
+        String prompt = '',
+        TagOrigin origin = TagOrigin.local,
+      }) => TagEntry(
+        id: name,
+        category: TagCategory.artist,
+        name: name,
+        positive: prompt,
+        origin: origin,
+      );
+      final styles = [
+        style('X.Y.Z 10'),
+        style('X.Y.Z 2'),
+        style('XYZ', origin: TagOrigin.favorited),
+        style('蓝画师串5（变体）'),
+        style('A50'),
+        style('A1', prompt: '1.5::artist:xyz::'),
+      ];
+      File('${temp.path}/tag_library.json').writeAsStringSync(
+        jsonEncode({'entries': styles.map((e) => e.toJson()).toList()}),
+      );
+      await mount(tester);
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await tester.pumpAndSettle();
+      await openPicker(tester, 'prompt');
+
+      Future<void> search(String query, List<String> expected) async {
+        await tester.enterText(key('quick-picker-search'), query);
+        await tester.pumpAndSettle();
+        final cards = tester.widgetList<InspirationEntryCard>(
+          find.descendant(
+            of: key('quick-picker-grid'),
+            matching: find.byType(InspirationEntryCard),
+          ),
+        );
+        expect(cards.map((card) => card.entry.name), expected, reason: query);
+      }
+
+      await search('5', ['蓝画师串5（变体）']);
+      await search('蓝串5', ['蓝画师串5（变体）']);
+      await search('  XyZ  ', ['XYZ', 'X.Y.Z 2', 'X.Y.Z 10', 'A1']);
+      await search('', [
+        'A1',
+        'A50',
+        'X.Y.Z 2',
+        'X.Y.Z 10',
+        'XYZ',
+        '蓝画师串5（变体）',
+      ]);
       await finish(tester);
     },
   );
@@ -371,7 +767,7 @@ void main() {
       await mount(tester, withCharacterCard: true);
       container.read(shellIndexProvider.notifier).select(kTabCreate);
       await tester.pumpAndSettle();
-      await tap(tester, key('prompt-quick-inspiration'));
+      await openPicker(tester, 'prompt');
       final dialog = find.byType(Dialog);
       final l = tester.element(dialog).l10n;
       final confirm = key('quick-picker-confirm');
@@ -499,6 +895,16 @@ void main() {
       await tester.enterText(search, 'no matching card');
       await tester.pumpAndSettle();
       expect(find.text('1. A13'), findsOneWidget);
+      await tap(
+        tester,
+        find.descendant(
+          of: key('quick-picker-categories'),
+          matching: find.text(
+            tester.element(find.byType(Dialog)).l10n.catCharacter,
+          ),
+        ),
+      );
+      expectCharacterToolbar(tester);
       expect(key('quick-picker-confirm').hitTestable(), findsOneWidget);
       await tap(tester, key('quick-picker-confirm'));
       expect(result!.single.tag!.entry.id, 'a13');

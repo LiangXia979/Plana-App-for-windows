@@ -256,11 +256,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'The encrypted file failed its format, integrity or version check. Verify the file and try again.';
 
   @override
-  String get quickInspirationButton => 'Quick inspiration picker buttons';
+  String get quickInspirationButton => 'Quick inspiration import';
 
   @override
   String get quickInspirationButtonHint =>
-      'Show a library button beside the main and character prompts.';
+      'Allow batch selection from the prompt and character menus and character replacement from an avatar.';
 
   @override
   String get removeCurrentImage => 'Remove current image';
@@ -350,7 +350,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get canvasDirectorLabel => 'Director';
 
   @override
-  String get canvasBaseImageLabel => 'Base image';
+  String get canvasBaseImageLabel => 'Set as base';
 
   @override
   String get saveArtworkUi => 'Save artwork';
@@ -2389,7 +2389,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get externalOcUrl => 'Library URL';
 
   @override
-  String get externalOcFile => 'Local JSON file';
+  String get externalOcFile => 'Local library (JSON / Aaalice)';
 
   @override
   String get externalOcName => 'Display name (optional)';
@@ -4669,6 +4669,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get createPageModules => 'Create Page Modules';
+
+  @override
+  String get desktopJumpToModule => 'Jump to a creation module';
 
   @override
   String modulesOn(int on, int total) {
@@ -8223,7 +8226,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopNewImagesAreSavedToTheGalleryYou =>
-      'New images are saved to the gallery you are viewing.';
+      'New works join the selected gallery. Files are organized by creation date in the works folder.';
 
   @override
   String get desktopOpenOutputFolder => 'Open output folder';
@@ -8786,11 +8789,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopBrowseGallery => 'Browse gallery';
 
   @override
-  String get desktopReadyToCreate => 'Ready to create';
+  String get desktopReadyToCreate => 'Drop an image or paste with Ctrl+V';
 
   @override
   String get desktopEnterAPromptToCreateYourFirstImage =>
-      'Enter a prompt to create your first image';
+      'Enter a prompt and press Ctrl+Enter';
 
   @override
   String get desktopChooseOrCreateAGallery => 'Choose or create a gallery';
@@ -9203,6 +9206,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopFullImageMask => 'Full-image mask';
+
+  @override
+  String get focusAreaLimit => 'Limit selection area';
+
+  @override
+  String get focusAreaLimitHelp =>
+      'Limit the outer frame to the area of 768 × 768 pixels. Turn off for larger selections.';
 
   @override
   String get desktopContextMargin => 'Context margin';
@@ -12546,6 +12556,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createClickRename => 'Click to rename';
 
   @override
+  String get createRightClickSelect => 'Right-click to multi-select';
+
+  @override
   String get createDragOrder => 'Drag to reorder';
 
   @override
@@ -12999,6 +13012,195 @@ class AppLocalizationsEn extends AppLocalizations {
       'Upscaling requires an image at least 16 × 16 pixels.';
 
   @override
+  String get presetFurryFocus => 'Furry focus';
+
+  @override
+  String get worksDirectory => 'Works folder';
+
+  @override
+  String get customPresets => 'Custom presets';
+
+  @override
+  String get officialMediumNegativePosition =>
+      'Medium uses Heavy and ignores your negative prompt';
+
+  @override
+  String get presetHumanFocus => 'Human focus';
+
+  @override
+  String get myLegacyArtistStrings => 'Legacy artist strings';
+
+  @override
+  String get officialPositivePreset => 'Official positive preset';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      'When on, new images are saved to the selected gallery and shown in the filmstrip. When off, the filmstrip shows history. Select Save to keep a work.';
+
+  @override
+  String get officialPositivePosition =>
+      'End of the base prompt, before Text: or a | separator';
+
+  @override
+  String get combinedPresetActive => 'Combined preset active';
+
+  @override
+  String get recentStyles => 'Recently used';
+
+  @override
+  String get localStyleSearch => 'Search by name, number or artist';
+
+  @override
+  String get myArtistStrings => 'Artist strings';
+
+  @override
+  String get officialNegativePreset => 'Official negative preset';
+
+  @override
+  String get generationHistoryLimit => 'Generation history limit';
+
+  @override
+  String get myMixedStyles => 'Mixed styles';
+
+  @override
+  String get appDataAndCacheHint => 'Includes Plana app data and cache.';
+
+  @override
+  String get fixedStyleSubjectHint =>
+      'Replace the style and its linked preset together. AI writes to the subject and character fields.';
+
+  @override
+  String get generationHistory => 'History';
+
+  @override
+  String get officialNegativePosition => 'Before your negative prompt';
+
+  @override
+  String get autoSaveToWorksFolder => 'Auto-save to gallery';
+
+  @override
+  String get fixedStyleSubject => 'Fixed style and subject';
+
+  @override
+  String get generationHistoryLimitHint =>
+      'The oldest history images are removed when this limit is exceeded. Saved gallery works are kept.';
+
+  @override
+  String get desktopCanvasFocus => 'Focus canvas';
+
+  @override
+  String get desktopRestoreLayout => 'Restore layout';
+
+  @override
+  String get desktopReuseImage => 'Reuse settings';
+
+  @override
+  String get desktopRedrawLarger => 'Enhance';
+
+  @override
+  String get desktopSuperResShort => 'Upscale';
+
+  @override
+  String get desktopDirectorShort => 'Director';
+
+  @override
+  String get desktopBaseShort => 'Base';
+
+  @override
+  String get desktopWorkshop => 'Idea Workshop';
+
+  @override
+  String get desktopStoreInGallery => 'Save to gallery';
+
+  @override
+  String get desktopStoreInGalleryHint =>
+      'Save to the current standard gallery. Right-click or hold for save settings.';
+
+  @override
+  String get desktopSavedOriginalHint =>
+      'Click to see the original file path. Right-click or hold for save settings.';
+
+  @override
+  String get saveStyle => 'Save style';
+
+  @override
+  String get styleVariant => 'Variant';
+
+  @override
+  String get saveAsMixedStyle => 'Combine into one mixed style';
+
+  @override
+  String get saveStylesSeparately => 'Save separately';
+
+  @override
+  String get styleSaveRecipe => 'Save generation settings';
+
+  @override
+  String get styleMoreSettings => 'More settings';
+
+  @override
+  String get styleGroupLabel => 'Category';
+
+  @override
+  String get styleFromCanvas => 'Import style sections';
+
+  @override
+  String get styleImportParams => 'Get canvas settings';
+
+  @override
+  String get styleChooseText => 'Choose style prompts';
+
+  @override
+  String get styleManualHelp =>
+      'No separate style section. Select or paste the style prompt.';
+
+  @override
+  String get styleNoInput =>
+      'No prompt sections available for this image. Paste a style prompt.';
+
+  @override
+  String get styleSaveVariant => 'Save as variant';
+
+  @override
+  String get styleUpdateOriginal => 'Update original';
+
+  @override
+  String styleUpdateDetails(Object name) {
+    return 'Update the prompts and settings of “$name” and keep its name.';
+  }
+
+  @override
+  String get styleAddExample => 'Add example';
+
+  @override
+  String get styleGenerateExamples => 'Generate 4';
+
+  @override
+  String get stylePickReplacement =>
+      'Not enough free slots. Choose an example to replace.';
+
+  @override
+  String get styleFull =>
+      'All four slots are full. Choose an image to replace.';
+
+  @override
+  String get styleOtherExamples => 'Examples';
+
+  @override
+  String styleExisting(Object name) {
+    return 'Same style prompt as “$name”';
+  }
+
+  @override
+  String styleCoverAdded(Object name) {
+    return 'Added to “$name”';
+  }
+
+  @override
+  String get styleCoverNote =>
+      'The first image is the cover. Save up to four examples.';
+
+  @override
   String get preferSameOutfit => 'Prefer same outfit';
 
   @override
@@ -13134,4 +13336,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sortAlbumGroups => 'Sort groups';
+
+  @override
+  String get loopCancelNow => 'Cancel this loop now';
+
+  @override
+  String get queueRetryWarning =>
+      'The last request may have been charged. Check your generation history before retrying to avoid another charge.';
 }

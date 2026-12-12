@@ -23,7 +23,8 @@ import '../../core/platform/generation_trace.dart';
 import '../../core/util/prompt_block.dart';
 import '../../core/theme/theme_settings.dart';
 import '../../l10n/l10n.dart';
-import '../gallery/albums/album_state.dart' show gallerySaveTargetProvider;
+import '../gallery/albums/album_state.dart'
+    show gallerySaveTargetForCanvasProvider;
 import '../editor/data/tag_completion.dart' show tagCompletionProvider;
 import 'domain/image_gen.dart';
 import 'domain/agent_event.dart' show AgentFailure, AgentChannelUnavailable;
@@ -54,7 +55,14 @@ import '../generate/agent_chars.dart';
 import '../generate/prompt_import_binding.dart';
 import '../generate/canvas_state.dart';
 import '../generate/prompt_sections.dart'
-    show composeSections, joinSections, SectionImport, importPromptsInto;
+    show
+        composeSections,
+        joinSections,
+        SectionImport,
+        importPromptsInto,
+        fixedStyleRows,
+        primaryStyle,
+        applyFixedStyle;
 import '../inspiration/public_tags.dart'
     show publicTagsProvider, publicPreviewsOf, tagPreviewOf;
 import '../inspiration/character_library_cover.dart';
@@ -86,6 +94,7 @@ import 'assistant_mode.dart';
 import 'semantic_blocks.dart';
 import 'assistant_images.dart';
 import 'assistant_models.dart';
+import 'fixed_style_proposal.dart';
 import 'assistant_settings.dart';
 import 'custom_endpoint.dart' show CustomEndpoint, customEndpointsProvider;
 import 'preset_rules.dart';
@@ -279,10 +288,31 @@ GenerateState proposalSendState(
   required String Function() newId,
   List<CharacterLibrarySource?> characterSources = const [],
   bool allowEditNegative = false,
+  bool fixedStyleSubject = false,
   bool foldLibraryImports = true,
   PromptImportBinding binding = const PromptImportBinding(),
   void Function(PromptImportBinding)? onBinding,
 }) {
+  final fixed = fixedStyleSubject || r.selectedStyle != null;
+  if (fixed) {
+    // Saved replies may predate fixed layout, or be imported into another canvas.
+    r = fixedStyleProposal(
+      r,
+      artists: const [],
+      userText: '',
+      current: primaryStyle(canvas.sections),
+    );
+    mode = SectionImport.main;
+    if (r.selectedStyle case final style?) {
+      canvas = applyFixedStyle(canvas, style, asBlocks: foldLibraryImports);
+      if (r.positive.isEmpty && r.negative.isEmpty && r.characters.isEmpty) {
+        return canvas.copyWith(inpaint: null);
+      }
+    } else {
+      canvas = canvas.copyWith(sections: fixedStyleRows(canvas.sections));
+    }
+  }
+  final keepCast = fixed && r.characters.isEmpty && r.section != '无角色';
   final built = buildAgentCharacters(
     [
       for (final c in r.characters)
@@ -330,19 +360,23 @@ GenerateState proposalSendState(
         : (row, retained, reserved) =>
               decorateProposalRow(row, globals, retained, reserved, newId),
   ).copyWith(
-    characters: [
-      for (final (index, character) in decorateProposalCharacters(
-        built.chars,
-        blocks,
-        newId,
-      ).indexed)
-        if (characterSources.elementAtOrNull(index) case final source?)
-          character.copyWith(source: source.id, avatar: source.preview)
-        else
-          character,
-    ],
+    characters: keepCast
+        ? canvas.characters
+        : [
+            for (final (index, character) in decorateProposalCharacters(
+              built.chars,
+              blocks,
+              newId,
+            ).indexed)
+              if (characterSources.elementAtOrNull(index) case final source?)
+                character.copyWith(source: source.id, avatar: source.preview)
+              else
+                character,
+          ],
     inpaint: null,
-    params: canvas.params.copyWith(useCoords: built.placed),
+    params: keepCast
+        ? canvas.params
+        : canvas.params.copyWith(useCoords: built.placed),
   );
 }
 
@@ -1205,7 +1239,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
       _preparingQueueId = null;
       onAccepted?.call();
       if (imageKey != null) {
-        await _imageTurn(imageKey, trimmed, images, seq);
+        await _imageTurn(
+          imageKey,
+          trimmed,
+          images,
+          seq,
+          canvasId: sourceCanvasId,
+        );
         return;
       }
       // 记录跟着这条提问一起开:下面还要等灵感库、规则这些,这期间按了停止也得收尾。
@@ -1490,17 +1530,19 @@ class AssistantNotifier extends Notifier<AssistantState> {
           '续改负面时，每个块在 negative 中独占一行，blocks.negative 按非空行逐一列出「类别·短名」。只编辑点名的块，保留其它块的名称、顺序、内容和权重。同一画风的正负沿用相同类别和短名，独立新增的排除词另起一行标为「其它·额外排除」。',
         if (!settings.allowEditNegative)
           '画布全局负面提示词已锁定，nai_draw 的顶层 negative 请留空。',
-        if (settings.importTo == SectionImport.aiSection ||
-            settings.importTo == SectionImport.newSection)
+        if (settings.fixedStyleSubject)
+          '固定画风＋主体。主体 positive 只写全局场景、构图、光线及人数。每人外貌、服装、动作、个人正负词写入各自 characters，保留角色顺序和位置。当前画风为「${primaryStyle(sourceState.sections)?.name ?? "未选择"}」。只改场景时可省略角色以保留现有角色，明确要求无人画面时 section 写「无角色」并留空 characters。修改角色时输出完整角色列表。画风由客户端保留，勿回放历史画师串。仅当本轮用户要求指定、更换或委托你选择画风时，查库选一条并把 section 写成「换画风·库内准确名称」，positive 开头使用它的画师串占位符一次。若只换画风，positive 只放该占位符，characters 留空，客户端保留原画面。不要把画风放入角色栏。',
+        if (settings.effectiveImport == SectionImport.aiSection ||
+            settings.effectiveImport == SectionImport.newSection)
           '绘图时可在 nai_draw 顶层写 section（简短的中文分区名）。续改时输出本轮完整提示词和分块，按用户要求更新 section 和块短名。',
-        if (settings.importTo == SectionImport.appendMain)
+        if (settings.effectiveImport == SectionImport.appendMain)
           '绘图时输出本对话负责部分的完整提示词和分块。续改可变更块短名，手写主体由客户端保留。',
       ].join('\n');
       final canvasBlocks = canvas
           ? assistantCanvasBlockContext(
               sourceState,
               _binding(sourceCanvasId),
-              settings.importTo,
+              settings.effectiveImport,
             )
           : null;
       final blockSummary = canvasBlocks?.summary ?? '';
@@ -1751,6 +1793,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
                 sourceCanvasId,
                 scope,
                 artists.entries,
+                fixedStyle: settings.fixedStyleSubject,
+                userText: trimmed,
+                sourceState: sourceState,
                 ocEntries: turnOcs.values,
                 publicOcs: publicOcs,
                 previousPositives: previousPositives,
@@ -1800,6 +1845,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     String prompt,
     List<Uint8List> images,
     int seq, {
+    String? canvasId,
     AssistantMsg? redo,
   }) async {
     final client = http.Client();
@@ -1808,7 +1854,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     CustomEndpoint? endpoint;
     try {
       if (prompt.isEmpty) throw AgentFailure(l10nNow.imagePromptEmpty);
-      final target = ref.read(gallerySaveTargetProvider);
+      final target = ref.read(gallerySaveTargetForCanvasProvider(canvasId));
       final backendBase = ref.read(backendBaseProvider).value ?? '';
       final sid = (await ref.read(botSessionProvider.future))?.sessionId ?? '';
       if (!ref.mounted || !_imageClients.contains(client)) return;
@@ -1859,6 +1905,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
         final result = await ref
             .read(galleryProvider.notifier)
             .addResultToGallery(
+              generated: true,
               bytes: png,
               width: w,
               height: h,
@@ -2020,6 +2067,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
     String sourceCanvasId,
     LibraryScope scope,
     List<TagEntry> artistEntries, {
+    required bool fixedStyle,
+    required String userText,
+    required GenerateState sourceState,
     required Iterable<TagEntry> ocEntries,
     required List<TagEntry> publicOcs,
     required List<String> previousPositives,
@@ -2037,14 +2087,14 @@ class AssistantNotifier extends Notifier<AssistantState> {
     // 包成 `<<artist:名字:内容>>` 给 web 渲染芯片。app 不渲染芯片,不剥就把尖括号
     // 原样写进用户的提示词了。分角色那几段同理 —— 包装函数只碰全局正向,
     // 但这儿一并过一道,将来它扩到角色也不用再想起这件事。
-    final stripped = r.hasDraw
+    final stripped = r.hasDraw || fixedStyle && r.section.startsWith('换画风·')
         ? DrawProposal(
             section: r.section,
             libraryBlocksOnly: !useBlocks,
             positive: stripArtistMarkers(r.positive),
             negative: r.specifiedNegative || r.negative.isNotEmpty
                 ? r.negative
-                : canvas
+                : canvas || fixedStyle
                 ? ''
                 : previousDraw?.negative ?? '',
             clearNegative:
@@ -2069,8 +2119,23 @@ class AssistantNotifier extends Notifier<AssistantState> {
           ? r.resources
           : null,
     );
-    final draw =
-        annotated == null || !assistantSettingsOf(ref).allowEditNegative
+    final draw = fixedStyle && annotated != null && !noDraw
+        ? fixedStyleProposal(
+            annotated,
+            artists: artistEntries,
+            userText: userText,
+            current: primaryStyle(sourceState.sections),
+            usedArtists: {
+              ...?r.resources['artists'],
+              ...?r.resources['artist'],
+            },
+            usedOcs: {
+              ...?r.resources['ocs'],
+              ...?r.resources['oc'],
+              ...r.ocLookups,
+            },
+          )
+        : annotated == null || !assistantSettingsOf(ref).allowEditNegative
         ? annotated
         : proposalWithArtistNegatives(
             annotated,
@@ -2239,6 +2304,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
               .read(generationProvider.notifier)
               .generate(
                 using: sent,
+                galleryTarget: ref.read(
+                  gallerySaveTargetForCanvasProvider(targetId),
+                ),
                 stay:
                     inline ||
                     (canvasId != null &&
@@ -2351,18 +2419,26 @@ class AssistantNotifier extends Notifier<AssistantState> {
     return meta.copyWith(bindings: {...meta.bindings, canvasId: binding});
   }
 
-  PromptSnapshot _snapshot() {
+  PromptSnapshot _snapshot({bool withPreset = false}) {
     ref.read(editorSessionsProvider).flushPending();
-    return PromptSnapshot.of(ref.read(generateProvider));
+    return PromptSnapshot.of(
+      ref.read(generateProvider),
+      withPreset: withPreset,
+    );
   }
 
-  PromptSnapshot? _snapshotOf(String? canvasId) {
+  PromptSnapshot? _snapshotOf(String? canvasId, {bool withPreset = false}) {
     final workspace = ref.read(canvasWorkspaceProvider);
-    if (canvasId == null || canvasId == workspace.activeId) return _snapshot();
+    if (canvasId == null || canvasId == workspace.activeId) {
+      return _snapshot(withPreset: withPreset);
+    }
     final prompts = workspace.find(canvasId)?.prompts;
     return prompts == null
         ? null
-        : PromptSnapshot.of(prompts.applyTo(ref.read(generateProvider)));
+        : PromptSnapshot.of(
+            prompts.applyTo(ref.read(generateProvider)),
+            withPreset: withPreset,
+          );
   }
 
   /// 这条提议**如果拿去生成**会发出什么 —— 不改任何状态。
@@ -2387,7 +2463,10 @@ class AssistantNotifier extends Notifier<AssistantState> {
         change != null &&
         !change.undone &&
         (change.canvasId ?? workspace.activeId) == targetId &&
-        PromptSnapshot.of(base).sameAs(change.after);
+        PromptSnapshot.of(
+          base,
+          withPreset: change.after.presetId != null,
+        ).sameAs(change.after);
     var seq = 0;
     final sent = alreadyApplied
         ? base.copyWith(inpaint: null)
@@ -2395,6 +2474,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
             base,
             r,
             settings.importTo,
+            fixedStyleSubject: settings.fixedStyleSubject,
             characterSources: msg.characterSources,
             foldLibraryImports: ref
                 .read(themeSettingsProvider)
@@ -2473,7 +2553,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
     if (msg.change != null && !msg.change!.undone) {
       return (msg.change!.canvasId ?? targetId) == targetId;
     }
-    final before = _snapshotOf(targetId)!;
+    final settings = assistantSettingsOf(ref);
+    final withPreset = r.selectedStyle?.stylePromptPresetId != null;
+    final before = _snapshotOf(targetId, withPreset: withPreset)!;
     final gen = ref.read(generateProvider.notifier);
     // Flushing the active editor may have updated the workspace draft.
     final base = ref
@@ -2481,13 +2563,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
         .find(targetId)!
         .prompts
         .applyTo(ref.read(generateProvider));
-    final settings = assistantSettingsOf(ref);
     final binding = _binding(targetId);
     var nextBinding = binding;
     final proposed = proposalSendState(
       base,
       r,
       settings.importTo,
+      fixedStyleSubject: settings.fixedStyleSubject,
       characterSources: msg.characterSources,
       foldLibraryImports: ref.read(themeSettingsProvider).foldLibraryImports,
       allowEditNegative: settings.allowEditNegative,
@@ -2510,7 +2592,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
         bindingBefore: binding,
         writeOrder:
             1 + msgs.fold<int>(0, (n, m) => max(n, m.change?.writeOrder ?? 0)),
-        after: _snapshotOf(targetId)!,
+        after: _snapshotOf(targetId, withPreset: withPreset)!,
         canvasId: targetId,
       ),
     );
@@ -2526,7 +2608,11 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
   /// 当前画面与那一轮写回时是否还一致。false = 用户之后自己又改过。
   bool inSyncWith(AssistantChange c) =>
-      _snapshotOf(c.canvasId)?.sameAs(c.after) ?? true;
+      _snapshotOf(
+        c.canvasId,
+        withPreset: c.after.presetId != null,
+      )?.sameAs(c.after) ??
+      true;
 
   /// 撤销一条 AI 消息的写回:把 [AssistantChange.before] 整份恢复回去。
   ///

@@ -3,6 +3,8 @@ import '../albums/album_state.dart';
 import '../albums/album_models.dart';
 import '../albums/album_ui.dart';
 import 'dart:async';
+import 'dart:math' as math;
+import '../../desktop/desktop_library_state.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import '../../../core/platform/desktop.dart';
@@ -35,6 +37,7 @@ import '../../../core/store/app_stores.dart';
 import '../../../core/util/haptics.dart';
 import '../../../core/util/image_ops.dart';
 import '../gallery_state.dart';
+import 'gallery_output_folder_button.dart';
 import '../models.dart';
 import '../save_pipeline.dart';
 import '../phone_gallery_save.dart';
@@ -427,8 +430,10 @@ class _CanvasTool {
     this.label,
     this.onPressed, {
     this.tooltip,
+    this.shortLabel,
   });
 
+  final String? shortLabel;
   final String id, label;
   final IconData icon;
   final VoidCallback? onPressed;
@@ -709,22 +714,8 @@ class _ActionRailState extends ConsumerState<ResultActions> {
             )
           : const SizedBox.shrink();
     }
-    final directory = ref.watch(desktopSaveDirectoryProvider);
     final top = widget.canvasBar == CanvasActionBar.top;
-    final style = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      minimumSize: const Size(0, 36),
-      visualDensity: VisualDensity.compact,
-    );
-    final capsuleStyle = style.copyWith(
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? context.scheme.onSurface.withValues(alpha: .04)
-            : context.scheme.primary.withValues(alpha: .08),
-      ),
-      shape: const WidgetStatePropertyAll(StadiumBorder()),
-      side: const WidgetStatePropertyAll(BorderSide.none),
-    );
+    final directory = top ? null : ref.watch(desktopSaveDirectoryProvider);
     final actions = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: top
@@ -732,7 +723,35 @@ class _ActionRailState extends ConsumerState<ResultActions> {
           : LayoutBuilder(
               builder: (context, bounds) {
                 final scale = MediaQuery.textScalerOf(context).scale(1);
+                final l = context.l10n;
                 final temporary = widget.temporaryCanvas;
+                final toGallery =
+                    temporary != null || widget.result?.isHistoryEntry == true;
+                final hasOriginal =
+                    !toGallery &&
+                    widget.result != null &&
+                    ref
+                            .read(appStoresProvider)
+                            .gallery
+                            .publicOriginal(result.id) !=
+                        null;
+                final (saveLabel, saveHint, saveIcon) = toGallery
+                    ? (
+                        l.desktopStoreInGallery,
+                        l.desktopStoreInGalleryHint,
+                        Icons.add_photo_alternate_outlined,
+                      )
+                    : hasOriginal
+                    ? (
+                        l.statusSaved,
+                        l.desktopSavedOriginalHint,
+                        Icons.check_circle_outline,
+                      )
+                    : (
+                        l.save,
+                        l.desktopSaveToTheSelectedFolderRightClickOr,
+                        Icons.download_outlined,
+                      );
                 final hasTemporaryActions =
                     temporary != null && widget.result != null;
                 final compact =
@@ -743,12 +762,12 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                             ? 640
                             : 550) *
                         scale;
-                final toolStyle = capsuleStyle.copyWith(
-                  padding: const WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  minimumSize: const WidgetStatePropertyAll(Size(32, 32)),
+                final toolStyle = TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(32, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  side: BorderSide.none,
                 );
                 Widget toolbar(Widget? archive, Widget? imageActions) => Row(
                   children: [
@@ -780,104 +799,107 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                         ),
                       ),
                     ],
-                    Tooltip(
-                      message: context
-                          .l10n
-                          .desktopSaveToTheSelectedFolderRightClickOr,
-                      child: GestureDetector(
-                        onSecondaryTap: canAct
-                            ? () => _openSaveSheet(context, ref)
-                            : null,
-                        onLongPress: canAct
-                            ? () => _openSaveSheet(context, ref)
-                            : null,
-                        child: OutlinedButton(
-                          key: const ValueKey('canvas-save'),
-                          style: toolStyle,
-                          onPressed: canAct && !_saving && !_choosingDirectory
-                              ? () => _saveInDirectory(context)
+                    if (widget.result != null) ...[
+                      Tooltip(
+                        message: saveHint,
+                        child: GestureDetector(
+                          onSecondaryTap: canAct
+                              ? () => _openSaveSheet(context, ref)
                               : null,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.download_outlined, size: 18),
-                              if (!compact) ...[
-                                const SizedBox(width: 4),
-                                Text(
-                                  _saving
-                                      ? context.l10n.jobSaving
-                                      : context.l10n.save,
-                                ),
+                          onLongPress: canAct
+                              ? () => _openSaveSheet(context, ref)
+                              : null,
+                          child: OutlinedButton(
+                            key: const ValueKey('canvas-save'),
+                            style: toolStyle,
+                            onPressed: canAct && !_saving && !_choosingDirectory
+                                ? () => _saveInDirectory(context)
+                                : null,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(saveIcon, size: 18),
+                                if (!compact) ...[
+                                  const SizedBox(width: 4),
+                                  Text(_saving ? l.jobSaving : saveLabel),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    SizedBox(width: compact ? 2 : 5),
-                    Tooltip(
-                      message: directory == null
-                          ? context.l10n.chooseSaveFolder
-                          : '${context.l10n.saveFolderStatus(directory)}\n${context.l10n.clickFolderHint}',
-                      child: TextButton(
-                        key: const ValueKey('canvas-save-folder'),
-                        style: toolStyle,
-                        onPressed: _saving || _choosingDirectory
-                            ? null
-                            : () => _chooseDirectory(),
-                        child: Icon(
-                          directory == null
-                              ? Icons.folder_open_outlined
-                              : Icons.folder_outlined,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: compact ? 2 : 5),
-                    Tooltip(
-                      message: context.l10n.desktopCopyImage,
-                      child: TextButton(
-                        key: const ValueKey('canvas-copy-image'),
-                        style: toolStyle,
-                        onPressed: canAct
-                            ? () => copyResultToClipboard(context, ref, result)
-                            : null,
-                        child: const Icon(Icons.content_copy, size: 18),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Tooltip(
-                      message: widget.result?.operation != null
-                          ? context.l10n.continueProcessing
-                          : context.l10n.regenerate,
-                      child: FilledButton(
-                        key: const ValueKey('canvas-regenerate'),
-                        style: FilledButton.styleFrom(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact ? 8 : 14,
+                      SizedBox(width: compact ? 2 : 5),
+                    ],
+                    if (toGallery || hasOriginal)
+                      GalleryOutputFolderButton(
+                        canvasStyle: toolStyle,
+                        compact: compact || temporary != null,
+                      )
+                    else
+                      Tooltip(
+                        message: directory == null
+                            ? context.l10n.chooseSaveFolder
+                            : '${context.l10n.saveFolderStatus(directory)}\n${context.l10n.clickFolderHint}',
+                        child: TextButton(
+                          key: const ValueKey('canvas-save-folder'),
+                          style: toolStyle,
+                          onPressed: _saving || _choosingDirectory
+                              ? null
+                              : () => _chooseDirectory(),
+                          child: Icon(
+                            directory == null
+                                ? Icons.folder_open_outlined
+                                : Icons.folder_outlined,
+                            size: 18,
                           ),
-                          minimumSize: const Size(32, 32),
-                          visualDensity: VisualDensity.compact,
                         ),
-                        onPressed: canAct
-                            ? () => _regenerate(context, ref)
-                            : null,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.refresh, size: 18),
-                            if (!compact) ...[
-                              const SizedBox(width: 4),
-                              Text(
-                                widget.result?.operation != null
-                                    ? context.l10n.continueProcessing
-                                    : context.l10n.regenerate,
+                      ),
+                    if (widget.result != null) ...[
+                      SizedBox(width: compact ? 2 : 5),
+                      Tooltip(
+                        message: context.l10n.desktopCopyImage,
+                        child: TextButton(
+                          key: const ValueKey('canvas-copy-image'),
+                          style: toolStyle,
+                          onPressed: canAct
+                              ? () =>
+                                    copyResultToClipboard(context, ref, result)
+                              : null,
+                          child: const Icon(Icons.content_copy, size: 18),
+                        ),
+                      ),
+                      // Director results already open the same editor in the top toolbar.
+                      if (result.operation == null &&
+                          result.badge != ResultBadge.director) ...[
+                        const SizedBox(width: 4),
+                        Tooltip(
+                          message: l.regenerate,
+                          child: FilledButton(
+                            key: const ValueKey('canvas-regenerate'),
+                            style: FilledButton.styleFrom(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 8 : 14,
                               ),
-                            ],
-                          ],
+                              minimumSize: const Size(32, 32),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: canAct
+                                ? () => _regenerate(context, ref)
+                                : null,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.refresh, size: 18),
+                                if (!compact) ...[
+                                  const SizedBox(width: 4),
+                                  Text(l.regenerate),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                      ],
+                    ],
                   ],
                 );
                 final row = hasTemporaryActions
@@ -954,6 +976,7 @@ class _ActionRailState extends ConsumerState<ResultActions> {
             ? () =>
                   _upscale(context, ref, requestedMethod: UpscaleMethod.redraw)
             : null,
+        shortLabel: l.desktopRedrawLarger,
       ),
       _CanvasTool(
         'super-resolution',
@@ -962,19 +985,23 @@ class _ActionRailState extends ConsumerState<ResultActions> {
         canAct && !_upscaling
             ? () => _upscale(context, ref, requestedMethod: UpscaleMethod.naiV5)
             : null,
+        shortLabel: l.desktopSuperResShort,
         tooltip: '${l.upscaleResolution}\n$_superResolutionTooltip',
       ),
       _CanvasTool(
         'import',
         Icons.input,
-        l.importLabel,
+        l.desktopReuseImage,
         canAct ? () => _import(context, ref) : null,
+        shortLabel: l.importLabel,
+        tooltip: l.goToImportPanel,
       ),
       _CanvasTool(
         'director-tools',
         Icons.movie_filter_outlined,
         l.canvasDirectorLabel,
         canAct ? () => openDirectorTools(context, ref, result) : null,
+        shortLabel: l.desktopDirectorShort,
         tooltip: l.desktopDirectorTools,
       ),
       _CanvasTool(
@@ -982,20 +1009,23 @@ class _ActionRailState extends ConsumerState<ResultActions> {
         Icons.add_photo_alternate_outlined,
         _settingBaseImage ? l.loadingImageUi : l.canvasBaseImageLabel,
         canAct && supported && !_settingBaseImage ? _useAsBaseImage : null,
+        shortLabel: l.desktopBaseShort,
         tooltip: '${l.baseImageAction}\n$baseHint',
       ),
     ];
     const padding = 8.0, iconSize = 18.0, labelGap = 6.0, spacing = 4.0;
     final textStyle = context.texts.labelLarge!;
-    final labeledWidth = tools.fold<double>(
-      spacing * (tools.length - 1),
-      (width, tool) =>
-          width +
-          2 * padding +
-          iconSize +
-          labelGap +
-          measureText(context, tool.label, textStyle).ceilToDouble(),
-    );
+    double textWidth(String label) =>
+        measureText(context, label, textStyle).ceilToDouble();
+    final baseWidth = spacing * (tools.length - 1) + 2 * padding * tools.length;
+    final fullWidth =
+        baseWidth + tools.fold<double>(0, (sum, t) => sum + textWidth(t.label));
+    final compactWidth =
+        baseWidth +
+        tools.fold<double>(
+          0,
+          (sum, t) => sum + math.max(20, textWidth(t.shortLabel ?? t.label)),
+        );
     final style = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: padding),
       minimumSize: const Size(36, 36),
@@ -1005,7 +1035,11 @@ class _ActionRailState extends ConsumerState<ResultActions> {
     );
     return LayoutBuilder(
       builder: (context, bounds) {
-        final showLabels = bounds.maxWidth >= labeledWidth;
+        final showFull = bounds.maxWidth >= fullWidth;
+        final showLabels = showFull || bounds.maxWidth >= compactWidth;
+        final showIcons =
+            !showLabels ||
+            bounds.maxWidth >= fullWidth + (iconSize + labelGap) * tools.length;
         return Center(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1025,8 +1059,14 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                         mainAxisSize: MainAxisSize.min,
                         spacing: labelGap,
                         children: [
-                          Icon(tool.icon, size: iconSize),
-                          if (showLabels) Text(tool.label, maxLines: 1),
+                          if (showIcons) Icon(tool.icon, size: iconSize),
+                          if (showLabels)
+                            Text(
+                              showFull
+                                  ? tool.label
+                                  : tool.shortLabel ?? tool.label,
+                              maxLines: 1,
+                            ),
                         ],
                       ),
                     ),
@@ -1134,6 +1174,49 @@ class _ActionRailState extends ConsumerState<ResultActions> {
     final temporary = ref.read(appStoresProvider).temporaryGallery;
     final release = temporary.holdImage(image.id);
     try {
+      if (temporary.contains(image.id)) {
+        await gallery.retainTemporary(
+          image.id,
+          collect: true,
+          destination: ref.read(desktopLibraryProvider).target,
+        );
+        if (context.mounted) {
+          hintSnack(
+            context,
+            context.l10n.temporaryFiled,
+            icon: Icons.check_circle_outline,
+          );
+        }
+        return;
+      }
+      if (image.isHistoryEntry) {
+        await ref.read(galleryProvider.notifier).saveHistoryToLibrary(image.id);
+        if (context.mounted) {
+          hintSnack(
+            context,
+            context.l10n.temporaryFiled,
+            icon: Icons.check_circle_outline,
+          );
+        }
+        return;
+      }
+      final original = ref
+          .read(appStoresProvider)
+          .gallery
+          .publicOriginal(image.id);
+      if (original != null) {
+        if (!await original.exists()) {
+          throw StateError('找不到图库原图 ${original.path}');
+        }
+        if (context.mounted) {
+          hintSnack(
+            context,
+            context.l10n.savedToNamed(original.path),
+            icon: Icons.check_circle_outline,
+          );
+        }
+        return;
+      }
       final directory =
           ref.read(desktopSaveDirectoryProvider) ?? await _chooseDirectory();
       if (!context.mounted || directory == null) return;
@@ -1603,7 +1686,9 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                 noise: cfg.noise,
                 upscaledEnhance: isMax,
               ),
-              params: input.params.copyWith(width: t.w, height: t.h, seed: ''),
+              params: input.params
+                  .withActiveSteps(cfg.redrawSteps(input.params))
+                  .copyWith(width: t.w, height: t.h, seed: ''),
             ),
           ),
     );
@@ -2061,7 +2146,9 @@ class _UpscalePanelState extends ConsumerState<_UpscalePanel> {
     final encodeFee =
         ref.watch(vibeEncodeFeeProvider(vibeEncodeFeeKey(input))).value ?? 0;
     return estimateInpaintCost(
-          input,
+          input.copyWith(
+            params: input.params.withActiveSteps(_s.redrawSteps(input.params)),
+          ),
           isOpus: ref.watch(generationOpusProvider),
           sendW: t.w,
           sendH: t.h,
@@ -2258,6 +2345,26 @@ class _UpscalePanelState extends ConsumerState<_UpscalePanel> {
         ],
       ],
       const SizedBox(height: 6),
+      if (widget.redrawInput?.params case final p?
+          when widget.redrawWhy == null)
+        if (p.isNaiMedium)
+          _note(scheme, context.l10n.stepsFixed('Medium', p.activeSteps))
+        else
+          ParamSlider(
+            key: const ValueKey('upscale-redraw-steps'),
+            label: context.l10n.steps,
+            help: Help.steps,
+            value: _s.redrawSteps(p).toDouble(),
+            valueText: '${_s.redrawSteps(p)}',
+            min: 1,
+            max: 50,
+            divisions: 49,
+            snapInputToDivisions: true,
+            dense: true,
+            onChanged: (v) => _set(_s.copyWith(steps: v.round())),
+            onChangeEnd: (v) =>
+                _set(_s.copyWith(steps: v.round()), remember: true),
+          ),
       ParamSlider(
         label: context.l10n.strengthStrength,
         help: Help.img2imgStrength,

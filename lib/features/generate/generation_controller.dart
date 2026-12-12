@@ -3,7 +3,6 @@ import 'dart:async';
 import '../../core/platform/diagnostic_operation.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/platform/generation_trace.dart';
-import '../desktop/desktop_library_state.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -262,6 +261,7 @@ class GenNoticeNotifier extends Notifier<String?> {
 
 /// 一条任务的运行时句柄(不进 UI 状态:中止令牌和 Key 槽位对渲染没意义)。
 class _JobRun {
+  void Function(Uint8List)? thumbnail;
   CanvasOrigin? origin;
   _JobRun(this.abort, this.presets);
 
@@ -565,6 +565,7 @@ class GenerationNotifier extends Notifier<GenPool> {
       await ref
           .read(galleryProvider.notifier)
           .addResultToGallery(
+            generated: true,
             target: galleryTarget,
             select: followed,
             canSelect: () =>
@@ -668,12 +669,43 @@ class GenerationNotifier extends Notifier<GenPool> {
     ),
   );
 
+  Future<GenOutcome> generateForCodex({
+    required GenerateState using,
+    required void Function(String) onJob,
+    required void Function(List<String>) onStored,
+  }) => GenerationTrace.run(
+    () => _generate(
+      galleryTarget: null,
+      using: using,
+      stay: true,
+      onJob: onJob,
+      onResults: onStored,
+      origin: currentCanvasOrigin(),
+    ),
+  );
+
+  Future<GenOutcome> generateThumbnail({
+    required GenerateState using,
+    required void Function(String) onJob,
+    required void Function(Uint8List) onThumbnail,
+  }) => GenerationTrace.run(
+    () => _generate(
+      using: using,
+      onThumbnail: onThumbnail,
+      onJob: onJob,
+      stay: true,
+      galleryTarget: null,
+      origin: null,
+    ),
+  );
+
   Future<GenOutcome> _generate({
     required GallerySaveTarget? galleryTarget,
     required GenerateState? using,
+    void Function(Uint8List)? onThumbnail,
     required bool stay,
     required void Function(String jobId)? onJob,
-    required void Function(List<String> resultIds)? onResults,
+    void Function(List<String> resultIds)? onResults,
     required CanvasOrigin? origin,
   }) async {
     final trace = GenerationTrace.current;
@@ -723,13 +755,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         ? paste
         : null;
     final job = GenJob(
-      galleryTarget:
-          galleryTarget ??
-          (ref.read(desktopModeProvider) &&
-                  ref.read(gallerySaveTargetProvider).canvasId == null &&
-                  ref.read(desktopLibraryProvider).automatic
-              ? ref.read(desktopLibraryProvider).capture(DateTime.now())
-              : ref.read(gallerySaveTargetProvider)),
+      galleryTarget: galleryTarget ?? ref.read(gallerySaveTargetProvider),
       id: 'job${_seq++}',
       kind: s.inpaint != null ? GenJobKind.inpaint : GenJobKind.normal,
       stage: GenJobStage.waiting,
@@ -753,13 +779,16 @@ class GenerationNotifier extends Notifier<GenPool> {
             ),
     );
     final run = _JobRun(GenAbort(), ref.read(promptPresetsProvider.future))
+      ..thumbnail = onThumbnail
       ..origin = origin ?? (using == null ? currentCanvasOrigin() : null)
       ..onResults = onResults;
-    _focusRevision++;
+    if (onThumbnail == null) _focusRevision++;
     _runs[job.id] = run;
     state = state.copyWith(
       jobs: [...state.jobs, job],
-      selectedId: job.id, // 新提交的这条接管画布(与并行前「点了就看着它」一致)
+      selectedId: onThumbnail == null
+          ? job.id
+          : state.selectedId, // 新提交的这条接管画布(与并行前「点了就看着它」一致)
       clearError: true,
     );
     onJob?.call(job.id);
@@ -1387,13 +1416,11 @@ class GenerationNotifier extends Notifier<GenPool> {
 
     // 任务是否已发出提交请求：一旦进入 botGenerate，除非服务端明确拒收，
     // 否则超时/断连后无法确认是否已扣点，均按 maybeCharged 防队列换新 requestId 二次扣费。
-    var submitted = false;
-    var requestSent = false;
-
     var attempt429 = 0;
     while (true) {
       if (abort.aborted) return _cancelled(jobId);
-      requestSent = submitted;
+      var submitted = false;
+      var requestSent = false;
       try {
         // 参考图:CR / 图生图预处理(后端支持时发更小原图);vibe 走统一编码服务
         final hasRef = s
@@ -1448,7 +1475,8 @@ class GenerationNotifier extends Notifier<GenPool> {
           },
         );
         if (!sub.success || sub.taskId == null || sub.taskId!.isEmpty) {
-          requestSent = false;
+          // 成功响应缺少任务编号时不能排除服务端已受理。
+          requestSent = sub.success;
           throw BackendException(sub.message.isEmpty ? '任务提交失败' : sub.message);
         }
         submitted = true;
@@ -1542,7 +1570,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         return GenOutcome.ok;
       } on BackendException catch (e) {
         if (abort.aborted) return _cancelled(jobId);
-        if (await _wait429(jobId, e.status, attempt429, abort)) {
+        if (!submitted && await _wait429(jobId, e.status, attempt429, abort)) {
           attempt429++;
           continue;
         }
@@ -1561,7 +1589,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         return _botFail(
           jobId,
           e.message,
-          (!submitted && !requestSent) || _rejectedOutright(e.status)
+          !submitted && (!requestSent || _rejectedOutright(e.status))
               ? GenOutcome.notCharged
               : GenOutcome.maybeCharged,
         );
@@ -1578,7 +1606,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         return _botFail(
           jobId,
           '生成失败:$e',
-          submitted || requestSent
+          requestSent
               ? GenOutcome.maybeCharged
               : GenOutcome.notCharged,
         );
@@ -1734,6 +1762,12 @@ class GenerationNotifier extends Notifier<GenPool> {
       'bytes': batch.fold<int>(0, (n, image) => n + image.length),
     });
     if (batch.isEmpty) return;
+    final thumbnail = _runs[jobId]?.thumbnail;
+    if (thumbnail != null) {
+      thumbnail(batch.first);
+      _remove(jobId);
+      return;
+    }
     if (s.inpaint != null) await _expectSendSize(s, batch.first);
     // 画布正跟着这条 → 出图后把画布交给成图;跟着别的(或在看历史)→ 只前插、
     // **不夺焦点**。并行之后这条最要紧:后台某一张出完就把你正看着的画面换掉,
@@ -1905,6 +1939,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     final r = await ref
         .read(galleryProvider.notifier)
         .addResultToGallery(
+          generated: true,
           target: galleryTarget,
           canSelect: canSelect,
           notify: batchIndex <= 0,

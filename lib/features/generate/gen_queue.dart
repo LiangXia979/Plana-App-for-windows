@@ -19,6 +19,7 @@ class QueuedTask {
     required this.snapshot,
     this.galleryTarget = const GallerySaveTarget.all(),
     this.origin,
+    this.maybeCharged = false,
   });
 
   final int id;
@@ -27,6 +28,15 @@ class QueuedTask {
 
   /// 入队时那张画布和它的内容,出图后记进它的历史。
   final CanvasOrigin? origin;
+  final bool maybeCharged;
+
+  QueuedTask withChargeRisk(bool risk) => QueuedTask(
+    id: id,
+    snapshot: snapshot,
+    galleryTarget: galleryTarget,
+    origin: origin,
+    maybeCharged: risk,
+  );
 }
 
 /// items 为待跑任务(不含正在跑的);active = 消费中;
@@ -46,6 +56,7 @@ class GenQueueState {
 
   int get batch => done + 1;
   int get total => done + 1 + items.length;
+  bool get pausedOnAmbiguous => !active && items.any((t) => t.maybeCharged);
 
   GenQueueState copyWith({
     List<QueuedTask>? items,
@@ -66,13 +77,12 @@ final genQueueProvider = NotifierProvider<GenQueueNotifier, GenQueueState>(
 
 /// 生成队列:生成中点排队把当前参数快照排进来,当前张/循环跑完自动顺序消费。
 /// 消费间隙的手动生成可插队,成功后队列自动续。单张失败重试一次,仍失败
-/// 放回队首并暂停(队列面板「继续」或下一次手动生成成功后恢复)。
+/// 放回队首并暂停。疑似扣点的任务只允许手动确认重试或跳过。
 /// 队列不落盘:与进行中的生成同属临时工作,重启即清。
 class GenQueueNotifier extends Notifier<GenQueueState> {
   static const cap = 20;
 
   int _seq = 0;
-  bool _pausedOnAmbiguous = false;
 
   @override
   GenQueueState build() => const GenQueueState();
@@ -83,7 +93,6 @@ class GenQueueNotifier extends Notifier<GenQueueState> {
   /// 当前编辑器状态快照入队;满则拒绝。
   bool enqueue() {
     if (state.items.length >= cap) return false;
-    _pausedOnAmbiguous = false;
     // 与手动生成同语义:入队即按模块配置剥离,消费时不再看配置
     final snap = stripHiddenModules(
       ref.read(generateProvider),
@@ -104,17 +113,18 @@ class GenQueueNotifier extends Notifier<GenQueueState> {
   }
 
   void remove(int id) {
-    final next = [
-      for (final t in state.items)
-        if (t.id != id) t,
-    ];
-    if (next.isEmpty) _pausedOnAmbiguous = false;
-    state = state.copyWith(items: next);
+    state = state.copyWith(items: state.items.where((t) => t.id != id).toList());
   }
 
   void clear() {
-    _pausedOnAmbiguous = false;
     state = state.copyWith(items: const []);
+  }
+
+  Future<void> skipAmbiguous() {
+    state = state.copyWith(
+      items: state.items.where((t) => !t.maybeCharged).toList(),
+    );
+    return maybeStart();
   }
 
   /// 当前张跑完后暂停(不打断进行中的生成)。
@@ -127,9 +137,8 @@ class GenQueueNotifier extends Notifier<GenQueueState> {
   /// 自动续跑(`manual == false`)在疑似扣点暂停期间不再静默重跑。
   Future<void> maybeStart({bool manual = false}) async {
     if (state.active || state.items.isEmpty) return;
-    if (_pausedOnAmbiguous && !manual) return;
+    if (state.pausedOnAmbiguous && !manual) return;
     if (ref.read(loopStatusProvider).active) return;
-    _pausedOnAmbiguous = false;
     await _drain();
   }
 
@@ -167,10 +176,10 @@ class GenQueueNotifier extends Notifier<GenQueueState> {
         }
         if (outcome != GenOutcome.ok) {
           failed = true; // 让别的 worker 也收手,剩下的留在队里等用户处置
-          if (outcome == GenOutcome.maybeCharged) {
-            _pausedOnAmbiguous = true;
-          }
-          state = state.copyWith(items: [task, ...state.items]); // 放回队首
+          state = state.copyWith(items: [
+            task.withChargeRisk(outcome == GenOutcome.maybeCharged),
+            ...state.items,
+          ]);
           break;
         }
         state = state.copyWith(done: state.done + 1);

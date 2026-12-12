@@ -5,12 +5,14 @@ class _DesktopPickerHeader extends StatelessWidget {
     required this.title,
     required this.tabs,
     required this.filters,
+    required this.hasSourcePicker,
     required this.search,
   });
 
   final String title;
   final Widget? tabs;
   final Widget filters, search;
+  final bool hasSourcePicker;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +69,18 @@ class _DesktopPickerHeader extends StatelessWidget {
                 horizontal: narrow ? 12 : 18,
                 vertical: 6,
               ),
-              child: narrow
+              child: hasSourcePicker
+                  ? Row(
+                      children: [
+                        SizedBox(
+                          width: math.min(180, box.maxWidth * .36),
+                          child: filters,
+                        ),
+                        SizedBox(width: narrow ? 8 : 12),
+                        Expanded(child: search),
+                      ],
+                    )
+                  : narrow
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [search, const SizedBox(height: 4), filters],

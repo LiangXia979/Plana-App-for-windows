@@ -26,8 +26,14 @@ void importCodexPrompt(
   WidgetRef ref,
   CodexEntry entry, {
   required bool section,
+  required CodexType bookType,
 }) {
-  final result = codexAddToPrompt(ref, entry, asSection: section);
+  final result = codexAddToPrompt(
+    ref,
+    entry,
+    asSection: section,
+    bookType: bookType,
+  );
   final shell = ref.read(shellIndexProvider.notifier);
   hintSnack(
     context,
@@ -115,8 +121,13 @@ class _CodexCardInteractionsState extends ConsumerState<CodexCardInteractions> {
 
   Future<void> _copy() => copyCodexPrompt(context, widget.entry);
 
-  void _importPrompt(bool section) =>
-      importCodexPrompt(context, ref, widget.entry, section: section);
+  void _importPrompt(bool section) => importCodexPrompt(
+    context,
+    ref,
+    widget.entry,
+    bookType: widget.codex.type,
+    section: section,
+  );
 
   Future<void> _importImage() async {
     if (_importing) return;

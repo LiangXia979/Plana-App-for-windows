@@ -308,6 +308,48 @@ void main() {
   }
 
   testWidgets(
+    'Ctrl+F searches libraries or images and Ctrl+A selects only visible work outside the field',
+    (tester) async {
+      Future<void> ctrl(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await mount(tester);
+      final search = key('desktop-gallery-search');
+      await ctrl(LogicalKeyboardKey.keyF);
+      expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+      await openAll(tester);
+      await ctrl(LogicalKeyboardKey.keyF);
+      final field = tester.widget<TextField>(search);
+      expect(field.focusNode!.hasFocus, isTrue);
+      await tester.enterText(search, 'cat');
+      await ctrl(LogicalKeyboardKey.keyA);
+      expect(field.controller!.selection.textInside('cat'), 'cat');
+      expect(key('gallery-batch-export'), findsNothing);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await ctrl(LogicalKeyboardKey.keyA);
+      expect(find.text('已选 2 张'), findsOneWidget);
+      expect(key('desktop-image-sample2'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('模型'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('NAI 4.5 Full'));
+      await tester.pumpAndSettle();
+      expect(key('desktop-image-sample1'), findsNothing);
+      await tester.tap(key('gallery-clear-filters'));
+      await tester.pumpAndSettle();
+      expect(field.controller!.text, isEmpty);
+      expect(find.byType(GalleryImageTile), findsNWidgets(3));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'Escape exits gallery selection with search focus and clears picks',
     (tester) async {
       await mount(tester);
@@ -535,9 +577,20 @@ void main() {
     final albums = container.read(albumsProvider.notifier);
     final id = (await tester.runAsync(() => albums.create('Album A')))!;
     final group = (await tester.runAsync(() => albums.createGroup('Group A')))!;
-    await tester.runAsync(() => albums.setAlbumsGroup({id}, group));
     await tester.runAsync(() => albums.organize({'sample0'}, {id}));
     await mount(tester);
+    final target = container.read(desktopLibraryProvider).albumId;
+    await tester.tap(key('desktop-library-menu-$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('desktop-library-group'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Group A'));
+    await waitForIo(
+      tester,
+      () => container.read(albumsProvider).album(id)?.groupId == group,
+      'group assignment must persist from the album menu',
+    );
+    expect(container.read(desktopLibraryProvider).albumId, target);
     final tile = key('desktop-library-card-$id');
     final filter = find.text('Group A · 1');
     expect(tile, findsOneWidget);
@@ -545,6 +598,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(tile, findsNothing);
     expect(key('desktop-library-card-all'), findsOneWidget);
+    final search = key('desktop-gallery-search');
+    await tester.enterText(search, 'group a');
+    await tester.pumpAndSettle();
+    expect(tile, findsOneWidget);
+    for (final fixed in [favoritesId, savedGalleryId, trashId]) {
+      expect(key('desktop-library-card-$fixed'), findsOneWidget);
+    }
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    expect(tile, findsNothing);
     await tester.tap(filter);
     await tester.pumpAndSettle();
     expect(tile, findsOneWidget);

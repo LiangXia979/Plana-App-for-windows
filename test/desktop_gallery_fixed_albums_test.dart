@@ -255,6 +255,31 @@ void main() {
   });
 
   testWidgets(
+    'album management is visible without a right click and never switches the save target',
+    (tester) async {
+      await mount(tester);
+      expect(
+        find.descendant(
+          of: key('desktop-library-card-$album'),
+          matching: find.byTooltip('当前画布的图库'),
+        ),
+        findsOneWidget,
+      );
+      expect(key('desktop-library-menu-$favoritesId'), findsNothing);
+      expect(key('desktop-library-menu-$savedGalleryId'), findsNothing);
+      expect(key('desktop-library-menu-$trashId'), findsNothing);
+      await tester.tap(key('desktop-library-menu-all'));
+      await tester.pumpAndSettle();
+      expect(key('desktop-library-cover'), findsOneWidget);
+      expect(c.read(gallerySaveTargetProvider).albumId, album);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(key('desktop-gallery-libraries'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'fixed favorites, saved and trash remain visible and browsing leaves save target and filmstrip unchanged',
     (tester) async {
       await mount(tester);
@@ -294,6 +319,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(favoriteCard);
       await tester.pumpAndSettle();
+      expect(key('gallery-favorites-filter'), findsNothing);
       expect(
         tester
             .widgetList<GalleryImageTile>(find.byType(GalleryImageTile))
@@ -308,6 +334,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(key('desktop-gallery-search'), '不匹配任何图库');
       await tester.pumpAndSettle();
+      expect(find.text('没有符合条件的图库'), findsOneWidget);
       expect(favoriteCard, findsOneWidget);
       expect(trashCard, findsOneWidget);
       await tester.tap(trashCard);

@@ -1072,7 +1072,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet>
 
   Widget _addButton(CodexEntry e) => FilledButton.icon(
     onPressed: () {
-      final r = codexAddToPrompt(ref, e);
+      final r = codexAddToPrompt(ref, e, bookType: widget.codex.type);
       // The toast outlives this detail sheet; capture navigation before popping.
       final shell = ref.read(shellIndexProvider.notifier);
       if (widget.onClose == null) Navigator.pop(context);
@@ -1103,7 +1103,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet>
 
   Widget _mainButton(CodexEntry e) => OutlinedButton.icon(
     onPressed: () {
-      codexAddToPrompt(ref, e, asSection: false);
+      codexAddToPrompt(ref, e, asSection: false, bookType: widget.codex.type);
       final shell = ref.read(shellIndexProvider.notifier);
       if (widget.onClose == null) Navigator.pop(context);
       hintSnack(
