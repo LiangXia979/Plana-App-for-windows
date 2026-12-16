@@ -1,6 +1,76 @@
 part of 'manual_draw_view.dart';
 
 extension _ManualDrawRail on _ManualDrawViewState {
+  Widget _sidebar() {
+    final theme = Theme.of(context), cs = theme.colorScheme;
+    final rule = rules.where((r) => r['id'] == cfg['rulePresetId']).firstOrNull;
+    final problem = editing ? null : (data!['problems'] as List?)?.firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        WorkshopDockActions(
+          label: rule?['name'] ?? '选择抽取规则',
+          ruleAnchor: ruleAnchor,
+          pickRule: busy ? null : pickRule,
+          settingsLabel: '抽取设置',
+          onSettings: busy ? null : () => settings(),
+          actionLabel: cards.isEmpty ? '抽一批' : '换一批',
+          icon: cards.isEmpty ? Icons.casino_outlined : Icons.refresh,
+          onAction: busy || problem != null
+              ? null
+              : () => run(() => apply('deal')),
+        ),
+        if (problem != null)
+          Text(
+            problem,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: cs.error),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '本批 ${cards.length} 张 · 点词锁定',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy ? null : () => run(() => pin(null)),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('选入素材'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 29),
+                side: BorderSide(color: cs.outlineVariant),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
+                backgroundColor: cs.surfaceContainerLowest,
+                textStyle: theme.textTheme.labelMedium,
+              ),
+            ),
+            const SizedBox(width: 4),
+            batchMenu(),
+          ],
+        ),
+        const SizedBox(height: 9),
+        Expanded(
+          child: cards.isEmpty
+              ? const Center(child: Text('抽取一批，或先选入一个素材。'))
+              : ListView.builder(
+                  primary: false,
+                  itemCount: cards.length,
+                  itemBuilder: (_, i) => sheet(cards[i], i),
+                ),
+        ),
+      ],
+    );
+  }
+
   Widget setup({required bool wide}) {
     final problems = editing
         ? <String>[]

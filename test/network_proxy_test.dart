@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart' show MockClient;
 import 'package:plana_app/core/net/backend_client.dart';
 import 'package:plana_app/core/net/bot_stream.dart';
 import 'package:plana_app/core/net/nai_endpoint.dart';
@@ -333,6 +334,7 @@ void main() {
       addTearDown(() => proxy.close(force: true));
       final actions = <String>[];
       final paths = <String>[];
+      final png = MockClient.pngResponse().bodyBytes;
       proxy.listen((request) async {
         paths.add(request.uri.path);
         if (WebSocketTransformer.isUpgradeRequest(request)) {
@@ -350,8 +352,11 @@ void main() {
               );
             }
           });
+        } else if (request.uri.path == '/api/i/synthetic.png') {
+          await request.response.redirect(Uri.parse('/storage/finished.png'));
         } else {
-          request.response.add([1, 2, 3]);
+          request.response.headers.contentType = ContentType('image', 'png');
+          request.response.add(png);
           await request.response.close();
         }
       });
@@ -370,10 +375,14 @@ void main() {
           client: BackendClient(base),
           timeout: const Duration(seconds: 3),
         );
-        expect(images.single, [1, 2, 3]);
+        expect(images.single, png);
       }, runtime);
       expect(actions, ['bind_session', 'subscribe_task']);
-      expect(paths, ['/ws/bot', '/api/i/synthetic.png']);
+      expect(paths, [
+        '/ws/bot',
+        '/api/i/synthetic.png',
+        '/storage/finished.png',
+      ]);
     },
   );
 

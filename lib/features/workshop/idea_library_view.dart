@@ -367,6 +367,7 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                 width: 360,
                 child: MaterialDrillMenu(
                   library: true,
+                  total: widget.catalog['total'] as int?,
                   categories: cats,
                   scope: scope,
                   onChanged: (next) {

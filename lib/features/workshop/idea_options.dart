@@ -260,6 +260,7 @@ Future<IdeaRow?> chooseIdeaOptions(
                               Text('预设需要 $count 人'),
                             FilterChip(
                               label: const Text('只抽女孩'),
+                              showCheckmark: false,
                               selected: randomGirls,
                               onSelected: (v) => update(() => randomGirls = v),
                             ),

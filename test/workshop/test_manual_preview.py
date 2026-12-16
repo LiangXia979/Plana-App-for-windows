@@ -134,6 +134,10 @@ class ManualPreviewTest(unittest.TestCase):
         self.path.write_bytes(encoded(self.data))
         catalog = self.workspace.library.catalog()
         self.assertEqual(catalog['categories'][0]['purposes'], ['随拍'])
+        for category in catalog['categories']:
+            labels = [m['label'] for m in rows if category['id'] in m['categoryIds']]
+            self.assertEqual(category['total'], len(labels))
+            self.assertEqual(category['examples'], labels[:3])
         self.assertEqual(self.workspace.library.search(dict(q='随拍'))['total'], 3)
         for scope, use_oc, ids in [('common',False,{'a'}), ('reviewed',False,{'a','d'}), ('reviewed',True,{'a'})]:
             settings = dict(materialScope=scope, useOC=use_oc)

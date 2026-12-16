@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../assistant/widgets/desktop_settings_dropdown.dart'
+    show DesktopSettingsMenuBounds;
 import 'draw_setting_controls.dart';
 import 'workshop_select.dart';
 
@@ -66,17 +68,19 @@ class WorkshopFormDialog extends StatelessWidget {
             ),
             const Divider(height: 1),
             Flexible(
-              child: ColoredBox(
-                color: settingsBackground(theme),
-                child: SingleChildScrollView(
-                  primary: false,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: MediaQuery.sizeOf(context).width < 500
-                        ? 10
-                        : 18,
-                    vertical: 14,
+              child: DesktopSettingsMenuBounds(
+                child: ColoredBox(
+                  color: settingsBackground(theme),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: MediaQuery.sizeOf(context).width < 500
+                          ? 10
+                          : 18,
+                      vertical: 14,
+                    ),
+                    child: child,
                   ),
-                  child: child,
                 ),
               ),
             ),

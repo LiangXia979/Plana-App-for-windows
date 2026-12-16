@@ -14,6 +14,7 @@ import 'rule_name_fields.dart';
 import 'rule_summary.dart';
 import 'idea_cast_controls.dart';
 import 'workshop_panel.dart';
+import 'workshop_sidebar.dart';
 
 part 'manual_result_card.dart';
 part 'manual_draw_rail.dart';
@@ -21,6 +22,7 @@ part 'manual_draw_rail.dart';
 class ManualDrawView extends StatefulWidget {
   const ManualDrawView({
     super.key,
+    this.embedded = false,
     required this.api,
     required this.catalog,
     required this.reload,
@@ -29,6 +31,7 @@ class ManualDrawView extends StatefulWidget {
     this.onRevision,
   });
   final Future<void> Function(String)? sendBrief;
+  final bool embedded;
   final String? initialRule;
   final ValueChanged<int>? onRevision;
   final IdeaWorkspace api;
@@ -447,6 +450,33 @@ class _ManualDrawViewState extends State<ManualDrawView> {
     }
   }
 
+  Widget batchMenu() => PopupMenuButton<String>(
+    tooltip: '批量操作',
+    iconSize: widget.embedded ? 18 : null,
+    style: widget.embedded
+        ? IconButton.styleFrom(
+            fixedSize: const Size.square(30),
+            minimumSize: Size.zero,
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          )
+        : null,
+    enabled: !busy && cards.isNotEmpty,
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: 'copy', child: Text('复制本批')),
+      PopupMenuItem(value: 'file', child: Text('导出本批 TXT')),
+      PopupMenuItem(value: 'unlock', child: Text('解除本批锁定')),
+    ],
+    onSelected: (v) => run(() async {
+      if (v == 'unlock') {
+        await apply('unlock');
+      } else {
+        await export(v);
+      }
+    }),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -475,6 +505,8 @@ class _ManualDrawViewState extends State<ManualDrawView> {
                   : const SizedBox.shrink(),
             ),
           )
+        else if (widget.embedded)
+          Expanded(child: _sidebar())
         else
           Expanded(
             child: LayoutBuilder(
@@ -521,28 +553,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
                               ],
                             ),
                           ),
-                          PopupMenuButton<String>(
-                            tooltip: '批量操作',
-                            enabled: !busy && cards.isNotEmpty,
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'copy', child: Text('复制本批')),
-                              PopupMenuItem(
-                                value: 'file',
-                                child: Text('导出本批 TXT'),
-                              ),
-                              PopupMenuItem(
-                                value: 'unlock',
-                                child: Text('解除本批锁定'),
-                              ),
-                            ],
-                            onSelected: (v) => run(() async {
-                              if (v == 'unlock') {
-                                await apply('unlock');
-                              } else {
-                                await export(v);
-                              }
-                            }),
-                          ),
+                          batchMenu(),
                         ],
                       ),
                     ),

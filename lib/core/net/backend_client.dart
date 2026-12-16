@@ -15,10 +15,12 @@ import 'package:http/http.dart' as http;
 import '../app_info.dart' show kAppVersion;
 import '../util/log.dart';
 import '../util/prompt_block.dart';
+import '../util/webp_to_png.dart' show isWebp, pngSizeOfBytes;
 import 'backend_config.dart';
 import 'backend_http.dart';
 import 'gen_abort.dart';
 import 'nai_client.dart' show NaiUsage, parseNaiUsage;
+import 'network_proxy.dart' show isLocalProxyDestination;
 
 /// 后端请求失败(网络/非 2xx/格式)。`message` 为可直接展示的人类可读文案。
 class BackendException implements DiagnosticHttpError {
@@ -2250,11 +2252,14 @@ class BackendClient {
   /// 10 分钟,过期即 404 —— 那是预期行为,拿到就该立刻落库。
   Future<Uint8List> fetchResultImage(String url) async {
     if (baseUrl.isEmpty) throw BackendException('未配置后端地址');
-    final http.Response resp;
+    final stop = Completer<void>();
     try {
-      resp = await _http
-          .get(Uri.parse('$baseUrl$url'))
-          .timeout(const Duration(seconds: 60));
+      return await _downloadResultImage(
+        url,
+        stop.future,
+      ).timeout(const Duration(seconds: 60));
+    } on BackendException {
+      rethrow;
     } on TimeoutException {
       GenerationTrace.current?.mark('result-download', {'reason': 'timeout'});
       throw BackendException('取结果图超时,请检查网络');
@@ -2263,18 +2268,133 @@ class BackendClient {
         'reason': 'connection',
       });
       throw BackendException('取结果图失败,请检查网络');
+    } finally {
+      stop.complete();
     }
-    GenerationTrace.current?.mark('result-download', {'http': resp.statusCode});
-    if (resp.statusCode == 404) {
-      throw BackendException('结果已过期(服务端只保留 10 分钟)');
+  }
+
+  // 仅对无鉴权的结果图跟随跳转。首跳仍走后端连接池，之后使用独立客户端，
+  // 即使存储服务的路径也以 /api/ 开头，也不附加版本头或复用原始请求头。
+  Future<Uint8List> _downloadResultImage(String url, Future<void> stop) async {
+    final base = Uri.parse(baseUrl);
+    if (!url.startsWith('/') ||
+        url.startsWith('//') ||
+        !const {'http', 'https'}.contains(base.scheme) ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty) {
+      throw BackendException('结果图地址无效');
     }
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw BackendException(
-        '取结果图失败(${resp.statusCode})',
-        status: resp.statusCode,
-      );
+    var uri = Uri.parse('$baseUrl$url').removeFragment();
+    final visited = {uri};
+    http.Client? anonymous;
+    try {
+      for (var hop = 0; ; hop++) {
+        final request = http.AbortableRequest('GET', uri, abortTrigger: stop)
+          ..followRedirects = false;
+        final response = await (anonymous ?? _http).send(request);
+        final status = response.statusCode;
+        if (const {301, 302, 303, 307, 308}.contains(status)) {
+          await response.stream.listen(null).cancel();
+          final next = _resultRedirect(base, uri, response.headers['location']);
+          // URL 中包含成图凭证和临时签名，只记录跳转类型。
+          GenerationTrace.current?.mark('result-redirect', {
+            'http': status,
+            'hop': hop + 1,
+            'target': next == null
+                ? 'invalid'
+                : next.origin == base.origin
+                ? 'same-origin'
+                : 'external-https',
+          });
+          if (next == null) {
+            throw BackendException('结果图跳转地址无效或不安全', status: status);
+          }
+          if (hop >= 3 || !visited.add(next)) {
+            throw BackendException('结果图跳转次数过多或重复', status: status);
+          }
+          anonymous ??= http.Client();
+          uri = next;
+          continue;
+        }
+        GenerationTrace.current?.mark('result-download', {'http': status});
+        if (status < 200 || status >= 300) {
+          await response.stream.listen(null).cancel();
+          if (status == 404) {
+            throw BackendException('结果已过期(服务端只保留 10 分钟)');
+          }
+          throw BackendException('取结果图失败($status)', status: status);
+        }
+        return await _readResultImage(response, redirected: hop > 0);
+      }
+    } finally {
+      anonymous?.close();
     }
-    return resp.bodyBytes;
+  }
+
+  static Uri? _resultRedirect(Uri base, Uri from, String? location) {
+    if (location == null || location.trim().isEmpty) return null;
+    final ref = Uri.tryParse(location.trim());
+    if (ref == null) return null;
+    final to = from.resolveUri(ref).removeFragment();
+    if (to.host.isEmpty ||
+        to.userInfo.isNotEmpty ||
+        to.port < 1 ||
+        to.port > 65535) {
+      return null;
+    }
+    // 仅允许已配置的 HTTP 后端在原站跳转。离开原站后不能降级。
+    if (to.scheme == 'http') {
+      return from.scheme == 'http' && to.origin == base.origin ? to : null;
+    }
+    if (to.scheme != 'https') return null;
+    if (to.origin != base.origin &&
+        (isLocalProxyDestination(to.host) ||
+            to.host == '0.0.0.0' ||
+            to.host == '::')) {
+      return null;
+    }
+    return to;
+  }
+
+  static Future<Uint8List> _readResultImage(
+    http.StreamedResponse response, {
+    required bool redirected,
+  }) async {
+    final type = response.headers['content-type']
+        ?.split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    // 对象存储可能只标注二进制或不标注类型。兼容旧后端直返时默认的
+    // text/plain，所有路径仍核对文件头，避免把登录页等保存为成图。
+    if (type != null &&
+        type.isNotEmpty &&
+        !type.startsWith('image/') &&
+        (redirected || type != 'text/plain') &&
+        type != 'application/octet-stream' &&
+        type != 'binary/octet-stream') {
+      await response.stream.listen(null).cancel();
+      throw BackendException('取结果图失败，服务器返回的不是图片');
+    }
+    // 跳转目标给出的长度可能缺失或不准确，按实际收到的字节限制。
+    const maxRedirectBytes = 64 * 1024 * 1024;
+    final data = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      if (redirected && data.length + chunk.length > maxRedirectBytes) {
+        throw BackendException('取结果图失败，图片超过 64 MB');
+      }
+      data.add(chunk);
+    }
+    final bytes = data.takeBytes();
+    final jpeg =
+        bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff;
+    if (pngSizeOfBytes(bytes) == null && !isWebp(bytes) && !jpeg) {
+      throw BackendException('取结果图失败，图片数据无效');
+    }
+    return bytes;
   }
 
   /// 取消**排队中**的任务(`DELETE /api/task/{id}`,与 web 同一个端点)。

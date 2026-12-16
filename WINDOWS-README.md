@@ -1,10 +1,14 @@
 # Plana app for windows
 
-最新正式版为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.71（构建 91）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.71) · [更新说明](CHANGELOG.md)
 
-当前源码为 **1.2.6-windows.70（构建 90，测试版）**。星座牌支持沿用或新建画布，写词和绘制都遵循「助手设置 → 生成 → 导入方式」。启用流式生成且服务支持时，详情页会逐步显示绘制预览。[查看测试版改动](CHANGELOG.md)
+## 本次更新 · windows.71
 
-## 本次更新 · windows.69
+新增创作侧栏「灵感工坊」，可在当前画布旁搭配素材、用星座牌构思和写词。更新包含 windows.70 测试版的改动。 [查看更新说明](CHANGELOG.md)
+
+使用工坊前请另装 Python 3.10+ 和 Node.js 18+，确认系统能找到 pythonw.exe 和 node.exe 后重启 Plana。手动抽取无需在线模型。应用内可到「我的 → 关于 Plana」查看更新日志和离线手册。
+
+## 上一正式版 · windows.69
 
 图库支持分组与拖动排序。公共库和外部库可批量打标签或收藏。可在「我的」设置回收站保留时长、紧凑比例预设和导出模板。助手支持切换工作区并查看订阅额度。本批还修复了双参考图闪退、账号额度显示和中文补全等问题。[完整更新说明](CHANGELOG.md)
 
@@ -452,6 +456,6 @@ Windows 加密凭据、100% 默认字号、安装身份和作品目录继续保�
 
 ## Google 云端硬盘登录
 
-Windows 安装版和便携版沿用上游 Google Cloud 项目登记的 Windows 桌面客户端。打开「我的 → 备份与导入 → Google 云端硬盘」，点击「使用 Google 账号登录」，在浏览器选择账号并授权即可。Plana 仅申请 `drive.appdata` 备份权限。自己的桌面客户端仍可在「高级设置」中导入，旧备份需连接原来的账号和 Cloud 项目。[Google Drive 应用数据说明](https://developers.google.com/workspace/drive/api/guides/appdata)
+本版安装包和便携版沿用上一正式版的 Google 桌面客户端。打开「我的 → 备份与导入 → Google 云端硬盘」，点击「使用 Google 账号登录」，在浏览器选择账号并授权即可。Plana 仅申请 `drive.appdata` 备份权限。自己的桌面客户端仍可在「高级设置」中导入，旧备份需连接原来的账号和 Cloud 项目。[Google Drive 应用数据说明](https://developers.google.com/workspace/drive/api/guides/appdata)
 
-开发时可将桌面客户端配置保存在 `tool/local/google-drive-desktop.json`。发行者可用 `tool/package_windows.ps1 -GoogleDriveDesktopClientFile <文件路径>` 明确选择随包分发的桌面客户端。构建脚本只向 Dart 编译器传入客户端 ID 和客户端密钥。这两个值可从编译产物中提取。原始 JSON 留在构建机，用户的刷新令牌在完成授权后由 Windows 加密存储。省略该参数时，构建出的应用支持从高级设置导入客户端。[Google 桌面应用授权说明](https://developers.google.com/identity/protocols/oauth2/native-app)
+开发时可将桌面客户端配置保存在 `tool/local/google-drive-desktop.json`。发行者可用 `tool/package_windows.ps1 -GoogleDriveDesktopClientFile <文件路径>` 明确选择随包分发的桌面客户端。只可选用可随应用分发的桌面客户端。构建时仅将客户端 ID 和客户端密钥打包为一份压缩数据，避免在安装目录和二进制中直接暴露明文。压缩可逆，桌面客户端无法保守机密，请勿使用 Web 应用密钥、个人令牌或服务账号凭据。登录采用 PKCE。原始 JSON 留在构建机，用户的刷新令牌在完成授权后由 Windows 加密存储。省略该参数时，构建出的应用支持从高级设置导入客户端。[Google 桌面应用授权说明](https://developers.google.com/identity/protocols/oauth2/native-app)

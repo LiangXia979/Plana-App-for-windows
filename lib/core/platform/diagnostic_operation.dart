@@ -19,6 +19,19 @@ enum DiagnosticKind {
   vibeEncode,
   workspaceRead,
   workspaceWrite,
+  workshopStart,
+  workshopLibrary,
+  workshopManual,
+  workshopPlan,
+  workshopExplore,
+  workshopPreview,
+  workshopWrite,
+  workshopDraw,
+  workshopEdit,
+  workshopPlanner,
+  workshopWriter,
+  workshopCanvas,
+  workshopWorker,
 }
 
 enum DiagnosticRoute {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart' show MockClient;
 import 'package:plana_app/core/net/backend_client.dart';
 import 'package:plana_app/core/net/bot_socket.dart';
 import 'package:plana_app/core/net/bot_stream.dart';
@@ -12,7 +13,11 @@ class _RealHttp extends HttpOverrides {}
 /// 假后端:`/ws/bot` 照服务端协议应答;[pushResult] 为 true 时在完成消息前推成图帧
 /// (新服务端),否则只给 URL(旧服务端)。`/api/i/*` 回 [png] 并记下被取过。
 Future<({HttpServer server, List<String> fetched, List<Map> binds})>
-_fakeBackend(Uint8List png, {required bool pushResult}) async {
+_fakeBackend(
+  Uint8List png, {
+  required bool pushResult,
+  bool redirect = false,
+}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final fetched = <String>[];
   final binds = <Map>[];
@@ -62,8 +67,17 @@ _fakeBackend(Uint8List png, {required bool pushResult}) async {
         }
       });
     } else if (req.uri.path.startsWith('/api/i/')) {
-      fetched.add(req.uri.path);
+      fetched.add(req.uri.toString());
+      if (redirect) {
+        await req.response.redirect(Uri.parse('/storage/image?sig=local'));
+        return;
+      }
       req.response.add(png);
+      await req.response.close();
+    } else if (req.uri.path == '/storage/image') {
+      fetched.add(req.uri.toString());
+      req.response.headers.contentType = ContentType('image', 'png');
+      req.response.add(MockClient.pngResponse().bodyBytes);
       await req.response.close();
     } else {
       req.response.statusCode = 404;
@@ -74,23 +88,28 @@ _fakeBackend(Uint8List png, {required bool pushResult}) async {
 }
 
 void main() {
-  final png = Uint8List.fromList([
-    0x89,
-    0x50,
-    0x4e,
-    0x47,
-    13,
-    10,
-    26,
-    10,
-    7,
-    7,
-  ]);
+  final png = MockClient.pngResponse().bodyBytes;
 
   Future<void> withRealHttp(Future<void> Function() body) =>
       HttpOverrides.runWithHttpOverrides(body, _RealHttp());
 
   tearDown(() => BotSocket.instance.stop());
+
+  test('任务完成只给 URL，结果图经 302 跳转后一次取回', () async {
+    await withRealHttp(() async {
+      final b = await _fakeBackend(png, pushResult: false, redirect: true);
+      addTearDown(() => b.server.close(force: true));
+      final base = 'http://127.0.0.1:${b.server.port}';
+      final out = await streamBotTask(
+        baseUrl: base,
+        sessionId: 'sid',
+        taskId: 'abcd0000abcd0000',
+        client: BackendClient(base),
+      );
+      expect(out.single, png);
+      expect(b.fetched, ['/api/i/abc.png', '/storage/image?sig=local']);
+    });
+  });
 
   test('新服务端推成图帧:直接用,不再下载;绑定时带 result_frames', () async {
     await withRealHttp(() async {
@@ -106,6 +125,23 @@ void main() {
       expect(out.single, png);
       expect(b.fetched, isEmpty);
       expect(b.binds.single['result_frames'], isTrue);
+    });
+  });
+
+  test('推送的 WebP 无法还原时，通过 302 取回服务端转换的 PNG', () async {
+    await withRealHttp(() async {
+      final broken = Uint8List.fromList(ascii.encode('RIFF0000WEBP'));
+      final b = await _fakeBackend(broken, pushResult: true, redirect: true);
+      addTearDown(() => b.server.close(force: true));
+      final base = 'http://127.0.0.1:${b.server.port}';
+      final out = await streamBotTask(
+        baseUrl: base,
+        sessionId: 'sid',
+        taskId: 'abcf0000abcf0000',
+        client: BackendClient(base),
+      );
+      expect(out.single, png);
+      expect(b.fetched, ['/api/i/abc.png?fmt=png', '/storage/image?sig=local']);
     });
   });
 

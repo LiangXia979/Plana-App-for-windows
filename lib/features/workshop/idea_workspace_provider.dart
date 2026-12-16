@@ -10,7 +10,9 @@ import 'workshop_drawing.dart';
 import '../inspiration/tag_models.dart';
 import '../../core/store/app_stores.dart';
 import '../assistant/agent_model.dart';
+import '../assistant/assistant_mode.dart';
 import '../assistant/assistant_settings.dart';
+import '../assistant/assistant_state.dart' show assistantProvider;
 import '../assistant/custom_endpoint.dart';
 import '../assistant/domain/image_model.dart';
 import '../assistant/llm/llm_provider.dart';
@@ -30,23 +32,47 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
   final api = WorkshopDrawing(ref);
   final workspace = IdeaWorkspace(
     dataDirectory: Directory('${support.path}/idea-workshop'),
-    readAssistantModel: () async {
-      await ref.read(assistantModelPrefProvider.future);
-      return ref.read(effectiveAssistantModelKeyProvider);
-    },
-    readWriterPreset: () async {
+    readWriterPreset: (writer) async {
       final family = rulesFamilyOf(
         agentImageModel(ref.read(generateProvider).params.model),
       );
+      final picked = ref.read(assistantProvider).mode;
+      if (writer.isEmpty) {
+        await ref.read(assistantModelPrefProvider.future);
+        writer = ref.read(effectiveAssistantModelKeyProvider);
+        if (customEndpointIdOf(writer) == null &&
+            planChoiceOf(writer) == null &&
+            imageChoiceKeyOf(writer) == null) {
+          writer = ref.read(assistantModelKeyProvider);
+        }
+      }
       final library = await ref.read(rulesLibraryProvider.future);
       final custom = library.customRulesFor(family);
       final bundled = custom == null
           ? await ref.read(defaultRulesProvider(family).future)
           : null;
+      final main = custom ?? bundled!.rules;
+      final rules = planChoiceOf(writer) == null
+          ? main
+          : planDrawingRules(main);
+      final modes = assistantModeKeys(
+        supportedModes(rules).contains(picked) ? picked : AssistantMode.normal,
+      );
+      // A card can pin a different writer from the current assistant chat.
+      final supplement = customEndpointIdOf(writer) == null
+          ? ''
+          : renderRules(
+              library.supplementFor(family)?.rules ?? const [],
+              modes,
+            );
       return {
         'name':
             bundled?.displayName ?? library.activeFor(family)?.name ?? '未启用预设',
-        'text': renderRules(custom ?? bundled!.rules, const []),
+        'text': renderRules(rules, modes),
+        'family': family.name,
+        'writer': writer,
+        if (supplement.isNotEmpty) 'apiSupplement': supplement,
+        if (semanticBlocksEnabled(rules, modes)) 'semanticBlocks': true,
       };
     },
     readStyles: () async => [

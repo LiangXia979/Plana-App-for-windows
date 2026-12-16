@@ -99,7 +99,17 @@ void main() {
     await tap('打开');
     expect(api.requests.single['activeOnly'], isTrue);
     await tap('当前规则');
+    await tap('全部分类');
+    expect(api.requests.last.containsKey('activeOnly'), isFalse);
+    expect(find.byKey(const ValueKey('material-split-panel')), findsOneWidget);
+    await tap('选入并锁定');
+    expect(outcome, isNull);
+    expect(find.byKey(const ValueKey('material-split-panel')), findsNothing);
+    await tap('全部分类');
     await tap('明暗');
+    expect(api.requests, hasLength(2));
+    expect(find.byType(Dialog), findsOneWidget);
+    await tap('全部「明暗」');
     expect(api.requests.last['family'], '明暗');
     expect(api.requests.last['group'], 'visual');
     await tap('全部 › 画面 · 明暗');

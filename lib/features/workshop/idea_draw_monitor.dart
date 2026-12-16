@@ -23,14 +23,27 @@ class IdeaDrawMonitor extends StatelessWidget {
     super.key,
     required this.events,
     this.audit,
+    this.embedded = false,
+    this.materials = const [],
+    this.reason,
     this.supplements = const [],
   });
   final List<IdeaRow>? events;
   final IdeaRow? audit;
+  final bool embedded;
+  final List<String> materials;
+  final String? reason;
   final List<String> supplements;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fill = embedded
+        ? theme.colorScheme.primary.withValues(alpha: .08)
+        : null;
+    final shape = embedded
+        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))
+        : null;
     final log = events;
     final draws = log?.where((e) => e['kind'] == 'draw').toList() ?? [];
     final queries = log?.where((e) => e['kind'] == 'related').length ?? 0;
@@ -53,15 +66,46 @@ class IdeaDrawMonitor extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 930),
         child: ExpansionTile(
           key: ValueKey('idea-monitor-${audit?['branch'] ?? 0}'),
-          leading: const Icon(Icons.timeline, size: 20),
-          title: const Text('抽牌记录'),
+          shape: shape,
+          collapsedShape: shape,
+          backgroundColor: fill,
+          collapsedBackgroundColor: fill,
+          tilePadding: embedded
+              ? const EdgeInsets.symmetric(horizontal: 10)
+              : null,
+          dense: embedded ? true : null,
+          leading: Icon(Icons.timeline, size: embedded ? 17 : 20),
+          title: Text(
+            '抽牌记录',
+            style: embedded
+                ? theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  )
+                : null,
+          ),
           subtitle: Text(
             requests.isEmpty ? summary : _requestSummary(requests),
+            style: embedded ? theme.textTheme.bodySmall : null,
+            maxLines: embedded ? 2 : null,
+            overflow: embedded ? TextOverflow.ellipsis : null,
           ),
-          enabled: log != null && log.isNotEmpty,
+          enabled:
+              (log?.isNotEmpty ?? false) ||
+              materials.isNotEmpty ||
+              (reason?.isNotEmpty ?? false),
           childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (materials.isNotEmpty)
+              Text(
+                '采用素材　${materials.join(' · ')}',
+                style: theme.textTheme.bodySmall,
+              ),
+            if (reason case final String text when text.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text('原方案的选择依据　$text', style: theme.textTheme.bodySmall),
+              ),
             if (requests.isNotEmpty && draws.isNotEmpty)
               Text(summary, style: Theme.of(context).textTheme.bodySmall),
             for (final e in log ?? <IdeaRow>[])
@@ -74,7 +118,11 @@ class IdeaDrawMonitor extends StatelessWidget {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
               ),
-            if (audit != null) Text('$selection · $related'),
+            if (audit?['variant'] != null)
+              Text(
+                '$selection · $related',
+                style: embedded ? theme.textTheme.bodySmall : null,
+              ),
           ],
         ),
       ),

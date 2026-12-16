@@ -235,8 +235,22 @@ function Start-Plana {
                         ($GoogleDriveDesktopClientFile -and [string]::IsNullOrWhiteSpace($installed.client_secret))) {
                         throw 'Expected a Google Desktop app client with the required installed-client fields.'
                     }
-                    $fields = @{ PLANA_GOOGLE_DESKTOP_CLIENT_ID = [string]$installed.client_id }
-                    if ($installed.client_secret) { $fields.PLANA_GOOGLE_DESKTOP_CLIENT_SECRET = [string]$installed.client_secret }
+                    # Native OAuth registrations are public. Pack only these two
+                    # fields to avoid plaintext in the binary and loose JSON.
+                    # This is reversible and cannot protect confidential clients.
+                    $client = @{ client_id = [string]$installed.client_id }
+                    if ($installed.client_secret) { $client.client_secret = [string]$installed.client_secret }
+                    $payload = @{ installed = $client } | ConvertTo-Json -Compress
+                    $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+                    $packed = [IO.MemoryStream]::new()
+                    try {
+                        $gzip = [IO.Compression.GZipStream]::new($packed, [IO.Compression.CompressionMode]::Compress, $true)
+                        try { $gzip.Write($bytes, 0, $bytes.Length) } finally { $gzip.Dispose() }
+                        $fields = @{ PLANA_GOOGLE_DESKTOP_REGISTRATION = [Convert]::ToBase64String($packed.ToArray()) }
+                    } finally {
+                        $packed.Dispose()
+                        [Array]::Clear($bytes, 0, $bytes.Length)
+                    }
                     [IO.Directory]::CreateDirectory($stateRoot) | Out-Null
                     [IO.File]::WriteAllText($defines, ($fields | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
                     $arguments += "--dart-define-from-file=$defines"

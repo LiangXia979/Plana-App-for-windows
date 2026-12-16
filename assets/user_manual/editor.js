@@ -295,6 +295,7 @@ const ManualAuthor = (() => {
     });
     try {
       const local = await request('load');
+      if (local.initialPage) api.openOnLoad(local.initialPage);
       if (local.version) document.querySelector('.obs-version').textContent = 'Plana Windows · ' + local.version;
       if (local.returnToGuide) {
         const back = byId('backToAboutBtn');

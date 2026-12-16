@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ class TestWorkspace extends IdeaWorkspace {
   List<IdeaRow>? runEvents;
   bool failStyles = false;
   bool failPreview = false;
+  Future<void> Function()? beforeEdit;
   final deck = <IdeaRow>[
     for (final (i, name) in ['雾里露出半截袖口', '我在车边等你', '转过来才是我的生日'].indexed)
       {
@@ -83,6 +85,10 @@ class TestWorkspace extends IdeaWorkspace {
     }
     if (path == 'constellation/set-ratio') {
       deck.firstWhere((c) => c['id'] == body!['id'])['ratio'] = body!['ratio'];
+    }
+    if (path == 'constellation/edit') {
+      await beforeEdit?.call();
+      deck.firstWhere((c) => c['id'] == body!['id'])['brief'] = body!['brief'];
     }
     if (path == 'constellation/set-style') {
       deck.firstWhere((c) => c['id'] == body!['id']).addAll({
@@ -224,7 +230,9 @@ void main() {
       await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(editor).controller!.text, '  $draft  ');
-      expect(api.posts, ['constellation/preview-writer']);
+      expect(api.posts.where((p) => p != 'constellation/edit'), [
+        'constellation/preview-writer',
+      ]);
       await tester.tap(find.byKey(const ValueKey('mini-star-0')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(open);
@@ -293,25 +301,28 @@ void main() {
       }
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
-      expect(api.posts, isEmpty);
+      expect(api.posts, ['constellation/edit']);
       await tester.tap(find.text('再构思'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('保留指定素材'));
       await tester.pumpAndSettle();
       final start = find.widgetWithText(FilledButton, '重新构思这张牌');
       expect(tester.widget<FilledButton>(start).enabled, isFalse);
-      final item = find.byType(CheckboxListTile);
+      final item = find.byKey(const ValueKey('keep-moon'));
       expect(
         tester
             .getSize(find.descendant(of: item, matching: find.text(longLabel)))
             .height,
         greaterThan(30),
       );
+      await tester.ensureVisible(item);
       await tester.tap(item);
       await tester.pumpAndSettle();
+      expect(find.text('已选 1 项'), findsOneWidget);
+      expect(find.byType(CheckboxListTile), findsNothing);
       await tester.tap(start);
       await tester.pumpAndSettle();
-      expect(api.posts, ['constellation/explore']);
+      expect(api.posts, ['constellation/edit', 'constellation/explore']);
       expect(api.last, {
         'id': 'star-1',
         'mode': 'keep',
@@ -327,6 +338,57 @@ void main() {
       expect(find.text('刚改过的委托'), findsOneWidget);
       expect(api.deck, hasLength(3));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'editing during a slow save keeps the latest brief and serializes writes',
+    (t) async {
+      final first = Completer<void>();
+      final api = TestWorkspace()..beforeEdit = () => first.future;
+      await openStars(t, api);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(TarotCard).first);
+      await t.pumpAndSettle();
+      final field = find.byKey(const ValueKey('brief-star-0'));
+      await t.enterText(field, '清晨');
+      await t.pump(const Duration(milliseconds: 600));
+      expect(api.last?['brief'], '清晨');
+      expect(t.widget<TextField>(field).readOnly, isFalse);
+      await t.enterText(field, '清晨的薄雾');
+      await t.pump(const Duration(milliseconds: 600));
+      expect(api.posts, ['constellation/edit']);
+      first.complete();
+      await t.pumpAndSettle();
+      expect(api.posts, ['constellation/edit', 'constellation/edit']);
+      expect(api.deck.first['brief'], '清晨的薄雾');
+      expect(find.text('清晨的薄雾'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'failed autosave can retry and clearing never erases the last good brief',
+    (t) async {
+      final api = TestWorkspace()
+        ..beforeEdit = () async => throw StateError('离线');
+      await openStars(t, api);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(TarotCard).first);
+      await t.pumpAndSettle();
+      final field = find.byKey(const ValueKey('brief-star-0'));
+      await t.enterText(field, '雪中散步');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.pumpAndSettle();
+      expect(find.text('雪中散步'), findsOneWidget);
+      expect(api.deck.first['brief'], isNot('雪中散步'));
+      api.beforeEdit = null;
+      await t.tap(find.text('重试保存'));
+      await t.pumpAndSettle();
+      expect(find.text('重试保存'), findsNothing);
+      await t.enterText(field, '   ');
+      await t.pump(const Duration(milliseconds: 600));
+      expect(api.posts, ['constellation/edit', 'constellation/edit']);
+      expect(api.deck.first['brief'], '雪中散步');
     },
   );
 
@@ -350,14 +412,14 @@ void main() {
     expect(find.text('保留主题或情感，重新设计动作、场景或画面关系。'), findsOneWidget);
     await t.tap(find.text('保留指定素材'));
     await t.pumpAndSettle();
-    await t.tap(find.byType(CheckboxListTile).first);
+    await t.tap(find.byKey(const ValueKey('keep-moon')));
     await t.pumpAndSettle();
     await t.tap(find.text('再大胆一点'));
     await t.pumpAndSettle();
     await t.tap(find.text('重新构思这张牌'));
     await t.pumpAndSettle();
     expect(api.last, {'mode': 'bold', 'id': 'star-0', 'brief': '我的新构思'});
-    expect(api.posts, ['constellation/explore']);
+    expect(api.posts, ['constellation/edit', 'constellation/explore']);
   });
 
   testWidgets(
@@ -378,7 +440,7 @@ void main() {
       expect(find.text('换人重抽'), findsOneWidget);
       await t.tap(find.text('取消'));
       await t.pumpAndSettle();
-      expect(api.posts, isEmpty);
+      expect(api.posts, ['constellation/edit']);
       expect(find.text('保留我的主题'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('reroll-star-0')));
       await t.pumpAndSettle();
@@ -391,7 +453,7 @@ void main() {
   );
 
   testWidgets(
-    'switching subpages preserves the material search and unsaved brief',
+    'switching subpages preserves the material search and saves the brief',
     (t) async {
       t.view.physicalSize = const Size(1200, 890);
       t.view.devicePixelRatio = 1;
@@ -415,7 +477,8 @@ void main() {
       await t.tap(find.text('素材库'));
       await t.pumpAndSettle();
       expect(find.text('透视'), findsOneWidget);
-      expect(api.posts, isEmpty);
+      expect(api.posts, ['constellation/edit']);
+      expect(api.deck.first['brief'], '未提交的草稿');
     },
   );
 
@@ -574,7 +637,8 @@ void main() {
         expect(find.text('画风 · 水彩').hitTestable(), findsOneWidget);
         expect(find.byType(TextField).hitTestable(), findsOneWidget);
         if (!longBrief) {
-          expect(find.text('保存修改').hitTestable(), findsOneWidget);
+          expect(find.text('保存修改'), findsNothing);
+          expect(find.text('再构思').hitTestable(), findsOneWidget);
           expect(find.text('画这张').hitTestable(), findsOneWidget);
         }
         expect(api.posts, isEmpty);
@@ -606,7 +670,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
-      expect(api.posts, isEmpty);
+      expect(api.posts, ['constellation/edit']);
       await tester.tap(find.text('画风 · 水彩'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('墨线'));
@@ -614,7 +678,7 @@ void main() {
       expect(find.text('画风 · 墨线'), findsOneWidget);
       expect(find.text('留着这段未保存修改'), findsOneWidget);
       expect(api.deck[1]['styleName'], '水彩');
-      expect(api.posts, ['constellation/set-style']);
+      expect(api.posts, ['constellation/edit', 'constellation/set-style']);
       await tester.tap(find.byKey(const ValueKey('star-ratio')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('star-ratio-option-square')));
@@ -868,12 +932,14 @@ void main() {
       await tester.tap(find.text('我在车边等你'));
       await tester.pumpAndSettle();
       expect(api.posts, isEmpty);
+      await tester.enterText(find.byType(TextField), '改为');
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.enterText(find.byType(TextField), '改为平视');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(api.posts, isEmpty);
+      await tester.pump(const Duration(milliseconds: 60));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('保存修改'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('保存修改'));
-      await tester.pumpAndSettle();
+      expect(find.text('已保存创作要求'), findsNothing);
       expect(api.posts, ['constellation/edit']);
       expect(api.last, {'id': 'star-1', 'brief': '改为平视'});
       await tester.tap(find.text('素材库'));

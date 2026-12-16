@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'draw_setting_controls.dart';
 import 'idea_workspace.dart';
 
 const _directions = [
@@ -22,101 +23,220 @@ Future<IdeaRow?> chooseExploration(
   final keep = <String>{};
   final materials = ideaRows(card['materials']).where((m) => m['id'] != null);
   final note = card['origin']?['note'] as String?;
+  final directions = _directions.where(
+    (d) =>
+        (d.$1 != 'keep' || materials.isNotEmpty) &&
+        (d.$1 != 'recast' || canSwap),
+  );
   return showDialog<IdeaRow>(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        scrollable: true,
-        title: Text('再构思 · ${card['title']}'),
-        content: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('只改这张牌，保留预设、素材范围和你的要求。会调用抽牌模型，不会出图。'),
-              Text(
-                card['previousId'] == null
-                    ? '可以在新旧两版之间切换。'
-                    : '只保留最近两版，继续将替换较早的版本。',
-                style: Theme.of(context).textTheme.bodySmall,
+      builder: (context, update) {
+        final theme = Theme.of(context), cs = theme.colorScheme;
+        final caption = theme.textTheme.bodySmall?.copyWith(
+          color: cs.onSurfaceVariant,
+        );
+        final versionTip = card['previousId'] == null
+            ? '可以在新旧两版之间切换。'
+            : '只保留最近两版，继续将替换较早的版本。';
+        Widget materialChip(IdeaRow material) {
+          final id = material['id'] as String;
+          final selected = keep.contains(id);
+          return Semantics(
+            selected: selected,
+            button: true,
+            child: OutlinedButton(
+              key: ValueKey('keep-$id'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: selected ? cs.primary : cs.onSurface,
+                backgroundColor: selected
+                    ? Color.alphaBlend(
+                        cs.primary.withValues(alpha: .16),
+                        settingSurface(theme),
+                      )
+                    : settingSurface(theme),
+                side: BorderSide(
+                  color: selected ? cs.primary : cs.outlineVariant,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
               ),
-              if (note != null && note.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '保留你的要求　$note',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              const Divider(height: 20),
-              RadioGroup<String>(
-                groupValue: mode,
-                onChanged: (value) => setState(() => mode = value!),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final (id, icon, title, detail) in _directions)
-                      if ((id != 'keep' || materials.isNotEmpty) &&
-                          (id != 'recast' || canSwap)) ...[
-                        RadioListTile<String>(
-                          value: id,
-                          selected: mode == id,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                          ),
-                          controlAffinity: ListTileControlAffinity.trailing,
-                          secondary: Icon(icon, size: 20),
-                          title: Text(
-                            id == 'fresh' && !hasCast ? '重新抽牌' : title,
-                          ),
-                          subtitle: Text(
-                            id == 'fresh' && !hasCast
-                                ? '按原条件重新抽素材和构思。'
-                                : detail,
-                          ),
-                        ),
-                        if (id == 'keep' && mode == id)
-                          for (final m in materials)
-                            CheckboxListTile(
-                              dense: true,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: Text(m['label']),
-                              value: keep.contains(m['id']),
-                              onChanged: (value) => setState(() {
-                                if (value == true) {
-                                  keep.add(m['id']);
-                                } else {
-                                  keep.remove(m['id']);
-                                }
-                              }),
-                            ),
-                      ],
-                  ],
-                ),
+              onPressed: () => update(() {
+                if (!keep.remove(id)) keep.add(id);
+              }),
+              child: Text(material['label']),
+            ),
+          );
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          backgroundColor: settingsBackground(theme),
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 18,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(22, 18, 14, 0),
+          title: Row(
+            children: [
+              Expanded(child: Text('再构思 · ${card['title']}')),
+              IconButton(
+                tooltip: '关闭',
+                icon: const Icon(Icons.close, size: 19),
+                onPressed: () => Navigator.pop(context),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+          contentPadding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '只改这张牌，保留预设、素材范围和你的要求。会调用抽牌模型，不会出图。$versionTip',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                if (note != null && note.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SettingHint('保留你的要求　$note'),
+                ],
+                const SizedBox(height: 14),
+                Text(
+                  '选择再构思方式',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                RadioGroup<String>(
+                  groupValue: mode,
+                  onChanged: (value) => update(() => mode = value!),
+                  child: SettingCard(
+                    children: [
+                      for (final (id, icon, title, detail) in directions)
+                        Ink(
+                          color: mode == id
+                              ? cs.primary.withValues(alpha: .065)
+                              : Colors.transparent,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              RadioListTile<String>(
+                                visualDensity: VisualDensity.compact,
+                                value: id,
+                                selected: mode == id,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 13,
+                                  vertical: 3,
+                                ),
+                                controlAffinity:
+                                    ListTileControlAffinity.trailing,
+                                secondary: Icon(
+                                  icon,
+                                  size: 19,
+                                  color: mode == id
+                                      ? cs.primary
+                                      : cs.onSurfaceVariant,
+                                ),
+                                title: Text(
+                                  id == 'fresh' && !hasCast ? '重新抽牌' : title,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: mode == id
+                                        ? cs.primary
+                                        : cs.onSurface,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  id == 'fresh' && !hasCast
+                                      ? '按原条件重新抽素材和构思。'
+                                      : detail,
+                                  style: caption,
+                                ),
+                              ),
+                              if (id == 'keep' && mode == id)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    53,
+                                    4,
+                                    14,
+                                    13,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        spacing: 8,
+                                        children: [
+                                          Text('点选要锁定的素材（可多选）', style: caption),
+                                          Text(
+                                            keep.isEmpty
+                                                ? '请至少选 1 项'
+                                                : '已选 ${keep.length} 项',
+                                            style: caption?.copyWith(
+                                              color: keep.isEmpty
+                                                  ? cs.error
+                                                  : cs.primary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Wrap(
+                                        spacing: 7,
+                                        runSpacing: 7,
+                                        children: materials
+                                            .map(materialChip)
+                                            .toList(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          FilledButton(
-            onPressed: mode == 'keep' && keep.isEmpty
-                ? null
-                : () => Navigator.pop(context, <String, dynamic>{
-                    'mode': mode,
-                    if (mode == 'keep') 'keep': keep.toList(),
-                  }),
-            child: const Text('重新构思这张牌'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: mode == 'keep' && keep.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, <String, dynamic>{
+                      'mode': mode,
+                      if (mode == 'keep') 'keep': keep.toList(),
+                    }),
+              child: const Text('重新构思这张牌'),
+            ),
+          ],
+        );
+      },
     ),
   );
 }

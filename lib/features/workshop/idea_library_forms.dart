@@ -176,6 +176,7 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
         .toList();
     return WorkshopFormDialog(
       title: widget.initial == null ? '添加素材' : '编辑素材',
+      width: 720,
       onSave: save,
       error: error,
       child: WorkshopFormCard(
@@ -183,7 +184,7 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
           WorkshopInput('名称', name, hint: '输入素材名称，如「透明玻璃雨伞」'),
           WorkshopField(
             '素材分类',
-            trailing: const Text('可多选'),
+            trailing: const Text('可多选 · 最多 30 类'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 6,

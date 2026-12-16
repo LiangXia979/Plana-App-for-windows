@@ -18,16 +18,19 @@ import 'tarot_card.dart';
 import 'idea_draw_monitor.dart';
 import 'constellation_desk.dart';
 import 'workshop_drawing.dart';
+import 'workshop_sidebar.dart';
+import 'draw_setting_controls.dart';
 import '../shell/shell_state.dart';
 
 class IdeaStudioScreen extends StatelessWidget {
   const IdeaStudioScreen({
     super.key,
     this.active = true,
+    this.embedded = false,
     this.workspace,
     this.sendBrief,
   });
-  final bool active;
+  final bool active, embedded;
   final Future<void> Function(String)? sendBrief;
   final IdeaWorkspace? workspace;
   @override
@@ -67,6 +70,7 @@ class IdeaStudioScreen extends StatelessWidget {
       ),
       child: _WorkshopPage(
         active: active,
+        embedded: embedded,
         workspace: workspace,
         sendBrief: sendBrief,
       ),
@@ -77,10 +81,11 @@ class IdeaStudioScreen extends StatelessWidget {
 class _WorkshopPage extends ConsumerStatefulWidget {
   const _WorkshopPage({
     required this.active,
+    required this.embedded,
     required this.workspace,
     required this.sendBrief,
   });
-  final bool active;
+  final bool active, embedded;
   final Future<void> Function(String)? sendBrief;
   final IdeaWorkspace? workspace;
   @override
@@ -103,13 +108,16 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     'note': '',
   };
   Timer? timer;
-  int tab = 4;
+  int _fullTab = 4, _drawTab = 4;
+  int get tab => widget.embedded ? _drawTab : _fullTab;
   int manualRequest = 0;
   final visited = {4};
   void _visit(int value) {
+    if (tab == 0) unawaited(_flushBriefs());
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      tab = value;
+      _fullTab = value;
+      if (value == 0 || value == 4) _drawTab = value;
       visited.add(value);
     });
   }
@@ -127,18 +135,87 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
 
   String? manualRule;
   String error = '', selected = '';
-  String notice = '';
   bool pending = false;
 
   final drafts = <String, TextEditingController>{};
   final images = <String, Future<Uint8List>>{};
-  bool get busy => state['phase'] == 'planning' || state['phase'] == 'drawing';
+  bool get _planning => state['phase'] == 'planning';
+  bool get busy => _planning || state['phase'] == 'drawing';
+  IconData get _planIcon => _planning ? Icons.stop : Icons.auto_awesome;
+  String get _planLabel {
+    if (_planning) return state['stopping'] == true ? '正在停止…' : '停止抽牌';
+    return cards.isEmpty ? '开始抽牌' : '重新抽牌';
+  }
+
+  VoidCallback? get _planAction {
+    if (pending) return null;
+    if (_planning) {
+      return state['stopping'] == true ? null : () => _action('stop-plan', {});
+    }
+    return busy ? null : () => _action('plan', options);
+  }
+
   List<IdeaRow> get cards => ideaRows(state['cards']);
   void _select(String id) {
-    setState(() {
-      selected = selected == id ? '' : id;
-      notice = '';
-    });
+    unawaited(_flushBriefs());
+    setState(() => selected = selected == id ? '' : id);
+  }
+
+  // A slow disk write must not lock the editor or replace a newer draft.
+  // Keep at most one pending value per card and drain it before any deck change.
+  final _dirtyBriefs = <String, String>{};
+  Timer? _editTimer;
+  Future<bool>? _saving;
+  String _saveError = '';
+
+  void _scheduleBrief(String id, String value) {
+    _editTimer?.cancel();
+    final text = value.trim();
+    final wasDirty = _dirtyBriefs.containsKey(id);
+    if (text.isEmpty) {
+      // The worker requires a nonempty brief. Keep the last good saved copy.
+      _dirtyBriefs.remove(id);
+      if (_dirtyBriefs.isEmpty && _saveError.isNotEmpty) {
+        setState(() => _saveError = '');
+      }
+    } else {
+      _dirtyBriefs[id] = text;
+    }
+    if (widget.embedded && wasDirty != _dirtyBriefs.containsKey(id)) {
+      setState(() {});
+    }
+    if (_dirtyBriefs.isEmpty) return;
+    _editTimer = Timer(const Duration(milliseconds: 550), _flushBriefs);
+  }
+
+  Future<bool> _flushBriefs() {
+    _editTimer?.cancel();
+    if (_saving != null) return _saving!;
+    if (_dirtyBriefs.isEmpty) return Future.value(true);
+    return _saving = _saveBriefs().whenComplete(() => _saving = null);
+  }
+
+  Future<bool> _saveBriefs() async {
+    try {
+      while (_dirtyBriefs.isNotEmpty) {
+        final entry = _dirtyBriefs.entries.first;
+        await api.request(
+          'constellation/edit',
+          body: {'id': entry.key, 'brief': entry.value},
+        );
+        if (_dirtyBriefs[entry.key] == entry.value) {
+          _dirtyBriefs.remove(entry.key);
+        }
+      }
+      if (mounted && (widget.embedded || _saveError.isNotEmpty)) {
+        setState(() => _saveError = '');
+      }
+      return true;
+    } catch (e) {
+      if (_dirtyBriefs.isEmpty) return true;
+      if (mounted) setState(() => _saveError = '创作要求未能自动保存，草稿已保留。$e');
+      return false;
+    }
   }
 
   Future<Uint8List> _image(IdeaRow card) => images.putIfAbsent(
@@ -166,8 +243,15 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
   }
 
   @override
+  void didUpdateWidget(_WorkshopPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active && !widget.active) unawaited(_flushBriefs());
+  }
+
+  @override
   void dispose() {
     timer?.cancel();
+    unawaited(_flushBriefs());
     for (final c in drafts.values) {
       c.dispose();
     }
@@ -236,7 +320,6 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
         setState(() => options = state['options'] as IdeaRow);
       }
     } catch (e) {
-      debugPrint('Idea workspace: $e');
       if (mounted) {
         setState(
           () => error = e is ProcessException && e.errorCode == 2
@@ -254,18 +337,25 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     setState(() {
       pending = true;
       error = '';
-      notice = '';
     });
     try {
+      if (!await _flushBriefs()) return;
       if (name == 'plan' && await api.manualSave == false) {
         throw StateError('手动抽取的修改未能保存，请先核对设置。');
       }
       if (!mounted) return;
       final data =
-          await api.request('constellation/$name', body: body) as IdeaRow;
+          await api.request(
+                'constellation/$name',
+                body: {
+                  ...body,
+                  if (name == 'write' || name == 'draw')
+                    'writer': options['writer'],
+                },
+              )
+              as IdeaRow;
       _adopt(data);
       if (name == 'plan' && mounted) setState(() => selected = '');
-      if (name == 'edit' && mounted) setState(() => notice = '已保存创作要求');
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     } finally {
@@ -309,9 +399,9 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     final chatMode = ref.watch(
       uiPrefsProvider.select((p) => p.workshopChatMode),
     );
-    final newCanvas = ref.watch(
-      uiPrefsProvider.select((p) => p.workshopNewCanvas),
-    );
+    final newCanvas =
+        !widget.embedded &&
+        ref.watch(uiPrefsProvider.select((p) => p.workshopNewCanvas));
     ref.listen(workshopRunProvider, (before, after) {
       if (before != null && after == null && state['phase'] == 'drawing') {
         // Let the worker commit the final image before replacing its preview.
@@ -327,166 +417,195 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
             state['phase'] == 'error' ||
             noNewCards);
     return Scaffold(
+      backgroundColor: widget.embedded
+          ? settingsBackground(Theme.of(context))
+          : null,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
-            final inset = box.maxWidth < 660 ? 14.0 : 22.0;
+            final inset = widget.embedded
+                ? 10.0
+                : box.maxWidth < 660
+                ? 14.0
+                : 22.0;
             return Padding(
               padding: EdgeInsets.fromLTRB(inset, 12, inset, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 16,
-                    runSpacing: 8,
-                    children: [
-                      if (Navigator.canPop(context)) const BackButton(),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final (i, label, icon) in [
-                              (4, '手动抽取', Icons.casino_outlined),
-                              (0, '星座牌', Icons.style_outlined),
-                              (1, '素材库', Icons.grid_view),
-                              (2, '规则与模板', Icons.tune),
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(right: 5),
-                                child: Semantics(
-                                  selected: tab == i,
-                                  child: TextButton.icon(
-                                    onPressed: () => _visit(i),
-                                    icon: box.maxWidth < 510
-                                        ? null
-                                        : Icon(icon, size: 17),
-                                    style: TextButton.styleFrom(
-                                      backgroundColor: tab == i
-                                          ? cs.secondaryContainer
-                                          : Colors.transparent,
-                                      foregroundColor: tab == i
-                                          ? cs.onSecondaryContainer
-                                          : cs.onSurfaceVariant,
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: box.maxWidth < 510 ? 8 : 15,
-                                        vertical: 11,
+                  if (widget.embedded)
+                    WorkshopDockHeader(
+                      stars: tab == 0,
+                      onChanged: (stars) => _visit(stars ? 0 : 4),
+                      openFull: () {
+                        _visit(tab);
+                        ref
+                            .read(shellIndexProvider.notifier)
+                            .select(kTabWorkshop);
+                      },
+                    )
+                  else
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        if (Navigator.canPop(context)) const BackButton(),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final (i, label, icon) in [
+                                (4, '手动抽取', Icons.casino_outlined),
+                                (0, '星座牌', Icons.style_outlined),
+                                (1, '素材库', Icons.grid_view),
+                                (2, '规则与模板', Icons.tune),
+                              ])
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 5),
+                                  child: Semantics(
+                                    selected: tab == i,
+                                    child: TextButton.icon(
+                                      onPressed: () => _visit(i),
+                                      icon: box.maxWidth < 510
+                                          ? null
+                                          : Icon(icon, size: 17),
+                                      style: TextButton.styleFrom(
+                                        backgroundColor: tab == i
+                                            ? cs.secondaryContainer
+                                            : Colors.transparent,
+                                        foregroundColor: tab == i
+                                            ? cs.onSecondaryContainer
+                                            : cs.onSurfaceVariant,
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: box.maxWidth < 510
+                                              ? 8
+                                              : 15,
+                                          vertical: 11,
+                                        ),
                                       ),
+                                      label: Text(label),
                                     ),
-                                    label: Text(label),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (catalog != null &&
-                          tab == 4 &&
-                          widget.sendBrief != null)
-                        SegmentedButton<WorkshopChatMode>(
-                          key: const ValueKey('workshop-chat-mode'),
-                          style: SegmentedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: box.maxWidth < 550 ? 6 : 12,
-                            ),
+                            ],
                           ),
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(
-                              value: WorkshopChatMode.current,
-                              label: Text('沿用同一对话'),
-                              tooltip: '将委托发到 AI 助手当前打开的对话，保留上下文',
-                            ),
-                            ButtonSegment(
-                              value: WorkshopChatMode.newChat,
-                              label: Text('自动创建新对话'),
-                              tooltip: '每次发送委托时，自动为这张卡新建对话',
-                            ),
-                            ButtonSegment(
-                              value: WorkshopChatMode.temporary,
-                              label: Text('临时对话'),
-                              tooltip: '连续发送到同一段临时聊天，不写入对话历史',
-                            ),
-                          ],
-                          selected: {chatMode},
-                          onSelectionChanged: (modes) => ref
-                              .read(uiPrefsProvider.notifier)
-                              .patch(
-                                (p) =>
-                                    p.copyWith(workshopChatMode: modes.single),
+                        ),
+                        if (catalog != null &&
+                            tab == 4 &&
+                            widget.sendBrief != null)
+                          SegmentedButton<WorkshopChatMode>(
+                            key: const ValueKey('workshop-chat-mode'),
+                            style: SegmentedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: box.maxWidth < 550 ? 6 : 12,
                               ),
-                        ),
-                      if (catalog != null && tab == 0)
-                        SegmentedButton<bool>(
-                          key: const ValueKey('workshop-canvas-mode'),
-                          style: SegmentedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: box.maxWidth < 550 ? 6 : 12,
                             ),
-                          ),
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(
-                              value: false,
-                              label: Text('沿用同一画布'),
-                              tooltip: '按 AI 助手的导入方式写入当前画布',
-                            ),
-                            ButtonSegment(
-                              value: true,
-                              label: Text('新建画布'),
-                              tooltip: '每次写词或出图时新建画布，沿用画风和预设',
-                            ),
-                          ],
-                          selected: {newCanvas},
-                          onSelectionChanged: pending || busy
-                              ? null
-                              : (v) => ref
-                                    .read(uiPrefsProvider.notifier)
-                                    .patch(
-                                      (p) => p.copyWith(
-                                        workshopNewCanvas: v.single,
-                                      ),
-                                    ),
-                        ),
-                      if (catalog != null && tab == 0)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 3,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _ruleBadge(),
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.tune, size: 18),
-                              label: const Text('抽牌设置'),
-                              onPressed: pending || busy ? null : _options,
-                            ),
-                            if (state['phase'] == 'planning')
-                              FilledButton.icon(
-                                icon: const Icon(Icons.stop, size: 17),
-                                label: Text(
-                                  state['stopping'] == true ? '正在停止…' : '停止抽牌',
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: WorkshopChatMode.current,
+                                label: Text('沿用同一对话'),
+                                tooltip: '将委托发到 AI 助手当前打开的对话，保留上下文',
+                              ),
+                              ButtonSegment(
+                                value: WorkshopChatMode.newChat,
+                                label: Text('自动创建新对话'),
+                                tooltip: '每次发送委托时，自动为这张卡新建对话',
+                              ),
+                              ButtonSegment(
+                                value: WorkshopChatMode.temporary,
+                                label: Text('临时对话'),
+                                tooltip: '连续发送到同一段临时聊天，不写入对话历史',
+                              ),
+                            ],
+                            selected: {chatMode},
+                            onSelectionChanged: (modes) => ref
+                                .read(uiPrefsProvider.notifier)
+                                .patch(
+                                  (p) => p.copyWith(
+                                    workshopChatMode: modes.single,
+                                  ),
                                 ),
-                                onPressed: pending || state['stopping'] == true
-                                    ? null
-                                    : () => _action('stop-plan', {}),
-                              )
-                            else
-                              FilledButton.icon(
-                                icon: const Icon(Icons.auto_awesome, size: 17),
-                                label: Text(cards.isEmpty ? '开始抽牌' : '重新抽牌'),
-                                onPressed: pending || busy
-                                    ? null
-                                    : () => _action('plan', options),
+                          ),
+                        if (catalog != null && tab == 0)
+                          SegmentedButton<bool>(
+                            key: const ValueKey('workshop-canvas-mode'),
+                            style: SegmentedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: box.maxWidth < 550 ? 6 : 12,
                               ),
-                          ],
+                            ),
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: false,
+                                label: Text('沿用同一画布'),
+                                tooltip: '按 AI 助手的导入方式写入当前画布',
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Text('新建画布'),
+                                tooltip: '每次写词或出图时新建画布，沿用画风和预设',
+                              ),
+                            ],
+                            selected: {newCanvas},
+                            onSelectionChanged: pending || busy
+                                ? null
+                                : (v) => ref
+                                      .read(uiPrefsProvider.notifier)
+                                      .patch(
+                                        (p) => p.copyWith(
+                                          workshopNewCanvas: v.single,
+                                        ),
+                                      ),
+                          ),
+                        if (catalog != null && tab == 0)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 3,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _ruleBadge(),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.tune, size: 18),
+                                label: const Text('抽牌设置'),
+                                onPressed: pending || busy ? null : _options,
+                              ),
+                              FilledButton.icon(
+                                icon: Icon(_planIcon, size: 17),
+                                label: Text(_planLabel),
+                                onPressed: _planAction,
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  if (widget.embedded)
+                    const SizedBox(height: 8)
+                  else
+                    const Divider(height: 18),
+                  if (_saveError.isNotEmpty)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _saveError,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: cs.error),
+                          ),
                         ),
-                    ],
-                  ),
-                  const Divider(height: 18),
+                        TextButton(
+                          onPressed: _flushBriefs,
+                          child: const Text('重试保存'),
+                        ),
+                      ],
+                    ),
                   if (error.isNotEmpty ||
                       (tab == 0 && state['phase'] == 'error'))
                     Row(
@@ -552,6 +671,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                       const Spacer(),
                   ] else
                     Expanded(
+                      key: const ValueKey('workshop-pages'),
                       child: IndexedStack(
                         sizing: StackFit.expand,
                         index: tab == 4 ? 3 : tab,
@@ -567,6 +687,17 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
+                                      if (widget.embedded)
+                                        WorkshopDockActions(
+                                          label: '${_ruleName()} · 当前画布',
+                                          onSettings: pending || busy
+                                              ? null
+                                              : _options,
+                                          settingsLabel: '抽牌设置',
+                                          actionLabel: _planLabel,
+                                          icon: _planIcon,
+                                          onAction: _planAction,
+                                        ),
                                       if (busy) ...[
                                         const LinearProgressIndicator(
                                           minHeight: 2,
@@ -587,11 +718,24 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                                         child: activeCard == null
                                             ? _overview(showRunFirst)
                                             : ConstellationDesk(
+                                                embedded: widget.embedded,
+                                                briefStatus:
+                                                    !_dirtyBriefs.containsKey(
+                                                      selected,
+                                                    )
+                                                    ? BriefStatus.saved
+                                                    : _saveError.isEmpty
+                                                    ? BriefStatus.saving
+                                                    : BriefStatus.failed,
                                                 cards: cards,
                                                 selected: activeCard,
                                                 locked: pending || busy,
                                                 newCanvas: newCanvas,
                                                 api: api,
+                                                writer:
+                                                    options['writer']
+                                                        as String? ??
+                                                    '',
                                                 editor: drafts.putIfAbsent(
                                                   selected,
                                                   () => TextEditingController(
@@ -615,13 +759,15 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                                                       ? null
                                                       : activeCard,
                                                 ),
-                                                notice: notice,
+                                                onBriefChanged: _scheduleBrief,
+                                                onBriefBlur: _flushBriefs,
                                               ),
                                       ),
                                     ],
                                   ),
                                   4 => ManualDrawView(
                                     key: ValueKey(manualRequest),
+                                    embedded: widget.embedded,
                                     initialRule: manualRule,
                                     sendBrief: widget.sendBrief,
                                     api: api,
@@ -697,7 +843,9 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '对话模型会选出最多 3 张牌。点击封面查看详情，点牌名旁的按钮翻面看素材。点击绘制才会出图。',
+                    widget.embedded
+                        ? '对话模型会选出最多 3 张牌。点开一张牌查看素材和创作要求，点击绘制才会出图。'
+                        : '对话模型会选出最多 3 张牌。点击封面查看详情，点牌名旁的按钮翻面看素材。点击绘制才会出图。',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: cs.onSurfaceVariant,
@@ -712,8 +860,23 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                 ],
               ),
             ),
-          if (hand.isNotEmpty) _deck(hand, viewport),
-          if (!showRunFirst && (hand.isNotEmpty || state['runEvents'] != null))
+          if (widget.embedded)
+            for (final (index, card) in hand.indexed)
+              StarOverviewTile(
+                key: ValueKey('dock-${card['id']}'),
+                card: card,
+                draft: drafts[card['id']]?.text.trim(),
+                index: index,
+                onOpen: () => _select(card['id']),
+                onReroll: pending || busy
+                    ? null
+                    : () => _explore(card, redraw: true),
+              )
+          else if (hand.isNotEmpty)
+            _deck(hand, viewport),
+          if (!widget.embedded &&
+              !showRunFirst &&
+              (hand.isNotEmpty || state['runEvents'] != null))
             _monitor(),
         ],
       ),
@@ -800,6 +963,11 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       child: IdeaDrawMonitor(
         events: logs == null ? null : ideaRows(logs),
         audit: audit,
+        embedded: widget.embedded,
+        materials: widget.embedded && card != null
+            ? starMaterials(card)
+            : const [],
+        reason: widget.embedded && card != null ? card['reason'] : null,
         supplements: (card?['supplements'] as List? ?? []).cast<String>(),
       ),
     );

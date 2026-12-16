@@ -297,7 +297,11 @@ class _CharacterTileState extends ConsumerState<_CharacterTile> {
 
   String? get _avatar {
     if (char.avatar?.isNotEmpty == true) return char.avatar;
-    if (char.source == null && char.foldLinks.isEmpty) return null;
+    if (char.source == null &&
+        char.foldLinks.isEmpty &&
+        !isUnboundWorkshopCharacter(char)) {
+      return null;
+    }
     return ref.watch(characterLibraryCoverProvider(char)).value;
   }
 

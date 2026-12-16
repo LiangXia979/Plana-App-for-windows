@@ -20,9 +20,13 @@
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。
-最新正式版为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.71（构建 91）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.71) · [更新说明](CHANGELOG.md)
 
-当前源码为 **1.2.6-windows.70（构建 90，测试版）**。星座牌支持沿用或新建画布，写词和绘制都遵循「助手设置 → 生成 → 导入方式」。启用流式生成且服务支持时，详情页会逐步显示绘制预览。[查看测试版改动](CHANGELOG.md)
+## 本次更新 · windows.71
+
+新增创作侧栏「灵感工坊」，可在当前画布旁搭配素材、用星座牌构思和写词。更新包含 windows.70 测试版的改动。 [查看更新说明](CHANGELOG.md)
+
+使用工坊前请另装 Python 3.10+ 和 Node.js 18+，确认系统能找到 pythonw.exe 和 node.exe 后重启 Plana。手动抽取无需在线模型。应用内可到「我的 → 关于 Plana」查看更新日志和离线手册。
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
@@ -32,7 +36,7 @@
 
 首次使用可选择内置素材库或导入已有的 Idea 库。内置 48 个分类、43 套抽取规则和 71,354 条已审核素材，其中 5,209 条为常用精选。可按用途调整各分类的候选范围。「成套穿搭」直接抽一套搭配，带作品信息的「服装参考」需主动选择。星座牌可以随机抽取已有 OC，翻牌后能单独再构思，也能预览发给写词助手的内容。已有库不会被自动替换。详见[工坊说明](windows/workshop/README.md)。
 
-## 本次更新 · windows.69
+## 上一正式版 · windows.69
 
 图库支持分组与拖动排序。公共库和外部库可批量打标签或收藏。可在「我的」设置回收站保留时长、紧凑比例预设和导出模板。助手支持切换工作区并查看订阅额度。本批还修复了双参考图闪退、账号额度显示和中文补全等问题。[完整更新说明](CHANGELOG.md)
 
@@ -71,7 +75,7 @@
 - 单击提示词块可查看和修改词条、权重，也可打开大屏编辑。双击拆块，切换文本或标签视图时保留块，并定位到当前分区或角色。
 - 法典卡片支持悬停预览、复制和导入。随机灵感按词典、分类和收藏筛选，抽取结果可在创作侧栏和灵感页回看。
 - AI 助手增加图像编辑、分段规则预设和自定义接口管理。Plana 模型与个人接口分组显示，分辨率、比例和张数在对应按钮上方选择。
-- 灵感库和 Vibe 可备份到 Google 云端硬盘，也可导出到本地并选择条目恢复。构建 82 首次使用云备份时，在「我的 → 备份与导入」点击「使用 Google 账号登录」即可。已有自定义客户端配置可继续使用。
+- 灵感库和 Vibe 可备份到 Google 云端硬盘，也可导出到本地并选择条目恢复。构建 91 沿用上一正式版的 Google 桌面客户端，可在「我的 → 备份与导入」直接登录。已有自定义客户端配置可继续使用。恢复旧备份需原账号和同一 Cloud 项目。
 - 图库统一提供 PNG、JPG、WebP，拖动相册时显示封面、名称和作品数。修复了局部重绘的遮罩接缝和预览位置、带 Vibe 的重绘，以及新建空白画布时残留的提示词分区。
 
 ## 上一轮更新：windows.61
@@ -156,9 +160,9 @@ windows.60 发布时的 Bot 强度问题已在 windows.61 更正为客户端漏�
 
 ## 下载与安装
 
-- [中文安装包（Windows x64，构建 89）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe)
-- [便携版 ZIP（构建 89）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89.zip)
-- [SHA-256 校验清单（构建 89）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-SHA256.txt)
+- [中文安装包（Windows x64，构建 91）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-setup.exe)
+- [便携版 ZIP（构建 91）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91.zip)
+- [SHA-256 校验清单（构建 91）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-SHA256.txt)
 
 升级前请关闭旧版。作品自动保存到程序旁的 `output` 文件夹，卸载保留个人数据。发布包不附带个人账号、API/Bot/Web 授权、提示词草稿或私人 tag 库，首次使用请自行配置。当前安装包未进行代码签名。
 

@@ -205,7 +205,7 @@ class OcRepository {
   }
 
   // The guest atlas publishes on the hour. Let it finish switching releases.
-  static const _grace = Duration(seconds: 10);
+  static const _grace = Duration(minutes: 1);
   int _hour(DateTime time) =>
       (time.millisecondsSinceEpoch - _grace.inMilliseconds) ~/
       Duration.millisecondsPerHour;

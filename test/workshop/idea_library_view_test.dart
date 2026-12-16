@@ -310,7 +310,7 @@ void main() {
 
       await hover('查看人物的小类');
       await tap(t, find.byTooltip('查看人物的小类'));
-      await hover('返回上一级');
+      await hover('查看全部小类');
       await hover('关闭分类');
       await t.enterText(find.byType(TextField).last, '表情');
       await t.pumpAndSettle();
@@ -515,7 +515,17 @@ void main() {
       expect(t.getSize(menu).width, 360);
       expect(t.getTopLeft(root).dy, greaterThan(t.getBottomLeft(menu).dy));
       await t.ensureVisible(find.text('人物'));
-      await t.tap(find.text('人物'));
+      await tap(t, find.text('人物'));
+      expect(api.calls.last.params['page'], '1');
+      expect(
+        t.getSize(find.byKey(const ValueKey('material-split-panel'))).width,
+        greaterThan(360),
+      );
+      expect(
+        t.getTopLeft(find.text('人物')).dx,
+        lessThan(t.getTopLeft(find.text('全部「人物」')).dx),
+      );
+      await t.tap(find.text('全部「人物」'));
       expect(api.calls.last.params, {
         'q': 'rain',
         'category': '',
@@ -556,6 +566,14 @@ void main() {
       await t.enterText(find.byKey(const ValueKey('workshop-input-名称')), '夕阳');
       final menu = find.byKey(const ValueKey('material-edit-categories'));
       await tap(t, menu);
+      final panelBounds = t.getRect(
+        find.byKey(const ValueKey('material-split-panel')),
+      );
+      final fieldBounds = t.getRect(menu);
+      expect(fieldBounds.width, greaterThan(600));
+      expect(panelBounds.left, closeTo(fieldBounds.left, 2));
+      expect(panelBounds.right, closeTo(fieldBounds.right, 2));
+      expect(panelBounds.bottom, lessThan(t.getTopLeft(find.text('保存')).dy));
       expect(
         t
             .widget<FilledButton>(find.widgetWithText(FilledButton, '确定'))
@@ -565,10 +583,10 @@ void main() {
       await tap(t, find.text('人物'));
       await tap(t, find.text('表情'));
       await tap(t, find.byKey(const ValueKey('material-root')));
-      expect(find.text('已选 1 / 1'), findsOneWidget);
-      await t.enterText(find.widgetWithText(TextField, '搜索大类或小类'), '光影');
+      expect(find.text('1/1'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, '搜索大类、小类或示例素材'), '光影');
       await t.pumpAndSettle();
-      await tap(t, find.text('画面 › 气氛 › 光影'));
+      await tap(t, find.text('气氛 · 光影'));
       expect(find.text('已选 2 / 30'), findsOneWidget);
       await tap(t, find.text('确定'));
       await tap(t, menu);
@@ -631,9 +649,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('全部分类'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, '搜索大类或小类'), '气氛');
+      await tester.enterText(
+        find.widgetWithText(TextField, '搜索大类、小类或示例素材'),
+        '气氛',
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('画面 › 气氛 › 光影'));
+      await tester.tap(find.text('气氛 · 光影'));
       await tester.pump();
       api.respond('余晖', 1);
       await tester.pumpAndSettle();
@@ -810,6 +831,12 @@ void main() {
       await tap('随机 OC');
       expect(find.textContaining('可抽 2 位 OC'), findsOneWidget);
       await tap('只抽女孩');
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, '只抽女孩'))
+            .showCheckmark,
+        isFalse,
+      );
       expect(find.textContaining('符合条件的 OC 只有 0 位'), findsOneWidget);
       expect(
         tester

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../../core/platform/diagnostic_operation.dart';
+
 const designRuleId = 'plana-character-design';
 
 typedef IdeaRow = Map<String, dynamic>;
@@ -19,7 +21,6 @@ class IdeaWorkspace {
     this.readStyles,
     this.readModels,
     this.readWriterPreset,
-    this.readAssistantModel,
     this.native,
   }) : worker = worker ?? installedWorker;
 
@@ -32,8 +33,7 @@ class IdeaWorkspace {
   final Future<String?> Function(IdeaRow)? completeModel;
   final FutureOr<List<IdeaRow>> Function()? readOcEntries;
   final Future<List<IdeaRow>> Function()? readStyles, readModels;
-  final Future<IdeaRow> Function()? readWriterPreset;
-  final Future<String> Function()? readAssistantModel;
+  final Future<IdeaRow> Function(String writer)? readWriterPreset;
   final Future<IdeaRow> Function(IdeaRow)? native;
   String? importFrom;
   // A new manual tab must read the state after the previous tab's last edits.
@@ -42,10 +42,32 @@ class IdeaWorkspace {
   Process? _process;
   Future<void>? _starting;
   int _nextId = 0;
+  DiagnosticOperation? _activeTask;
+  bool _stopping = false;
+
+  // A worker acknowledgement only starts a star task. Finish its operation
+  // when the worker reports a terminal phase, without logging poll traffic.
+  void _finishTask(DiagnosticOutcome outcome) {
+    _activeTask?.end(outcome);
+    _activeTask = null;
+    _stopping = false;
+  }
 
   Future<void> connect() {
     if (_process != null) return Future.value();
-    return _starting ??= _start().whenComplete(() => _starting = null);
+    return _starting ??= _launch().whenComplete(() => _starting = null);
+  }
+
+  Future<void> _launch() async {
+    final op = DiagnosticOperation(DiagnosticKind.workshopStart)
+      ..start(DiagnosticPhase.prepare);
+    try {
+      await _start();
+      op.end(DiagnosticOutcome.ok);
+    } catch (error) {
+      op.fail(error);
+      rethrow;
+    }
   }
 
   Future<void> _start() async {
@@ -65,6 +87,7 @@ class IdeaWorkspace {
     void disconnected(Object reason) {
       if (!identical(_process, process)) return;
       _process = null;
+      _finishTask(DiagnosticOutcome.interrupted);
       for (final response in _pending.values) {
         response.completeError(reason);
       }
@@ -100,6 +123,13 @@ class IdeaWorkspace {
 
   Future<void> _answerModel(Process process, IdeaRow frame) async {
     final result = <String, dynamic>{'modelResponse': frame['modelRequest']};
+    final operation = DiagnosticOperation(
+      frame['native'] is IdeaRow
+          ? DiagnosticKind.workshopCanvas
+          : frame['stage'] == 'writer'
+          ? DiagnosticKind.workshopWriter
+          : DiagnosticKind.workshopPlanner,
+    )..start(DiagnosticPhase.request);
     try {
       if (frame['native'] case final IdeaRow op) {
         result['text'] = jsonEncode(await native!(op));
@@ -109,13 +139,80 @@ class IdeaWorkspace {
         result['text'] = await complete(frame);
         if (frame['usage'] case final Map usage) result['usage'] = usage;
       }
+      operation.end(
+        result['text'] == null ? DiagnosticOutcome.empty : DiagnosticOutcome.ok,
+      );
     } catch (error) {
+      operation.fail(error);
       result['error'] = error.toString();
     }
     if (identical(_process, process)) process.stdin.writeln(jsonEncode(result));
   }
 
   Future<dynamic> request(
+    String path, {
+    IdeaRow? body,
+    Map<String, String>? query,
+  }) async {
+    // Only log a fixed action name. Paths may contain card IDs, and the
+    // payloads include prompts, source directories and private OC entries.
+    final kind = switch (path) {
+      'constellation/plan' => DiagnosticKind.workshopPlan,
+      'constellation/explore' => DiagnosticKind.workshopExplore,
+      'constellation/preview-writer' => DiagnosticKind.workshopPreview,
+      'constellation/write' => DiagnosticKind.workshopWrite,
+      'constellation/draw' => DiagnosticKind.workshopDraw,
+      'constellation/edit' ||
+      'constellation/switch' ||
+      'constellation/set-style' ||
+      'constellation/set-ratio' ||
+      'constellation/options' => DiagnosticKind.workshopEdit,
+      'manual/deal' ||
+      'manual/reroll' ||
+      'manual/pin' ||
+      'manual/related' ||
+      'manual/spread' ||
+      'manual/preview' => DiagnosticKind.workshopManual,
+      'ideas/builtin' || 'ideas/export' => DiagnosticKind.workshopLibrary,
+      _
+          when path.startsWith('ideas/') &&
+              (body != null || importFrom != null) =>
+        DiagnosticKind.workshopLibrary,
+      _ => null,
+    };
+    final op = kind == null
+        ? null
+        : (DiagnosticOperation(kind)..start(DiagnosticPhase.request));
+    try {
+      final result = await _request(path, body: body, query: query);
+      final phase = result is IdeaRow ? result['phase'] : null;
+      if (path == 'constellation/stop-plan' &&
+          result is IdeaRow &&
+          result['stopping'] == true) {
+        _stopping = true;
+      }
+      if (path == 'constellation/state' || path == 'constellation/stop-plan') {
+        if (phase != 'planning' && phase != 'drawing') {
+          _finishTask(switch (phase) {
+            'error' => DiagnosticOutcome.remoteError,
+            'empty' => DiagnosticOutcome.empty,
+            _ => _stopping ? DiagnosticOutcome.cancelled : DiagnosticOutcome.ok,
+          });
+        }
+      } else if (op != null && (phase == 'planning' || phase == 'drawing')) {
+        _finishTask(DiagnosticOutcome.interrupted);
+        _activeTask = op;
+      } else {
+        op?.end(DiagnosticOutcome.ok);
+      }
+      return result;
+    } catch (error) {
+      (op ?? DiagnosticOperation(DiagnosticKind.workshopWorker)).fail(error);
+      rethrow;
+    }
+  }
+
+  Future<dynamic> _request(
     String path, {
     IdeaRow? body,
     Map<String, String>? query,
@@ -145,9 +242,9 @@ class IdeaWorkspace {
       'body': ?(needsWriter
           ? {
               ...?body,
-              'writerPreset': await readWriterPreset!(),
-              if (readAssistantModel != null)
-                'assistantModel': await readAssistantModel!(),
+              'writerPreset': await readWriterPreset!(
+                body?['writer'] as String? ?? '',
+              ),
             }
           : body),
       'query': ?query,

@@ -4126,6 +4126,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userManual => '使用手册';
 
   @override
+  String get windowsChangelog => '更新日志';
+
+  @override
   String get reviewGuide => '重新查看引导';
 
   @override
@@ -7778,7 +7781,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopCreationControls => '创作参数';
 
   @override
-  String get desktopRightPanelTabs => '助手 · 灵感 · 法典';
+  String get desktopRightPanelTabs => '助手 · 灵感 · 法典 · 灵感工坊';
+
+  @override
+  String get desktopWorkshop => '灵感工坊';
 
   @override
   String get desktopImagesAndHistory => '图片与历史';
@@ -9997,6 +10003,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get savedEndpoints => '已保存的接口';
+
+  @override
+  String get endpointBalanceView => '查看余额';
+
+  @override
+  String get endpointBalanceBilling => '在官方账单页查看余额';
+
+  @override
+  String get endpointBalanceRefresh => '刷新余额';
+
+  @override
+  String get endpointBalanceUnavailable => '暂不可用';
+
+  @override
+  String get endpointBalanceKeyRemaining => 'Key 剩余';
+
+  @override
+  String get endpointBalanceKeyUncapped => 'Key 未设限';
+
+  @override
+  String get endpointBalanceChecked => '上次刷新';
 
   @override
   String get endpointService => '服务商';

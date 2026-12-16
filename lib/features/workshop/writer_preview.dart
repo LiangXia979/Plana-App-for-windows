@@ -9,11 +9,12 @@ Future<void> showWriterPreview(
   IdeaWorkspace api,
   String id,
   String brief,
+  String writer,
 ) {
   // Start when the dialog attaches its listener, including for immediate errors.
   late final preview = api.request(
     'constellation/preview-writer',
-    body: {'id': id, 'brief': brief},
+    body: {'id': id, 'brief': brief, if (writer.isNotEmpty) 'writer': writer},
   );
   var raw = false;
   return showDialog<void>(

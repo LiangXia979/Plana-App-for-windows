@@ -4452,6 +4452,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userManual => 'User Manual';
 
   @override
+  String get windowsChangelog => 'Release notes';
+
+  @override
   String get reviewGuide => 'View the Guide Again';
 
   @override
@@ -8415,7 +8418,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCreationControls => 'Creation settings';
 
   @override
-  String get desktopRightPanelTabs => 'Assistant · Ideas · Codex';
+  String get desktopRightPanelTabs =>
+      'Assistant · Ideas · Codex · Idea Workshop';
+
+  @override
+  String get desktopWorkshop => 'Idea Workshop';
 
   @override
   String get desktopImagesAndHistory => 'Images and history';
@@ -10753,6 +10760,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedEndpoints => 'Saved endpoints';
+
+  @override
+  String get endpointBalanceView => 'View balance';
+
+  @override
+  String get endpointBalanceBilling =>
+      'View balance on the provider’s billing page';
+
+  @override
+  String get endpointBalanceRefresh => 'Refresh balance';
+
+  @override
+  String get endpointBalanceUnavailable => 'Unavailable';
+
+  @override
+  String get endpointBalanceKeyRemaining => 'Key left';
+
+  @override
+  String get endpointBalanceKeyUncapped => 'No key cap';
+
+  @override
+  String get endpointBalanceChecked => 'Last updated';
 
   @override
   String get endpointService => 'Provider';

@@ -249,6 +249,7 @@
             <span class="ui-demo-tab">图库</span>
             ${aiOn ? '<span class="ui-demo-tab is-opt">AI 助手</span>' : ''}
             <span class="ui-demo-tab">灵感</span>
+            <span class="ui-demo-tab">灵感工坊</span>
             ${toolsOn ? '<span class="ui-demo-tab is-opt">工具箱</span>' : ''}
             <span class="ui-demo-tab">我的</span>
           </div>
@@ -928,6 +929,9 @@
     else section.pages.push(visible);
   }
   ManualAuthor.init({
+    openOnLoad(pageId) {
+      if (pageById.has(pageId)) window.history.replaceState(null, '', pageHash(pageId));
+    },
     current: () => ({ page: pageById.get(state.currentPageId), section: sectionByPageId.get(state.currentPageId) }),
     pages: () => flatPages.map((item) => item.page),
     cardDestination,

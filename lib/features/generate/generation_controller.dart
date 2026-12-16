@@ -1542,7 +1542,9 @@ class GenerationNotifier extends Notifier<GenPool> {
         return GenOutcome.ok;
       } on BackendException catch (e) {
         if (abort.aborted) return _cancelled(jobId);
-        if (await _wait429(jobId, e.status, attempt429, abort)) {
+        // 已拿到任务 ID 后的限流可能来自取图服务。下载由 streamBotTask
+        // 单独重试，不能把成图下载失败当成提交被拒，再发一次生成请求。
+        if (!submitted && await _wait429(jobId, e.status, attempt429, abort)) {
           attempt429++;
           continue;
         }
@@ -1561,7 +1563,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         return _botFail(
           jobId,
           e.message,
-          (!submitted && !requestSent) || _rejectedOutright(e.status)
+          !submitted && (!requestSent || _rejectedOutright(e.status))
               ? GenOutcome.notCharged
               : GenOutcome.maybeCharged,
         );

@@ -97,11 +97,12 @@ def check_schema(value, schema, path='result', *, defer_fields=False):
         raise ValueError(f'{path} 不符合 {kind} 的取值要求。')
     if kind == 'object':
         fields = schema['properties']
-        if value.keys() != fields.keys():
-            raise ValueError(f'{path} 应含字段 {", ".join(fields)}。')
+        required = schema.get('required', fields)
+        if not set(required) <= value.keys() <= fields.keys():
+            raise ValueError(f'{path} 字段不符合要求，允许的字段为 {", ".join(fields)}。')
         if not defer_fields:
-            for key, spec in fields.items():
-                check_schema(value[key], spec, f'{path}.{key}')
+            for key, item in value.items():
+                check_schema(item, fields[key], f'{path}.{key}')
     elif kind == 'array':
         for index, item in enumerate(value):
             check_schema(item, schema['items'], f'{path}[{index}]')

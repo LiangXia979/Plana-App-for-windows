@@ -34,6 +34,7 @@ import 'agent_model.dart'
         customEndpointIdOf,
         customModelKey;
 import 'custom_endpoint.dart';
+import 'endpoint_balance.dart';
 import 'llm/http_provider.dart' show llmProviderFor;
 import '../../l10n/l10n.dart';
 
@@ -212,7 +213,18 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
         buildDefaultDragHandles: false,
         primary: false,
         physics: const NeverScrollableScrollPhysics(),
-        proxyDecorator: dragProxy,
+        // The floating ListTile leaves its Card when moved to the overlay.
+        proxyDecorator: (child, index, animation) => dragProxy(
+          Material(
+            color: context.scheme.surface,
+            elevation: 3,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          ),
+          index,
+          animation,
+        ),
         onReorderStart: dragStartHaptic,
         onReorderEnd: dragEndHaptic,
         onReorderItem: (from, to) =>
@@ -220,33 +232,52 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
         itemCount: list.length,
         itemBuilder: (context, i) {
           final e = list[i];
+          final billing = EndpointBilling.of(e);
           return ReorderableDelayedDragStartListener(
             key: ValueKey(e.id),
             index: i,
             child: ListTile(
               dense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 3,
+              ),
+              minLeadingWidth: 24,
+              horizontalTitleGap: 10,
               selected: _open == e.id,
               selectedTileColor: context.scheme.secondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
               leading: _ProviderMark(e.customService ? null : e.preset?.label),
-              title: Text(
-                e.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      e.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (e.enabled) AssistantTag(context.l10n.inUse, active: true),
+                ],
               ),
-              subtitle: Text(
-                [
-                  if (e.allModels.isNotEmpty)
-                    '${context.l10n.chatModelField} ${e.allModels.length}',
-                  if (e.imageModels.isNotEmpty)
-                    '${context.l10n.imageModelField} ${e.imageModels.length}',
-                ].join(' · '),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    [
+                      if (e.allModels.isNotEmpty)
+                        '${context.l10n.chatModelField} ${e.allModels.length}',
+                      if (e.imageModels.isNotEmpty)
+                        '${context.l10n.imageModelField} ${e.imageModels.length}',
+                    ].join(' · '),
+                  ),
+                  if (billing != null)
+                    _BalanceLine(endpoint: e, billing: billing),
+                ],
               ),
-              trailing: e.enabled
-                  ? AssistantTag(context.l10n.inUse, active: true)
-                  : null,
               onTap: () => _toggle(e.id),
             ),
           );
@@ -435,6 +466,116 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
                 );
               },
             ),
+    );
+  }
+}
+
+class _BalanceLine extends ConsumerWidget {
+  const _BalanceLine({required this.endpoint, required this.billing});
+  final CustomEndpoint endpoint;
+  final EndpointBilling billing;
+
+  Future<void> _openBilling(BuildContext context) async {
+    try {
+      if (await launchUrl(
+        Uri.parse(billing.page),
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {
+      // The browser may be unavailable on a portable Windows installation.
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: SelectableText(billing.page)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final available =
+        billing.supportsBalance && endpoint.enabled && endpoint.hasCredentials;
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    final provider = endpointBalanceProvider(endpoint.id);
+    final state = available && visible ? ref.watch(provider) : null;
+    final balance = state?.asData?.value;
+    final loading = state?.isLoading == true;
+    final text = switch (balance?.kind) {
+      BalanceKind.account => '${l.desktopBalance} ${balance!.amount}',
+      BalanceKind.keyRemaining =>
+        '${l.endpointBalanceKeyRemaining} ${balance!.amount}',
+      BalanceKind.keyUncapped => l.endpointBalanceKeyUncapped,
+      null when state?.hasError == true =>
+        '${l.desktopBalance} · ${l.endpointBalanceUnavailable}',
+      null when loading => '${l.desktopBalance} …',
+      _ => l.endpointBalanceView,
+    };
+    final color = context.scheme.primary;
+    return Row(
+      children: [
+        Flexible(
+          child: Tooltip(
+            message: [
+              if (balance != null)
+                '$text · ${l.endpointBalanceChecked} ${TimeOfDay.fromDateTime(balance.checkedAt).format(context)}',
+              if (state?.hasError == true)
+                l.desktopBalanceTemporarilyUnavailableRefreshToRetry,
+              l.endpointBalanceBilling,
+            ].join('\n'),
+            child: InkWell(
+              key: ValueKey('endpoint-billing-${endpoint.id}'),
+              borderRadius: BorderRadius.circular(5),
+              onTap: () => _openBilling(context),
+              child: SizedBox(
+                height: 26,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.labelMedium?.copyWith(
+                          color: color,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Icon(Icons.open_in_new, size: 12, color: color),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (available)
+          IconButton(
+            key: ValueKey('endpoint-refresh-${endpoint.id}'),
+            tooltip: l.endpointBalanceRefresh,
+            iconSize: 15,
+            style: IconButton.styleFrom(
+              minimumSize: const Size(28, 26),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            color: color,
+            onPressed: !visible || loading
+                ? null
+                : () => ref.invalidate(provider),
+            icon: loading
+                ? const SizedBox.square(
+                    dimension: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  )
+                : const Icon(Icons.refresh),
+          ),
+      ],
     );
   }
 }

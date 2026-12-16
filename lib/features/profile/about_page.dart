@@ -167,7 +167,12 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             ),
           ),
           SettingsLabel(context.l10n.version),
-          const SettingsCard(children: [UpdateRow()]),
+          SettingsCard(
+            children: [
+              const UpdateRow(),
+              if (Platform.isWindows) const UserManualEntry(changelog: true),
+            ],
+          ),
           if (Platform.isWindows && ref.watch(extendedAccessProvider)) ...[
             SettingsLabel(context.l10n.extendedAccessTitle),
             SettingsCard(

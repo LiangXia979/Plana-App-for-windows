@@ -358,12 +358,20 @@ def writer_context(brief, cast):
     return context
 
 
-def write_scene(context, ask):
+def write_scene(context, ask, *, semantic_blocks=False):
     instruction = ('将已确认的创作要求写成一张插画的提示词。这里仅交付启动器指定的 JSON 字段。'
         'framing 选择画面需要的比例。启动器会另行应用画风串和质量预设，请勿在这些字段里重复或填入占位符。'
         '使用独立角色栏。所有提示词字段都按写词预设的语言要求填写，角色动作也与主提示词同语种，画中文字按委托原文保留。'
         'prompt 写人数、构图、场景、光照及简短的相对位置或互动关系；'
         '各人的姿势、动作、表情、视线、持物及交互前缀写在对应角色栏。prompt 里不写 Character N: 分段。')
+    annotations = {}
+    if semantic_blocks:
+        # Bundled semantic presets omit labels for empty fields.
+        annotations['blocks'] = dict(object_type(positive=array(TEXT), negative=array(TEXT)), required=[])
+        instruction += ('\n按预设的语义分块规则分行。画面和每个角色各自填写 blocks。'
+            'positive 依次标注本对象 prompt 或 direction 的每个非空行，negative 对应 negative 或 negative_prompt。'
+            '每行一个“类别·短名”标签，可按预设追加图标名。类别为角色、场景、画风或其它，空字段可省略对应标签。'
+            '只标注本次写的词，不标注库内原词。标签不要写进提示词。')
     cast = context.get('characters', [])
     if cast:
         slots = [f'Character {i}' for i in range(1, len(cast)+1)]
@@ -373,9 +381,10 @@ def write_scene(context, ask):
             '按 displayName 对应委托中的人物，按 characters 的顺序填写 role_details。'
             'direction 是追加到角色原词后的绘图提示词，只写本次表演或委托要求的造型变化。'
             'negative_prompt 填该角色单独需要排除的内容，没有就留空。')
-        role = object_type(direction=TEXT, negative_prompt=TEXT)
+        role = object_type(direction=TEXT, negative_prompt=TEXT, **annotations)
         schema = object_type(framing=FRAMING, negative=TEXT,
-                             role_details=object_type(**dict.fromkeys(slots, role)), prompt=TEXT)
+                             role_details=object_type(**dict.fromkeys(slots, role)), prompt=TEXT,
+                             **annotations)
         words = ask(instruction, context, schema, recover_fields=True)
         details = words.pop('role_details')
         words['characters'] = []
@@ -385,11 +394,15 @@ def write_scene(context, ask):
             direction = role['direction'].strip()
             if direction:
                 prompt += ('\n' if prompt and not prompt.endswith('\n') else '') + direction
-            words['characters'].append(dict(prompt=prompt, negative_prompt=role['negative_prompt']))
+            row = dict(prompt=prompt, negative_prompt=role['negative_prompt'])
+            if semantic_blocks:
+                row['blocks'] = role['blocks']
+            words['characters'].append(row)
     else:
         instruction += '\n自由角色的外貌、服装和当次表演写入各自的 characters[].prompt，角色负词写入对应的 negative_prompt；无人场景填空数组。'
+        role = object_type(prompt=TEXT, negative_prompt=TEXT, **annotations)
         schema = object_type(framing=FRAMING, negative=TEXT, prompt=TEXT,
-                             characters=array(object_type(prompt=TEXT, negative_prompt=TEXT)))
+                             characters=array(role), **annotations)
         words = ask(instruction, context, schema, recover_fields=True)
     return words
 
@@ -406,8 +419,8 @@ def card_style(card, styles):
     return style
 
 
-def scene_request(context, cast, ask, style):
-    words = write_scene(context, ask)
+def scene_request(context, cast, ask, style, *, semantic_blocks=False):
+    words = write_scene(context, ask, semantic_blocks=semantic_blocks)
     req = dict(prompt=words['prompt'],negative_prompt=words['negative'],characters=words['characters'])
     # Plana inserts the current original from the form ID at generation time.
     for i,c in enumerate(req['characters']):
@@ -415,14 +428,27 @@ def scene_request(context, cast, ask, style):
     def repair(brief, fields):
         return ask('仅修改列出的字段，去除画师名称及风格串，保留本次动作、构图与光照。',
                    {'委托':brief,'待修字段':fields},object_type(**dict.fromkeys(fields,TEXT)),recover_fields=True)
+    fields = [req, *req['characters']]
+    originals = [(c['prompt'], c['negative_prompt']) for c in fields]
     prepare_scene_fields(req,[dict(id=k,content=v) for k,v in zip(STYLE_IDS,(style['positive'],style['negative']))] if style else [],context,repair,allow_empty_roles=bool(cast))
+    if semantic_blocks:
+        # Repaired fields can have different lines. Never attach stale labels.
+        req['blocks'] = words['blocks']
+        for c, (pos, neg) in zip(fields, originals):
+            if pos != c['prompt']:
+                c['blocks']['positive'] = []
+            if neg != c['negative_prompt']:
+                c['blocks']['negative'] = []
     roles=[]
     for i,c in enumerate(req['characters']):
         role={'positive':c['prompt'],'negative':c['negative_prompt']}
-        if cast: role.update(formId=cast[i].get('entryId') or cast[i]['id'],name=cast[i]['displayName'],owner=cast[i].get('owner',''))
+        if semantic_blocks: role['blocks'] = c['blocks']
+        if cast: role.update(formId=cast[i].get('entryId') or cast[i].get('id'),name=cast[i]['displayName'],owner=cast[i].get('owner',''))
         roles.append(role)
-    return dict(prompt=req['prompt'], negative=req['negative_prompt'], characters=roles,
-                framing=words['framing'])
+    scene = dict(prompt=req['prompt'], negative=req['negative_prompt'], characters=roles,
+                 framing=words['framing'])
+    if semantic_blocks: scene['blocks'] = req['blocks']
+    return scene
 
 
 EXPLORATIONS = {
@@ -612,11 +638,11 @@ class Studio:
                 if drawing and card.get('imagePath') and body.get('redraw') is not True:
                     raise ValueError('该牌已出图，请使用「再画一张」。')
                 preset = body['writerPreset']
-                writer = self.state.get('options', {}).get('writer', '')
+                writer = preset.get('writer', self.state.get('options', {}).get('writer', ''))
                 context = writer_context(brief, card['characters'])
-                # Following the assistant leaves writer empty even when the user changes models.
-                model_key = writer or body.get('assistantModel', '')
-                key = hashlib.sha256(json.dumps([context, model_key, preset], sort_keys=True).encode()).hexdigest()
+                # Include the stable OC source as well as the visible commission in the cache key.
+                sources = [(c.get('entryId') or c.get('id'), c.get('owner')) for c in card['characters']]
+                key = hashlib.sha256(json.dumps([context, sources, writer, preset], sort_keys=True).encode()).hexdigest()
                 cached = card.get('sceneCache', {})
                 reuse = cached.get('key') == key
                 if action == 'preview-writer':
@@ -627,12 +653,13 @@ class Studio:
                 self.update(active=card['id'], phase='drawing',
                             message='正在应用已缓存的提示词' if reuse else f"正在写词 · {preset['name']}")
 
-                def write(instruction, *args, **kwargs):
-                    system = '\n\n'.join(filter(None, (preset['text'], instruction)))
-                    return self.writer(system, *args, model=writer, **kwargs)
+                def write(instruction, data, schema, **kwargs):
+                    system = '\n\n'.join(filter(None, (preset['text'], preset.get('apiSupplement'), instruction)))
+                    return self.writer(system, data, schema, model=writer, **kwargs)
 
                 def work():
-                    scene = cached['scene'] if reuse else scene_request(context, card['characters'], write, style)
+                    scene = cached['scene'] if reuse else scene_request(
+                        context, card['characters'], write, style, semantic_blocks=preset.get('semanticBlocks') is True)
                     ratio = card.get('ratio', 'auto')
                     width, height = (None, None) if ratio == 'canvas' else SIZES[
                         scene['framing'] if ratio == 'auto' else ratio]
@@ -643,6 +670,7 @@ class Studio:
                                     written=dict(brief=brief, **scene))
                         self.update(message='正在准备画布')
                     prepared = self.native(dict(op='prepare', mode=action, cardId=card['id'],
+                        section=card['title'], blocks=scene.get('blocks'),
                         styleId=style['id'] if style else None,
                         prompt=scene['prompt'], negative=scene['negative'], characters=scene['characters'],
                         width=width, height=height, canvasId=body.get('canvasId'),

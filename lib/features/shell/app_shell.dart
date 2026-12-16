@@ -75,6 +75,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   late final PageController _pc;
 
   final _toolsKey = GlobalKey(debugLabel: 'Shared desktop tools');
+  final _desktopKey = GlobalKey<DesktopWorkspaceState>();
+  final _workshopKey = GlobalKey(debugLabel: 'Shared idea workshop');
+  bool _workshopDockVisited = false;
   final _desktopVisited = <int>{kTabCreate};
 
   WindowsIncidentReport? _interruptedReport;
@@ -349,6 +352,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         }
     }
     ref.read(shellIndexProvider.notifier).select(kTabCreate);
+    _desktopKey.currentState?.showAssistant();
     await assistant.submit(brief);
   }
 
@@ -525,12 +529,32 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (desktop) {
       // Keep visited panes mounted so the tool navigator can move between the
       // navigation and settings in the same frame, including its detail routes.
+      // Move one live workshop between the tab and dock. Its editor, pending
+      // writes, manual locks and polling timer must never have two owners.
+      final docked = _workshopDockVisited && index != kTabWorkshop;
+      final workshop = IdeaStudioScreen(
+        key: _workshopKey,
+        embedded: docked,
+        active: index == (docked ? kTabCreate : kTabWorkshop),
+        sendBrief: !showAi
+            ? null
+            : docked
+            ? (text) async => _desktopKey.currentState?.stageWorkshopBrief(text)
+            : _sendWorkshopBrief,
+      );
       final pages = [
         Column(
           children: [
             DesktopGuideEntry(active: index == kTabCreate),
             Expanded(
               child: DesktopWorkspace(
+                key: _desktopKey,
+                onOpenWorkshop: () {
+                  if (!_workshopDockVisited) {
+                    setState(() => _workshopDockVisited = true);
+                  }
+                },
+                workshop: docked ? workshop : null,
                 incidentNotice: index == kTabCreate
                     ? incidentNotice
                     : const SizedBox.shrink(),
@@ -548,10 +572,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         showTools
             ? DesktopToolsPage(key: _toolsKey, active: index == kTabTools)
             : const SizedBox.shrink(),
-        IdeaStudioScreen(
-          active: index == kTabWorkshop,
-          sendBrief: showAi ? _sendWorkshopBrief : null,
-        ),
+        if (docked) const SizedBox.shrink() else workshop,
       ];
       final labels = [
         context.l10n.tabCreate,
@@ -560,11 +581,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         context.l10n.tabInspiration,
         context.l10n.tabProfile,
         context.l10n.toolbox,
-        switch (Localizations.localeOf(context).languageCode) {
-          'en' => 'Idea Workshop',
-          'ja' => 'アイデア工房',
-          _ => '灵感工坊',
-        },
+        context.l10n.desktopWorkshop,
       ];
       const icons = [
         Icons.draw_outlined,

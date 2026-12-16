@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/net/anlas_provider.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
@@ -13,6 +14,7 @@ import 'package:plana_app/features/generate/generation_controller.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/prompt_sections.dart';
 import 'package:plana_app/features/workshop/workshop_drawing.dart';
+import 'package:plana_app/features/inspiration/character_library_cover.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 import 'package:plana_app/features/workshop/idea_workspace.dart';
@@ -27,6 +29,7 @@ class _Library extends TagLibrary {
         category: TagCategory.character,
         name: 'Tester',
         positive: 'green hair',
+        previews: ['tester.jpg'],
       ),
       TagEntry(
         id: 'style1',
@@ -212,6 +215,43 @@ void main() {
       expect(generator.jobs, isEmpty);
     },
   );
+  test(
+    'card previews use the selected form even when prompt tags are identical',
+    () {
+      const a = TagEntry(
+        id: 'a',
+        name: '凉',
+        category: TagCategory.character,
+        positive: 'blue eyes',
+        previews: ['a.jpg'],
+      );
+      const b = TagEntry(
+        id: 'b',
+        name: '女仆凉',
+        category: TagCategory.character,
+        positive: 'blue eyes',
+        previews: ['b.jpg'],
+      );
+      expect(characterFormByIdentity([a, b], 'b', '凉')?.previewUrl, 'b.jpg');
+      expect(characterFormByIdentity([a, b], null, '凉')?.previewUrl, 'a.jpg');
+      expect(characterFormByIdentity([a, b], 'deleted', '凉'), isNull);
+      expect(characterFormByIdentity([a, b, a], null, '凉'), isNull);
+    },
+  );
+  test(
+    'old star rows recover by name without matching edited tags or changing ordinary rows',
+    () async {
+      await c.read(tagLibraryProvider.future);
+      Future<String?> preview(String id) => c.read(
+        characterLibraryCoverProvider(
+          CharacterPrompt(id: id, name: 'Tester', positive: 'edited'),
+        ).future,
+      );
+      expect(await preview('workshop-123-2-1'), 'tester.jpg');
+      expect(await preview('manual'), isNull);
+    },
+  );
+
   for (final fresh in [true, false]) {
     test(
       'a revealed star card uses the Windows 69 draw queue once, fresh=$fresh',
@@ -256,7 +296,7 @@ void main() {
           worker: worker,
           dataDirectory: dir,
           native: api.native,
-          readWriterPreset: () async => {
+          readWriterPreset: (_) async => {
             'name': 'test',
             'text': 'preset instruction',
           },
@@ -322,6 +362,10 @@ void main() {
         expect(s.characters.single.positive, contains('green hair'));
         expect(s.characters.single.positive, contains('standing'));
         final active = c.read(canvasWorkspaceProvider);
+        final imported = active.active.prompts.characters.single;
+        expect(imported.source, 'oc1');
+        expect(imported.avatar, 'tester.jpg');
+        expect(imported.foldLinks.single.positiveBody, 'green hair');
         expect(generator.target, active.activeId);
         expect(active.activeId != initial, fresh);
         expect(
@@ -356,8 +400,11 @@ void main() {
         dataDirectory: dir,
         native: api.native,
         readStyles: api.readStyles,
-        readWriterPreset: () async => {'name': 'test', 'text': preset},
-        readAssistantModel: () async => model,
+        readWriterPreset: (_) async => {
+          'name': 'test',
+          'text': preset,
+          'writer': model,
+        },
         completeModel: (frame) async {
           calls++;
           return jsonEncode({
@@ -480,6 +527,161 @@ void main() {
       expect(generator.jobs, hasLength(2));
     },
   );
+  test(
+    'card blocks survive the worker, cache and local OC expansion',
+    () async {
+      final api = c.read(ideaWorkspaceProvider);
+      final dir = Directory('${root.path}/star-blocks');
+      final sourceWorker = File('windows/workshop/worker.py').absolute;
+      final init = IdeaWorkspace(worker: sourceWorker, dataDirectory: dir);
+      await init.request('ideas/builtin');
+      await init.close();
+      final file = File('${dir.path}/.data-work/constellation-session.json');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(
+        jsonEncode({
+          'phase': 'ready',
+          'cards': [
+            {
+              'id': 'card',
+              'title': '朝露',
+              'brief': 'garden',
+              'count': 1,
+              'characters': [
+                {
+                  'id': 'pick1',
+                  'entryId': 'oc1',
+                  'displayName': 'Tester',
+                  'prompt': 'green hair',
+                },
+              ],
+              'materials': [],
+              'supplements': [],
+            },
+          ],
+        }),
+      );
+      var supplement = 'extra';
+      final requests = <IdeaRow>[];
+      final w = IdeaWorkspace(
+        worker: sourceWorker,
+        dataDirectory: dir,
+        readStyles: api.readStyles,
+        native: api.native,
+        readWriterPreset: (writer) async => {
+          'name': 'blocks',
+          'text': 'main rules',
+          'semanticBlocks': true,
+          'writer': writer,
+          'apiSupplement': supplement,
+        },
+        completeModel: (frame) async {
+          requests.add(frame);
+          return jsonEncode({
+            'framing': 'portrait',
+            'prompt': 'garden,\nsunlight',
+            'negative': 'text',
+            'blocks': {
+              'positive': ['场景·庭院', '其它·阳光'],
+              'negative': ['其它·文字'],
+            },
+            'role_details': {
+              'Character 1': {
+                'direction': 'running,\nsmile',
+                'negative_prompt': 'hat',
+                'blocks': {
+                  'positive': ['角色·动作', '角色·笑容'],
+                  'negative': ['其它·配饰'],
+                },
+              },
+            },
+          });
+        },
+      );
+      addTearDown(w.close);
+      Future<CanvasPrompts> run() async {
+        var state = await w.request(
+          'constellation/write',
+          body: {
+            'id': 'card',
+            'brief': 'garden',
+            'writer': 'custom:test/write',
+            'canvasId': c.read(canvasWorkspaceProvider).activeId,
+          },
+        );
+        for (var i = 0; i < 80 && state['phase'] == 'drawing'; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          state = await w.request('constellation/state');
+        }
+        expect(state['phase'], 'ready', reason: state['message']);
+        return c.read(canvasWorkspaceProvider).active.prompts;
+      }
+
+      Future<IdeaRow> preview() async =>
+          await w.request(
+                'constellation/preview-writer',
+                body: {
+                  'id': 'card',
+                  'brief': 'garden',
+                  'writer': 'custom:test/write',
+                },
+              )
+              as IdeaRow;
+      final initial = await preview();
+      expect(initial['reuse'], isFalse);
+      expect(requests, isEmpty);
+      final first = await run();
+      expect((await preview())['reuse'], isTrue);
+      expect(requests.single['input'], initial['input']);
+      expect(requests.single['model'], 'custom:test/write');
+      expect(requests.single['instruction'], startsWith('main rules'));
+      expect(requests.single['instruction'], contains('extra'));
+      expect(
+        requests.single['input'].keys,
+        unorderedEquals(['brief', 'characters']),
+      );
+      final section = first.sections.last;
+      expect(section.name, '朝露');
+      expect(section.negative, isEmpty);
+      expect(section.foldLinks.map((l) => l.positiveBody), [
+        'garden',
+        'sunlight',
+      ]);
+      final role = first.characters.single;
+      expect(role.source, 'oc1');
+      expect(role.avatar, 'tester.jpg');
+      expect(role.positive, 'green hair, running,\nsmile');
+      expect(
+        role.foldLinks.map((l) => l.positiveBody).where((s) => s.isNotEmpty),
+        ['green hair', 'running', 'smile'],
+      );
+      expect(role.foldLinks.map((l) => l.negativeBody), contains('hat'));
+
+      c
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldLibraryImports: false));
+      await c
+          .read(assistantSettingsProvider.notifier)
+          .patch((s) => s.copyWith(allowEditNegative: true));
+      final second = await run();
+      expect(requests, hasLength(1));
+      expect(second.sections.last.negative, 'text');
+      expect(second.characters.single.avatar, 'tester.jpg');
+      expect(
+        second.characters.single.foldLinks
+            .map((l) => l.positiveBody)
+            .where((s) => s.isNotEmpty),
+        ['running', 'smile'],
+      );
+      supplement = 'revised';
+      expect((await preview())['reuse'], isFalse);
+      await run();
+      expect(requests, hasLength(2));
+      expect(requests.last['instruction'], contains('revised'));
+      expect(generator.jobs, isEmpty);
+    },
+  );
+
   for (final mode in SectionImport.values) {
     test('star writes use assistant mode $mode on the same canvas', () async {
       final call = c.read(ideaWorkspaceProvider).native!;

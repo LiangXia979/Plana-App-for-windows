@@ -13,6 +13,8 @@ import '../generate/gen_jobs.dart';
 import '../generate/cost.dart';
 import '../generate/generate_state.dart';
 import '../generate/models.dart';
+import '../inspiration/character_library_cover.dart';
+import '../inspiration/public_tags.dart';
 import '../inspiration/tag_library.dart';
 import '../inspiration/tag_models.dart';
 import '../inspiration/widgets/tag_card.dart';
@@ -37,15 +39,182 @@ String _status(IdeaRow c) => c['image'] != null
     ? '已写词'
     : '待绘';
 
+/// Keep the cover visible in the sidebar, including after a drawing finishes.
+class StarOverviewTile extends StatelessWidget {
+  const StarOverviewTile({
+    super.key,
+    required this.card,
+    this.draft,
+    required this.index,
+    required this.onOpen,
+    required this.onReroll,
+  });
+  final IdeaRow card;
+  final String? draft;
+  final int index;
+  final VoidCallback onOpen;
+  final VoidCallback? onReroll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), cs = theme.colorScheme;
+    final cover = StarCover.resolve(card['coverId'], index);
+    final cast = _cast(card);
+    final materials = starMaterials(card);
+    final reason = (card['reason'] as String? ?? '').trim();
+    final summary = reason.isNotEmpty
+        ? reason
+        : draft ?? card['brief'] as String? ?? '';
+    final caption = theme.textTheme.bodySmall?.copyWith(
+      color: cs.onSurfaceVariant,
+    );
+    Widget pill(String text, {bool status = false}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: status && card['image'] != null
+            ? cs.secondaryContainer
+            : settingsBackground(theme),
+        border: status
+            ? null
+            : Border.all(color: cs.outlineVariant.withValues(alpha: .72)),
+        borderRadius: BorderRadius.circular(status ? 20 : 6),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: status && card['image'] != null
+              ? cs.onSecondaryContainer
+              : cs.onSurface,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Material(
+        color: settingSurface(theme),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: cs.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: (MediaQuery.sizeOf(context).width * .20).clamp(62, 80),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: AspectRatio(
+                      aspectRatio: cover.aspect,
+                      child: cover.illustration(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              card['title'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          pill(_status(card), status: true),
+                        ],
+                      ),
+                      if (materials.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            for (final (i, tag)
+                                in materials.take(3).indexed) ...[
+                              if (i > 0) const SizedBox(width: 4),
+                              Flexible(child: pill(tag)),
+                            ],
+                          ],
+                        ),
+                      ],
+                      if (summary.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          summary,
+                          key: ValueKey('dock-reason-${card['id']}'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: caption,
+                        ),
+                      ],
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              cast.isEmpty ? '自由角色' : cast,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: caption,
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            key: ValueKey("reroll-${card['id']}"),
+                            onPressed: onReroll,
+                            icon: const Icon(Icons.refresh, size: 14),
+                            label: const Text('换这张'),
+                            style: OutlinedButton.styleFrom(
+                              textStyle: theme.textTheme.labelSmall,
+                              minimumSize: const Size(0, 25),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.standard,
+                              side: BorderSide(color: cs.outlineVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum BriefStatus { saved, saving, failed }
+
 class ConstellationDesk extends ConsumerStatefulWidget {
   const ConstellationDesk({
     super.key,
+    this.embedded = false,
+    this.briefStatus = BriefStatus.saved,
     required this.cards,
     required this.selected,
     required this.editor,
     required this.locked,
     required this.newCanvas,
     required this.api,
+    this.writer = '',
     required this.onSelect,
     required this.onReroll,
     required this.onExplore,
@@ -54,13 +223,16 @@ class ConstellationDesk extends ConsumerStatefulWidget {
     required this.image,
     required this.openCanvas,
     required this.monitor,
-    required this.notice,
+    required this.onBriefChanged,
+    required this.onBriefBlur,
   });
   final List<IdeaRow> cards;
   final IdeaRow selected;
   final TextEditingController editor;
-  final bool locked, newCanvas;
+  final bool locked, newCanvas, embedded;
+  final BriefStatus briefStatus;
   final IdeaWorkspace api;
+  final String writer;
   final ValueChanged<String> onSelect;
   final ValueChanged<IdeaRow> onReroll;
   final VoidCallback onExplore;
@@ -69,7 +241,8 @@ class ConstellationDesk extends ConsumerStatefulWidget {
   final Future<Uint8List> Function(IdeaRow) image;
   final VoidCallback openCanvas;
   final Widget monitor;
-  final String notice;
+  final void Function(String id, String value) onBriefChanged;
+  final VoidCallback onBriefBlur;
 
   @override
   ConsumerState<ConstellationDesk> createState() => _DeskState();
@@ -114,18 +287,23 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
 
   @override
   Widget build(BuildContext context) {
-    final live = ref.watch(
-      workshopPreviewProvider(id).select((job) => job != null),
-    );
-    final showArt = done || live;
+    // The dock renders into the active canvas, which already displays the result.
+    final live =
+        !widget.embedded &&
+        ref.watch(workshopPreviewProvider(id).select((job) => job != null));
+    final showArt = !widget.embedded && (done || live);
     final library =
         ref.watch(tagLibraryProvider).value?.entries ?? const <TagEntry>[];
     final style = library.where((e) => e.id == card['style']).firstOrNull;
     final castId = (card['castIds'] as List?)?.firstOrNull;
-    final role = library.where((e) => e.id == castId).firstOrNull;
+    final role = characterFormByIdentity(
+      library,
+      castId,
+      (card['cast'] as List?)?.firstOrNull,
+    );
     return LayoutBuilder(
       builder: (context, box) {
-        final narrow = box.maxWidth < 730;
+        final narrow = widget.embedded || box.maxWidth < 730;
         final railWidth = (box.maxWidth * .205).clamp(195.0, 260.0);
         final detail = Material(
           color: settingSurface(theme),
@@ -138,7 +316,10 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
             builder: (context, bounds) {
               final split = showArt && bounds.maxWidth >= 745;
               final header = _header(role, style);
-              final compact = bounds.maxHeight < 415 || bounds.maxWidth < 530;
+              final compact =
+                  widget.embedded ||
+                  bounds.maxHeight < 415 ||
+                  bounds.maxWidth < 530;
               final body = SingleChildScrollView(
                 key: ValueKey('star-scroll-$id'),
                 primary: false,
@@ -146,18 +327,45 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (compact) ...[header, const Divider(height: 20)],
+                    if (compact) ...[
+                      header,
+                      if (widget.embedded)
+                        const SizedBox(height: 10)
+                      else
+                        const Divider(height: 20),
+                    ],
                     _brief(),
                     if (showArt && !split) ...[
                       const SizedBox(height: 12),
                       SizedBox(height: 370, child: _artwork(live)),
                     ],
-                    _notes(),
+                    if (!widget.embedded) _notes(),
                     widget.monitor,
+                    if (widget.embedded)
+                      Container(
+                        margin: const EdgeInsets.only(top: 9),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.primary.withValues(alpha: .075),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '写词和绘图会使用当前画布。打开完整灵感工坊可查看成图和提示词。',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               );
               return Column(
+                mainAxisSize: widget.embedded
+                    ? MainAxisSize.min
+                    : MainAxisSize.max,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (!compact) ...[
@@ -170,7 +378,8 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                     ),
                     const Divider(height: 1),
                   ],
-                  Expanded(
+                  Flexible(
+                    fit: widget.embedded ? FlexFit.loose : FlexFit.tight,
                     child: split
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,7 +403,7 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                           )
                         : body,
                   ),
-                  const Divider(height: 1),
+                  if (!widget.embedded) const Divider(height: 1),
                   _actions(style, bounds.maxWidth),
                 ],
               );
@@ -205,46 +414,52 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => widget.onSelect(''),
-                      icon: const Icon(Icons.style_outlined, size: 16),
-                      label: const Text('总览'),
-                    ),
-                    for (final (index, c) in widget.cards.indexed) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: ChoiceChip(
-                          showCheckmark: false,
-                          label: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _cardThumbnail(c, index, width: 18),
-                              const SizedBox(width: 6),
-                              Text(c['title']),
-                            ],
-                          ),
-                          selected: c['id'] == id,
-                          onSelected: (_) => widget.onSelect(c['id']),
-                        ),
+              if (widget.embedded)
+                _dockNavigation()
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => widget.onSelect(''),
+                        icon: const Icon(Icons.style_outlined, size: 16),
+                        label: const Text('总览'),
                       ),
-                      if (c['id'] == id)
-                        IconButton(
-                          tooltip: '换这张',
-                          onPressed: widget.locked
-                              ? null
-                              : () => widget.onReroll(c),
-                          icon: const Icon(Icons.refresh, size: 17),
+                      for (final (index, c) in widget.cards.indexed) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: ChoiceChip(
+                            showCheckmark: false,
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _cardThumbnail(c, index, width: 18),
+                                const SizedBox(width: 6),
+                                Text(c['title']),
+                              ],
+                            ),
+                            selected: c['id'] == id,
+                            onSelected: (_) => widget.onSelect(c['id']),
+                          ),
                         ),
+                        if (c['id'] == id)
+                          IconButton(
+                            tooltip: '换这张',
+                            onPressed: widget.locked
+                                ? null
+                                : () => widget.onReroll(c),
+                            icon: const Icon(Icons.refresh, size: 17),
+                          ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
               const SizedBox(height: 6),
-              Expanded(child: detail),
+              if (widget.embedded)
+                Flexible(child: detail)
+              else
+                Expanded(child: detail),
             ],
           );
         }
@@ -257,6 +472,58 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
           ],
         );
       },
+    );
+  }
+
+  Widget _dockNavigation() {
+    ButtonStyle chip({bool selected = false}) => OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      minimumSize: const Size(0, 28),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      backgroundColor: selected ? cs.primaryContainer : settingSurface(theme),
+      foregroundColor: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+      side: BorderSide(
+        color: selected ? cs.primary.withValues(alpha: .4) : cs.outlineVariant,
+      ),
+      textStyle: theme.textTheme.labelMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
+      shape: const StadiumBorder(),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          OutlinedButton.icon(
+            style: chip(),
+            onPressed: () => widget.onSelect(''),
+            icon: const Icon(Icons.chevron_left, size: 15),
+            label: const Text('总览'),
+          ),
+          for (final c in widget.cards)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Tooltip(
+                  message: c['title'],
+                  child: Semantics(
+                    selected: c['id'] == id,
+                    child: OutlinedButton(
+                      style: chip(selected: c['id'] == id),
+                      onPressed: () => widget.onSelect(c['id']),
+                      child: Text(
+                        c['title'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -437,16 +704,19 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
   }
 
   Widget _thumbnail(TagEntry? entry, IconData icon) {
-    if (entry?.previewUrl == null) return Icon(icon, size: 16);
+    if (entry == null) return Icon(icon, size: 16);
+    final url = entry.publicId == null
+        ? entry.previewUrl
+        : tagPreviewOf(
+            entry,
+            ref.watch(tagCoverPreviewsProvider(entry.category)),
+          );
+    if (url == null) return Icon(icon, size: 16);
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
       child: SizedBox.square(
         dimension: 22,
-        child: TagCardPreview(
-          url: entry!.previewUrl,
-          name: entry.name,
-          decodeWidth: 28,
-        ),
+        child: TagCardPreview(url: url, name: entry.name, decodeWidth: 28),
       ),
     );
   }
@@ -471,13 +741,20 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
             ? '沿用创作页画风'
             : card['styleName']);
     final title = Wrap(
+      alignment: widget.embedded
+          ? WrapAlignment.spaceBetween
+          : WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 9,
       runSpacing: 5,
       children: [
         Text(
           "${card['title']}${card['reserve'] == true ? '（备选）' : ''}",
-          style: theme.textTheme.titleLarge,
+          style: widget.embedded
+              ? theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                )
+              : theme.textTheme.titleLarge,
         ),
         if (cast.isNotEmpty)
           Container(
@@ -533,7 +810,9 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
         return WorkshopSelect<String>(
           id: 'star-style',
           compact: true,
-          leading: _thumbnail(style, Icons.palette_outlined),
+          leading: widget.embedded
+              ? null
+              : _thumbnail(style, Icons.palette_outlined),
           summary: '画风 · $name',
           value: selectedStyle,
           choices: result.hasData
@@ -556,8 +835,10 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
       id: 'star-ratio',
       compact: true,
       value: ratio,
-      leading: const Icon(Icons.aspect_ratio, size: 16),
-      summary: '比例 · ${ratios[ratio]}',
+      leading: widget.embedded
+          ? null
+          : const Icon(Icons.aspect_ratio, size: 16),
+      summary: widget.embedded ? ratios[ratio] : '比例 · ${ratios[ratio]}',
       choices: ratios,
       onChanged: (v) => widget.action('set-ratio', {'id': id, 'ratio': v}),
     );
@@ -573,7 +854,8 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
             ],
           ),
         );
-        if (b.maxWidth < MediaQuery.textScalerOf(context).scale(610)) {
+        if (widget.embedded ||
+            b.maxWidth < MediaQuery.textScalerOf(context).scale(610)) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [title, const SizedBox(height: 7), controls],
@@ -593,86 +875,148 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
     );
   }
 
-  Widget _brief() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Wrap(
-        spacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text('创作要求', style: theme.textTheme.titleSmall),
+  Widget _brief() {
+    final dock = widget.embedded;
+    final actionStyle = TextButton.styleFrom(
+      backgroundColor: cs.primary.withValues(alpha: .09),
+      foregroundColor: cs.primary,
+      shape: const StadiumBorder(),
+      padding: EdgeInsets.symmetric(horizontal: dock ? 6 : 12),
+      minimumSize: Size(0, dock ? 26 : 32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      textStyle:
+          (dock ? theme.textTheme.labelMedium : theme.textTheme.labelLarge)
+              ?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final tools = Wrap(
+      spacing: dock ? 4 : 6,
+      runSpacing: 5,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          '创作要求',
+          style: dock
+              ? theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                )
+              : theme.textTheme.titleSmall,
+        ),
+        TextButton.icon(
+          key: ValueKey('explore-$id'),
+          style: actionStyle,
+          onPressed: widget.locked ? null : widget.onExplore,
+          icon: Icon(Icons.explore_outlined, size: dock ? 14 : 16),
+          label: const Text('再构思'),
+        ),
+        if (card['previousId'] != null)
           TextButton.icon(
-            key: ValueKey('explore-$id'),
-            onPressed: widget.locked ? null : widget.onExplore,
-            icon: const Icon(Icons.explore_outlined, size: 16),
-            label: const Text('再构思'),
-          ),
-          if (card['previousId'] != null)
-            TextButton.icon(
-              onPressed: widget.locked
-                  ? null
-                  : () => widget.action('switch', {
-                      'id': id,
-                      'brief': widget.editor.text,
-                    }),
-              icon: const Icon(Icons.swap_horiz, size: 16),
-              label: const Text('切换版本'),
-            ),
-          if (widget.notice.isNotEmpty)
-            Text(widget.notice, style: theme.textTheme.bodySmall),
-          TextButton.icon(
+            style: actionStyle,
             onPressed: widget.locked
                 ? null
-                : () => widget.action('edit', {
+                : () => widget.action('switch', {
                     'id': id,
                     'brief': widget.editor.text,
                   }),
-            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-            icon: const Icon(Icons.save_outlined, size: 15),
-            label: const Text('保存修改'),
+            icon: Icon(Icons.swap_horiz, size: dock ? 14 : 16),
+            label: const Text('切换版本'),
           ),
-          ValueListenableBuilder(
-            valueListenable: widget.editor,
-            builder: (context, value, _) => TextButton.icon(
-              key: const ValueKey('star-writer-preview'),
-              onPressed: widget.locked || value.text.trim().isEmpty
-                  ? null
-                  : () => showWriterPreview(
-                      context,
-                      widget.api,
-                      id,
-                      value.text.trim(),
-                    ),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              icon: const Icon(Icons.visibility_outlined, size: 16),
-              label: const Text('写词前预览'),
+        ValueListenableBuilder(
+          valueListenable: widget.editor,
+          builder: (context, value, _) => TextButton.icon(
+            key: const ValueKey('star-writer-preview'),
+            onPressed: widget.locked || value.text.trim().isEmpty
+                ? null
+                : () => showWriterPreview(
+                    context,
+                    widget.api,
+                    id,
+                    value.text.trim(),
+                    widget.writer,
+                  ),
+            style: actionStyle,
+            icon: Icon(Icons.visibility_outlined, size: dock ? 14 : 16),
+            label: Text(dock ? '写词预览' : '写词前预览'),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (dock)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              tools,
+              ValueListenableBuilder(
+                valueListenable: widget.editor,
+                builder: (context, value, _) {
+                  if (value.text.trim().isEmpty) return const SizedBox.shrink();
+                  final status = widget.briefStatus;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (status == BriefStatus.saved) ...[
+                        Icon(Icons.check, size: 13, color: cs.onSurfaceVariant),
+                        const SizedBox(width: 2),
+                      ],
+                      Text(
+                        switch (status) {
+                          BriefStatus.saving => '保存中…',
+                          BriefStatus.failed => '未保存',
+                          BriefStatus.saved => '已自动保存',
+                        },
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: status == BriefStatus.failed
+                              ? cs.error
+                              : cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          )
+        else
+          tools,
+        const SizedBox(height: 8),
+        Focus(
+          canRequestFocus: false,
+          onFocusChange: (focused) {
+            if (!focused) widget.onBriefBlur();
+          },
+          child: TextField(
+            key: ValueKey('brief-$id'),
+            controller: widget.editor,
+            onChanged: (value) => widget.onBriefChanged(id, value),
+            readOnly: widget.locked,
+            minLines: 4,
+            maxLines: dock ? 6 : 7,
+            style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: cs.primary.withValues(alpha: .04),
+              isDense: true,
+              contentPadding: EdgeInsets.all(dock ? 9 : 12),
+              hintText: '输入你希望看到的画面',
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(11),
+                borderSide: BorderSide(color: cs.outlineVariant),
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
             ),
           ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      TextField(
-        key: ValueKey('brief-$id'),
-        controller: widget.editor,
-        readOnly: widget.locked,
-        minLines: 4,
-        maxLines: 7,
-        style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: cs.primary.withValues(alpha: .04),
-          isDense: true,
-          contentPadding: const EdgeInsets.all(12),
-          hintText: '输入你希望看到的画面',
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11),
-            borderSide: BorderSide(color: cs.outlineVariant),
-          ),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _block(List<Widget> children, {bool accent = false}) => Container(
     margin: const EdgeInsets.only(top: 12),
@@ -996,6 +1340,19 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
   }
 
   Widget _actions(TagEntry? style, double width) {
+    final dock = widget.embedded;
+    final dockButton = OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+      minimumSize: const Size(0, 32),
+      side: BorderSide(color: cs.outlineVariant),
+      foregroundColor: cs.onSurface,
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: theme.textTheme.labelMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    );
     final mode = ref.watch(
       assistantSettingsProvider.select(
         (settings) => (settings.value ?? const AssistantSettings()).importTo,
@@ -1023,7 +1380,9 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
       v5Charged: ref.watch(v5ChargedProvider),
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: dock
+          ? const EdgeInsets.fromLTRB(10, 0, 10, 10)
+          : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: ValueListenableBuilder(
         valueListenable: widget.editor,
         builder: (context, value, _) {
@@ -1033,23 +1392,37 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
           final tight = width < scale.scale(470);
           final send = OutlinedButton.icon(
             onPressed: blocked ? null : _send,
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+            style: dock
+                ? dockButton
+                : OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+            icon: Icon(
+              dock ? Icons.send_outlined : Icons.chat_bubble_outline,
+              size: 16,
             ),
-            icon: const Icon(Icons.chat_bubble_outline, size: 16),
-            label: Text(small ? '发给助手' : '发给 AI 助手'),
+            label: Text(dock || small ? '发给助手' : '发给 AI 助手'),
           );
+          final writeAction = blocked ? null : () => _render('write');
           final write = Tooltip(
             message: '$destination\n仅写入提示词，不提交绘图。写词模型可能按用量计费。',
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('star-fill'),
-              onPressed: blocked ? null : () => _render('write'),
-              icon: const Icon(Icons.input, size: 16),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              label: Text(small ? '写词填入画布' : '写词填入画布（0 Anlas）'),
-            ),
+            child: dock
+                ? OutlinedButton.icon(
+                    key: const ValueKey('star-fill'),
+                    style: dockButton,
+                    onPressed: writeAction,
+                    icon: const Icon(Icons.input, size: 16),
+                    label: const Text('写词填画布'),
+                  )
+                : FilledButton.tonalIcon(
+                    key: const ValueKey('star-fill'),
+                    onPressed: writeAction,
+                    icon: const Icon(Icons.input, size: 16),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    label: Text(small ? '写词填入画布' : '写词填入画布（0 Anlas）'),
+                  ),
           );
           final label = done ? '再画一张' : '画这张';
           final draw = Tooltip(
@@ -1058,22 +1431,64 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
               key: const ValueKey('star-draw'),
               onPressed: blocked ? null : () => _render('draw'),
               icon: const Icon(Icons.brush_outlined, size: 16),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-              ),
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(label),
-                  if (!small || estimated > 0)
-                    Text(
-                      '（预计 $estimated Anlas）',
-                      style: const TextStyle(fontSize: 12),
+              style: dock
+                  ? FilledButton.styleFrom(
+                      minimumSize: const Size(0, 35),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.standard,
+                      textStyle: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 7,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    )
+                  : FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
                     ),
-                ],
-              ),
+              label: dock
+                  ? Text(
+                      estimated > 0
+                          ? '$label（当前画布 · 预计 $estimated Anlas）'
+                          : '$label（直接出到当前画布）',
+                      textAlign: TextAlign.center,
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(label),
+                        if (!small || estimated > 0)
+                          Text(
+                            '（预计 $estimated Anlas）',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                      ],
+                    ),
             ),
           );
+          if (dock) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    if (widget.send != null) ...[
+                      Expanded(child: send),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(child: write),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                draw,
+              ],
+            );
+          }
           if (tight) {
             return Wrap(
               spacing: 6,

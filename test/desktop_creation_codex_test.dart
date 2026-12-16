@@ -302,9 +302,15 @@ void main() {
       await mouse.removePointer();
       await tester.pumpAndSettle();
       if (size.width >= 1100) {
+        final strip = key('desktop-tool-scrollbar');
         expect(
-          tester.getRect(key('desktop-ai-tab')).left,
+          tester.getRect(strip).left,
           closeTo(tester.getRect(key('desktop-right-pane')).left + 46, 1),
+        );
+        expect(
+          tester.getRect(key('desktop-ai-tab')).left +
+              tester.widget<Scrollbar>(strip).controller!.offset,
+          closeTo(tester.getRect(strip).left, 1),
         );
       }
       expect(

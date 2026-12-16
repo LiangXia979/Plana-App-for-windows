@@ -4162,6 +4162,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get userManual => 'ユーザーマニュアル';
 
   @override
+  String get windowsChangelog => '更新履歴';
+
+  @override
   String get reviewGuide => 'ガイドをもう一度見る';
 
   @override
@@ -7836,7 +7839,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopCreationControls => '生成パラメーター';
 
   @override
-  String get desktopRightPanelTabs => 'アシスタント・インスピレーション・コーデックス';
+  String get desktopRightPanelTabs => 'アシスタント・インスピレーション・コーデックス・アイデア工房';
+
+  @override
+  String get desktopWorkshop => 'アイデア工房';
 
   @override
   String get desktopImagesAndHistory => '画像と履歴';
@@ -10099,6 +10105,27 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get savedEndpoints => '保存した接続先';
+
+  @override
+  String get endpointBalanceView => '残高を見る';
+
+  @override
+  String get endpointBalanceBilling => '公式の請求ページで残高を確認';
+
+  @override
+  String get endpointBalanceRefresh => '残高を更新';
+
+  @override
+  String get endpointBalanceUnavailable => '取得できません';
+
+  @override
+  String get endpointBalanceKeyRemaining => 'キー残枠';
+
+  @override
+  String get endpointBalanceKeyUncapped => 'キー上限なし';
+
+  @override
+  String get endpointBalanceChecked => '最終更新';
 
   @override
   String get endpointService => 'プロバイダー';

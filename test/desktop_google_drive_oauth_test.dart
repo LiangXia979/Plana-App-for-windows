@@ -270,17 +270,32 @@ void main() {
   test(
     'a build can supply a Google desktop client without a per-user import',
     () {
-      expect(DriveDesktopClient.fromBuild(id: '', secret: ''), isNull);
-      final client = DriveDesktopClient.fromBuild(
-        id: desktop.id,
-        secret: 'desktop-value',
-      )!;
-      expect(client.id, desktop.id);
-      expect(client.secret, 'desktop-value');
-      expect(
-        () => DriveDesktopClient.fromBuild(id: 'not-a-google-client'),
-        throwsFormatException,
-      );
+      String packed(String json) =>
+          base64Encode(gzip.encode(utf8.encode(json)));
+      expect(DriveDesktopClient.fromBuild(registration: ''), isNull);
+      for (final value in [desktop, DriveDesktopClient(desktop.id, null)]) {
+        final client = DriveDesktopClient.fromBuild(
+          registration: packed(value.encode()),
+        )!;
+        expect(client.id, value.id);
+        expect(client.secret, value.secret);
+      }
+      for (final invalid in [
+        'invalid-registration!',
+        base64Encode(utf8.encode('not gzip')),
+        packed('{"web":{"client_id":"invalid"}}'),
+      ]) {
+        expect(
+          () => DriveDesktopClient.fromBuild(registration: invalid),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.toString(),
+              'safe error',
+              isNot(contains(invalid)),
+            ),
+          ),
+        );
+      }
     },
   );
 

@@ -25,16 +25,21 @@ class DriveDesktopClient {
   final String id;
   final String? secret;
 
+  // Only for a distributable desktop registration. Packing avoids loose files
+  // and literal strings in the binary. Anyone with the app can recover it.
   static DriveDesktopClient? fromBuild({
-    String id = const String.fromEnvironment('PLANA_GOOGLE_DESKTOP_CLIENT_ID'),
-    String secret = const String.fromEnvironment(
-      'PLANA_GOOGLE_DESKTOP_CLIENT_SECRET',
+    String registration = const String.fromEnvironment(
+      'PLANA_GOOGLE_DESKTOP_REGISTRATION',
     ),
   }) {
-    if (id.trim().isEmpty) return null;
-    return DriveDesktopClient.parse(
-      DriveDesktopClient(id.trim(), secret.isEmpty ? null : secret).encode(),
-    );
+    if (registration.isEmpty) return null;
+    try {
+      final bytes = gzip.decode(base64Decode(registration));
+      return DriveDesktopClient.parse(utf8.decode(bytes));
+    } on Exception {
+      // Avoid propagating the failed input from base64/JSON errors.
+      throw const FormatException('内置 Google 桌面客户端配置无效');
+    }
   }
 
   factory DriveDesktopClient.parse(String source) {

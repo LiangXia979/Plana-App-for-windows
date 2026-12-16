@@ -217,7 +217,8 @@ void main() {
           image: (_) async => result.bytes!,
           openCanvas: () {},
           monitor: const SizedBox.shrink(),
-          notice: '',
+          onBriefChanged: (_, _) {},
+          onBriefBlur: () {},
         ),
       );
       await tester.pumpAndSettle();

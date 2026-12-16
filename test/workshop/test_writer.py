@@ -49,6 +49,20 @@ class WriterPreviewTest(unittest.TestCase):
 
 
 class WriterRecoveryTest(unittest.TestCase):
+    def test_free_characters_keep_their_own_blocks_and_drop_only_rewritten_labels(self):
+        card = dict(title='春雨', brief='rain', characters=[], count=1, materials=[], supplements=[])
+        free = dict(prompt='rain,\nartist:sample', negative='text', framing='square',
+                    blocks=dict(positive=['场景·雨', '画风·示例'], negative=['其它·字']),
+                    characters=[dict(prompt='walking', negative_prompt='',
+                                     blocks=dict(positive=['角色·散步']))])
+        model, frames = scripted_model([json.dumps(free)])
+        scene = scene_request(writer_context(card['brief'], []), [], model.ask, None, semantic_blocks=True)
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(scene['prompt'], 'rain')
+        self.assertEqual(scene['blocks'], dict(positive=[], negative=['其它·字']))
+        self.assertEqual(scene['characters'][0]['blocks'], free['characters'][0]['blocks'])
+        self.assertNotIn('formId', scene['characters'][0])
+
     def test_unambiguous_replies_use_one_request_and_still_obey_the_schema(self):
         choice = object_type(B=object_type(candidate={'type':'integer','enum':[2,3,4]}))
         framing = object_type(framing={'type':'string','enum':['portrait','landscape','square']})
@@ -136,4 +150,5 @@ class WriterRecoveryTest(unittest.TestCase):
         model, frames = scripted_model([json.dumps(free)])
         self.assertEqual(write_scene(writer_context('夜市。', []), model.ask), free)
         self.assertEqual(frames[0]['input'], {'brief':'夜市。'})
+        self.assertNotIn('blocks', frames[0]['schema']['properties'])
         self.assertEqual(len(frames), 1)

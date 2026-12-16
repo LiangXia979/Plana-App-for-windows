@@ -31,12 +31,21 @@ class NativeLibrary:
         result['ruleMaterials'] = {m['id']: m['label'] for m in data['materials'] if m['id'] in limited}
         # A shared item can serve different slots. Keep each preset purpose in its own slot.
         purposes = defaultdict(set)
+        totals = defaultdict(int)
+        examples = defaultdict(list)
         for m in data['materials']:
+            for cid in m['categoryIds']:
+                totals[cid] += 1
+                if len(examples[cid]) < 3:
+                    examples[cid].append(m['label'])
             for purpose in m.get('uses', ()):
                 for cid in owners[purpose].intersection(m['categoryIds']) or m['categoryIds']:
                     purposes[cid].add(purpose)
-        result['categories'] = [dict(c, purposes=sorted(purposes[c['id']])) if c['id'] in purposes else c
-                                for c in data['categories']]
+        result['categories'] = [
+            dict(c, total=totals[c['id']], examples=examples[c['id']],
+                 **({'purposes': sorted(purposes[c['id']])} if c['id'] in purposes else {}))
+            for c in data['categories']
+        ]
         result['total'] = len(data['materials'])
         return result
 

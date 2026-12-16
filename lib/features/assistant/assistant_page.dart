@@ -82,10 +82,10 @@ class AssistantPage extends ConsumerStatefulWidget {
   final GlobalKey? imageDropKey;
 
   @override
-  ConsumerState<AssistantPage> createState() => _AssistantPageState();
+  ConsumerState<AssistantPage> createState() => AssistantPageState();
 }
 
-class _AssistantPageState extends ConsumerState<AssistantPage> {
+class AssistantPageState extends ConsumerState<AssistantPage> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = ScrollController();
@@ -418,7 +418,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 )
               : body,
         ),
-        if (desktopMain || (supported && usable))
+        if (desktopMain ||
+            (supported && usable) ||
+            (widget.embedded && _input.text.isNotEmpty))
           Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -987,13 +989,23 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     }
   }
 
-  void _restoreAsk(QueuedAsk q) {
+  /// Stage a workshop brief for review without submitting it or losing a draft.
+  void insertDraft(String brief) {
+    setState(() => _prependDraft(brief));
+    _inputFocus.requestFocus();
+  }
+
+  void _prependDraft(String brief) {
     final draft = _input.text;
-    final text = draft.trim().isEmpty ? q.text : '${q.text}\n$draft';
+    final text = draft.trim().isEmpty ? brief : '$brief\n$draft';
     _input.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+  }
+
+  void _restoreAsk(QueuedAsk q) {
+    _prependDraft(q.text);
     setState(() {
       _pending.insertAll(0, [
         for (var i = 0; i < q.images.length; i++)

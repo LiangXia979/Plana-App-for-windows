@@ -9,6 +9,28 @@ import 'public_tags.dart';
 import 'tag_library.dart';
 import 'tag_models.dart';
 
+/// Explicit form identity from a card takes precedence over similar prompts.
+/// A missing ID may fall back to a unique display name, never an alias.
+TagEntry? characterFormByIdentity(
+  Iterable<TagEntry> entries,
+  Object? id,
+  Object? name,
+) {
+  final people = entries.where((e) => e.category == TagCategory.character);
+  if (id is String && id.isNotEmpty) {
+    return people.where((e) => e.id == id).firstOrNull;
+  }
+  if (name is! String || name.trim().isEmpty) return null;
+  return people.where((e) => e.name.trim() == name.trim()).singleOrNull;
+}
+
+/// Old star imports saved only a workshop-generated row ID and form name.
+bool isUnboundWorkshopCharacter(CharacterPrompt char) =>
+    char.source == null &&
+    char.id.startsWith('workshop-') &&
+    char.name.isNotEmpty &&
+    char.name != '角色';
+
 /// Match the name of the character or its OC block and a complete copy of
 /// that entry's tags. This distinguishes costumes sharing the same alias.
 class CharacterLibraryQuery {
@@ -82,7 +104,19 @@ final characterLibraryCoverProvider = FutureProvider.autoDispose
         (f) =>
             f.temporaryCategory == kind.libraryId && f.positiveName.isNotEmpty,
       );
-      if (id == null && folds.isEmpty) return null;
+      final legacyCard = isUnboundWorkshopCharacter(char);
+      if (id == null && !legacyCard && folds.isEmpty) return null;
+      final local =
+          ref.watch(tagLibraryProvider).value?.of(TagCategory.character) ??
+          const <TagEntry>[];
+      if (legacyCard) {
+        final form = characterFormByIdentity(local, null, char.name);
+        if (form == null || form.publicId == null) return form?.previewUrl;
+        return tagPreviewOf(
+          form,
+          ref.watch(tagCoverPreviewsProvider(TagCategory.character)),
+        );
+      }
       final query = CharacterLibraryQuery([
         (char.name, char.positive),
         for (final f in folds)
@@ -94,9 +128,6 @@ final characterLibraryCoverProvider = FutureProvider.autoDispose
             f.positiveBody,
           ),
       ]);
-      final local =
-          ref.watch(tagLibraryProvider).value?.of(TagCategory.character) ??
-          const <TagEntry>[];
       TagEntry? find(Iterable<TagEntry> entries) => id == null
           ? query.match(entries)
           : entries.where((e) => e.id == id).firstOrNull;

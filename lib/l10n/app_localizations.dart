@@ -7474,6 +7474,12 @@ abstract class AppLocalizations {
   /// **'使用手册'**
   String get userManual;
 
+  /// No description provided for @windowsChangelog.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新日志'**
+  String get windowsChangelog;
+
   /// No description provided for @reviewGuide.
   ///
   /// In zh, this message translates to:
@@ -13873,8 +13879,14 @@ abstract class AppLocalizations {
   /// No description provided for @desktopRightPanelTabs.
   ///
   /// In zh, this message translates to:
-  /// **'助手 · 灵感 · 法典'**
+  /// **'助手 · 灵感 · 法典 · 灵感工坊'**
   String get desktopRightPanelTabs;
+
+  /// No description provided for @desktopWorkshop.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵感工坊'**
+  String get desktopWorkshop;
 
   /// No description provided for @desktopImagesAndHistory.
   ///
@@ -18027,6 +18039,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已保存的接口'**
   String get savedEndpoints;
+
+  /// No description provided for @endpointBalanceView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看余额'**
+  String get endpointBalanceView;
+
+  /// No description provided for @endpointBalanceBilling.
+  ///
+  /// In zh, this message translates to:
+  /// **'在官方账单页查看余额'**
+  String get endpointBalanceBilling;
+
+  /// No description provided for @endpointBalanceRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新余额'**
+  String get endpointBalanceRefresh;
+
+  /// No description provided for @endpointBalanceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂不可用'**
+  String get endpointBalanceUnavailable;
+
+  /// No description provided for @endpointBalanceKeyRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'Key 剩余'**
+  String get endpointBalanceKeyRemaining;
+
+  /// No description provided for @endpointBalanceKeyUncapped.
+  ///
+  /// In zh, this message translates to:
+  /// **'Key 未设限'**
+  String get endpointBalanceKeyUncapped;
+
+  /// No description provided for @endpointBalanceChecked.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次刷新'**
+  String get endpointBalanceChecked;
 
   /// No description provided for @endpointService.
   ///

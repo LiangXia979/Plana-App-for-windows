@@ -910,7 +910,10 @@ void main() {
         expect(catalogCalls, n);
         release = 'two';
         // Enter the hour just before the upstream publication grace elapses.
-        base = DateTime.utc(2026, 1, 1, 9, 0, 9, 600).subtract(watch.elapsed);
+        base = DateTime.utc(2026, 1, 1, 9, 0, 30).subtract(watch.elapsed);
+        await repo.refreshDue();
+        expect(catalogCalls, n, reason: 'wait until HH:01 for the new token');
+        base = DateTime.utc(2026, 1, 1, 9, 0, 59, 600).subtract(watch.elapsed);
         final app = ProviderContainer(
           overrides: [ocRepositoryProvider.overrideWithValue(repo)],
         );

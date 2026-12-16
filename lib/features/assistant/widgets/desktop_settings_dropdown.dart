@@ -118,15 +118,21 @@ class DesktopSettingsMenu extends StatefulWidget {
     this.preferAbove = false,
     this.compact = false,
     this.maxMenuHeight = 280,
+    this.minMenuWidth = 0,
     this.prominent = false,
     this.useRootOverlay = true,
+    this.controller,
+    this.onOpenChanged,
     this.fieldBuilder,
   });
   final String id, label, summary;
   final Widget? leading;
   final List<Widget> Function(double availableHeight) menu;
   final double maxMenuHeight;
+  final double minMenuWidth;
   final bool useRootOverlay;
+  final MenuController? controller;
+  final ValueChanged<bool>? onOpenChanged;
   final bool prominent;
   final bool enabled;
   final bool preferAbove;
@@ -139,7 +145,8 @@ class DesktopSettingsMenu extends StatefulWidget {
 }
 
 class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
-  final _menu = MenuController();
+  final _localMenu = MenuController();
+  MenuController get _menu => widget.controller ?? _localMenu;
   final _focus = FocusNode();
   final _anchor = GlobalKey();
   late double _menuHeight = widget.maxMenuHeight;
@@ -204,9 +211,13 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
     final compact = widget.compact;
     void toggle() => _menu.isOpen ? _menu.close() : _open();
     final fieldBuilder = widget.fieldBuilder;
+    double menuWidth(BoxConstraints bounds) =>
+        math.max(bounds.maxWidth, widget.minMenuWidth);
     return LayoutBuilder(
       builder: (context, constraints) => MenuAnchor(
         controller: _menu,
+        onOpen: () => widget.onOpenChanged?.call(true),
+        onClose: () => widget.onOpenChanged?.call(false),
         childFocusNode: _focus,
         useRootOverlay: widget.useRootOverlay,
         consumeOutsideTap: true,
@@ -215,9 +226,9 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
         style: MenuStyle(
           alignment: AlignmentDirectional.bottomStart,
           visualDensity: VisualDensity.standard,
-          minimumSize: WidgetStatePropertyAll(Size(constraints.maxWidth, 0)),
+          minimumSize: WidgetStatePropertyAll(Size(menuWidth(constraints), 0)),
           maximumSize: WidgetStatePropertyAll(
-            Size(constraints.maxWidth, _menuHeight),
+            Size(menuWidth(constraints), _menuHeight),
           ),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(vertical: 4),

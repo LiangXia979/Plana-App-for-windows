@@ -140,6 +140,8 @@ class ManualMaterialPicker extends StatefulWidget {
 class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
   String query = '', category = '', replace = '', error = '';
   MaterialScope filter = const MaterialScope(active: true);
+  final filterMenu = MenuController();
+  bool filtering = false;
   IdeaRow availableCounts = {};
   late final filters = widget.categories
       .where((c) => c['randomizable'] != false)
@@ -292,86 +294,86 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
         side: border,
       ),
       backgroundColor: cs.surface,
-      child: DesktopSettingsMenuBounds(
-        child: SizedBox(
-          width: 620,
-          height: 640,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(pad, 12, 10, 12),
-                child: Row(
-                  children: [
-                    if (!narrow) ...[
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.layers_outlined,
-                          color: cs.onPrimaryContainer,
-                          size: 20,
-                        ),
+      child: SizedBox(
+        width: 620,
+        height: 640,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 12, 10, 12),
+              child: Row(
+                children: [
+                  if (!narrow) ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                      child: Icon(
+                        Icons.layers_outlined,
+                        color: cs.onPrimaryContainer,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '选入素材',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 17,
+                          ),
+                        ),
+                        if (!narrow)
                           Text(
-                            '选入素材',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 17,
+                            '按大类和小类筛选，选中后锁定到卡片',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
                             ),
                           ),
-                          if (!narrow)
-                            Text(
-                              '按「大组 › 小类」筛选，选中后锁定到卡片',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: .07),
+                      borderRadius: BorderRadius.circular(25),
+                      border: Border.all(
+                        color: cs.primary.withValues(alpha: .3),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.primary.withValues(alpha: .07),
-                        borderRadius: BorderRadius.circular(25),
-                        border: Border.all(
-                          color: cs.primary.withValues(alpha: .3),
-                        ),
-                      ),
-                      child: Text(
-                        widget.settings['materialScope'] == 'reviewed'
-                            ? '全部已审核'
-                            : '常用精选',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: cs.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    child: Text(
+                      widget.settings['materialScope'] == 'reviewed'
+                          ? '全部已审核'
+                          : '常用精选',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
               ),
-              const Divider(height: 1),
-              Expanded(
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: DesktopSettingsMenuBounds(
                 child: ColoredBox(
                   color: cs.surfaceContainer,
                   child: Padding(
@@ -416,6 +418,10 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
                           children: [
                             Expanded(
                               child: MaterialDrillMenu(
+                                controller: filterMenu,
+                                onOpenChanged: (open) {
+                                  if (mounted) setState(() => filtering = open);
+                                },
                                 scope: filter,
                                 categories: filters,
                                 available: availableCounts,
@@ -739,18 +745,23 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
                   ),
                 ),
               ),
-              const Divider(height: 1),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: pad, vertical: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('取消'),
-                    ),
-                    FilledButton(
-                      onPressed: sel == null || (mustReplace && replace.isEmpty)
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: pad, vertical: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('取消'),
+                  ),
+                  TapRegion(
+                    groupId: filterMenu,
+                    child: FilledButton(
+                      onPressed: filtering
+                          ? filterMenu.close
+                          : sel == null || (mustReplace && replace.isEmpty)
                           ? null
                           : () => Navigator.pop(context, {
                               'material': {
@@ -766,11 +777,11 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
                             }),
                       child: const Text('选入并锁定'),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

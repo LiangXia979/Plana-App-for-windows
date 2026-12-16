@@ -17,9 +17,14 @@ import '../widgets/settings_ui.dart';
 import 'manual_library.dart';
 
 class UserManualEntry extends StatefulWidget {
-  const UserManualEntry({super.key, this.asButton = false});
+  const UserManualEntry({
+    super.key,
+    this.asButton = false,
+    this.changelog = false,
+  });
 
   final bool asButton;
+  final bool changelog;
 
   @override
   State<UserManualEntry> createState() => _UserManualEntryState();
@@ -108,6 +113,7 @@ class _UserManualEntryState extends State<UserManualEntry> {
           value = {
             ...await library.load(),
             'version': kAppVersion,
+            if (widget.changelog) 'initialPage': 'release-notes',
             'returnToGuide': widget.asButton,
           };
         case 'save':
@@ -161,8 +167,13 @@ class _UserManualEntryState extends State<UserManualEntry> {
           label: Text(context.l10n.guideBrowseManual),
         )
       : SettingsRow(
-          icon: Icons.auto_stories_outlined,
-          title: context.l10n.userManual,
+          icon: widget.changelog
+              ? Icons.history_outlined
+              : Icons.auto_stories_outlined,
+          title: widget.changelog
+              ? context.l10n.windowsChangelog
+              : context.l10n.userManual,
+          value: widget.changelog ? kAppVersion : null,
           onTap: _open,
         );
 }

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/net/anlas_provider.dart';
 import '../../core/net/backend_client.dart' show AgentCharacter;
 import '../../core/store/app_stores.dart';
+import '../../core/theme/theme_settings.dart';
+import '../../core/util/prompt_block.dart';
 import '../assistant/assistant_models.dart';
 import '../assistant/assistant_settings.dart';
 import '../assistant/assistant_state.dart' show proposalSendState;
@@ -17,11 +19,87 @@ import '../generate/models.dart';
 import '../generate/prompt_import_binding.dart';
 import '../generate/prompt_sections.dart';
 import '../generate/style_recipes.dart';
+import '../inspiration/character_library_cover.dart';
+import '../inspiration/public_tags.dart';
 import '../inspiration/tag_library.dart';
 import '../inspiration/tag_models.dart';
 import 'idea_workspace.dart';
 
 typedef WorkshopRun = ({String cardId, String jobId});
+
+DrawProposal _workshopProposal(
+  IdeaRow request,
+  List<IdeaRow> roles,
+  List<TagEntry?> forms, {
+  required bool foldLibraryImports,
+}) {
+  final prompt = (request['prompt'] as String).trim();
+  if (prompt.isEmpty) throw StateError('未收到绘图提示词。');
+  final negative = request['negative'] as String? ?? '';
+  final cast = <AgentCharacter>[];
+  final blocks = <PromptBlock>[];
+  final offsets = <(int, bool), int>{};
+  for (final (index, role) in roles.indexed) {
+    final form = forms[index];
+    if ((role['formId'] != null || role['name'] != null) && form == null) {
+      throw StateError('角色已变更，请重新抽取。');
+    }
+    String join(String? original, String? extra, {bool negative = false}) {
+      if (original == null || original.trim().isEmpty) return extra ?? '';
+      final name = assistantSectionName(form?.name);
+      if (foldLibraryImports && name.isNotEmpty) {
+        // The library copy is inserted here, so its exact span is known.
+        blocks.add(
+          PromptBlock(
+            kind: PromptBlockKind.character,
+            name: name,
+            character: index,
+            negative: negative,
+            text: original,
+            libraryText: original,
+            start: 0,
+          ),
+        );
+      }
+      if (extra == null || extra.trim().isEmpty) return original;
+      final prefix = '$original, ';
+      offsets[(index, negative)] = prefix.length;
+      return '$prefix$extra';
+    }
+
+    final positive = join(form?.positive, role['positive']);
+    if (positive.trim().isEmpty) throw StateError('缺少角色描述。');
+    cast.add(
+      AgentCharacter(
+        name: form?.name ?? role['name'] ?? '角色',
+        positive: positive,
+        negative: join(form?.negative, role['negative'], negative: true),
+      ),
+    );
+  }
+  final semantic = request['blocks'] is Map;
+  if (semantic) {
+    // Model labels describe only its own lines. Shift character spans past
+    // the locally inserted OC, independently for positive and negative.
+    final raw = {
+      'positive': prompt,
+      'negative': negative,
+      'blocks': request['blocks'],
+      'characters': roles,
+    };
+    for (final b in PromptBlock.fromDraw(raw, raw, (line) => line)) {
+      final offset = offsets[(b.character, b.negative)] ?? 0;
+      blocks.add(b.atSpan(b.start + offset, b.text));
+    }
+  }
+  return DrawProposal(
+    section: assistantSectionName(request['section']),
+    positive: prompt,
+    negative: negative,
+    characters: cast,
+    libraryBlocksOnly: !semantic,
+  ).withValidatedBlocks(blocks);
+}
 
 final workshopRunProvider = NotifierProvider<WorkshopRunNotifier, WorkshopRun?>(
   WorkshopRunNotifier.new,
@@ -173,33 +251,14 @@ class WorkshopDrawing {
   Future<IdeaRow> _prepare(IdeaRow request) async {
     _prepared = null;
     final requested = request['canvasId'] as String;
-    final prompt = (request['prompt'] as String).trim();
-    if (prompt.isEmpty) throw StateError('未收到绘图提示词。');
     final roles = ideaRows(request['characters']);
-    final people = roles.any((c) => c['formId'] != null)
+    final people = roles.any((c) => c['formId'] != null || c['name'] != null)
         ? await entries(TagCategory.character)
         : const <TagEntry>[];
-    final cast = <AgentCharacter>[];
-    for (final r in roles) {
-      final id = r['formId'];
-      final role = id == null
-          ? null
-          : people.where((e) => e.id == id).firstOrNull;
-      if (id != null && role == null) throw StateError('角色已变更，请重新抽取。');
-      String join(String? base, String? extra) => [
-        base,
-        extra,
-      ].whereType<String>().where((s) => s.trim().isNotEmpty).join(', ');
-      final positive = join(role?.positive, r['positive']);
-      if (positive.isEmpty) throw StateError('缺少角色描述。');
-      cast.add(
-        AgentCharacter(
-          name: role?.name ?? r['name'] ?? '角色',
-          positive: positive,
-          negative: join(role?.negative, r['negative']),
-        ),
-      );
-    }
+    final forms = [
+      for (final r in roles)
+        characterFormByIdentity(people, r['formId'], r['name']),
+    ];
     final styleId = request['styleId'];
     final style = styleId == null
         ? null
@@ -208,6 +267,16 @@ class WorkshopDrawing {
           )).where((s) => s.id == styleId).firstOrNull;
     if (styleId != null && style == null) throw StateError('画风已变更，请重新选择。');
     final settings = await ref.read(assistantSettingsProvider.future);
+    final fold = ref.read(themeSettingsProvider).foldLibraryImports;
+    final proposal = _workshopProposal(
+      request,
+      roles,
+      forms,
+      foldLibraryImports: fold,
+    );
+    final covers = forms.any((e) => e?.publicId != null)
+        ? ref.read(tagCoverPreviewsProvider(TagCategory.character))
+        : const <String, String>{};
     if (requested != ref.read(canvasWorkspaceProvider).activeId) {
       throw StateError('写词期间切换了画布，已停止绘制。');
     }
@@ -255,12 +324,15 @@ class WorkshopDrawing {
     int next = 0;
     var state = proposalSendState(
       base,
-      DrawProposal(
-        positive: prompt,
-        negative: request['negative'] ?? '',
-        characters: cast,
-      ),
+      proposal,
       settings.importTo,
+      foldLibraryImports: fold,
+      characterSources: [
+        for (final form in forms)
+          form == null
+              ? null
+              : (id: form.id, preview: tagPreviewOf(form, covers)),
+      ],
       allowEditNegative: settings.allowEditNegative,
       disablePreviousSection: settings.disablePreviousSection,
       binding: binding,
@@ -303,7 +375,7 @@ class WorkshopDrawing {
         'width': params.width,
         'height': params.height,
         'characters': [
-          for (final c in cast)
+          for (final c in proposal.characters)
             {'name': c.name, 'positive': c.positive, 'negative': c.negative},
         ],
       },

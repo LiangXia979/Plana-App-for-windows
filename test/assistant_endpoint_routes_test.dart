@@ -39,6 +39,72 @@ const request = LlmRequest(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadDesktopCaptureFonts);
+  testWidgets('long press lifts only the saved endpoint and reorders it', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'assistant_endpoints': jsonEncode([
+        ep.toJson(),
+        ep.copyWith(name: 'Second endpoint').toJson()..['id'] = 'two',
+      ]),
+    });
+    final c = ProviderContainer(
+      overrides: [
+        secureStorageProvider.overrideWithValue(const FlutterSecureStorage()),
+        agentModelsProvider.overrideWith((_) async => const AgentModelList()),
+        assistantBotAuthorizedProvider.overrideWithValue(false),
+        planaImageChannelsProvider.overrideWith(
+          (_) async => (channels: <PlanaImageChannel>[], authorized: false),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(customEndpointsProvider.future);
+    tester.view.physicalSize = const Size(1360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final capture = GlobalKey();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: RepaintBoundary(
+          key: capture,
+          child: MaterialApp(
+            theme: AppTheme.light().copyWith(
+              textTheme: AppTheme.light().textTheme.apply(
+                fontFamily: 'Microsoft YaHei',
+              ),
+            ),
+            home: const EndpointsPage(editId: 'one'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rows = find.byType(ReorderableDelayedDragStartListener);
+    expect(rows, findsNWidgets(2));
+    final first = tester.getRect(rows.first);
+    final last = tester.getRect(rows.last);
+    final drag = await tester.startGesture(first.center);
+    await tester.pump(const Duration(milliseconds: 600));
+    await drag.moveBy(const Offset(0, 8));
+    await tester.pump();
+    await drag.moveTo(last.center - Offset(0, last.height / 4));
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(tester.takeException(), isNull);
+    final floating = find.byWidgetPredicate(
+      (w) => w is ReorderableDelayedDragStartListener && w.index == 0,
+    );
+    expect(tester.getSize(floating), first.size);
+    await captureDesktop(tester, capture, 'assistant-endpoint-drag');
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(c.read(customEndpointsProvider).requireValue.map((e) => e.id), [
+      'two',
+      'one',
+    ]);
+  });
   test(
     'request path selects wire, keeps custom aliases and joins versioned paths',
     () {
