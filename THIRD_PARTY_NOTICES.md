@@ -73,7 +73,7 @@ Dart 侧的绑定 `flutter_onnxruntime` 为 **MIT**(Copyright (c) 2025 MASIC AI)
 
 ## Windows 分支与本次来源
 
-原版应用来自 [mc5024/Plana-App](https://github.com/mc5024/Plana-App)，Windows 重构来自 [LiangXia979/Plana-App-for-windows](https://github.com/LiangXia979/Plana-App-for-windows)，后续桌面改进选择性参考 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop)。windows.58 分批适配原版 v1.2.2（固定提交 `46deaa02fab835df8ef88d5248015a79b0bf9b30`）；各作者及上游历史中的 AI 辅助署名见 README 的贡献者记录。
+原版应用来自 [mc5024/Plana-App](https://github.com/mc5024/Plana-App)（持续选择性同步至 v1.2.6），Windows 重构来自 [LiangXia979/Plana-App-for-windows](https://github.com/LiangXia979/Plana-App-for-windows)，后续桌面改进选择性参考 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop)，灵感工坊及部分桌面功能合入自下游协作者仓库 [Kusakiya-Koimu/Plana-App-for-windows](https://github.com/Kusakiya-Koimu/Plana-App-for-windows)；各作者及上游历史中的 AI 辅助署名见 README 的贡献者记录。
 
 Windows 包使用 ONNX Runtime 1.22.0 x64，与上方 Android 自编库分别分发；相应许可和第三方说明见包内 `licenses/ONNXRuntime-LICENSE.txt`、`licenses/ONNXRuntime-ThirdPartyNotices.txt`。Microsoft Visual C++、Inno Setup 和 7-Zip 声明见 `licenses/WINDOWS-RUNTIME-NOTICES.txt` 及同目录许可。Flutter／Dart 依赖完整许可随 `data/flutter_assets/NOTICES.Z` 提供；对应源码随 `source-code.zip` 提供。
 
@@ -87,7 +87,7 @@ The Windows user manual uses the Microsoft WebView2 SDK 1.0.2903.40. The SDK lic
 
 ## 灵感工坊
 
-星座牌的 13 张插画由项目维护者提供，打包在 `assets/workshop/covers/`。牌面字体 Ma Shan Zheng 的 SIL Open Font License 随 `assets/workshop/OFL.txt` 提供。
+星座牌的 13 张插画封面由群友「勿听勿视勿语」绘制并提供（出镜角色形象来自比奇鲍社区 OC），打包在 `assets/workshop/covers/`；插画及角色形象版权均归各自原作者所有，仅授权本项目展示使用，不在 GPL-3.0 开源代码许可范围内。牌面字体 Ma Shan Zheng 的 SIL Open Font License 随 `assets/workshop/OFL.txt` 提供。
 
 灵感工坊的素材引擎、抽牌流程及部分界面移植自 Aaalice NAI Launcher。其 MIT 许可如下。
 
