@@ -25,9 +25,12 @@ Future<IdeaRow?> chooseDrawRule(
       categories,
       summarize: true,
     ).join(' ').toLowerCase();
-    keywords[r['id']] =
-        '${r['name']} ${cfg['direction'] ?? ''} ${ruleCategories(cfg, categories).join(' ')} ${ruleMaterialTerms(cfg, materialNames).join(' ')}'
-            .toLowerCase();
+    keywords[r['id']] = [
+      r['name'],
+      if (cfg['direction'] case final String cue) ...[cue, ?ruleCaption(cue)],
+      ...ruleCategories(cfg, categories),
+      ...ruleMaterialTerms(cfg, materialNames),
+    ].join(' ').toLowerCase();
   }
   var filter = '', query = '';
   final anchored = anchor != null;
@@ -98,6 +101,8 @@ Future<IdeaRow?> chooseDrawRule(
             ...required,
             if (range.isNotEmpty)
               "随机范围  ${range.take(5).join('、')}${range.length > 5 ? ' 等 ${range.length} 类' : ''}",
+            if (s['categories']?['cosplay']?['enabled'] == true)
+              '仅主动选择，使用 OC 时只抽穿搭细节',
             if (s['count'] != null && !anchored) '${s['count']} 人',
             if (s['useOC'] != null && !ai && !anchored)
               s['useOC'] == true ? '使用 OC' : '不使用 OC',
@@ -145,8 +150,7 @@ Future<IdeaRow?> chooseDrawRule(
                         ),
                       ],
                     ),
-                    if (s['direction'] case final String cue
-                        when cue.isNotEmpty) ...[
+                    if (ruleCaption(s['direction']) case final cue?) ...[
                       const SizedBox(height: 5),
                       Text(
                         cue,

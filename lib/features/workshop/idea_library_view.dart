@@ -323,7 +323,11 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                     ((r['name'] as String).toLowerCase().contains(keyword) ||
                         (!templates &&
                             [
-                              r['settings']['direction'] as String? ?? '',
+                              if (r['settings']['direction']
+                                  case final String cue) ...[
+                                cue,
+                                ?ruleCaption(cue),
+                              ],
                               ...ruleCategories(r['settings'], cats),
                               ...ruleMaterialTerms(
                                 r['settings'],
@@ -345,7 +349,7 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
               child: LibrarySearchField(
                 controller: search,
                 hint: material
-                    ? '搜索素材名称或别名'
+                    ? '搜索名称、别名或用途'
                     : templates
                     ? '搜索模板'
                     : '搜索规则、分类或创作思路',
@@ -530,13 +534,15 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                                   r['minPeople'] > 1)
                                 '至少 ${r['minPeople']} 人',
                               ...selected.map(materialCategoryPath),
+                              if (r['freeCastOnly'] == true) '仅限自由角色',
+                              if (r['uses'] case final List uses
+                                  when uses.isNotEmpty)
+                                '用途 · ${uses.join('、')}',
                             ].join('  /  ')
                           : templates
                           ? r['template'] as String
                           : [
-                              if (r['settings']['direction']
-                                  case final String cue when cue.isNotEmpty)
-                                cue,
+                              ?ruleCaption(r['settings']['direction']),
                               r['settings']['mode'] == 'category'
                                   ? '按分类定量'
                                   : '按总数随机',
