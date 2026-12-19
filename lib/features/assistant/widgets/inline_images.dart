@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/desktop.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/ai_automation_notice.dart';
 import '../../gallery/gallery_state.dart'
     show galleryImageProvider, galleryProvider, galleryThumbProvider;
 import '../../gallery/models.dart' show ResultImage;
@@ -386,7 +387,10 @@ class _AgainButton extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         // 这颗要吃掉自己的点击，避免同时触发图片查看。
-        onTap: () => ref.read(assistantProvider.notifier).generateFrom(msgId),
+        onTap: () async {
+          if (!await confirmAiAutomation(context) || !context.mounted) return;
+          await ref.read(assistantProvider.notifier).generateFrom(msgId);
+        },
         child: Tooltip(
           message: l10nNow.regenerate,
           child: Padding(

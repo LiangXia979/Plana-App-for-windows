@@ -44,14 +44,31 @@ final _charMark = RegExp(
   caseSensitive: false,
 );
 
+// Library drafts use one marker per line. Do not interpret incidental inline
+// words or weighted tags in existing entries as character boundaries.
+final _lineMark = RegExp(
+  r'^[ \t]*(?:\[\s*char(\d+)\s*([+-])\s*\]|char(\d+)\s*[：:])',
+  multiLine: true,
+  caseSensitive: false,
+);
+
+CodexSplit? splitInspirationCharacters(String content) {
+  final marks = _lineMark.allMatches(content).toList();
+  if (marks.isEmpty) return null;
+  final split = _split(content, marks);
+  return split.hasCharacters ? split : null;
+}
+
 /// 收尾的逗号/空白:拆出来的每段都可能带,统一削掉。
 final _trailingComma = RegExp(r'[,，]\s*$');
 
 String _clean(String s) => s.trim().replaceAll(_trailingComma, '').trim();
 
 /// 把词条内容拆成「公共部分 + 各角色」。没有标记时原样返回,[CodexSplit.characters] 为空。
-CodexSplit splitCodexCharacters(String content) {
-  final marks = _charMark.allMatches(content).toList();
+CodexSplit splitCodexCharacters(String content) =>
+    _split(content, _charMark.allMatches(content).toList());
+
+CodexSplit _split(String content, List<RegExpMatch> marks) {
   if (marks.isEmpty) {
     return CodexSplit(base: _clean(content), characters: const []);
   }

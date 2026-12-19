@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
 import 'package:plana_app/features/assistant/assistant_page.dart';
@@ -80,8 +81,8 @@ void main() {
   ResultImage result(String id, {Uint8List? bytes}) =>
       ResultImage(id: id, width: 60, height: 90, seed: 1, bytes: bytes);
 
-  setUp(() {
-    stores = AppStores.ephemeral();
+  setUp(() async {
+    stores = await storesWithAutomationNotice();
     isDesktop = true;
     originalRead = null;
     stores.gallery.initialResults = [

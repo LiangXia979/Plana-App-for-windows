@@ -211,76 +211,86 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
               Text(context.l10n.desktopImageCount(trash.length)),
             ],
           ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Text(
-                retention == 0
-                    ? context.l10n.neverAutoClean
-                    : context.l10n.galleryTrashRetention(retention),
-                style: TextStyle(color: context.scheme.outline),
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 16,
+              overflowSpacing: 6,
+              children: [
+                Text(
+                  retention == 0
+                      ? context.l10n.neverAutoClean
+                      : context.l10n.galleryTrashRetention(retention),
+                  style: TextStyle(color: context.scheme.outline),
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TextButton.icon(
+                      key: const ValueKey('trash-select'),
+                      onPressed: _busy || trash.isEmpty
+                          ? null
+                          : () {
+                              if (_selecting) {
+                                _exitSelection();
+                              } else {
+                                setState(() => _selecting = true);
+                              }
+                            },
+                      icon: const Icon(Icons.checklist),
+                      label: Text(
+                        _selecting
+                            ? context.l10n.clearSelection
+                            : context.l10n.multiSelect,
+                      ),
+                    ),
+                    if (_selecting)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _picked.addAll(ids)),
+                        child: Text(l10nNow.selectAll),
+                      ),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('trash-restore'),
+                      onPressed:
+                          _busy ||
+                              (_selecting ? _picked.isEmpty : trash.isEmpty)
+                          ? null
+                          : () =>
+                                _act(_selecting ? _picked : ids, restore: true),
+                      icon: const Icon(Icons.restore),
+                      label: Text(
+                        _selecting
+                            ? '${context.l10n.restore} (${_picked.length})'
+                            : context.l10n.restoreAll,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('trash-purge'),
+                      onPressed:
+                          _busy ||
+                              (_selecting ? _picked.isEmpty : trash.isEmpty)
+                          ? null
+                          : () => _act(
+                              _selecting ? _picked : ids,
+                              restore: false,
+                            ),
+                      icon: const Icon(Icons.delete_forever_outlined),
+                      label: Text(
+                        _selecting
+                            ? '${context.l10n.deleteForever} (${_picked.length})'
+                            : context.l10n.emptyTrash,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              TextButton.icon(
-                key: const ValueKey('trash-select'),
-                onPressed: _busy || trash.isEmpty
-                    ? null
-                    : () {
-                        if (_selecting) {
-                          _exitSelection();
-                        } else {
-                          setState(() => _selecting = true);
-                        }
-                      },
-                icon: const Icon(Icons.checklist),
-                label: Text(
-                  _selecting
-                      ? context.l10n.clearSelection
-                      : context.l10n.multiSelect,
-                ),
-              ),
-              if (_selecting)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _picked.addAll(ids)),
-                  child: Text(l10nNow.selectAll),
-                ),
-              FilledButton.tonalIcon(
-                key: const ValueKey('trash-restore'),
-                onPressed:
-                    _busy || (_selecting ? _picked.isEmpty : trash.isEmpty)
-                    ? null
-                    : () => _act(_selecting ? _picked : ids, restore: true),
-                icon: const Icon(Icons.restore),
-                label: Text(
-                  _selecting
-                      ? '${context.l10n.restore} (${_picked.length})'
-                      : context.l10n.restoreAll,
-                ),
-              ),
-              OutlinedButton.icon(
-                key: const ValueKey('trash-purge'),
-                onPressed:
-                    _busy || (_selecting ? _picked.isEmpty : trash.isEmpty)
-                    ? null
-                    : () => _act(_selecting ? _picked : ids, restore: false),
-                icon: const Icon(Icons.delete_forever_outlined),
-                label: Text(
-                  _selecting
-                      ? '${context.l10n.deleteForever} (${_picked.length})'
-                      : context.l10n.emptyTrash,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
           Expanded(
             child: trash.isEmpty
                 ? Center(child: Text(l10nNow.desktopTrashIsEmpty))

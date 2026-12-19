@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../core/ui/timed_notice_dialog.dart';
 import '../../../l10n/l10n.dart';
 import '../agent_model.dart';
 import '../endpoints_page.dart' show openEndpointsPage, planHubId;
@@ -20,100 +20,22 @@ String _workspaceTypeLabel(AppLocalizations l, PlanWorkspaceType type) =>
       PlanWorkspaceType.unspecified => l.notSet,
     };
 
-Future<void> _link(BuildContext context, String url) async {
-  if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) &&
-      context.mounted) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: SelectableText(url)));
-  }
-}
-
-class PlanNotice extends StatefulWidget {
+class PlanNotice extends StatelessWidget {
   const PlanNotice({super.key, required this.first});
   final bool first;
-  @override
-  State<PlanNotice> createState() => _PlanNoticeState();
-}
-
-class _PlanNoticeState extends State<PlanNotice> with WidgetsBindingObserver {
-  late int seconds = widget.first ? 10 : 0;
-  Timer? timer;
-  bool foreground = true;
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    foreground = state == AppLifecycleState.resumed;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    if (seconds > 0) {
-      timer = Timer.periodic(const Duration(seconds: 1), (t) {
-        if (!foreground || ModalRoute.of(context)?.isCurrent == false) return;
-        setState(() => seconds--);
-        if (seconds == 0) t.cancel();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      scrollable: true,
-      title: Text(l.planNotice),
-      content: SizedBox(
-        width: 430,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(l.planDisclosure),
-            const SizedBox(height: 12),
-            Text(l.planConduct),
-            Wrap(
-              children: [
-                TextButton(
-                  onPressed: () => _link(
-                    context,
-                    'https://openai.com/policies/sign-in-with-chatgpt-terms/',
-                  ),
-                  child: Text(l.planTerms),
-                ),
-                TextButton(
-                  onPressed: () => _link(
-                    context,
-                    'https://openai.com/policies/usage-policies/',
-                  ),
-                  child: Text(l.planPolicy),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('plan-consent'),
-          onPressed: seconds > 0 ? null : () => Navigator.pop(context, true),
-          child: Text(
-            seconds > 0 ? '${l.planConfirm} ($seconds s)' : l.planConfirm,
-          ),
-        ),
-      ],
+    return TimedNoticeDialog(
+      title: l.planNotice,
+      paragraphs: [l.planDisclosure, l.planConduct],
+      links: {
+        l.planTerms: 'https://openai.com/policies/sign-in-with-chatgpt-terms/',
+        l.planPolicy: 'https://openai.com/policies/usage-policies/',
+      },
+      confirmKey: const ValueKey('plan-consent'),
+      seconds: first ? 10 : 0,
     );
   }
 }
@@ -515,8 +437,10 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
                 key: ValueKey('plan-quota-${profile.id}'),
                 profile: profile,
                 embedded: widget.embedded,
-                openUsage: () =>
-                    _link(context, 'https://chatgpt.com/codex/settings/usage'),
+                openUsage: () => openNoticeLink(
+                  context,
+                  'https://chatgpt.com/codex/settings/usage',
+                ),
               ),
             ],
           ],
@@ -597,7 +521,7 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
         label: Text(l.catalogRefresh),
       ),
       OutlinedButton.icon(
-        onPressed: () => _link(context, planUsageUrl),
+        onPressed: () => openNoticeLink(context, planUsageUrl),
         icon: const Icon(Icons.open_in_new, size: 16),
         label: Text(l.planUsageShort),
       ),

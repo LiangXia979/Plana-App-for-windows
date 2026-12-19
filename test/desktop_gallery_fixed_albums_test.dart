@@ -95,6 +95,7 @@ void main() {
         child: RepaintBoundary(
           key: captureKey,
           child: MaterialApp(
+            debugShowCheckedModeBanner: false,
             theme: AppTheme.light().copyWith(
               platform: TargetPlatform.windows,
               textTheme: AppTheme.light().textTheme.apply(
@@ -386,6 +387,9 @@ void main() {
         ].every((id) => c.read(galleryThumbProvider(id)).value != null),
       );
       await tester.pump(const Duration(seconds: 4));
+      final right = tester.getRect(key('gallery-trash-content')).right;
+      final actionEdge = tester.getRect(key('trash-purge')).right;
+      expect(right - actionEdge, inInclusiveRange(0, 20));
       await captureDesktop(tester, captureKey, 'batch5-trash');
       await tester.tap(
         key('trash-image-$first'),
@@ -415,6 +419,29 @@ void main() {
       await tester.tap(key('trash-image-$first'));
       await tester.pump();
       expect(find.text('恢复 (1)'), findsOneWidget);
+      final hint = find.textContaining('到期自动彻底删除');
+      final actions = ['trash-select', 'trash-restore', 'trash-purge'];
+      for (final id in actions) {
+        expect(
+          tester.getCenter(key(id)).dy,
+          closeTo(tester.getCenter(hint).dy, 1),
+        );
+      }
+      expect(tester.getRect(key('trash-purge')).right, actionEdge);
+      await captureDesktop(tester, captureKey, 'trash-desktop-actions');
+      tester.view.physicalSize = const Size(540, 770);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(key('trash-select')).top,
+        greaterThan(tester.getRect(hint).bottom),
+      );
+      for (final id in actions) {
+        expect(key(id).hitTestable(), findsOneWidget);
+      }
+      await captureDesktop(tester, captureKey, 'trash-narrow-actions');
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(1200, 850);
+      await tester.pumpAndSettle();
       await tester.tap(key('trash-restore'));
       await pumpUntil(
         tester,

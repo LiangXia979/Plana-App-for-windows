@@ -55,7 +55,7 @@ foreach ($required in @('plana_app_for_windows.exe', 'data/app.so', 'data/icudtl
     'flutter_secure_storage_windows_plugin.dll', 'flutter_onnxruntime_plugin.dll',
     'onnxruntime.dll', 'gal_plugin.dll', 'share_plus_plugin.dll',
     'url_launcher_windows_plugin.dll', 'data/flutter_assets/AssetManifest.bin',
-    'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'source-code.zip', '使用说明.txt', 'licenses/INNO-SETUP-LICENSE.txt')) {
+    'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'source-code.zip', '使用说明.txt', 'licenses/INNO-SETUP-LICENSE.txt') + $planaWorkshopRuntimeFiles) {
     if (!$files.ContainsKey($required)) { throw "Missing required installer file: $required" }
 }
 # Recent Flutter builds can emit an empty native asset map on Windows.

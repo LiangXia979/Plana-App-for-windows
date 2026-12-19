@@ -252,12 +252,27 @@ class WorkshopDrawing {
     _prepared = null;
     final requested = request['canvasId'] as String;
     final roles = ideaRows(request['characters']);
-    final people = roles.any((c) => c['formId'] != null || c['name'] != null)
+    final people =
+        roles.any(
+          (c) =>
+              c['libraryForm'] == null &&
+              (c['formId'] != null || c['name'] != null),
+        )
         ? await entries(TagCategory.character)
         : const <TagEntry>[];
     final forms = [
       for (final r in roles)
-        characterFormByIdentity(people, r['formId'], r['name']),
+        if (r['libraryForm'] case final IdeaRow source)
+          TagEntry(
+            id: r['formId'],
+            category: TagCategory.character,
+            name: r['name'],
+            positive: source['positive'],
+            negative: source['negative'] ?? '',
+            previews: [?source['preview'] as String?],
+          )
+        else
+          characterFormByIdentity(people, r['formId'], r['name']),
     ];
     final styleId = request['styleId'];
     final style = styleId == null

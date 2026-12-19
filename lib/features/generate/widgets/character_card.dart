@@ -173,10 +173,18 @@ class CharacterCard extends ConsumerWidget {
                     final covers = {
                       for (final p in picks) p.entry.id: p.preview,
                     };
-                    notifier.addEntryCharacters(
+                    final result = notifier.addEntrySections(
                       picks.map((p) => p.entry),
+                      plainAsCharacters: true,
                       previewOf: (e) => covers[e.id],
                     );
+                    if (result.missing > 0) {
+                      hintSnack(
+                        context,
+                        context.l10n.sceneMissingSlots(result.missing),
+                        icon: Icons.block_outlined,
+                      );
+                    }
                   }
                 : null,
           ),

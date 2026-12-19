@@ -17,6 +17,8 @@ Future<void> loadDesktopFonts() async {
   for (final font in [
     ('Microsoft YaHei', r'C:\Windows\Fonts\msyh.ttc'),
     ('monospace', r'C:\Windows\Fonts\consola.ttf'),
+    ('Consolas', r'C:\Windows\Fonts\consola.ttf'),
+    ('Ma Shan Zheng', 'assets/workshop/MaShanZheng-Regular.ttf'),
     (
       'MaterialIcons',
       r'D:\Android\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf',

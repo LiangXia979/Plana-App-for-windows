@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/gallery/albums/gallery_transfer_dialog.dart';
 import 'package:plana_app/features/gallery/models.dart';
@@ -40,7 +41,7 @@ void main() {
             : const Size(1180, 820);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        final stores = AppStores.ephemeral();
+        final stores = (await tester.runAsync(storesWithAutomationNotice))!;
         final c = ProviderContainer(
           overrides: [
             appStoresProvider.overrideWithValue(stores),

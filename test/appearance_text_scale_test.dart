@@ -335,6 +335,29 @@ void main() {
     },
   );
 
+  testWidgets('star orbit is below inspiration and survives restart', (
+    tester,
+  ) async {
+    final capture = await mountAppearance(tester);
+    final row = key('appearance-workshop-draw-animation');
+    await revealFromTop(tester, row);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(row).dy,
+      greaterThan(tester.getTopLeft(key('appearance-tag-match')).dy),
+    );
+    final toggle = find.descendant(of: row, matching: find.byType(Switch));
+    expect(ThemeSettings.fromJson({}).workshopDrawAnimation, isTrue);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await captureDesktop(tester, capture, 'workshop-orbit-setting');
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final restored = await reloadTheme(tester);
+    expect(restored.workshopDrawAnimation, isFalse);
+    expect(restored.foldLibraryImports, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('manual library imports have their own persistent switch', (
     tester,
   ) async {

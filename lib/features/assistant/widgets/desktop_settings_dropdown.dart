@@ -3,6 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+Widget _singleLineLabel(String text) => Tooltip(
+  message: text,
+  excludeFromSemantics: true,
+  child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+);
+
 /// Limits menu height to a floating settings panel inside the window.
 class DesktopSettingsMenuBounds extends InheritedWidget {
   const DesktopSettingsMenuBounds({super.key, required super.child});
@@ -28,6 +34,7 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
     this.summary,
     this.leading,
     this.compact = false,
+    this.singleLine = false,
     this.fieldBuilder,
   });
 
@@ -44,6 +51,7 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
   final bool Function(T)? optionEnabled;
   final String? Function(T)? optionNote;
   final bool compact;
+  final bool singleLine;
   final Widget Function(Widget suffixIcon)? fieldBuilder;
 
   @override
@@ -60,6 +68,11 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
       enabled: enabled,
       preferAbove: preferAbove,
       compact: compact,
+      singleLine: singleLine,
+      // Leave room for the full choice and its check mark in narrow columns.
+      minMenuWidth: singleLine
+          ? MediaQuery.textScalerOf(context).scale(210)
+          : 0,
       fieldBuilder: fieldBuilder,
       menu: (_) => [
         for (final option in options)
@@ -95,7 +108,10 @@ class DesktopSettingsDropdown<T> extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(labelOf(option)),
+                if (singleLine)
+                  _singleLineLabel(labelOf(option))
+                else
+                  Text(labelOf(option)),
                 if (optionNote?.call(option) case final String note)
                   Text(note, style: const TextStyle(fontSize: 11)),
               ],
@@ -117,6 +133,7 @@ class DesktopSettingsMenu extends StatefulWidget {
     this.enabled = true,
     this.preferAbove = false,
     this.compact = false,
+    this.singleLine = false,
     this.maxMenuHeight = 280,
     this.minMenuWidth = 0,
     this.prominent = false,
@@ -137,6 +154,7 @@ class DesktopSettingsMenu extends StatefulWidget {
   final bool enabled;
   final bool preferAbove;
   final bool compact;
+  final bool singleLine;
 
   /// A text field may use its suffix to open a menu anchored to the full field.
   final Widget Function(Widget suffixIcon)? fieldBuilder;
@@ -145,6 +163,7 @@ class DesktopSettingsMenu extends StatefulWidget {
 }
 
 class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
+  static const _menuGap = 6.0;
   final _localMenu = MenuController();
   MenuController get _menu => widget.controller ?? _localMenu;
   final _focus = FocusNode();
@@ -169,7 +188,8 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
     Offset? position;
     if (box != null && box.hasSize && overlay != null && overlay.hasSize) {
       final media = MediaQuery.of(context);
-      final top = box.localToGlobal(Offset.zero, ancestor: overlay).dy;
+      final anchor = box.localToGlobal(Offset.zero, ancestor: overlay);
+      final top = anchor.dy;
       final bottomEdge =
           overlay.size.height - media.padding.bottom - media.viewInsets.bottom;
       final panel = context
@@ -198,6 +218,16 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
         // using its actual laid-out height, including short and scaled menus.
         position = Offset(0, bottomEdge - top);
       }
+      // Keep a widened dropdown aligned with its field at the window edge.
+      if (widget.singleLine &&
+          widget.minMenuWidth > box.size.width &&
+          anchor.dx + widget.minMenuWidth >
+              overlay.size.width - media.padding.right) {
+        position = Offset(
+          box.size.width - widget.minMenuWidth,
+          position?.dy ?? box.size.height + _menuGap,
+        );
+      }
     }
     _menu.open(position: position);
   }
@@ -222,7 +252,7 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
         useRootOverlay: widget.useRootOverlay,
         consumeOutsideTap: true,
         crossAxisUnconstrained: false,
-        alignmentOffset: const Offset(0, 6),
+        alignmentOffset: const Offset(0, _menuGap),
         style: MenuStyle(
           alignment: AlignmentDirectional.bottomStart,
           visualDensity: VisualDensity.standard,
@@ -327,11 +357,13 @@ class _DesktopSettingsMenuState extends State<DesktopSettingsMenu> {
                             const SizedBox(width: 7),
                           ],
                           Expanded(
-                            child: Text(
-                              widget.summary,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: widget.singleLine
+                                ? _singleLineLabel(widget.summary)
+                                : Text(
+                                    widget.summary,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                           ),
                           SizedBox(width: compact ? 5 : 12),
                           Icon(

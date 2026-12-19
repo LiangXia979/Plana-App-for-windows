@@ -15,11 +15,17 @@ class LibraryScopePicker extends ConsumerWidget {
     required this.selection,
     required this.botAuthorized,
     required this.onChanged,
+    this.label,
+    this.readOnly = false,
+    this.preferAbove = false,
   });
 
   final LibrarySelection selection;
   final bool botAuthorized;
   final ValueChanged<LibrarySelection> onChanged;
+  final String? label;
+  final bool readOnly;
+  final bool preferAbove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,12 +46,17 @@ class LibraryScopePicker extends ConsumerWidget {
       ids,
       botAuthorized: extended && botAuthorized,
     );
+    final summary = active.isEmpty
+        ? l.librarySelectionOff
+        : active.map((id) => labels[id]!).join(' › ');
+    if (readOnly) {
+      return Text(summary, style: Theme.of(context).textTheme.bodyMedium);
+    }
     return DesktopSettingsMenu(
       id: 'assistant-library-dropdown',
-      label: l.libraryScope,
-      summary: active.isEmpty
-          ? l.librarySelectionOff
-          : active.map((id) => labels[id]!).join(' › '),
+      label: label ?? l.libraryScope,
+      preferAbove: preferAbove,
+      summary: summary,
       menu: (height) => [
         CheckboxListTile(
           key: const ValueKey('library-pause'),

@@ -38,7 +38,7 @@ for line in sys.stdin:
         phase = 'ready'
         response['value'] = {'phase':'planning'}
     elif path == 'constellation/stop-plan':
-        response['value'] = {'phase':'planning','stopping': True}
+        response['value'] = {'phase':'ready','stopping':False,'cancelled':True}
     else:
         response['value'] = {'phase':phase,'message':'private-workshop-canary'}
     print(json.dumps(response),flush=True)
@@ -73,6 +73,7 @@ for line in sys.stdin:
       expect(journal.lengthSync(), before);
       await api.request('constellation/plan', body: body);
       await api.request('constellation/stop-plan', body: {});
+      expect(journal.readAsStringSync(), contains('cancelled'));
       await api.request('constellation/state');
       await api.request('constellation/write', body: body);
       await api.request('constellation/state');

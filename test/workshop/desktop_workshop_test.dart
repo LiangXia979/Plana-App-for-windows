@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -305,6 +306,13 @@ void main() {
     t.view.physicalSize = const Size(1480, 900);
     await t.pumpAndSettle();
     await openDock();
+    expect(api.connections, 0);
+    expect(key('automation-consent'), findsOneWidget);
+    await tap(find.text('暂不使用'));
+    expect(api.connections, 0);
+    await openDock();
+    await t.pump(const Duration(seconds: 10));
+    await tap(key('automation-consent'));
     expect(api.connections, 1);
     expect(find.text('本批 3 张 · 点词锁定'), findsOneWidget);
     expect(find.text('素材库'), findsNothing);
@@ -352,6 +360,17 @@ void main() {
     await tap(find.text('发给助手').first);
     expect(find.text('本张委托：月光，轮廓光'), findsOneWidget);
     expect(scope.read(assistantProvider).msgs, isEmpty);
+    (String?, double?, FontWeight?, double?) typography(Finder label) {
+      final style = t.renderObject<RenderParagraph>(label).text.style!;
+      return (
+        style.fontFamily,
+        style.fontSize,
+        style.fontWeight,
+        style.letterSpacing,
+      );
+    }
+
+    final assistantLabel = typography(find.text('引用画布'));
     final draft = find.ancestor(
       of: find.text('本张委托：月光，轮廓光'),
       matching: find.byType(TextField),
@@ -380,6 +399,59 @@ void main() {
     expect(find.textContaining('再画一张'), findsOneWidget);
     expect(find.textContaining('3,180 tokens'), findsOneWidget);
     await captureDesktop(t, capture, 'z6-detail');
+
+    t.view.physicalSize = const Size(1120, 900);
+    await t.pumpAndSettle();
+    final overview = find.widgetWithText(OutlinedButton, '总览');
+    final arrow = find.descendant(of: overview, matching: find.byType(Icon));
+    final label = find.text('总览');
+    final group = t.getRect(arrow).expandToInclude(t.getRect(label));
+    expect(group.center, offsetMoreOrLessEquals(t.getCenter(overview)));
+    final firstTab = find.descendant(
+      of: find.widgetWithText(OutlinedButton, names.first),
+      matching: find.text(names.first),
+    );
+    expect(t.getCenter(label).dy, t.getCenter(firstTab).dy);
+    for (final text in [
+      find.text('自由抽牌 · 当前画布'),
+      find.text('重新抽牌'),
+      label,
+      firstTab,
+      find.text('发给助手'),
+      find.text('写词填画布'),
+      find.textContaining('再画一张'),
+    ]) {
+      expect(typography(text), assistantLabel, reason: text.toString());
+    }
+
+    void expectSingleLine(String id) {
+      final text = t.widget<Text>(
+        find.descendant(of: key(id), matching: find.byType(Text)),
+      );
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      expect(find.byTooltip(text.data!), findsOneWidget);
+    }
+
+    await tap(key('star-ratio'));
+    expectSingleLine('star-ratio-option-square');
+    expect(
+      t.getRect(key('star-ratio-option-square')).right,
+      closeTo(t.getRect(key('star-ratio')).right, 1),
+    );
+    await captureDesktop(t, capture, 'workshop-dock-ratios');
+    await tap(key('star-ratio-option-square'));
+    expect(api.deck.first['ratio'], 'square');
+    expectSingleLine('star-style');
+    expectSingleLine('star-ratio');
+    expect(
+      t.getRect(key('star-style')).height,
+      t.getRect(key('star-ratio')).height,
+    );
+    await captureDesktop(t, capture, 'workshop-dock-detail');
+    t.view.physicalSize = const Size(1480, 900);
+    await t.pumpAndSettle();
+
     await tap(find.text('抽牌记录'));
     expect(find.textContaining('采用素材　风蝶'), findsOneWidget);
     await tap(find.text('抽牌记录'));

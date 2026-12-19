@@ -6,6 +6,25 @@ $planaWorkshopScripts = @(
 )
 $planaWorkshopFiles = $planaWorkshopScripts + 'materials.zip'
 
+# Pinned Windows x64 distributions. Only these members may enter either package.
+$planaPythonVersion = '3.14.11'
+$planaNodeVersion = '24.24.0'
+$planaPythonFiles = @(
+    'pythonw.exe', 'python.exe', 'python314.dll', 'python3.dll', 'python314.zip',
+    'vcruntime140.dll', 'vcruntime140_1.dll', 'LICENSE.txt',
+    'pyexpat.pyd', 'select.pyd', 'unicodedata.pyd', 'winsound.pyd',
+    '_asyncio.pyd', '_bz2.pyd', '_ctypes.pyd', '_decimal.pyd', '_elementtree.pyd',
+    '_hashlib.pyd', '_lzma.pyd', '_multiprocessing.pyd', '_overlapped.pyd',
+    '_queue.pyd', '_remote_debugging.pyd', '_socket.pyd', '_sqlite3.pyd', '_ssl.pyd',
+    '_uuid.pyd', '_wmi.pyd', '_zoneinfo.pyd', '_zstd.pyd', 'libcrypto-3.dll',
+    'libffi-8.dll', 'libssl-3.dll', 'libtommath.dll', 'sqlite3.dll'
+)
+$planaNodeFiles = @('node.exe', 'LICENSE')
+$planaWorkshopRuntimeFiles = @(
+    foreach ($name in ($planaPythonFiles + 'python314._pth')) { "tools/python/$name" }
+    foreach ($name in $planaNodeFiles) { "tools/node/$name" }
+)
+
 # source-code.zip is also built from extracted source, where there is no Git index.
 function Test-PlanaSourceFile([string]$RelativePath) {
     $path = $RelativePath.Replace('\', '/')
@@ -25,7 +44,8 @@ function Test-PlanaSourceFile([string]$RelativePath) {
 
 function Get-PlanaRuntimeFiles([string]$ReleaseRoot) {
     $releasePath = [IO.Path]::GetFullPath($ReleaseRoot).TrimEnd('\', '/')
-    foreach ($directory in @($releasePath, (Join-Path $releasePath 'data'), (Join-Path $releasePath 'tools'), (Join-Path $releasePath 'tools/idea'))) {
+    foreach ($relative in @('.', 'data', 'tools', 'tools/idea', 'tools/python', 'tools/node')) {
+        $directory = Join-Path $releasePath $relative
         if (Test-Path -LiteralPath $directory) {
             $item = Get-Item -LiteralPath $directory -Force
             if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
@@ -59,6 +79,11 @@ function Get-PlanaRuntimeFiles([string]$ReleaseRoot) {
     foreach ($name in $planaWorkshopFiles) {
         $path = Join-Path $releasePath "tools/idea/$name"
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing workshop file: $name" }
+        Read-RuntimeEntry $path
+    }
+    foreach ($relative in $planaWorkshopRuntimeFiles) {
+        $path = Join-Path $releasePath $relative
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing workshop runtime: $relative" }
         Read-RuntimeEntry $path
     }
 }

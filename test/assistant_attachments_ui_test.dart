@@ -12,6 +12,7 @@ import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/clipboard_image.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/core/ui/image_drop.dart';
 import 'package:plana_app/core/util/image_pick.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
@@ -108,10 +109,10 @@ void main() {
   final historyReads = <String, Completer<Uint8List?>>{};
   var fallbackImports = 0;
 
-  setUp(() {
+  setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     historyReads.clear();
-    stores = AppStores.ephemeral();
+    stores = await storesWithAutomationNotice();
     container = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),

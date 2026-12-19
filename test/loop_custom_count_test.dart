@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/net/anlas_provider.dart';
 import 'package:plana_app/core/net/nai_client.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/generate/cost.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
@@ -33,8 +34,8 @@ void main() {
   late ProviderContainer container;
   late GenerateNotifier gen;
   late _Loop loop;
-  setUp(() {
-    stores = AppStores.ephemeral();
+  setUp(() async {
+    stores = await storesWithAutomationNotice();
     loop = _Loop();
     container = ProviderContainer(
       overrides: [

@@ -52,6 +52,12 @@ try {
     Expect-Rejection 'Missing bundled workshop library' '*Missing workshop file: materials.zip*'
     Copy-Item -LiteralPath (Join-Path $source $library) -Destination (Join-Path $fixture $library)
 
+    foreach ($runtime in @('tools/python/pythonw.exe', 'tools/python/python314._pth', 'tools/node/node.exe')) {
+        Remove-Item -LiteralPath (Join-Path $fixture $runtime)
+        Expect-Rejection "Missing $runtime" "*Missing workshop runtime: $runtime*"
+        Copy-Item -LiteralPath (Join-Path $source $runtime) -Destination (Join-Path $fixture $runtime)
+    }
+
     $assetsPath = Join-Path $fixture 'native_assets.json'
     if (Test-Path -LiteralPath $assetsPath) {
         $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json

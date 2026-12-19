@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/platform/clipboard_image.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/ai_automation_notice.dart';
 import '../../core/ui/horizontal_scroll_strip.dart';
 import '../../core/ui/image_drop.dart';
 import '../../core/util/haptics.dart';
@@ -158,6 +159,8 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
   /// 去按一下按钮。其余情况一律看用户勾没勾。
   Future<void> _send({String? preset, bool? canvas}) async {
     if (_sending) return;
+    // The desktop can start with the assistant pane already expanded.
+    if (!await confirmAiAutomation(context) || !mounted || _sending) return;
     final text = preset ?? _input.text;
     if (text.trim().isEmpty && _pending.isEmpty) {
       _toBottom();
@@ -1019,6 +1022,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
   /// 从某一句提问重来。和 [_send] 一样先回到底部:重来的那一轮出在最下面,
   /// 而长按菜单多半是停在上面某条消息上点的。
   Future<void> _retryFrom(String askId, {String? text}) async {
+    if (!await confirmAiAutomation(context) || !mounted) return;
     await showAssistantIntro(context);
     if (!mounted ||
         ref.read(assistantSettingsProvider).value?.introDone != true) {

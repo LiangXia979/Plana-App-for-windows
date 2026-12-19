@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../core/platform/diagnostic_operation.dart';
+import 'workshop_sources.dart';
 
 const designRuleId = 'plana-character-design';
 
@@ -18,6 +19,8 @@ class IdeaWorkspace {
     this.dataDirectory,
     this.completeModel,
     this.readOcEntries,
+    this.readLibraries,
+    this.watchLibraries,
     this.readStyles,
     this.readModels,
     this.readWriterPreset,
@@ -32,6 +35,21 @@ class IdeaWorkspace {
   final Directory? dataDirectory;
   final Future<String?> Function(IdeaRow)? completeModel;
   final FutureOr<List<IdeaRow>> Function()? readOcEntries;
+  final Future<WorkshopRoster> Function(WorkshopSources)? readLibraries;
+  final Stream<WorkshopRoster> Function(WorkshopSources)? watchLibraries;
+  WorkshopSources _starSources = const WorkshopSources();
+  WorkshopSources _manualSources = const WorkshopSources();
+
+  // Each picker owns its draft. An old star session must not inherit
+  // the last manual draw's sources while the dialog is open.
+  Future<IdeaRow> roleChoices(IdeaRow settings) async {
+    final data = await request(
+      'ideas/ocs',
+      query: {'roleSources': jsonEncode(settings['roleSources'] ?? const {})},
+    );
+    return data as IdeaRow;
+  }
+
   final Future<List<IdeaRow>> Function()? readStyles, readModels;
   final Future<IdeaRow> Function(String writer)? readWriterPreset;
   final Future<IdeaRow> Function(IdeaRow)? native;
@@ -71,14 +89,25 @@ class IdeaWorkspace {
   }
 
   Future<void> _start() async {
-    final process = await Process.start('pythonw.exe', [
-      '-B',
-      '-X',
-      'utf8',
-      '-u',
-      worker.path,
-      if (dataDirectory != null) ...['--data-dir', dataDirectory!.path],
-    ], workingDirectory: worker.parent.path);
+    // Source-tree tests may supply a standalone worker. A packaged worker
+    // always uses the private interpreter, even if another Python is on PATH.
+    final tools = worker.absolute.parent.parent;
+    final python = File('${tools.path}/python/pythonw.exe');
+    final bundled =
+        worker.path == installedWorker.path || await python.exists();
+    final process = await Process.start(
+      bundled ? python.path : 'pythonw.exe',
+      [
+        '-B',
+        '-X',
+        'utf8',
+        '-u',
+        worker.absolute.path,
+        if (dataDirectory != null) ...['--data-dir', dataDirectory!.path],
+      ],
+      workingDirectory: worker.absolute.parent.path,
+      environment: bundled ? const {'NODE_OPTIONS': '', 'NODE_PATH': ''} : null,
+    );
     _process = process;
     process.stdin.encoding = utf8;
     final errors = StringBuffer();
@@ -188,7 +217,7 @@ class IdeaWorkspace {
       final phase = result is IdeaRow ? result['phase'] : null;
       if (path == 'constellation/stop-plan' &&
           result is IdeaRow &&
-          result['stopping'] == true) {
+          (result['cancelled'] == true || result['stopping'] == true)) {
         _stopping = true;
       }
       if (path == 'constellation/state' || path == 'constellation/stop-plan') {
@@ -236,6 +265,28 @@ class IdeaWorkspace {
     final writes =
         path == 'constellation/draw' || path == 'constellation/write';
     final needsWriter = writes || path == 'constellation/preview-writer';
+    final sources = query?['roleSources'];
+    final scope = sources != null
+        ? WorkshopSources.read(jsonDecode(sources))
+        : body?['roleSources'] != null
+        ? WorkshopSources.read(body!['roleSources'])
+        : path.startsWith('constellation/')
+        ? _starSources
+        : _manualSources;
+    final roster = usesRoster ? await readLibraries?.call(scope) : null;
+    if (roster != null &&
+        roster.entries.isEmpty &&
+        (path.startsWith('manual/') ||
+            (path == 'constellation/plan' &&
+                (body?['randomCast'] == true ||
+                    (body?['cast'] as List?)?.isNotEmpty == true)))) {
+      throw StateError(
+        [
+          if (roster.warning.isNotEmpty) roster.warning,
+          '没有可用的 OC，请检查角色库范围或关闭角色库。',
+        ].join('。'),
+      );
+    }
     final line = jsonEncode({
       'id': id,
       'path': path,
@@ -248,7 +299,9 @@ class IdeaWorkspace {
             }
           : body),
       'query': ?query,
-      if (usesRoster && readOcEntries != null)
+      if (roster != null)
+        'ocEntries': roster.entries
+      else if (usesRoster && readOcEntries != null)
         'ocEntries': await readOcEntries!(),
       if (writes) 'styles': await readStyles!(),
       if (importFrom != null) 'importFrom': importFrom,
@@ -256,7 +309,29 @@ class IdeaWorkspace {
     final reply = Completer<dynamic>();
     _pending[id] = reply;
     process.stdin.writeln(line);
-    return reply.future;
+    final result = await reply.future;
+    // Recasts and manual draws use the last saved scope, never a picker draft.
+    if (result is IdeaRow) {
+      if (path.startsWith('constellation/') && result['options'] is IdeaRow) {
+        _starSources = WorkshopSources.read(result['options']['roleSources']);
+      }
+      if (path.startsWith('manual/') && result['settings'] is IdeaRow) {
+        _manualSources = WorkshopSources.read(
+          result['settings']['roleSources'],
+        );
+      }
+    }
+    if (roster != null && result is IdeaRow) {
+      if (path == 'ideas/ocs') {
+        for (final record in ideaRows(result['records'])) {
+          record['entry'] = roster.cards[record['entryId']];
+        }
+      }
+      if (roster.warning.isNotEmpty) {
+        result['roleWarning'] = roster.warning;
+      }
+    }
+    return result;
   }
 
   Future<Uint8List> image(String id) async =>

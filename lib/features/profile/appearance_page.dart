@@ -581,6 +581,23 @@ class AppearancePage extends ConsumerWidget {
                   ),
               ],
             ),
+            const SizedBox(height: 16),
+            SettingsLabel(context.l10n.desktopWorkshop),
+            SettingsCard(
+              children: [
+                _SwitchRow(
+                  key: const ValueKey('appearance-workshop-draw-animation'),
+                  icon: Icons.auto_awesome_outlined,
+                  title: context.l10n.workshopDrawAnimation,
+                  subtitle: context.l10n.workshopDrawAnimationHint,
+                  value: ts.workshopDrawAnimation,
+                  onChanged: (enabled) => notifier.patch(
+                    (settings) =>
+                        settings.copyWith(workshopDrawAnimation: enabled),
+                  ),
+                ),
+              ],
+            ),
           ],
           if (!desktop) ...[
             const SizedBox(height: 16),
@@ -759,18 +776,10 @@ class _GalleryOptionRow<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      final scheme = context.scheme;
       final below =
           bounds.maxWidth < 620 * MediaQuery.textScalerOf(context).scale(1);
       final segments = SegmentedButton<T>(
         showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: Color.alphaBlend(
-            scheme.primary.withValues(alpha: .12),
-            scheme.surfaceContainerLow,
-          ),
-          selectedForegroundColor: scheme.primary,
-        ),
         segments: [
           for (final option in options.entries)
             ButtonSegment(value: option.key, label: Text(option.value)),

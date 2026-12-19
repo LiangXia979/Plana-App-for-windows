@@ -51,9 +51,13 @@ if ($GoogleDriveDesktopClientFile) {
     $driveArguments = @('-GoogleDriveDesktopClientFile', $registration)
     $driveInstructions = '在「我的 → 备份与导入 → Google 云端硬盘」点击「使用 Google 账号登录」，在系统浏览器中完成授权。需要使用其他桌面客户端时，可在「高级设置」导入配置。'
 }
+# Populate a fresh build machine's cache before the offline Flutter step.
+$prepareWorkshop = Join-Path $PSScriptRoot 'prepare_workshop_runtime.ps1'
+& $prepareWorkshop
 & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'start_windows.ps1') -BuildOnly -Offline @driveArguments
 if ($LASTEXITCODE -ne 0) { throw 'Release build validation failed' }
 $release = Join-Path $projectRoot 'build/windows/x64/runner/Release'
+& $prepareWorkshop -ToolsDirectory (Join-Path $release 'tools') -Verify -Offline
 if ((Get-Item -LiteralPath (Join-Path $release 'plana_app_for_windows.exe')).VersionInfo.FileVersion -ne $version) {
     throw 'Release executable version does not match source'
 }
@@ -114,6 +118,12 @@ are included in source-code.zip under installer/languages.
 Archives are built with 7-Zip: https://www.7-zip.org/ (7-Zip-LICENSE.txt).
 The installer and portable ZIP contain the same application files.
 
+Workshop interpreters (Windows x64)
+CPython $planaPythonVersion from https://www.python.org/ftp/python/$planaPythonVersion/
+See ../tools/python/LICENSE.txt. The isolated search path also includes ../idea.
+Node.js $planaNodeVersion from https://nodejs.org/dist/v$planaNodeVersion/
+See ../tools/node/LICENSE. Only the executable and license are included.
+
 Plana source for this version is included as ../source-code.zip.
 "@ | Set-Content -LiteralPath (Join-Path $licenses 'WINDOWS-RUNTIME-NOTICES.txt') -Encoding UTF8
 
@@ -127,8 +137,8 @@ Plana Windows $version
 2. 便携 ZIP：解压整个压缩包，打开 $packageName 文件夹，双击 plana_app_for_windows.exe。
 3. 首次使用，在「我的 → 账号与接入」配置自己的绘图服务；AI 助手按页面提示配置。
 4. $driveInstructions
-5. 如需灵感工坊，请安装 Python 3.10 或更高版本和 Node.js 18 或更高版本，
-   并确认能从 PATH 找到 pythonw.exe 和 node.exe。安装包自带素材库与抽取预设，不含个人角色库和抽卡记录。
+5. 灵感工坊已内置 Python、Node.js、素材库和抽取预设，安装或完整解压后即可使用。
+   手动抽取可离线使用。请保留程序旁的 tools 文件夹，无需另装运行环境或修改 PATH。
 
 程序所需 DLL、资源和 Visual C++ 运行库已随包提供，无需安装 Flutter 或 Visual Studio。
 请保留整个程序文件夹，发送给朋友时发送 ZIP 或 -setup.exe 安装包。
@@ -185,7 +195,9 @@ Install Flutter and Visual Studio with Desktop development with C++.
 From plana-app-windows, run: flutter pub get
 Then run: powershell -ExecutionPolicy Bypass -File tool/start_windows.ps1 -BuildOnly
 For the default Google sign-in client, see WINDOWS-README.md.
-The optional Idea workshop needs Python 3.10+ (pythonw.exe) and Node.js 18+ on PATH.
+The first build fetches the pinned CPython and Node.js archives for the workshop.
+To prepare an offline build, run tool/prepare_workshop_runtime.ps1 while online
+and keep the verified ZIPs in tool/local/workshop-runtime/.
 The verified build used Flutter 3.44.9 / Dart 3.12.2.
 To package the Chinese installer and portable ZIP, install Inno Setup 6.5+
 and 7-Zip, then run tool/package_windows.ps1 (see WINDOWS-README.md).

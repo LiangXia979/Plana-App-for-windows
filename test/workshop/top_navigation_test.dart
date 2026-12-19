@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import '../support/automation_notice.dart';
 import 'package:plana_app/core/store/ui_prefs.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
@@ -29,7 +30,7 @@ void main() {
           t.view.devicePixelRatio = 1;
           addTearDown(t.view.resetPhysicalSize);
           addTearDown(t.view.resetDevicePixelRatio);
-          final stores = AppStores.ephemeral();
+          final stores = (await t.runAsync(storesWithAutomationNotice))!;
           await t.runAsync(
             () => stores.prefs.write(
               key: 'assistant_settings',
@@ -183,7 +184,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
-      final stores = AppStores.ephemeral();
+      final stores = (await t.runAsync(storesWithAutomationNotice))!;
       await t.runAsync(
         () => stores.prefs.write(
           key: 'assistant_settings',

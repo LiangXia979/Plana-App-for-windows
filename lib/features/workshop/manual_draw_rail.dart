@@ -20,6 +20,13 @@ extension _ManualDrawRail on _ManualDrawViewState {
               ? null
               : () => run(() => apply('deal')),
         ),
+        const SizedBox(height: 8),
+        IdeaCastControls(
+          settings: cfg,
+          workspace: widget.api,
+          onChanged: busy ? null : changeSettings,
+        ),
+        const SizedBox(height: 6),
         if (problem != null)
           Text(
             problem,

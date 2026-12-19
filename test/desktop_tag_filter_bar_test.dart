@@ -87,14 +87,26 @@ void main() {
   }
 
   testWidgets(
-    'all, favorites and custom tags share a center with and without overflow',
+    'tag overflow never moves the filters or the content below them',
     (tester) async {
       prepare(tester);
-      for (final pool in [tags.take(2).toList(), tags]) {
+      double? center;
+      double? bottom;
+      for (final pool in [tags.take(2).toList(), tags, tags.take(1).toList()]) {
         await mount(tester, width: 1320, tags: pool);
         final custom = tester.getCenter(chip('tag-0')).dy;
+        final bar = tester.getRect(find.byType(DesktopTagFilterBar));
+        center ??= custom;
+        bottom ??= bar.bottom;
+        expect(custom, closeTo(center, .5));
+        expect(bar.bottom, closeTo(bottom, .5));
         expect(tester.getCenter(chip('全部')).dy, closeTo(custom, .5));
         expect(tester.getCenter(chip('收藏')).dy, closeTo(custom, .5));
+        final track = find.ancestor(
+          of: getStrip(),
+          matching: find.byType(Scrollbar),
+        );
+        expect(tester.widget<Scrollbar>(track).thumbVisibility, pool == tags);
       }
     },
   );
@@ -193,6 +205,31 @@ void main() {
     },
   );
 
+  testWidgets(
+    'wheel over desktop tags, favorites or the track scrolls directly',
+    (tester) async {
+      prepare(tester);
+      await mount(tester, width: 1320, tags: tags);
+      final scroll = tester
+          .widget<SingleChildScrollView>(getStrip())
+          .controller!;
+      final rect = tester.getRect(getStrip());
+      for (final (position, delta) in [
+        (tester.getCenter(chip('tag-0')), 100.0),
+        (Offset(rect.center.dx, rect.bottom - 4), 60.0),
+        (tester.getCenter(chip('收藏')), -80.0),
+      ]) {
+        final before = scroll.offset;
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: position, scrollDelta: Offset(0, delta)),
+        );
+        await tester.pumpAndSettle();
+        expect(scroll.offset, before + delta);
+      }
+      expect(picked, isEmpty);
+    },
+  );
+
   testWidgets('manual browsing is preserved through ordinary parent rebuilds', (
     tester,
   ) async {
@@ -207,7 +244,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(scroll.offset, initial);
+    expect(scroll.offset, initial - 60);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendEventToBinding(
       PointerScrollEvent(

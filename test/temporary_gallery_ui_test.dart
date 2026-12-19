@@ -551,9 +551,20 @@ void main() {
           curveButton.style?.side?.resolve({}),
           reason: label,
         );
+        const selected = {WidgetState.selected};
         expect(
-          group.style?.side?.resolve({WidgetState.selected}),
-          curveButton.style?.side?.resolve({WidgetState.selected}),
+          group.style?.side?.resolve(selected),
+          curveButton.style?.side?.resolve(selected),
+          reason: label,
+        );
+        expect(
+          group.style?.backgroundColor?.resolve(selected),
+          curveButton.style?.backgroundColor?.resolve(selected),
+          reason: label,
+        );
+        expect(
+          group.style?.foregroundColor?.resolve(selected),
+          curveButton.style?.foregroundColor?.resolve(selected),
           reason: label,
         );
       }

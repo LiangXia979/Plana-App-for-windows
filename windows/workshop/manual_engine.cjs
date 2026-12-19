@@ -89,7 +89,7 @@ async function manual(root, action, input, oc) {
       break;
     }
     case 'deal':
-      cards = E.sampleBatch(pool(cfg),{...cfg, sceneCycle:cycle, onReuse: () => {
+      cards = E.sampleBatch(pool(cfg),{...cfg, castUsage:new Map(), sceneCycle:cycle, onReuse: () => {
         message='新组合不足，已从上批复用可用组合。可放宽素材范围获得更多变化。';
       }},cards,roster).map(c=>stamp({...c,...drawInfo()}));
       break;

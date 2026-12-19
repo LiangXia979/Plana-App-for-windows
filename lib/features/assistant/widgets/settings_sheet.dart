@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/desktop.dart';
+import '../../../core/ui/ai_automation_notice.dart';
 import '../../../core/ui/setting_row.dart';
 import '../../../core/util/haptics.dart';
 import '../../generate/generate_state.dart' show generateProvider;
@@ -28,6 +29,15 @@ import '../preset_rules.dart';
 import '../rules_page.dart';
 import 'desktop_settings_dropdown.dart';
 import 'library_scope_picker.dart';
+
+Future<void> _setAutoGenerate(WidgetRef ref, bool enabled) async {
+  final context = ref.context;
+  if (enabled && !await confirmAiAutomation(context)) return;
+  if (!context.mounted) return;
+  await ref
+      .read(assistantSettingsProvider.notifier)
+      .patch((o) => o.copyWith(autoGenerate: enabled));
+}
 
 Future<void> showAssistantSettings(BuildContext context) async {
   if (ProviderScope.containerOf(
@@ -375,9 +385,8 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         desc: context.l10n.autoDrawHint,
                                         enabled: !s.noDraw,
                                         value: s.autoGenerate,
-                                        onChanged: (v) => n.patch(
-                                          (o) => o.copyWith(autoGenerate: v),
-                                        ),
+                                        onChanged: (v) =>
+                                            _setAutoGenerate(ref, v),
                                       ),
                                     ]),
                                     if (s.noDraw)
@@ -636,7 +645,7 @@ class _SettingsSheet extends ConsumerWidget {
             desc: '提示词生成完成后立即开始出图',
             enabled: !s.noDraw,
             value: s.autoGenerate,
-            onChanged: (v) => n.patch((o) => o.copyWith(autoGenerate: v)),
+            onChanged: (v) => _setAutoGenerate(ref, v),
           ),
           SettingRow(
             icon: Icons.image_outlined,

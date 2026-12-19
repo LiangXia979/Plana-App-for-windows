@@ -43,7 +43,11 @@ class WalletPage extends ConsumerWidget {
             if (account.isLoading)
               const Center(child: CircularProgressIndicator())
             else
-              StatsCard(child: Text(l10nNow.desktopAuthorizeABotAccountToViewYourWallet)),
+              StatsCard(
+                child: Text(
+                  l10nNow.desktopAuthorizeABotAccountToViewYourWallet,
+                ),
+              ),
           ],
         ),
       );
@@ -88,9 +92,6 @@ class _WalletView extends ConsumerStatefulWidget {
   @override
   ConsumerState<_WalletView> createState() => _WalletPageState();
 }
-
-/// 流水筛选:服务端的 `kind` → 胶囊上的字。
-const _kFilters = {'all': '全部', 'charge': '扣款', 'credit': '充值'};
 
 class _WalletPageState extends ConsumerState<_WalletView> {
   /// 每页笔数。一张中转图就是一笔,50 笔大约两三屏。
@@ -241,97 +242,230 @@ class _WalletPageState extends ConsumerState<_WalletView> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.scheme;
+    final desktop = ref.watch(desktopModeProvider);
     final summary = ref.watch(walletSummaryProvider);
     final w = summary.asData?.value;
     final cats = [
       for (final c in w?.categories ?? const <WalletCategory>[])
         if (c.amountFen > 0) c,
     ];
-    final showList = _loaded && _items.isNotEmpty;
+    final balance = _BalanceCard(summary: summary, onTopUp: _showTopUp);
+    final spending = cats.isEmpty
+        ? null
+        : _CategoryCard(categories: cats, owing: w!.owing);
+    final l = context.l10n;
     return SettingsScaffold(
       appBar: AppBar(
-        title: Text(l10nNow.desktopWallet),
+        title: Text(l.desktopWallet),
         actions: [
-          IconButton(
-            tooltip: l10nNow.desktopRefreshWallet,
-            onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
+          if (desktop)
+            Tooltip(
+              message: l.desktopRefreshWallet,
+              child: OutlinedButton.icon(
+                onPressed: _refreshing ? null : _refresh,
+                icon: _refreshing
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh, size: 18),
+                label: Text(l.refresh),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: l.desktopRefreshWallet,
+              onPressed: _refreshing ? null : _refresh,
+              icon: const Icon(Icons.refresh),
+            ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: CustomScrollView(
-          controller: _scroll,
-          // 带了 controller 就不再是 primary,不显式给的话内容不满一屏时拉不动刷新
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            const SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              sliver: SliverToBoxAdapter(child: SettingsPageHeader()),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-              sliver: SliverToBoxAdapter(
-                child: _BalanceCard(summary: summary, onTopUp: _showTopUp),
-              ),
-            ),
-            if (cats.isNotEmpty)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                sliver: SliverToBoxAdapter(
-                  child: _CategoryCard(categories: cats, owing: w!.owing),
-                ),
-              ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
-              // 流水可以很长,行要懒建;卡片底色交给 DecoratedSliver 整块画,
-              // 拆成一行一个色块的话,小数像素的接缝处会透出细线
-              sliver: DecoratedSliver(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                sliver: SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      SliverToBoxAdapter(child: _listHeader(context)),
-                      if (showList) ...[
-                        SliverList.builder(
-                          itemCount: _items.length,
-                          itemBuilder: (_, i) =>
-                              WalletEntryRow(entry: _items[i]),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+            1.0,
+            double.infinity,
+          );
+          if (desktop &&
+              box.maxWidth >= 920 * scale &&
+              box.maxHeight >= 400 * scale) {
+            return _desktopBody(balance, spending, w, scale);
+          }
+          return _stackedBody(
+            balance,
+            spending,
+            w,
+            table: desktop && box.maxWidth >= 630 * scale,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _desktopBody(
+    Widget balance,
+    Widget? spending,
+    WalletSummary? summary,
+    double scale,
+  ) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 1280 * scale),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 22),
+          child: Column(
+            children: [
+              const SettingsPageHeader(),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 336 * scale,
+                      child: ListView(
+                        primary: false,
+                        children: [
+                          balance,
+                          if (spending != null) ...[
+                            const SizedBox(height: 14),
+                            spending,
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: StatsCard(
+                        key: const ValueKey('wallet-ledger'),
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+                        child: Column(
+                          children: [
+                            _listHeader(context),
+                            const _WalletTableRow(),
+                            Expanded(
+                              child: CustomScrollView(
+                                controller: _scroll,
+                                slivers: _entries(summary, table: true),
+                              ),
+                            ),
+                          ],
                         ),
-                        SliverToBoxAdapter(
-                          child: _listFooter(context, summary.asData?.value),
-                        ),
-                      ] else
-                        SliverToBoxAdapter(child: _listState(context)),
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
+  Widget _stackedBody(
+    Widget balance,
+    Widget? spending,
+    WalletSummary? summary, {
+    required bool table,
+  }) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: CustomScrollView(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SettingsPageHeader(),
+                  const SizedBox(height: 8),
+                  balance,
+                  if (spending != null) ...[
+                    const SizedBox(height: 10),
+                    spending,
+                  ],
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+            sliver: DecoratedSliver(
+              decoration: BoxDecoration(
+                color: context.scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              sliver: SliverPadding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(child: _listHeader(context)),
+                    if (table)
+                      const SliverToBoxAdapter(child: _WalletTableRow()),
+                    ..._entries(summary, table: table),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 两种布局共用筛选状态、滚动控制器和按需构建的流水行。
+  List<Widget> _entries(WalletSummary? summary, {required bool table}) => [
+    if (_loaded && _items.isNotEmpty) ...[
+      SliverList.builder(
+        itemCount: _items.length,
+        itemBuilder: (_, i) => table
+            ? _WalletTableRow(entry: _items[i])
+            : WalletEntryRow(entry: _items[i]),
+      ),
+      SliverToBoxAdapter(child: _listFooter(context, summary)),
+    ] else
+      SliverToBoxAdapter(child: _listState(context)),
+  ];
+
   Widget _listHeader(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 2),
-    child: Row(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: 10,
+      overflowSpacing: 8,
       children: [
         Text(
-          l10nNow.desktopTransactions,
-          style: context.texts.bodyMedium!.copyWith(
+          context.l10n.desktopTransactions,
+          style: context.texts.titleMedium!.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
-        const Spacer(),
-        _KindSeg(kind: _kind, onChanged: _setKind),
+        SegmentedButton<String>(
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: context.texts.labelMedium,
+          ),
+          segments: [
+            ButtonSegment(value: 'all', label: Text(context.l10n.all)),
+            ButtonSegment(
+              value: 'charge',
+              label: Text(context.l10n.walletCharge),
+            ),
+            ButtonSegment(
+              value: 'credit',
+              label: Text(context.l10n.desktopTopUp),
+            ),
+          ],
+          selected: {_kind},
+          onSelectionChanged: (selection) => _setKind(selection.single),
+        ),
       ],
     ),
   );
@@ -362,7 +496,12 @@ class _WalletPageState extends ConsumerState<_WalletView> {
     if (_failed) {
       return Row(
         children: [
-          Expanded(child: Text(l10nNow.desktopTransactionsAreTemporarilyUnavailable, style: hint)),
+          Expanded(
+            child: Text(
+              l10nNow.desktopTransactionsAreTemporarilyUnavailable,
+              style: hint,
+            ),
+          ),
           TextButton(
             onPressed: () => _load(reset: true),
             child: Text(l10nNow.retry),
@@ -373,9 +512,9 @@ class _WalletPageState extends ConsumerState<_WalletView> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Text(switch (_kind) {
-        'charge' => '还没有扣款记录',
-        'credit' => '还没有充值记录',
-        _ => '还没有流水',
+        'charge' => context.l10n.walletNoCharges,
+        'credit' => context.l10n.walletNoTopUps,
+        _ => context.l10n.walletNoEntries,
       }, style: hint),
     );
   }
@@ -401,7 +540,11 @@ class _WalletPageState extends ConsumerState<_WalletView> {
         child: TextButton(
           // 没有游标还失败了,只能是下拉刷新那一趟没成 —— 那就从第一页重来
           onPressed: () => _load(reset: _cursor == null),
-          child: Text(_failed ? '加载失败,点此重试' : '加载更多'),
+          child: Text(
+            _failed
+                ? context.l10n.walletLoadRetry
+                : context.l10n.desktopLoadMore,
+          ),
         ),
       );
     }
@@ -415,7 +558,9 @@ class _WalletPageState extends ConsumerState<_WalletView> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Text(
-        from.isEmpty ? '没有更多了' : '没有更多了 · 流水从 $from 开始',
+        from.isEmpty
+            ? context.l10n.walletEnd
+            : context.l10n.walletEndFrom(from),
         textAlign: TextAlign.center,
         style: context.texts.labelSmall!.copyWith(color: scheme.outline),
       ),
@@ -448,7 +593,7 @@ class _BalanceCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14),
     );
     const btnIcon = Icon(Icons.qr_code_2, size: 16);
-    const btnLabel = Text('充值');
+    final btnLabel = Text(context.l10n.desktopTopUp);
 
     return StatsCard(
       child: Column(
@@ -548,9 +693,10 @@ class _BalanceCard extends StatelessWidget {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    '租卡进行中'
-                    '${w.pendingRentalCount > 1 ? '(${w.pendingRentalCount} 台)' : ''}'
-                    ' ${fmtFen(w.pendingRentalFen, sign: false)},关机时扣',
+                    context.l10n.walletRentalPending(
+                      w.pendingRentalCount,
+                      fmtFen(w.pendingRentalFen, sign: false),
+                    ),
                     style: context.texts.bodySmall!.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -590,7 +736,9 @@ class _CategoryCard extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                owing ? '欠费集中在' : '消费构成',
+                owing
+                    ? context.l10n.walletOwingBreakdown
+                    : context.l10n.walletSpending,
                 style: context.texts.bodyMedium!.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -623,33 +771,36 @@ class _CategoryRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
           children: [
-            Flexible(
-              child: Text(
-                c.title.isNotEmpty ? c.title : '其他',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.texts.bodySmall,
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                children: [
+                  Text(
+                    c.title.isNotEmpty ? c.title : context.l10n.walletOther,
+                    style: context.texts.bodyMedium,
+                  ),
+                  Text(
+                    '${c.count} ${context.l10n.unitTxns}',
+                    style: context.texts.labelSmall!.copyWith(
+                      color: scheme.outline,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 6),
-            Text(
-              '${c.count} 笔',
-              style: context.texts.labelSmall!.copyWith(color: scheme.outline),
-            ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Text(
               fmtFen(c.amountFen, sign: false),
-              style: mono(context, size: 12, weight: FontWeight.w600),
+              style: mono(context, size: 13),
             ),
             SizedBox(
-              width: 40,
+              width: MediaQuery.textScalerOf(context).scale(42),
               child: Text(
                 '$pct%',
                 textAlign: TextAlign.right,
-                style: mono(context, size: 11, color: scheme.onSurfaceVariant),
+                style: mono(context, size: 12, color: scheme.onSurfaceVariant),
               ),
             ),
           ],
@@ -677,45 +828,141 @@ class _CategoryRow extends StatelessWidget {
   }
 }
 
-/// 全部 / 扣款 / 充值 切换胶囊。
-class _KindSeg extends StatelessWidget {
-  const _KindSeg({required this.kind, required this.onChanged});
+String _entryTitle(BuildContext context, WalletEntry entry) {
+  if (entry.title.isNotEmpty) return entry.title;
+  return entry.isCredit ? context.l10n.walletCredit : context.l10n.walletCharge;
+}
 
-  final String kind;
-  final ValueChanged<String> onChanged;
+/// 表头和按需加载的明细共用列宽，金额始终右对齐。
+class _WalletTableRow extends StatelessWidget {
+  const _WalletTableRow({this.entry});
+  final WalletEntry? entry;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    Widget seg(String k, String label) {
-      final on = kind == k;
-      return Material(
-        color: on ? scheme.secondaryContainer : Colors.transparent,
-        child: InkWell(
-          onTap: () => onChanged(k),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Text(
-              label,
-              style: context.texts.labelSmall!.copyWith(
-                color: on
-                    ? scheme.onSecondaryContainer
-                    : scheme.onSurfaceVariant,
+    final l = context.l10n;
+    final e = entry;
+    final header = e == null;
+    final scale = MediaQuery.textScalerOf(context);
+    final muted = scheme.onSurfaceVariant;
+    final title = e == null ? l.walletItem : _entryTitle(context, e);
+    final time = e?.ts.replaceFirst('T', ' ') ?? '';
+    final note = e?.note ?? '';
+    return Container(
+      key: header
+          ? const ValueKey('wallet-columns')
+          : ValueKey('wallet-entry-${e.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: header
+          ? BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(9),
+            )
+          : BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: .55),
+                ),
               ),
             ),
-          ),
+      child: DefaultTextStyle(
+        style: context.texts.labelMedium!.copyWith(color: muted),
+        child: Row(
+          spacing: 12,
+          children: [
+            SizedBox(
+              width: scale.scale(128),
+              child: header
+                  ? Text(l.walletTime)
+                  : Tooltip(
+                      message: time,
+                      child: Text(
+                        time.isEmpty
+                            ? '—'
+                            : time.length > 16
+                            ? time.substring(0, 16)
+                            : time,
+                        style: mono(
+                          context,
+                          size: 13,
+                          weight: FontWeight.w400,
+                          color: muted,
+                        ),
+                      ),
+                    ),
+            ),
+            Expanded(
+              flex: 4,
+              child: header
+                  ? Text(title)
+                  : Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: e.isCredit
+                                ? scheme.primaryContainer
+                                : scheme.surfaceContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            WalletEntryRow._iconOf(e.kind),
+                            size: 16,
+                            color: e.isCredit
+                                ? scheme.onPrimaryContainer
+                                : muted,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Tooltip(
+                            message: title,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.texts.bodyMedium,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+            Expanded(
+              flex: 5,
+              child: header
+                  ? Text(l.walletNote)
+                  : Tooltip(
+                      message: note,
+                      child: Text(
+                        note.isEmpty ? '—' : note,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.bodySmall!.copyWith(color: muted),
+                      ),
+                    ),
+            ),
+            SizedBox(
+              width: scale.scale(100),
+              child: header
+                  ? Text(l.walletAmount, textAlign: TextAlign.end)
+                  : FittedBox(
+                      alignment: Alignment.centerRight,
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        fmtFen(e.amountFen),
+                        style: mono(
+                          context,
+                          size: 14,
+                          color: e.isCredit ? scheme.primary : scheme.onSurface,
+                        ),
+                      ),
+                    ),
+            ),
+          ],
         ),
-      );
-    }
-
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: ShapeDecoration(
-        shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [for (final e in _kFilters.entries) seg(e.key, e.value)],
       ),
     );
   }
@@ -747,7 +994,7 @@ class WalletEntryRow extends StatelessWidget {
     return LedgerRow(
       icon: _iconOf(e.kind),
       iconColor: e.isCredit ? scheme.tertiary : null,
-      title: e.title.isNotEmpty ? e.title : (e.isCredit ? '入账' : '扣款'),
+      title: _entryTitle(context, e),
       sub: [
         withDate ? e.shortTime : e.clock,
         if (e.note.isNotEmpty) e.note,
@@ -802,22 +1049,38 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
         if (decoded == null) throw const FormatException('无效的收款码图片');
         await writeBytesAtomic(File(path), img.encodePng(decoded));
         if (mounted) {
-          hintSnack(context, l10nNow.desktopPaymentQRCodeSaved, icon: Icons.check_circle_outline);
+          hintSnack(
+            context,
+            l10nNow.desktopPaymentQRCodeSaved,
+            icon: Icons.check_circle_outline,
+          );
         }
       } else {
         final ok = await Gal.hasAccess() || await Gal.requestAccess();
         if (!ok) {
-          if (mounted) hintSnack(context, l10nNow.noPhotoPermission, icon: Icons.error_outline);
+          if (mounted) {
+            hintSnack(
+              context,
+              l10nNow.noPhotoPermission,
+              icon: Icons.error_outline,
+            );
+          }
           return;
         }
         final bytes = await fetchRemoteImageBytes(url);
         await Gal.putImageBytes(bytes, name: 'plana_payment_qr_$type');
         if (mounted) {
-          hintSnack(context, l10nNow.savedToPhotos1, icon: Icons.check_circle_outline);
+          hintSnack(
+            context,
+            l10nNow.savedToPhotos1,
+            icon: Icons.check_circle_outline,
+          );
         }
       }
     } catch (_) {
-      if (mounted) hintSnack(context, l10nNow.saveFailed, icon: Icons.error_outline);
+      if (mounted) {
+        hintSnack(context, l10nNow.saveFailed, icon: Icons.error_outline);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -880,8 +1143,14 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
           const SizedBox(height: 12),
           SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: 'wechat', label: Text(l10nNow.desktopWeChatPay)),
-              ButtonSegment(value: 'alipay', label: Text(l10nNow.desktopAlipay)),
+              ButtonSegment(
+                value: 'wechat',
+                label: Text(l10nNow.desktopWeChatPay),
+              ),
+              ButtonSegment(
+                value: 'alipay',
+                label: Text(l10nNow.desktopAlipay),
+              ),
             ],
             selected: {_type},
             onSelectionChanged: (s) => setState(() => _type = s.first),

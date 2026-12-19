@@ -863,18 +863,24 @@ class _DetailSheetState extends ConsumerState<_DetailSheet>
         children: [
           if (canReroll) ...[_rerollButton(), const SizedBox(height: 10)],
           if (desktop)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final imageActions = Row(
-                  mainAxisSize: MainAxisSize.min,
+            // 按两组按钮的实际宽度排版，只有整行放不下时才换行。
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              overflowSpacing: 8,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _favButton(scheme, e),
-                    const SizedBox(width: 8),
                     _importButton(labelImage: true),
                   ],
-                );
-                final promptActions = Wrap(
+                ),
+                Wrap(
                   alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
                   children: [
@@ -882,26 +888,8 @@ class _DetailSheetState extends ConsumerState<_DetailSheet>
                     _mainButton(e),
                     _addButton(e),
                   ],
-                );
-                final textScale =
-                    MediaQuery.textScalerOf(context).scale(14) / 14;
-                if (constraints.maxWidth < 800 * textScale) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: imageActions,
-                      ),
-                      const SizedBox(height: 8),
-                      promptActions,
-                    ],
-                  );
-                }
-                return Row(
-                  children: [imageActions, const Spacer(), promptActions],
-                );
-              },
+                ),
+              ],
             )
           else
             Row(

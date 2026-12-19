@@ -37,6 +37,7 @@ class HorizontalScrollStrip extends StatelessWidget {
     this.showTrack = true,
     this.shiftWheelOnly = false,
     this.dragWithMouse = true,
+    this.compact = false,
   }) : _hasScrollView = false;
 
   /// Wraps a lazy horizontal scroll view that already owns [controller].
@@ -47,15 +48,18 @@ class HorizontalScrollStrip extends StatelessWidget {
     this.showTrack = true,
     this.shiftWheelOnly = false,
     this.dragWithMouse = true,
+    this.compact = false,
   }) : _hasScrollView = true;
 
   static const dragAreaHeight = 18.0;
+  static const compactDragAreaHeight = 8.0;
 
   final ScrollController controller;
   final Widget child;
   final bool showTrack;
   final bool shiftWheelOnly;
   final bool dragWithMouse;
+  final bool compact;
   final bool _hasScrollView;
 
   void _onWheel(PointerSignalEvent event) {
@@ -68,6 +72,7 @@ class HorizontalScrollStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final behavior = ScrollConfiguration.of(context);
     final theme = ScrollbarTheme.of(context);
+    final gutter = compact ? compactDragAreaHeight : dragAreaHeight;
     return ScrollConfiguration(
       behavior: behavior.copyWith(
         dragDevices: dragWithMouse
@@ -84,7 +89,7 @@ class HorizontalScrollStrip extends StatelessWidget {
           controller: controller,
           thumbVisibility: showTrack,
           interactive: showTrack,
-          thickness: dragAreaHeight,
+          thickness: gutter,
           thumbColor: Colors.transparent,
           trackVisibility: false,
           minThumbLength: theme.minThumbLength ?? 48,
@@ -95,7 +100,7 @@ class HorizontalScrollStrip extends StatelessWidget {
             thumbVisibility: showTrack,
             trackVisibility: showTrack,
             interactive: false,
-            thickness: 8,
+            thickness: compact ? 4 : 8,
             radius: const Radius.circular(4),
             scrollbarOrientation: ScrollbarOrientation.bottom,
             child: _hasScrollView
@@ -104,9 +109,7 @@ class HorizontalScrollStrip extends StatelessWidget {
                     controller: controller,
                     primary: false,
                     scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.only(
-                      bottom: showTrack ? dragAreaHeight : 0,
-                    ),
+                    padding: EdgeInsets.only(bottom: showTrack ? gutter : 0),
                     child: child,
                   ),
           ),

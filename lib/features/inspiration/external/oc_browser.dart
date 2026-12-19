@@ -155,6 +155,7 @@ Future<int> countMatchingOcCards(
   required bool matchAny,
   required Set<String> favorites,
   Map<String, List<String>> tagOverrides = const {},
+  bool Function()? cancelled,
 }) async {
   final byCharacter = _tagsByCharacter(tagOverrides);
   var count = 0;
@@ -173,9 +174,11 @@ Future<int> countMatchingOcCards(
   }
   final query = NameQuery(search);
   for (final group in unresolved.entries) {
+    if (cancelled?.call() == true) break;
     final entries = await repository.referenceEntries(
       group.key,
       matches: group.value.contains,
+      cancelled: cancelled,
     );
     count += matchingOcCards(
       entries,
@@ -203,12 +206,14 @@ class ExternalOcBrowser extends ConsumerStatefulWidget {
     required this.embedded,
     required this.limit,
     required this.scope,
+    this.latestHeader,
     required this.onPrompt,
     this.onCharacters,
   });
   final List<OcBrowseItem> items;
   final List<OcSource> sources;
   final String scope, query;
+  final Widget? latestHeader;
   final String? author;
   final InspirationTagFilter filter;
   final Map<String, List<String>> tagOverrides;
@@ -620,56 +625,83 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                 for (final row in rows)
                   for (final tile in row.tiles) ?tile.entry,
               ];
-              final list = ListView.builder(
+              Widget buildRow(BuildContext context, int i) {
+                final row = rows[i];
+                if (row.header case final name?) {
+                  return Row(
+                    children: [
+                      Icon(
+                        Icons.account_circle_outlined,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 17,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(child: Divider()),
+                    ],
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: gap),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, tile) in row.tiles.indexed) ...[
+                        if (i > 0) const SizedBox(width: gap),
+                        SizedBox(
+                          width: width,
+                          child: _tile(tile, width, order),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }
+
+              // A separate header keeps the first short row out of the grid's
+              // scroll extent estimate, so a thumb drag can reach the last card.
+              final list = CustomScrollView(
                 key: const ValueKey('external-library-list'),
                 controller: _scroll,
-                padding: EdgeInsets.symmetric(horizontal: edge, vertical: 6),
                 scrollCacheExtent: const ScrollCacheExtent.pixels(0),
-                itemCount: rows.length,
-                itemExtentBuilder: (index, _) => index >= rows.length
-                    ? null
-                    : rows[index].header == null
-                    ? height + gap
-                    : 38,
-                itemBuilder: (context, i) {
-                  final row = rows[i];
-                  if (row.header case final name?) {
-                    return Row(
-                      children: [
-                        Icon(
-                          Icons.account_circle_outlined,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 17,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(child: Divider()),
-                      ],
-                    );
-                  }
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: gap),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (i, tile) in row.tiles.indexed) ...[
-                          if (i > 0) const SizedBox(width: gap),
-                          SizedBox(
-                            width: width,
-                            child: _tile(tile, width, order),
-                          ),
-                        ],
-                      ],
+                slivers: [
+                  if (widget.latestHeader case final header?)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(edge, 2, edge, 8),
+                      sliver: SliverToBoxAdapter(child: header),
                     ),
-                  );
-                },
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      edge,
+                      widget.latestHeader == null ? 6 : 0,
+                      edge,
+                      6,
+                    ),
+                    sliver: widget.sort == TagSort.author
+                        ? SliverVariedExtentList.builder(
+                            itemCount: rows.length,
+                            itemExtentBuilder: (index, _) =>
+                                index >= rows.length
+                                ? null
+                                : rows[index].header == null
+                                ? height + gap
+                                : 38,
+                            itemBuilder: buildRow,
+                          )
+                        : SliverFixedExtentList.builder(
+                            itemCount: rows.length,
+                            itemExtent: height + gap,
+                            itemBuilder: buildRow,
+                          ),
+                  ),
+                ],
               );
               return GalleryDragSelection(
                 enabled: true,

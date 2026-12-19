@@ -170,11 +170,12 @@ class _DesktopTagFilterBarState extends State<DesktopTagFilterBar> {
           ],
         );
         final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final stacked = box.maxWidth < 520 * textScale;
         return SizedBox(
           width: box.maxWidth,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: box.maxWidth < 520 * textScale
+            padding: EdgeInsets.symmetric(vertical: stacked ? 4 : 0),
+            child: stacked
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [filters, const SizedBox(height: 6), actions],
@@ -193,7 +194,7 @@ class _DesktopTagFilterBarState extends State<DesktopTagFilterBar> {
   }
 
   Widget _filters(BuildContext context) {
-    final fixed = Wrap(
+    final shortcuts = Wrap(
       spacing: 8,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -213,7 +214,14 @@ class _DesktopTagFilterBarState extends State<DesktopTagFilterBar> {
         ),
       ],
     );
-    if (widget.tags.isEmpty) return fixed;
+    if (widget.tags.isEmpty) {
+      return Padding(padding: _stripPadding, child: shortcuts);
+    }
+    final fixed = Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerSignal: (event) => scrollHorizontallyWithWheel(event, _scroll),
+      child: shortcuts,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final textScale = MediaQuery.textScalerOf(context).scale(13) / 13;
@@ -234,6 +242,11 @@ class _DesktopTagFilterBarState extends State<DesktopTagFilterBar> {
     );
   }
 
+  // Keep the chip centers fixed when the track appears or a library changes.
+  static const _stripPadding = EdgeInsets.symmetric(
+    vertical: HorizontalScrollStrip.compactDragAreaHeight,
+  );
+
   Widget _tagStrip(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final labelWidth = (constraints.maxWidth - 44).clamp(24.0, 220.0);
@@ -241,17 +254,15 @@ class _DesktopTagFilterBarState extends State<DesktopTagFilterBar> {
         onNotification: _metricsChanged,
         child: HorizontalScrollStrip.scrollable(
           controller: _scroll,
-          shiftWheelOnly: true,
           dragWithMouse: false,
+          compact: true,
           showTrack: _overflow,
           child: SingleChildScrollView(
             key: const ValueKey('inspiration-tag-strip'),
             controller: _scroll,
             primary: false,
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(
-              vertical: _overflow ? HorizontalScrollStrip.dragAreaHeight : 0,
-            ),
+            padding: _stripPadding,
             child: Row(
               children: [
                 for (final tag in widget.tags)

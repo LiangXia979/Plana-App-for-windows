@@ -5,6 +5,7 @@ import json
 import hashlib
 import random
 import secrets
+import shutil
 import subprocess
 import threading
 import uuid
@@ -18,7 +19,7 @@ from idea_store import IdeaStore
 SCOPE_NAMES = {'common': '常用精选', 'reviewed': '全部已审核'}
 FRAMING = {'type':'string','enum':['portrait','landscape','square']}
 MAX_PLAN_CALLS = 7
-PLAN_TOKEN_BUDGET = 20000
+DEFAULT_PLAN_TOKEN_BUDGET = 20000
 WRITING_RESERVE = 4000
 
 
@@ -81,8 +82,22 @@ def writing_context(approved, presets, *, use_preset_hint):
     return result
 
 
+def node_executable():
+    here = Path(__file__).resolve().parent
+    if here.name == 'idea' and here.parent.name == 'tools':
+        node = here.parent / 'node' / 'node.exe'
+        if not node.is_file():
+            raise ValueError('缺少灵感工坊内置的 Node.js。请完整解压便携包或重新运行安装程序。')
+        return str(node)
+    # Standalone engine tests run from windows/workshop in the source tree.
+    node = shutil.which('node')
+    if not node:
+        raise ValueError('直接运行工坊源码需要 Node.js 18 或更高版本。')
+    return node
+
+
 def engine(root, args, script='constellation_engine.cjs'):
-    p = subprocess.run(['node', str(Path(__file__).with_name(script)), str(root)],
+    p = subprocess.run([node_executable(), str(Path(__file__).with_name(script)), str(root)],
         input=json.dumps(args, ensure_ascii=False), capture_output=True, encoding='utf-8',
         timeout=120, creationflags=HIDDEN)
     if p.returncode:
@@ -123,7 +138,15 @@ def sample_batches(presets, options, restricted=()):
             for i, (r, s) in enumerate(pairs)]
 
 
+def plan_token_budget(options):
+    budget = options.get('tokenBudget', DEFAULT_PLAN_TOKEN_BUDGET)
+    if type(budget) is not int or budget <= 0:
+        raise ValueError('Token 预算须为正整数。')
+    return budget
+
+
 def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: None):
+    token_budget = plan_token_budget(options)
     manifest = json.loads((root/'idea-library.json').read_text(encoding='utf-8'))
     options = dict(options, purposes={})
     revisit = options.get('exploring')
@@ -192,6 +215,7 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
     def execute(round_no, branch, **operation):
         check_stop()
         result = engine(root, dict(cast=options['cast'], noCast=options['noCast'], records=records,
+                                   roleSources=options.get('roleSources', {}),
                                    note=options['note'], **random_settings, **({'exploring': revisit} if revisit else {}), **operation))
         ranges.update(result.get('ranges', {}))
         record(dict(e, round=round_no, branch=branch) for e in result['events'])
@@ -208,11 +232,12 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
             prompt_size = 100 + estimate_tokens(instruction + json.dumps([data,schema],ensure_ascii=False,separators=(',',':')))
             # Leave a request and room for the final commission before starting optional work.
             future = max(1, refill_steps) if reserve else 0
-            remaining = PLAN_TOKEN_BUDGET - spent - prompt_size
+            remaining = token_budget - spent - prompt_size
             if future:
                 remaining -= WRITING_RESERVE + 1800 * (future - 1)
             if calls + future >= MAX_PLAN_CALLS or remaining < 1000:
-                message = '剩余请求次数不足，停止本步。' if calls + future >= MAX_PLAN_CALLS else '本次抽牌的剩余用量不足。'
+                message = ('剩余请求次数不足，停止本步。' if calls + future >= MAX_PLAN_CALLS else
+                           f'本批剩余 Token 预算不足（上限 {token_budget:,}）。可在「抽牌设置」中调高预算。')
                 record([dict(kind='budget',branch=0,message=message)])
                 raise PlanLimit(message)
             status(label)
@@ -260,7 +285,7 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
         # Budget for a complete comparison and writing, including any OC check.
         nonlocal refill_steps
         steps = 2 + int(any(v['card']['characters'] for v in pool))
-        if calls + steps + 1 > MAX_PLAN_CALLS or spent + WRITING_RESERVE + 1800 * steps > PLAN_TOKEN_BUDGET:
+        if calls + steps + 1 > MAX_PLAN_CALLS or spent + WRITING_RESERVE + 1800 * steps > token_budget:
             record([dict(kind='budget',branch=0,message='剩余额度不够完成补抽和复审，停止补抽。')])
             return False
         refill_steps = steps
@@ -346,6 +371,8 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
 
     for card in cards:
         audit = card['audit']
+        audit['roleSources'] = [f"{c['displayName']} · {c['sourceLabel']}"
+                                for c in card['characters'] if c.get('sourceLabel')]
         audit['events'] = [e for e in events if e['branch'] in (0,audit['branch'])]
     return cards
 
@@ -489,6 +516,8 @@ def exploration_options(card, body, settings):
         casting = dict(randomCast=True, randomCount=card['count'], randomGirls=origin['randomGirls'],
                        swapCast=[c['name'].strip().lower() for c in card['characters']])
     return dict(planner=settings.get('planner', ''), plannerStream=settings.get('plannerStream', False),
+                tokenBudget=plan_token_budget(settings),
+                roleSources=settings.get('roleSources', {}),
                 preset=origin.get('rule', ''), scope=scope, note=origin.get('note', ''),
                 cast=[] if change_cast else [c['id'] for c in card['characters']], noCast=not card['characters'],
                 **casting,
@@ -509,6 +538,8 @@ class Studio:
         self.lock = threading.RLock()
         self.stop = threading.Event()
         self.state = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else {'phase':'idle','cards':[]}
+        if 'options' in self.state:
+            self.state['options'].setdefault('tokenBudget', DEFAULT_PLAN_TOKEN_BUDGET)
         bind_covers(self.state['cards'])
         if self.state['phase'] in ('planning','drawing'):
             self.update(phase='error', message='上次任务已中断。若已提交绘制，请先在启动器画廊核对。')
@@ -529,6 +560,8 @@ class Studio:
         for card in s['cards']:
             card['cast'] = [c['displayName'] for c in card['characters']]
             card['castIds'] = [c.get('entryId') or c.get('id') for c in card['characters']]
+            if any(c.get('preview') for c in card['characters']):
+                card['castPreviews'] = [c.get('preview') for c in card['characters']]
             del card['characters']
             card.pop('sceneCache', None)
             card.pop('imagePath',None)
@@ -542,7 +575,11 @@ class Studio:
             if action == 'stop-plan':
                 if self.state['phase'] == 'planning':
                     self.stop.set()
-                    self.update(stopping=True, message='正在停止抽牌，等待当前调用结束')
+                    # Release the desk now. The outstanding model call may
+                    # finish later, but it no longer owns this session.
+                    self.update(phase='ready' if self.state['cards'] else 'idle',
+                                stopping=False, active=None, message='已停止抽牌')
+                    return dict(self.public(), cancelled=True)
                 return self.public()
             if self.state['phase'] in ('planning','drawing'):
                 raise ValueError('已有进行中的任务。')
@@ -587,6 +624,9 @@ class Studio:
                     options['otherCast'] = [r['name'].strip().lower() for c in available if c is not original for r in c['characters']]
             if action in ('plan','options'):
                 options = {key: str(body.get(key,'')).strip() for key in ('preset','scope','note','planner','writer')}
+                options['tokenBudget'] = plan_token_budget(body if 'tokenBudget' in body else self.state.get('options', {}))
+                if 'roleSources' in body:
+                    options['roleSources'] = body['roleSources']
                 options.update(plannerStream=body.get('plannerStream') is True, cast=body.get('cast',[]), noCast=bool(body.get('noCast')))
                 if not isinstance(options['cast'],list) or len(options['cast'])>6:
                     raise ValueError('每次可选最多六位角色。')
@@ -598,21 +638,25 @@ class Studio:
                     self.update(options=options)
                     return self.public()
             if action in ('plan', 'explore'):
-                self.stop.clear()
+                # A subsequent draw must never clear a previous draw's stop.
+                stop = self.stop = threading.Event()
                 def check_stop():
-                    if self.stop.is_set():
+                    if stop.is_set():
                         raise PlanStopped()
-                def progress(message):
+                def publish(**changes):
                     with self.lock:
                         check_stop()
-                        self.update(message=message)
+                        # The planner later fills in usage on its own events.
+                        self.update(**copy.deepcopy(changes))
                 if action == 'plan':
                     self.state['options'] = options
                 self.update(runEvents=[],stopping=False,phase='planning',message='正在读取词库并选择抽取规则',active=body.get('id') if action=='explore' else None)
                 def work():
                     def ask(*args, **kwargs):
+                        check_stop()
                         return self.ask(*args, model=options['planner'], stream=options['plannerStream'], **kwargs)
-                    cards = plan(self.root, options, progress, lambda e:self.update(runEvents=e), ask, oc_entries, check_stop)
+                    cards = plan(self.root, options, lambda message: publish(message=message),
+                                 lambda events: publish(runEvents=events), ask, oc_entries, check_stop)
                     with self.lock:
                         check_stop()
                         if action == 'explore':
@@ -669,10 +713,17 @@ class Studio:
                         card.update(sceneCache=dict(key=key, scene=scene), writerPresetName=preset['name'],
                                     written=dict(brief=brief, **scene))
                         self.update(message='正在准备画布')
+                    # A remote form may have no local copy. Bind its original
+                    # text only on the private canvas pipe, never by name.
+                    roles = copy.deepcopy(scene['characters'])
+                    for role, original in zip(roles, card['characters']):
+                        if original.get('sourceId', 'local') != 'local':
+                            role['libraryForm'] = dict(positive=original['prompt'], negative=original.get('negative', ''),
+                                                       preview=original.get('preview'))
                     prepared = self.native(dict(op='prepare', mode=action, cardId=card['id'],
                         section=card['title'], blocks=scene.get('blocks'),
                         styleId=style['id'] if style else None,
-                        prompt=scene['prompt'], negative=scene['negative'], characters=scene['characters'],
+                        prompt=scene['prompt'], negative=scene['negative'], characters=roles,
                         width=width, height=height, canvasId=body.get('canvasId'),
                         newCanvas=body.get('newCanvas') is True))
                     with self.lock:
@@ -696,9 +747,8 @@ class Studio:
                     work()
                 except Exception as exc:
                     with self.lock:
-                        if action in ('plan', 'explore') and self.stop.is_set():
-                            self.update(phase='ready' if self.state['cards'] else 'idle', stopping=False,
-                                        message='已停止抽牌', active=None)
+                        if action in ('plan', 'explore') and stop.is_set():
+                            return
                         elif isinstance(exc, NoSelection):
                             previous = '当前显示上次的牌。' if self.state['cards'] else ''
                             self.update(phase='empty', message=previous+str(exc), active=None)

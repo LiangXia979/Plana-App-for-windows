@@ -258,6 +258,184 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  testWidgets('desktop wallet keeps totals and columns visible while paging', (
+    tester,
+  ) async {
+    backend.summary = (id) async => WalletSummary(
+      userId: id,
+      balanceFen: 824,
+      creditedFen: 3000,
+      chargedFen: 2176,
+      categories: const [
+        WalletCategory(
+          kind: 'nai',
+          title: 'NAI 出图',
+          count: 680,
+          amountFen: 2040,
+        ),
+        WalletCategory(kind: 'nai', title: 'NAI 重绘', count: 34, amountFen: 136),
+      ],
+    );
+    const topUp = WalletEntry(
+      id: 130,
+      ts: '2026-12-16T19:04:00',
+      title: '充值入账',
+      amountFen: 3000,
+      kind: 'topup',
+    );
+    backend.ledger = (_, kind, cursor) async =>
+        kind == 'credit' || cursor != null
+        ? const WalletLedger(items: [topUp])
+        : WalletLedger(
+            nextCursor: 'older',
+            items: [
+              for (var i = 0; i < 50; i++)
+                WalletEntry(
+                  id: i + 1,
+                  ts: '2026-12-17T21:${59 - i}:00',
+                  title: i % 9 == 2 ? 'NAI 重绘' : 'NAI 出图',
+                  note: i.isEven ? 'V5 Full · 832×1216' : 'V5 Full · 1216×832',
+                  amountFen: i % 9 == 2 ? -4 : -3,
+                  kind: 'nai',
+                ),
+            ],
+          );
+    await mount(tester, const WalletPage(), size: const Size(1440, 820));
+    await tester.pumpAndSettle();
+    final ledger = find.byKey(const ValueKey('wallet-ledger'));
+    final columns = find.byKey(const ValueKey('wallet-columns'));
+    final balance = find.text('¥8.24');
+    final top = tester.getTopLeft(columns);
+    final left = tester.getTopLeft(balance);
+    expect(left.dx, lessThan(top.dx));
+    expect(
+      tester.getRect(find.text('94%')).right,
+      closeTo(tester.getRect(find.text('6%')).right, 1),
+    );
+    expect(
+      tester.getRect(find.text('¥20.40')).right,
+      closeTo(tester.getRect(find.text('¥1.36')).right, 1),
+    );
+    final fill = find.byWidgetPredicate(
+      (w) => w is FractionallySizedBox && w.widthFactor == .94,
+    );
+    final bar = find.ancestor(of: fill, matching: find.byType(Container)).first;
+    expect(
+      tester.getRect(find.text('94%')).right,
+      closeTo(tester.getRect(bar).right, 1),
+    );
+    expect(
+      tester.getRect(find.text('金额')).right,
+      closeTo(tester.getRect(find.text('-¥0.03').first).right, 1),
+    );
+    await screenshot(tester, 'wallet-desktop');
+    final view = find.descendant(
+      of: ledger,
+      matching: find.byType(CustomScrollView),
+    );
+    final scroll = tester.widget<CustomScrollView>(view).controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(backend.requests.map((r) => r.$3), [null, 'older']);
+    expect(tester.getTopLeft(columns), top);
+    expect(tester.getTopLeft(balance), left);
+    await tester.tap(find.text('充值').last);
+    await tester.pumpAndSettle();
+    expect(find.text('+¥30.00').hitTestable(), findsOneWidget);
+    for (final width in [760.0, 480.0, 1120.0]) {
+      tester.view.physicalSize = Size(width, 820);
+      await tester.pumpAndSettle();
+      expect(ledger, width >= 920 ? findsOneWidget : findsNothing);
+      expect(columns, width >= 630 ? findsOneWidget : findsNothing);
+      expect(find.text('+¥30.00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    expect(backend.requests.map((r) => r.$2), ['all', 'all', 'credit']);
+    await finish(tester);
+  });
+
+  testWidgets(
+    'desktop wallet fits long descriptions, dark mode and larger text',
+    (tester) async {
+      backend.ledger = (_, _, _) async => const WalletLedger(
+        items: [
+          WalletEntry(
+            id: 1,
+            ts: '2026-12-17T10:06:12',
+            title: 'NAI 出图',
+            note: 'NovelAI Diffusion V5 Full · 832×1216 · 高清修复与多角色参考',
+            kind: 'nai',
+            amountFen: -5,
+          ),
+          WalletEntry(
+            id: 2,
+            ts: '2026-12-17T09:32:30',
+            title: '充值入账',
+            kind: 'topup',
+            amountFen: 200,
+          ),
+        ],
+      );
+      await mount(
+        tester,
+        const WalletPage(),
+        size: const Size(1310, 810),
+        scale: 1.4,
+        dark: true,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('wallet-ledger')), findsOneWidget);
+      expect(find.textContaining('关机时扣'), findsOneWidget);
+      expect(find.text('+¥2.00').hitTestable(), findsOneWidget);
+      await screenshot(tester, 'wallet-desktop-dark');
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  for (final language in ['zh', 'en', 'ja']) {
+    testWidgets(
+      'desktop wallet column labels and keyboard filters in $language',
+      (tester) async {
+        final locale = Locale(language);
+        final l = lookupAppLocalizations(locale);
+        await mount(
+          tester,
+          const WalletPage(),
+          size: const Size(980, 720),
+          locale: locale,
+        );
+        await tester.pumpAndSettle();
+        for (final label in [
+          l.walletTime,
+          l.walletItem,
+          l.walletNote,
+          l.walletAmount,
+        ]) {
+          expect(find.text(label), findsOneWidget);
+        }
+        final filters = find.byType(SegmentedButton<String>);
+        for (final (label, kind) in [
+          (l.walletCharge, 'charge'),
+          (l.desktopTopUp, 'credit'),
+          (l.all, 'all'),
+        ]) {
+          final button = find.descendant(
+            of: filters,
+            matching: find.text(label),
+          );
+          Focus.of(tester.element(button)).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(backend.requests.last.$2, kind);
+        }
+        expect(tester.takeException(), isNull);
+        await finish(tester);
+      },
+    );
+  }
+
   testWidgets(
     'desktop wallet shows separate charges, credits and pending rentals; filter rejects old pages',
     (tester) async {
@@ -573,6 +751,12 @@ void main() {
         findsOneWidget,
       );
       await tester.tap(find.byIcon(Icons.autorenew));
+      await tester.pumpAndSettle();
+      final consent = find.byKey(const ValueKey('automation-consent'));
+      expect(consent, findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.tap(consent);
       await tester.pumpAndSettle();
       expect(find.text(l.costPerImageTotal(cost, cost * 4)), findsOneWidget);
       gen.applyParams(

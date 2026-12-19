@@ -2,13 +2,12 @@
 import argparse
 import base64
 import json
-import shutil
 import sys
 import threading
 from pathlib import Path
 
 from functools import partial
-from constellation import Studio, engine
+from constellation import Studio, engine, node_executable
 from constellation_clients import LauncherModel
 from idea_native import NativeLibrary
 from idea_store import IdeaStore, encoded, atomic
@@ -55,6 +54,8 @@ class Workspace:
             return self.store.read()
         elif path == 'ideas/ocs':
             return self.store.ocs(request.get('ocEntries'))
+        elif path == 'ideas/oc-ids':
+            return self.store.oc_selection_ids()
         elif path == 'constellation/state':
             return self.stars.public()
         elif path.startswith('constellation/image/'):
@@ -94,8 +95,7 @@ def main():
             continue
         try:
             if workspace is None:
-                if not shutil.which('node'):
-                    raise ValueError('灵感工坊需要 Node.js 18 或更高版本。请安装后重新启动 Plana。')
+                node_executable()
                 source = request.get('importFrom')
                 if not migrate(args.data_dir, Path(source) if source else None,
                                builtin=request['path'] == 'ideas/builtin'):

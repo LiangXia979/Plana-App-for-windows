@@ -49,7 +49,7 @@ def launcher_roster(entries, selection_ids):
         tags = entry['tags']
         owner = next((t.split('：', 1)[1] for t in tags if t.startswith('归属：')), '')
         names = [t for t in tags[1:] if not t.startswith('归属：')] if tags[:1] == ['OC'] else []
-        name = names[0] if names else display
+        name = entry.get('baseName') or (names[0] if names else display)
         for alias in names or [name]:
             family_for[alias].add((name, owner))
         form = '基础' if name == display else display
@@ -62,6 +62,12 @@ def launcher_roster(entries, selection_ids):
         records.append({'id':selection_ids.get(entry['id'], entry['id']), 'entryId':entry['id'],
                         'name':name, 'displayName':display, 'form':form, 'owner':owner, 'aliases':names[1:],
                         'prompt':prompt, 'genderHint':'girl' if girl and not boy else 'boy' if boy and not girl else 'unknown'})
+        if entry.get('sourceId'):
+            records[-1].update(sourceId=entry['sourceId'], sourceLabel=entry['sourceLabel'])
+            if entry['sourceId'] != 'local':
+                records[-1]['negative'] = entry.get('negative', '')
+                if entry.get('preview'):
+                    records[-1]['preview'] = entry['preview']
         if not names:
             ungrouped.append(records[-1])
     for row in ungrouped:
@@ -135,7 +141,8 @@ def validate_settings(settings):
     if 'direction' in settings: text(settings['direction'],160,True)
     if 'presetId' in settings: text(settings['presetId'],80)
     if 'rulePresetId' in settings: text(settings['rulePresetId'],80,True)
-    if 'selected' in settings and (not isinstance(settings['selected'],list) or len(settings['selected'])>6 or not all(isinstance(x,str) and len(x)<=100 for x in settings['selected'])): raise IdeaInvalid('所选角色列表不正确')
+    # External form IDs include the source, character and form hashes.
+    if 'selected' in settings and (not isinstance(settings['selected'],list) or len(settings['selected'])>6 or not all(isinstance(x,str) and len(x)<=300 for x in settings['selected'])): raise IdeaInvalid('所选角色列表不正确')
     if 'categories' in settings:
         if not isinstance(settings['categories'],dict) or len(settings['categories'])>1000: raise IdeaInvalid('分类抽取设置格式错误')
         for value in settings['categories'].values():
@@ -264,12 +271,14 @@ class IdeaStore:
                 data['catalogBytes']=path.stat().st_size
             return data
 
+    def oc_selection_ids(self):
+        mapping_path = self.root/'.data-work'/'oc-selection-ids.json'
+        return json.loads(mapping_path.read_bytes()) if mapping_path.is_file() else {}
+
     def ocs(self, entries=None):
         if not entries:
             return launcher_roster([], {})
-        mapping_path = self.root/'.data-work'/'oc-selection-ids.json'
-        selection_ids = json.loads(mapping_path.read_bytes()) if mapping_path.is_file() else {}
-        return launcher_roster(entries, selection_ids)
+        return launcher_roster(entries, self.oc_selection_ids())
 
     def commit(self, data, catalog_changed=True):
         data['revision']+=1; data['updatedAt']=time.strftime('%Y-%m-%dT%H:%M:%S%z')

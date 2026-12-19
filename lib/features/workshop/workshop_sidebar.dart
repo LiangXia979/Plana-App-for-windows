@@ -121,6 +121,9 @@ class WorkshopDockActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), cs = theme.colorScheme;
     final manual = ruleAnchor != null;
+    final labelStyle = manual
+        ? theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)
+        : theme.textTheme.labelLarge;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
     );
@@ -152,9 +155,7 @@ class WorkshopDockActions extends StatelessWidget {
                               label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: labelStyle,
                             ),
                           ),
                           if (manual)
@@ -177,9 +178,7 @@ class WorkshopDockActions extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.standard,
                 shape: shape,
-                textStyle: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                textStyle: labelStyle,
               ),
               onPressed: onAction,
               icon: Icon(icon, size: 16),

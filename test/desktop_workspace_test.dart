@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/features/desktop/desktop_library_state.dart';
 import 'package:plana_app/features/editor/widgets/chip_flow_view.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
@@ -82,7 +83,7 @@ void main() {
   var disposed = false;
   final capture = GlobalKey();
   setUp(() async {
-    stores = AppStores.ephemeral();
+    stores = await storesWithAutomationNotice();
     await stores.prefs.write(
       key: 'editor_settings',
       value: '{"enableCompletion":false}',

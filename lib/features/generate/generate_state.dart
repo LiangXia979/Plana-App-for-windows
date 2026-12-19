@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
 import '../../core/theme/theme_settings.dart';
+import '../../l10n/l10n.dart' show l10nNow;
 import '../editor/editor_models.dart' show PromptFoldLink, draftOf, outputOf;
+import '../inspiration/codex/codex_char_split.dart';
 import '../inspiration/tag_models.dart'
     show TagEntry, entryPromptDraft, tagCategoryDef;
 import '../vibe_library/naiv4vibe_codec.dart' show kModelToEncodingKey;
@@ -1043,27 +1045,95 @@ class GenerateNotifier extends Notifier<GenerateState> {
 
   // ---- 主提示词分区 ----
 
-  /// 每次导入各自新建分区,按条目的编号／名称命名并完整保存正负向。
-  /// 没有名称时才退回分类名;可由调用方显式指定 [name]。
-  void addEntrySections(Iterable<TagEntry> entries, {String? name}) {
-    final named = [
-      for (final e in entries)
-        e.copyWith(
-          name:
-              name ??
-              (e.name.trim().isEmpty
-                  ? tagCategoryDef(e.category).label
-                  : e.name),
-        ),
-    ];
-    final sections = withEntrySections(
-      _rows,
-      state.prompt,
-      named,
-      newId: _newId,
-      asBlocks: ref.read(themeSettingsProvider).foldLibraryImports,
-    );
-    state = state.copyWith(sections: sections);
+  /// Split saved scenes before building either folded or plain drafts. A
+  /// scene and its cast must fit together, including in multi-select imports.
+  ({int sections, List<CharacterPrompt> characters, int missing})
+  addEntrySections(
+    Iterable<TagEntry> entries, {
+    String? name,
+    bool plainAsCharacters = false,
+    String? Function(TagEntry)? previewOf,
+  }) {
+    final named = <TagEntry>[];
+    final cast = <TagEntry>[];
+    late final separate =
+        providerOfModel(state.params.model) == GenProvider.nai &&
+        (ref.read(genModulesProvider).value ?? const GenModuleSettings())
+            .isVisibleFor(GenModule.character, state.params.model);
+    for (final e in entries) {
+      final title =
+          name ??
+          (e.name.trim().isEmpty
+              ? tagCategoryDef(e.category).label
+              : e.name.trim());
+      final split = splitInspirationCharacters(e.positive);
+      if (split == null) {
+        if (plainAsCharacters) {
+          cast.add(e);
+        } else {
+          named.add(e.copyWith(name: title));
+        }
+        continue;
+      }
+      // The individual folds contain only a slice. Saving one back must
+      // never overwrite the complete scene in the library.
+      final source = 'scene:${e.id}';
+      final roles = split.characters;
+      if (separate) {
+        for (final role in roles) {
+          final label = l10nNow.charRangeLabel('${role.index}');
+          cast.add(
+            e.copyWith(
+              id: '$source:char${role.index}',
+              name: '$title · $label',
+              positive: role.positive,
+              negative: role.negative,
+            ),
+          );
+        }
+      }
+      // Models without character slots still receive all the words, with
+      // negative prompts kept out of the positive text.
+      String combine(String base, String Function(CodexCharPart) side) => [
+        base,
+        if (!separate) ...roles.map(side),
+      ].where((line) => line.trim().isNotEmpty).join(', ');
+      final positive = combine(split.base, (role) => role.positive);
+      final negative = combine(e.negative, (role) => role.negative);
+      if (positive.isNotEmpty || negative.isNotEmpty) {
+        named.add(
+          e.copyWith(
+            id: '$source:main',
+            name: title,
+            positive: positive,
+            negative: negative,
+          ),
+        );
+      }
+    }
+    final missing =
+        state.characters.length +
+        cast.length -
+        maxCharactersOf(state.params.model);
+    if (cast.isNotEmpty && missing > 0) {
+      return (
+        sections: 0,
+        characters: const <CharacterPrompt>[],
+        missing: missing,
+      );
+    }
+    if (named.isNotEmpty) {
+      final sections = withEntrySections(
+        _rows,
+        state.prompt,
+        named,
+        newId: _newId,
+        asBlocks: ref.read(themeSettingsProvider).foldLibraryImports,
+      );
+      state = state.copyWith(sections: sections);
+    }
+    final added = addEntryCharacters(cast, previewOf: previewOf);
+    return (sections: named.length, characters: added, missing: 0);
   }
 
   /// 编辑器多选「提取为新分区」:这段草稿(权重、禁用、折叠照旧)成一格,

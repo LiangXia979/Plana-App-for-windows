@@ -1,38 +1,24 @@
 import 'package:flutter/material.dart';
 import '../inspiration/widgets/char_pick_sheet.dart';
+import 'workshop_cast_library.dart';
 import 'draw_setting_controls.dart';
 import 'idea_workspace.dart';
 import 'workshop_form.dart';
 
-String castEntryId(IdeaRow role) => (role['entryId'] ?? role['id']) as String;
-
-String castIdentity(IdeaRow role) =>
-    ((role['name'] ?? role['displayName']) as String).trim().toLowerCase();
-
-/// Imported workshops can use an older selection ID. The quick library
-/// always uses today's entry ID, while saved rules keep the workshop ID.
 Future<List<String>?> pickWorkshopCast(
   BuildContext context,
-  List<IdeaRow> records, {
+  WorkshopCastLibrary library, {
   required List<String> selected,
   required int max,
   int min = 0,
 }) async {
-  final entries = {for (final row in records) castEntryId(row): row};
-  final bySelection = {for (final e in entries.entries) e.value['id']: e.key};
   final choices = await showCharPickSheet(
     context,
     max: max,
-    cast: (
-      selected: [for (final id in selected) ?bySelection[id]],
-      identities: {
-        for (final e in entries.entries) e.key: castIdentity(e.value),
-      },
-      min: min,
-    ),
+    cast: (selected: selected, library: library, min: min),
   );
   if (choices == null) return null;
-  return [for (final pick in choices) entries[pick.entry.id]!['id'] as String];
+  return [for (final pick in choices) library.roles[pick.entry.id]!.selection];
 }
 
 class IdeaCastControls extends StatelessWidget {
@@ -108,6 +94,7 @@ class IdeaCastControls extends StatelessWidget {
           Expanded(
             child: _QuickCast(
               api: workspace!,
+              settings: settings,
               enabled: enabled,
               count: count,
               selected: selected,
@@ -169,12 +156,14 @@ class IdeaCastControls extends StatelessWidget {
 class _QuickCast extends StatefulWidget {
   const _QuickCast({
     required this.api,
+    required this.settings,
     required this.enabled,
     required this.count,
     required this.selected,
     required this.onChanged,
   });
   final IdeaWorkspace api;
+  final IdeaRow settings;
   final bool enabled;
   final int count;
   final List<String> selected;
@@ -188,19 +177,12 @@ class _QuickCastState extends State<_QuickCast> {
 
   Future<void> _pick() async {
     if (_opening) return;
-    _opening = true;
+    setState(() => _opening = true);
+    final library = WorkshopCastLibrary()..start(widget.api, widget.settings);
     try {
-      final records = ideaRows(
-        (await widget.api.request('ideas/ocs'))['records'],
-      );
-      if (!mounted ||
-          widget.onChanged == null ||
-          ModalRoute.isCurrentOf(context) == false) {
-        return;
-      }
       final selected = await pickWorkshopCast(
         context,
-        records,
+        library,
         max: widget.count,
         selected: widget.selected,
       );
@@ -209,7 +191,8 @@ class _QuickCastState extends State<_QuickCast> {
     } catch (e) {
       if (mounted) _notice('无法打开快捷灵感库。$e');
     } finally {
-      _opening = false;
+      library.dispose();
+      if (mounted) setState(() => _opening = false);
     }
   }
 
@@ -246,7 +229,7 @@ class _QuickCastState extends State<_QuickCast> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: const ValueKey('manual-quick-cast'),
-          onTap: widget.onChanged == null ? null : _pick,
+          onTap: widget.onChanged == null || _opening ? null : _pick,
           child: Container(
             height: 34,
             padding: const EdgeInsets.symmetric(horizontal: 5),

@@ -4,12 +4,14 @@ class _DesktopPickerHeader extends StatelessWidget {
   const _DesktopPickerHeader({
     required this.title,
     required this.tabs,
+    this.sourceBar,
     required this.filters,
     required this.search,
   });
 
   final String title;
   final Widget? tabs;
+  final Widget? sourceBar;
   final Widget filters, search;
 
   @override
@@ -62,6 +64,7 @@ class _DesktopPickerHeader extends StatelessWidget {
                 ),
               ),
             Divider(height: 1, color: scheme.outlineVariant),
+            ?sourceBar,
             Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: narrow ? 12 : 18,

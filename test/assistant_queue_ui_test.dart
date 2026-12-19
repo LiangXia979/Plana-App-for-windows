@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
 import 'package:plana_app/features/assistant/assistant_page.dart';
@@ -39,7 +40,7 @@ void main() {
   late _Assistant n;
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
-    stores = AppStores.ephemeral();
+    stores = await storesWithAutomationNotice();
     c = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),

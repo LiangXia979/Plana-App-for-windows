@@ -37,6 +37,7 @@ async function run(input) {
     if (!preset) throw Error('抽取规则已经变更，请重新选择预设。');
     const cfg = E.applyRules(db.settings, preset.settings, db.categories);
     Object.assign(cfg, {rulePresetId: rule, materialScope: scope, batchCount: size, varyBatch: true, selected: [],
+      roleSources: input.roleSources,
       allowPartialBatch: true, seenSignatures: previous.filter(([id]) => id === rule).map(([,s]) => s)});
     if (!categoryUsage.has(rule)) categoryUsage.set(rule, new Map());
     cfg.categoryUsage = categoryUsage.get(rule);

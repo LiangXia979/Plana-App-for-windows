@@ -12,6 +12,7 @@ import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/net/backend_config.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/ui/image_drop.dart';
 import 'package:plana_app/core/util/image_pick.dart';
@@ -86,8 +87,8 @@ void main() {
   late AppStores stores;
   late ProviderContainer c;
 
-  setUp(() {
-    stores = AppStores.ephemeral();
+  setUp(() async {
+    stores = await storesWithAutomationNotice();
     stores.assistant.initialCurrent = _messages;
     c = ProviderContainer(
       overrides: [

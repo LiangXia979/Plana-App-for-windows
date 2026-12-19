@@ -21,6 +21,8 @@ import '../codex/codex_models.dart';
 import '../codex/codex_providers.dart';
 import '../codex/codex_sheets.dart' show showCodexDetailSheet;
 import '../public_tags.dart';
+import '../character_library_cover.dart';
+import '../external/oc_sources.dart' show ocFavoritesProvider;
 import '../tag_library.dart';
 import '../tag_models.dart';
 import 'inspiration_entry_card.dart';
@@ -47,18 +49,31 @@ List<TagCategory> panelTagCats(TagLibraryState lib) => [
     if (k != kCodexTabKey && k != 'other') ?tagCategoryByWebId(k),
 ];
 
-/// 按灵感库条目 ID 预选。相同身份的不同形态只能选一个。
-/// 手动抽取允许空位随机补齐，星座牌指定角色时有最低人数。
-typedef CastSelection = ({
-  List<String> selected,
-  Map<String, String> identities,
-  int min,
+/// Selection IDs from imported rules may differ from current library IDs.
+typedef CastRole = ({
+  String selection,
+  String identity,
+  String sourceId,
+  TagEntry? entry,
 });
+
+abstract class CastLibrary extends ChangeNotifier {
+  Map<String, CastRole> roles = {};
+  Map<String, String> sources = {};
+  Map<String, int> counts = {};
+  Set<String> pending = {};
+  bool loading = false;
+  String warning = '';
+  void retry();
+}
+
+typedef CastSelection = ({List<String> selected, CastLibrary library, int min});
 
 /// 从灵感角色库选角色 —— 角色卡的头像、角色卡头的「角色库」共用。
 /// 形态照相册「移动到」那张面板:标题 + 封面卡网格,卡片就是灵感页那种竖版封面卡。
 ///
-/// 仅展示「我的」角色，带用户标签筛选。
+/// 默认展示「我的」角色。工坊传入 [cast] 时按启用的角色库分批展示，
+/// 支持跨库选择，单人模式也要确认后再关闭。
 /// [max] 为 1:点一张即选定并关闭,卡上不画选择圈(给单张角色卡换人)。
 /// 大于 1:点卡勾选,底栏「加入角色」确认,最多 [max] 个。取消返回 null。
 Future<List<PickedChar>?> showCharPickSheet(
@@ -157,30 +172,83 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
 
   bool get _multi => widget.max > 1 || widget.cast != null;
 
+  final _sourceScroll = ScrollController();
+  Record? _lastCastFilter;
+  Map<String, LibraryPick> _castCards = {};
+  String? _source;
+  final _unresolved = <String>{};
+  final _initialKeys = <String, String>{};
+
   @override
   void initState() {
     super.initState();
     final cast = widget.cast;
     if (cast == null) return;
-    final entries =
-        ref.read(tagLibraryProvider).value?.of(TagCategory.character) ??
-        const <TagEntry>[];
-    final byId = {for (final e in entries) e.id: e};
-    // A rule may have just reduced the limit. Let the user decide who stays.
-    for (final id in cast.selected) {
-      final e = byId[id];
-      if (e == null || !cast.identities.containsKey(id)) continue;
-      _picks[_tagKey(e)] = (
-        tag: (entry: e, preview: e.previewUrl),
+    _unresolved.addAll(cast.selected);
+    cast.library.addListener(_refreshCast);
+    _restoreCast(cast);
+  }
+
+  void _refreshCast() {
+    if (!mounted) return;
+    final cast = widget.cast!;
+    setState(() {
+      if (!cast.library.loading && !cast.library.sources.containsKey(_source)) {
+        _source = null;
+      }
+      _restoreCast(cast);
+    });
+  }
+
+  // A saved selection can arrive in several batches and in another order.
+  // Resolve each ID once, never resurrect a card the user has just removed.
+  void _restoreCast(CastSelection cast) {
+    if (_unresolved.isEmpty) return;
+    final library = cast.library;
+    for (final item in library.roles.entries) {
+      final role = item.value;
+      if (!_unresolved.contains(role.selection)) continue;
+      final entry =
+          role.entry ??
+          ref
+              .read(tagLibraryProvider)
+              .value
+              ?.of(TagCategory.character)
+              .where((e) => e.id == item.key)
+              .firstOrNull;
+      if (entry == null) continue;
+      _unresolved.remove(role.selection);
+      final key = _tagKey(entry);
+      _initialKeys[role.selection] = key;
+      _picks[key] = (
+        tag: (entry: entry, preview: entry.previewUrl),
         codex: null,
       );
+      if (_unresolved.isEmpty) break;
     }
+    final ordered = {
+      for (final id in cast.selected)
+        if (_initialKeys[id] case final String key)
+          if (_picks[key] case final LibraryPick pick) key: pick,
+      ..._picks,
+    };
+    _picks
+      ..clear()
+      ..addAll(ordered);
+    if (!library.loading && library.warning.isEmpty) _unresolved.clear();
   }
+
+  void _clear() => setState(() {
+    _unresolved.clear();
+    _picks.clear();
+  });
 
   int get _count => _picks.length;
 
   @override
   void dispose() {
+    widget.cast?.library.removeListener(_refreshCast);
+    _sourceScroll.dispose();
     _searchCtrl.dispose();
     _gridScroll.dispose();
     _trayScroll.dispose();
@@ -249,6 +317,7 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     if (_picks.containsKey(key)) {
       setState(() => _picks.remove(key));
     } else if (widget.cast != null && widget.max == 1) {
+      _unresolved.clear();
       setState(
         () => _picks
           ..clear()
@@ -262,8 +331,14 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
   void _done(LibraryPicks picks) {
     // 「最近使用」与灵感页确认时同一口径,按分类各记各的
     final byCat = <TagCategory, List<String>>{};
+    final local = widget.cast == null
+        ? null
+        : ref.read(tagLibraryProvider).value?.entries ?? const <TagEntry>[];
     for (final p in picks) {
       final t = p.tag;
+      if (local != null && !local.any((entry) => entry.id == t?.entry.id)) {
+        continue;
+      }
       if (t != null) (byCat[t.entry.category] ??= []).add(t.entry.id);
     }
     final lib = ref.read(tagLibraryProvider.notifier);
@@ -302,10 +377,7 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
         pub,
         personalize: (entry) => lib.publicCard(entry, copyOf(entry)),
       ))
-        if ((widget.cast?.identities.containsKey(e.id) ?? true) &&
-            _matches(e, q) &&
-            filter.matches(e))
-          e,
+        if (_matches(e, q) && filter.matches(e)) e,
     ];
     int fav(TagEntry e) => e.origin == TagOrigin.favorited ? 1 : 0;
     list.sort((a, b) {
@@ -349,18 +421,33 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     final duplicate =
         cast != null &&
         _picks.values
-                .map((p) => cast.identities[p.tag!.entry.id])
+                .map((p) => cast.library.roles[p.tag!.entry.id]?.identity)
                 .toSet()
                 .length <
             _count;
-    final warning = _count > widget.max
+    final missing =
+        cast != null &&
+        _picks.values.any(
+          (p) => !cast.library.roles.containsKey(p.tag!.entry.id),
+        );
+    final warning = missing
+        ? '已选角色不在当前范围内，请移除后重新选择。'
+        : _unresolved.isNotEmpty && cast?.library.loading == true
+        ? '正在读取之前选择的角色…'
+        : _count > widget.max
         ? '当前规则需要 ${widget.max} 位角色，请取消多选的角色。'
         : duplicate
         ? '同一角色只能选择一种形态，请取消重复的形态。'
         : null;
     final confirm = FilledButton.icon(
       key: const ValueKey('quick-picker-confirm'),
-      onPressed: warning == null && _count >= (cast?.min ?? 1)
+      onPressed:
+          warning == null &&
+              _count >= (cast?.min ?? 1) &&
+              (cast == null ||
+                  _count > 0 ||
+                  cast.library.roles.isNotEmpty ||
+                  cast.selected.isNotEmpty)
           ? () => _done(_picks.values.toList())
           : null,
       icon: Icon(
@@ -394,6 +481,7 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
                   ? context.l10n.selectInspiration
                   : context.l10n.selectCharacter,
               tabs: tabs,
+              sourceBar: cast == null ? null : _sourceBar(cast.library),
               search: search,
               filters:
                   filters ??
@@ -411,7 +499,7 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
                 controller: _trayScroll,
                 confirm: confirm,
                 onRemove: (key) => setState(() => _picks.remove(key)),
-                onClear: () => setState(_picks.clear),
+                onClear: _clear,
               ),
           ],
         ),
@@ -425,6 +513,7 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
         ),
         child: Column(
           children: [
+            if (cast != null) _sourceBar(cast.library),
             if (tabs != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(_pad, 0, _pad, 10),
@@ -442,11 +531,144 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
             if (_multi)
               SelectionBar(
                 visible: _count > 0 || widget.cast != null,
-                onClear: () => setState(_picks.clear),
+                onClear: _clear,
                 primary: confirm,
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _sourceBar(CastLibrary library) {
+    final scheme = context.scheme;
+    final counts = library.counts;
+    Widget tab(String? id, String label) {
+      final selected = _source == id;
+      final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+      final count = id == null ? library.roles.length : counts[id] ?? 0;
+      final pending = id != null && library.pending.contains(id);
+      final button = Semantics(
+        selected: selected,
+        child: Stack(
+          children: [
+            TextButton.icon(
+              key: ValueKey('quick-source-${id ?? 'all'}'),
+              style: TextButton.styleFrom(
+                foregroundColor: color,
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                _scrollToTop();
+                setState(() => _source = id);
+              },
+              icon: Icon(switch (id) {
+                null => Icons.grid_view_outlined,
+                'local' => Icons.folder_outlined,
+                'public' => Icons.public,
+                _ => Icons.library_books_outlined,
+              }, size: 16),
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 190),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    pending && count == 0 ? '…' : '$count',
+                    style: context.texts.bodySmall?.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
+            if (selected)
+              Positioned(
+                left: 2,
+                right: 2,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    key: ValueKey('quick-source-underline-${id ?? 'all'}'),
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (id == null || id == 'local' || id == 'public') return button;
+      return Tooltip(message: '外部库 · $label', child: button);
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Listener(
+              onPointerSignal: (e) =>
+                  scrollHorizontallyWithWheel(e, _sourceScroll),
+              child: HorizontalScrollStrip(
+                key: const ValueKey('quick-library-sources'),
+                controller: _sourceScroll,
+                showTrack: false,
+                child: Row(
+                  children: [
+                    tab(null, '全部库'),
+                    for (final e in library.sources.entries)
+                      tab(e.key, e.value),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (library.loading) ...[
+            const SizedBox(width: 10),
+            const SizedBox.square(
+              dimension: 13,
+              child: CircularProgressIndicator(strokeWidth: 1.6),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '加载中…',
+              style: context.texts.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ] else if (library.warning.isNotEmpty)
+            Tooltip(
+              message: library.warning,
+              child: TextButton.icon(
+                key: const ValueKey('quick-library-retry'),
+                onPressed: library.retry,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('重试'),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -524,12 +746,100 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
           );
   }
 
+  Map<String, LibraryPick> _castGrid(
+    CastLibrary scope,
+    TagLibraryState lib,
+    Map<String, String> previews,
+  ) {
+    const cat = TagCategory.character;
+    final favorites =
+        scope.sources.keys.any((id) => id != 'local' && id != 'public')
+        ? ref.watch(ocFavoritesProvider)
+        : const <String>{};
+    // Clicking, dragging and removing a pick only change its selection mark.
+    // Don't filter thousands of prompts again for those operations.
+    final key = (
+      scope.roles,
+      lib,
+      previews,
+      favorites,
+      _source,
+      _filter,
+      _search,
+    );
+    if (key == _lastCastFilter) return _castCards;
+    final q = _search.trim().toLowerCase();
+    final filter = _validFilter(cat, lib);
+    late final copyOf = lib.publicCopyLookup(cat);
+    // Legacy local-only workspaces just supply IDs. Preserve local library
+    // order in that case, not the order of the imported rule's ID map.
+    final entries = scope.roles.values.firstOrNull?.entry == null
+        ? lib.of(cat).where((entry) => scope.roles.containsKey(entry.id))
+        : scope.roles.values.map((role) => role.entry).whereType<TagEntry>();
+    final cards = <String, LibraryPick>{};
+    for (final entry in entries) {
+      final role = scope.roles[entry.id]!;
+      if (_source != null && role.sourceId != _source) continue;
+      var e = entry;
+      if (role.sourceId == 'public') {
+        e = lib.publicCard(e, copyOf(e));
+      } else if (role.sourceId != 'local') {
+        final tags = lib.externalTags[e.id];
+        if (tags != null || favorites.contains(e.id)) {
+          e = e.copyWith(tags: tags, favorite: favorites.contains(e.id));
+        }
+      }
+      if (!filter.matches(e) ||
+          (!_matches(e, q) &&
+              !(scope.sources[role.sourceId]?.toLowerCase().contains(q) ??
+                  false))) {
+        continue;
+      }
+      cards[_tagKey(e)] = (
+        tag: (entry: e, preview: tagPreviewOf(e, previews)),
+        codex: null,
+      );
+    }
+    _lastCastFilter = key;
+    return _castCards = cards;
+  }
+
   Widget _tagGrid(TagCategory cat, TagLibraryState lib, bool desktop) {
     final def = tagCategoryDef(cat);
-    final pub = ref.watch(visiblePublicTagsProvider(cat));
-    final previews = ref.watch(tagCoverPreviewsProvider(cat));
-    final list = _mineList(cat, lib, pub.value);
-    if (list.isEmpty) {
+    final pub = widget.cast == null
+        ? ref.watch(visiblePublicTagsProvider(cat))
+        : null;
+    final scope = widget.cast?.library;
+    final previews = scope == null || lib.of(cat).any((e) => e.publicId != null)
+        ? ref.watch(tagCoverPreviewsProvider(cat))
+        : const <String, String>{};
+    final entries = scope != null
+        ? _castGrid(scope, lib, previews)
+        : <String, LibraryPick>{
+            for (final entry in _mineList(cat, lib, pub?.value))
+              _tagKey(entry): (
+                tag: (entry: entry, preview: tagPreviewOf(entry, previews)),
+                codex: null,
+              ),
+          };
+    if (entries.isEmpty) {
+      if (scope != null) {
+        if (scope.loading &&
+            (_source == null || scope.pending.contains(_source))) {
+          return _empty(def.icon, '正在加载角色…');
+        }
+        if (scope.roles.isEmpty) {
+          return _empty(
+            def.icon,
+            scope.warning.isNotEmpty ? scope.warning : '当前没有可选角色，请检查角色库范围。',
+          );
+        }
+        if (_source != null &&
+            _search.trim().isEmpty &&
+            !_validFilter(cat, lib).active) {
+          return _empty(def.icon, '这个库中没有可选角色');
+        }
+      }
       return _empty(
         def.icon,
         _search.trim().isEmpty && !_validFilter(cat, lib).active
@@ -540,30 +850,39 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     return _pickGrid(
       desktop: desktop,
       category: def,
-      entries: {
-        for (final entry in list)
-          _tagKey(entry): (
-            tag: (entry: entry, preview: tagPreviewOf(entry, previews)),
-            codex: null,
-          ),
-      },
+      entries: entries,
       tile: (pick, width, number) {
         final tag = pick.tag!;
         void details() => showTagDetailSheet(context, tag.entry);
-        return GestureDetector(
+        Widget tile(String? preview) => GestureDetector(
           onLongPress: details,
           onSecondaryTap: details,
           child: InspirationEntryCard(
             key: ValueKey(tag.entry.id),
             entry: tag.entry,
-            preview: tag.preview,
+            preview: preview,
             width: width,
             selected: number != null,
             masked: false,
             selectionNumber: desktop ? number : null,
             showFavoriteBadge: desktop,
-            onSelect: () => _toggle(tag.entry, tag.preview),
+            onSelect: () => _toggle(tag.entry, preview),
           ),
+        );
+        final library = widget.cast?.library;
+        final source = library?.sources[library.roles[tag.entry.id]?.sourceId];
+        if (source == null) return tile(tag.preview);
+        return Tooltip(
+          message: '${tag.entry.name} · $source',
+          child: tag.entry.id.startsWith('ext:')
+              ? Consumer(
+                  builder: (_, ref, _) => tile(
+                    ref
+                        .watch(externalCharacterCoverProvider(tag.entry.id))
+                        .value,
+                  ),
+                )
+              : tile(tag.preview),
         );
       },
     );
@@ -725,13 +1044,19 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
               maxSelected: widget.max,
               onChanged: (next) {
                 final selected = {
-                  for (final key in next) key: (_picks[key] ?? entries[key])!,
+                  for (final key in next)
+                    if ((_picks[key] ?? entries[key])
+                        case final LibraryPick pick)
+                      key: pick,
                 };
-                setState(
-                  () => _picks
+                setState(() {
+                  if (widget.max == 1 && selected.isNotEmpty) {
+                    _unresolved.clear();
+                  }
+                  _picks
                     ..clear()
-                    ..addAll(selected),
-                );
+                    ..addAll(selected);
+                });
               },
               child: grid,
             ),

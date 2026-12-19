@@ -96,6 +96,12 @@ class IdeaDrawMonitor extends StatelessWidget {
           childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (audit?['roleSources'] case final List sources
+                when sources.isNotEmpty)
+              Text(
+                '角色来源　${sources.join('、')}',
+                style: theme.textTheme.bodySmall,
+              ),
             if (materials.isNotEmpty)
               Text(
                 '采用素材　${materials.join(' · ')}',

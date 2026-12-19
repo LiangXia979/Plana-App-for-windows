@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:plana_app/core/net/remote_image.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/ui/ai_automation_notice.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/desktop/desktop_workspace.dart';
@@ -19,6 +21,7 @@ import 'package:plana_app/features/inspiration/codex/codex_favorites.dart';
 import 'package:plana_app/features/inspiration/codex/codex_models.dart';
 import 'package:plana_app/features/inspiration/codex/codex_providers.dart';
 import 'package:plana_app/features/inspiration/codex/codex_view.dart';
+import 'package:plana_app/features/inspiration/external/oc_sources.dart';
 import 'package:plana_app/features/inspiration/public_tags.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
@@ -151,6 +154,144 @@ void main() {
       ),
     );
     temp.deleteSync(recursive: true);
+  });
+
+  testWidgets('sidebar keeps the selected library before and after scrolling', (
+    tester,
+  ) async {
+    final file = File('${temp.path}/sidebar.json');
+    file.writeAsStringSync(
+      jsonEncode({
+        'characters': [
+          for (var i = 0; i < 24; i++)
+            {'name': 'Entry $i', 'prompt': 'prompt $i'},
+        ],
+      }),
+    );
+    await tester.runAsync(() async {
+      await stores.prefs.write(
+        key: automationNoticeKey,
+        value: automationNoticeVersion,
+      );
+      await c.read(ocRepositoryProvider).connect(file.uri, label: '比奇鲍OC');
+      await c.read(ocSourcesProvider.future);
+    });
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> mount() async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: DesktopWorkspace(onOpenWorkshop: () {})),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(String id) async {
+      await tester.ensureVisible(key(id));
+      await tester.pumpAndSettle();
+      await tester.tap(key(id));
+      await tester.pumpAndSettle();
+    }
+
+    final list = key('external-library-list');
+    void checkExternal(String step) {
+      expect(
+        find.descendant(
+          of: key('sidebar-remote-switch'),
+          matching: find.text('比奇鲍OC'),
+        ),
+        findsOneWidget,
+        reason: step,
+      );
+      expect(list, findsOneWidget, reason: step);
+    }
+
+    await mount();
+    await tap('desktop-inspiration-tab');
+    await tap('sidebar-remote-switch');
+    await tap('sidebar-remote-picker');
+    await tester.tap(key('sidebar-scope-2'));
+    await tester.pump();
+    checkExternal('selected');
+    for (final scroll in [false, true]) {
+      if (scroll) {
+        await tester.drag(list, const Offset(0, -380));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<ScrollView>(list).controller!.offset,
+          greaterThan(0),
+        );
+      }
+      for (final tool in ['codex', 'ai', 'workshop']) {
+        await tap('desktop-$tool-tab');
+        expect(list, findsNothing);
+        await tap('desktop-inspiration-tab');
+        checkExternal('return from $tool, scrolled=$scroll');
+      }
+    }
+    await tap('desktop-inspiration-artist');
+    await tap('desktop-inspiration-character');
+    checkExternal('return from artist');
+    // A background refresh can change the popup order while the tab is hidden.
+    await tap('desktop-codex-tab');
+    await tester.runAsync(() async {
+      final extra = await file.copy('${temp.path}/extra.json');
+      await c.read(ocRepositoryProvider).connect(extra.uri, label: 'A');
+      await c.read(ocSourcesProvider.future);
+    });
+    await tap('desktop-inspiration-tab');
+    checkExternal('source order changed');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await mount();
+    await tap('desktop-inspiration-tab');
+    checkExternal('workspace rebuilt');
+    await tap('sidebar-scope-0');
+    await tap('desktop-inspiration-scene');
+    await tap('desktop-inspiration-character');
+    expect(list, findsNothing);
+    await tap('sidebar-remote-switch');
+    checkExternal('last external shortcut while using my library');
+    await tap('sidebar-remote-picker');
+    await tap('sidebar-scope-1');
+    await tap('desktop-inspiration-scene');
+    await tap('desktop-inspiration-character');
+    expect(list, findsNothing);
+    expect(
+      tester
+          .widget<Semantics>(
+            find
+                .ancestor(
+                  of: key('sidebar-remote-switch'),
+                  matching: find.byType(Semantics),
+                )
+                .first,
+          )
+          .properties
+          .selected,
+      isTrue,
+    );
+    expect(
+      find.descendant(
+        of: key('sidebar-remote-switch'),
+        matching: find.text('公共库'),
+      ),
+      findsOneWidget,
+    );
+    await pumpUntilComplete(tester, stores.flushForExit());
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    c.dispose();
+    disposed = true;
   });
 
   for (final (name, size, scale, dark) in [

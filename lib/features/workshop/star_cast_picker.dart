@@ -2,23 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../inspiration/public_tags.dart';
+import '../inspiration/character_library_cover.dart';
 import '../inspiration/tag_library.dart';
 import '../inspiration/tag_models.dart';
 import '../inspiration/widgets/tag_card.dart';
 import 'idea_cast_controls.dart';
 import 'idea_workspace.dart';
+import 'workshop_cast_library.dart';
 
 class StarCastPicker extends ConsumerWidget {
   const StarCastPicker({
     super.key,
-    required this.roster,
+    required this.library,
     required this.selected,
     required this.requiredCount,
     required this.duplicate,
     required this.onChanged,
   });
 
-  final Map<String, IdeaRow> roster;
+  final WorkshopCastLibrary library;
+  Map<String, IdeaRow> get roster => library.roster;
   final List<String> selected;
   final int? requiredCount;
   final bool duplicate;
@@ -27,7 +30,7 @@ class StarCastPicker extends ConsumerWidget {
   Future<void> _choose(BuildContext context) async {
     final ids = await pickWorkshopCast(
       context,
-      roster.values.toList(),
+      library,
       selected: selected,
       min: requiredCount ?? 1,
       max: requiredCount ?? 6,
@@ -40,8 +43,10 @@ class StarCastPicker extends ConsumerWidget {
     final theme = Theme.of(context), cs = theme.colorScheme;
     final count = selected.length, limit = requiredCount ?? 6;
     final mismatch = requiredCount != null && count != limit;
-    final message = roster.isEmpty
-        ? '角色库中还没有可用的 OC，请先在灵感库添加角色。'
+    final message = library.loading && roster.isEmpty
+        ? '正在加载，可先打开角色库'
+        : roster.isEmpty
+        ? '当前没有可选角色，请检查下方的角色库范围。'
         : duplicate
         ? '同一角色只能选择一种形态。'
         : mismatch
@@ -63,7 +68,9 @@ class StarCastPicker extends ConsumerWidget {
       children: [
         FilledButton.tonalIcon(
           key: const ValueKey('star-quick-cast'),
-          onPressed: roster.isEmpty ? null : () => _choose(context),
+          onPressed: roster.isEmpty && !library.loading
+              ? null
+              : () => _choose(context),
           icon: const Icon(Icons.grid_view_outlined, size: 16),
           label: Text(count == 0 ? '从快捷灵感库选择' : '更改角色'),
         ),
@@ -80,15 +87,20 @@ class StarCastPicker extends ConsumerWidget {
         ? ref.watch(tagCoverPreviewsProvider(TagCategory.character))
         : const <String, String>{};
     Widget chip(int index, String id) {
-      final role = roster[id]!;
+      final role = roster[id];
+      if (role == null) return Chip(label: Text('${index + 1} · 加载中…'));
       final name = role['displayName'] as String;
-      final entry = byEntry[castEntryId(role)];
+      final entry = role['entry'] as TagEntry? ?? byEntry[castEntryId(role)];
       return InputChip(
         key: ValueKey('star-oc-$id'),
         avatar: ClipOval(
           child: TagCardPreview(
             name: name,
-            url: entry == null ? null : tagPreviewOf(entry, covers),
+            url: entry == null
+                ? null
+                : entry.id.startsWith('ext:')
+                ? ref.watch(externalCharacterCoverProvider(entry.id)).value
+                : tagPreviewOf(entry, covers),
             decodeWidth: 32,
             alignment: const Alignment(0, -.55),
           ),

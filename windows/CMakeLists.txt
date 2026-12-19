@@ -117,3 +117,17 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/workshop/" DESTINATION "${CMAKE_INSTALL_PREFIX}/tools/idea" COMPONENT Runtime FILES_MATCHING PATTERN "*.py" PATTERN "*.js" PATTERN "*.cjs")
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/workshop/materials.zip"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/tools/idea" COMPONENT Runtime)
+
+# Use the same private interpreters for direct Flutter builds, ZIP and Setup.
+file(TO_CMAKE_PATH "$ENV{SystemRoot}" PLANA_SYSTEM_ROOT)
+install(CODE "
+  execute_process(
+    COMMAND \"${PLANA_SYSTEM_ROOT}/System32/WindowsPowerShell/v1.0/powershell.exe\"
+      -NoProfile -NonInteractive -ExecutionPolicy Bypass
+      -File \"${CMAKE_CURRENT_SOURCE_DIR}/../tool/prepare_workshop_runtime.ps1\"
+      -ToolsDirectory \"${CMAKE_INSTALL_PREFIX}/tools\"
+    RESULT_VARIABLE workshop_result)
+  if(NOT workshop_result STREQUAL \"0\")
+    message(FATAL_ERROR \"Failed to prepare embedded workshop runtimes.\")
+  endif()
+" COMPONENT Runtime)

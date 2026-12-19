@@ -1466,6 +1466,30 @@ class AppLocalizationsJa extends AppLocalizations {
   String get planConfirm => '内容を確認しました';
 
   @override
+  String get automationNoticeTitle => 'AI 自動化に関する注意事項と免責事項';
+
+  @override
+  String get automationNoticeScope =>
+      'Plana は非公式のクライアントです。AI アシスタントやインスピレーション工房、繰り返し生成などは画像生成リクエストを自動送信する場合があり、ポイントや契約枠の消費、料金の発生につながります。';
+
+  @override
+  String get automationNoticeRules =>
+      'NovelAI では AI によるプロンプト作成の補助は可能ですが、画像生成は毎回ご自身で開始してください。スクリプト、ループ、バッチ処理、予約実行による自動生成は避け、サービスの制限を守り、過度な負荷をかけないでください。';
+
+  @override
+  String get automationNoticeRisk =>
+      '違反するとアカウントが制限されることがあります。NovelAI は非公式クライアントをサポートせず、API の誤用による返金も行いません。各サービスの規約を守り、自己責任でご利用ください。確認しても提供元の許可を得たことにはなりません。';
+
+  @override
+  String get automationImageRules => 'NovelAI 画像生成ルール';
+
+  @override
+  String get automationTerms => '利用規約 §9.1.6';
+
+  @override
+  String get automationDecline => '今は使わない';
+
+  @override
   String get planUsage => 'ChatGPT の使用量を管理';
 
   @override
@@ -7845,6 +7869,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopWorkshop => 'アイデア工房';
 
   @override
+  String get workshopDrawAnimation => '星座カードの抽選アニメーション';
+
+  @override
+  String sceneMissingSlots(int count) {
+    return 'キャラクター枠があと$count個必要なため、読み込みを中止しました。';
+  }
+
+  @override
+  String get workshopDrawAnimationHint =>
+      '工房とサイドバーで星座カードが回転し、モデルの応答に合わせて加速してから順番に配られます。';
+
+  @override
   String get desktopImagesAndHistory => '画像と履歴';
 
   @override
@@ -9409,6 +9445,58 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopTotalTopUps => 'チャージ総額';
+
+  @override
+  String get walletTime => '日時';
+
+  @override
+  String get walletItem => '項目';
+
+  @override
+  String get walletNote => '詳細';
+
+  @override
+  String get walletAmount => '金額';
+
+  @override
+  String get walletSpending => '支出の内訳';
+
+  @override
+  String get walletOwingBreakdown => '未払いの内訳';
+
+  @override
+  String get walletCharge => '引き落とし';
+
+  @override
+  String get walletCredit => '入金';
+
+  @override
+  String get walletOther => 'その他';
+
+  @override
+  String get walletNoEntries => '取引はまだありません';
+
+  @override
+  String get walletNoCharges => '引き落としはまだありません';
+
+  @override
+  String get walletNoTopUps => 'チャージはまだありません';
+
+  @override
+  String get walletLoadRetry => '読み込みに失敗しました。再試行';
+
+  @override
+  String get walletEnd => 'これ以上の取引はありません';
+
+  @override
+  String walletEndFrom(String date) {
+    return 'これ以上の取引はありません · 記録開始日 $date';
+  }
+
+  @override
+  String walletRentalPending(int count, String amount) {
+    return 'GPU レンタル中（$count 台）· 停止時に $amount を引き落とし';
+  }
 
   @override
   String get desktopPaymentQRCodeSaved => '支払い用 QR コードを保存しました';

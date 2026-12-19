@@ -113,6 +113,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Windows 灵感工坊运行环境
+
+- [CPython 3.14.11 Windows x64 嵌入包](https://www.python.org/downloads/release/python-31411/) 提供解释器和标准库，许可见 `tools/python/LICENSE.txt`。Plana 配置了独立的 `python314._pth` 搜索路径，用于加载随包工坊脚本。
+- [Node.js 24.24.0 Windows x64](https://nodejs.org/en/blog/release/v24.24.0) 提供未修改的 `node.exe`。Node.js 许可及其依赖声明见 `tools/node/LICENSE`。
+
 ## 内置素材库的数据来源
 
 `windows/workshop/materials.zip` 包含整理后的素材条目、抽取规则、审核状态和卡片联想索引。以下按素材库的来源记录列出参考数据，未随包分发原始词典、维基数据库或图片。

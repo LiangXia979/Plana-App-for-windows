@@ -94,7 +94,14 @@ class _PromptCardState extends ConsumerState<PromptCard> {
     for (final p in picks) {
       final t = p.tag, f = p.codex;
       if (t != null) {
-        notifier.addEntrySections([t.entry]);
+        final result = notifier.addEntrySections([t.entry]);
+        if (result.missing > 0) {
+          hintSnack(
+            context,
+            context.l10n.sceneMissingSlots(result.missing),
+            icon: Icons.block_outlined,
+          );
+        }
       } else if (f != null && artistString(f)) {
         notifier.addEntrySections([
           TagEntry(

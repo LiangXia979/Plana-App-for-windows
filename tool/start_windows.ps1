@@ -56,7 +56,8 @@ function Get-InputsHash([switch]$DependenciesOnly) {
             foreach ($name in $planaWorkshopFiles) {
                 Get-Item -LiteralPath (Join-Path $projectRoot "windows/workshop/$name")
             }
-            foreach ($name in @('l10n.yaml', 'windows/CMakeLists.txt', 'windows/flutter/CMakeLists.txt')) {
+            foreach ($name in @('l10n.yaml', 'windows/CMakeLists.txt', 'windows/flutter/CMakeLists.txt',
+                'tool/windows_runtime_files.ps1', 'tool/prepare_workshop_runtime.ps1')) {
                 $path = Join-Path $projectRoot $name
                 if (Test-Path -LiteralPath $path) { Get-Item -LiteralPath $path }
             }
@@ -227,7 +228,9 @@ function Start-Plana {
             $sourceHash = Get-InputsHash
             $arguments = @('build', 'windows', '--release', '--no-pub')
             $defines = Join-Path $stateRoot 'google-drive-build-defines.json'
+            $previousOffline = $env:PLANA_WORKSHOP_OFFLINE
             try {
+                if ($Offline) { $env:PLANA_WORKSHOP_OFFLINE = '1' }
                 if (!$WithoutLocalDriveClient -and ($GoogleDriveDesktopClientFile -or (Test-Path -LiteralPath $driveClientFile -PathType Leaf))) {
                     try { $installed = (Get-Content -LiteralPath $driveClientFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop).installed }
                     catch { throw 'Unable to read the Google Desktop client configuration.' }
@@ -257,6 +260,7 @@ function Start-Plana {
                 }
                 if ((Invoke-Flutter -Arguments $arguments) -ne 0) { throw "Build failed. See $buildLog" }
             } finally {
+                $env:PLANA_WORKSHOP_OFFLINE = $previousOffline
                 if (Test-Path -LiteralPath $defines -PathType Leaf) { Remove-Item -LiteralPath $defines }
             }
             foreach ($required in @('plana_app_for_windows.exe', 'flutter_windows.dll', 'data/app.so', 'data/icudtl.dat')) {

@@ -83,4 +83,5 @@ recovery-backup-*/
 
 # Local Google desktop OAuth registration used when building the Windows app.
 /tool/local/google-drive-desktop.json
+/tool/local/workshop-runtime/
 client_secret*.json

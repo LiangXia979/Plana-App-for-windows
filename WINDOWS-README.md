@@ -6,7 +6,13 @@
 
 新增创作侧栏「灵感工坊」，可在当前画布旁搭配素材、用星座牌构思和写词。更新包含 windows.70 测试版的改动。 [查看更新说明](CHANGELOG.md)
 
-使用工坊前请另装 Python 3.10+ 和 Node.js 18+，确认系统能找到 pythonw.exe 和 node.exe 后重启 Plana。手动抽取无需在线模型。应用内可到「我的 → 关于 Plana」查看更新日志和离线手册。
+从当前源码生成的安装版和便携版已内置灵感工坊所需的 Python 与 Node.js。安装或完整解压后，保留主程序旁的 `tools` 文件夹即可。手动抽取无需在线模型。此前发布的 windows.71 构建 91 原包仍需系统提供 Python 3.10+ 和 Node.js 18+。
+
+### 构建工坊运行环境
+
+首次构建会从 Python 和 Node.js 官网下载指定版本的 x64 压缩包，校验 SHA-256 后缓存在 `tool/local/workshop-runtime/`。离线构建前可先联网运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/prepare_workshop_runtime.ps1`，将该目录连同两个原始 ZIP 一起复制到离线构建机。指定 `-Offline` 的启动脚本只读缓存。发布包只收录清单中的运行文件和许可，源码包不收录本机缓存。
+
+可在分发目录执行 `tools\python\python.exe -B -X utf8 <源码目录>\tool\test_workshop_runtime.py .`，在临时目录验证工坊首次建库、手动抽取、星座牌设置和重启。单独从 `windows/workshop` 运行源码测试时仍可使用开发机的 Python 和 Node.js。
 
 ## 上一正式版 · windows.69
 

@@ -5,10 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
+import 'package:plana_app/core/ui/ai_automation_notice.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/shell/app_shell.dart';
+import 'package:plana_app/features/shell/shell_state.dart';
+import 'support/desktop_capture.dart';
 
 class _Recorder extends AssistantNotifier {
   final sent = <String>[];
@@ -31,6 +35,9 @@ class _Recorder extends AssistantNotifier {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadDesktopCaptureFonts);
+  final captureKey = GlobalKey();
   late AppStores stores;
   late ProviderContainer container;
   late _Recorder recorder;
@@ -64,14 +71,42 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final theme = AppTheme.light(
+      const ThemeSettings(seedKey: 'teal').seed.color,
+    );
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: AppTheme.light(), home: const AppShell()),
+        child: RepaintBoundary(
+          key: captureKey,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: theme.copyWith(
+              textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
+            ),
+            home: const AppShell(),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     expect(dialogs, findsNothing);
+  }
+
+  Future<void> acknowledge(WidgetTester tester) async {
+    final confirm = key('automation-consent');
+    expect(dialogs, findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(
+      stores.prefs.get(automationNoticeKey),
+      isNot(automationNoticeVersion),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    await tester.tap(confirm);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(stores.prefs.get(automationNoticeKey), automationNoticeVersion);
   }
 
   Future<void> completeIntro(WidgetTester tester) async {
@@ -113,11 +148,71 @@ void main() {
   }
 
   testWidgets(
+    'workshop and assistant share one notice, declining keeps the original tool',
+    (tester) async {
+      await mount(tester);
+      await tester.tap(key('desktop-inspiration-tab'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(key('desktop-workshop-tab'));
+      await tester.tap(key('desktop-workshop-tab'));
+      await tester.pumpAndSettle();
+      expect(key('automation-consent'), findsOneWidget);
+      await captureDesktop(tester, captureKey, 'ai-notice');
+      await tester.tap(find.text('暂不使用'));
+      await tester.pumpAndSettle();
+      expect(stores.prefs.get(automationNoticeKey), isNull);
+      expect(key('desktop-inspiration-tab').hitTestable(), findsOneWidget);
+      await tester.tap(key('desktop-nav-6'));
+      await tester.pumpAndSettle();
+      expect(key('automation-consent'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(stores.prefs.get(automationNoticeKey), isNull);
+      expect(dialogs, findsNothing);
+      expect(container.read(shellIndexProvider), kTabCreate);
+      await tester.tap(key('desktop-nav-2'));
+      await tester.pumpAndSettle();
+      await acknowledge(tester);
+      await completeIntro(tester);
+      await tester.tap(key('desktop-nav-0'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('desktop-ai-tab'));
+      await tester.pumpAndSettle();
+      expect(dialogs, findsNothing);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Alt+A asks for acknowledgement before the assistant introduction',
+    (tester) async {
+      await mount(tester);
+      await tester.tap(key('desktop-inspiration-tab'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(key('automation-consent'), findsOneWidget);
+      expect(key('assistant-library-dropdown'), findsNothing);
+      await tester.tap(find.text('暂不使用'));
+      await tester.pumpAndSettle();
+      expect(dialogs, findsNothing);
+      expect(
+        container.read(assistantSettingsProvider).value!.introDone,
+        isFalse,
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'full AI page shows one intro and retains the selected settings',
     (tester) async {
       await mount(tester);
       await tester.tap(key('desktop-nav-2'));
       await tester.pumpAndSettle();
+      await acknowledge(tester);
       await completeIntro(tester);
       await tester.tap(key('desktop-nav-0'));
       await tester.pumpAndSettle();
@@ -149,6 +244,7 @@ void main() {
       }
       await tester.tap(key('desktop-ai-tab'));
       await tester.pumpAndSettle();
+      await acknowledge(tester);
       await completeIntro(tester);
       await tester.tap(key('desktop-nav-2'));
       await tester.pumpAndSettle();
@@ -171,6 +267,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
     await tester.pump(const Duration(milliseconds: 400));
+    expect(recorder.sent, isEmpty);
+    await tester.tap(find.text('暂不使用'));
+    await tester.pumpAndSettle();
+    expect(recorder.sent, isEmpty);
+    expect(tester.widget<TextField>(composer).controller?.text, '画一只猫');
+    await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
+    await tester.pumpAndSettle();
+    await acknowledge(tester);
     expect(recorder.sent, isEmpty);
     await completeIntro(tester);
     expect(recorder.sent, ['画一只猫']);

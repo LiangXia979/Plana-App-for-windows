@@ -26,6 +26,9 @@ extension _ManualResults on _ManualDrawViewState {
         cards.length > 1 && tokens.any((t) => t['locked'] == true);
     final castLocked = card['castLocked'] == true;
     final people = cast.map((c) => c['displayName']).join('、');
+    final origins = cast
+        .map((c) => [c['displayName'], ?c['sourceLabel']].join(' · '))
+        .join('\n');
     final linkStyle = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
       minimumSize: const Size(0, 30),
@@ -142,7 +145,7 @@ extension _ManualResults on _ManualDrawViewState {
     );
     final badge = cast.isNotEmpty
         ? Tooltip(
-            message: '$people\n${castLocked ? "解锁" : "锁定"}这张卡的角色',
+            message: '$origins\n${castLocked ? "解锁" : "锁定"}这张卡的角色',
             child: Material(
               color: castLocked
                   ? cs.secondaryContainer

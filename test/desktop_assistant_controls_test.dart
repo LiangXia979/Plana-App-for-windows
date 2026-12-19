@@ -377,6 +377,37 @@ void main() {
   );
 
   testWidgets(
+    'enabling automatic images requires consent, disabling stays immediate',
+    (tester) async {
+      await mount(tester);
+      await tester.tap(find.byKey(const ValueKey('settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('生成'));
+      await tester.pumpAndSettle();
+      final row = find.widgetWithText(SettingRow, '生成提示词后自动出图');
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(c.read(assistantSettingsProvider).value!.autoGenerate, isFalse);
+      await tester.tap(find.text('暂不使用'));
+      await tester.pumpAndSettle();
+      expect(c.read(assistantSettingsProvider).value!.autoGenerate, isFalse);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.tap(find.byKey(const ValueKey('automation-consent')));
+      await tester.pumpAndSettle();
+      expect(c.read(assistantSettingsProvider).value!.autoGenerate, isTrue);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(c.read(assistantSettingsProvider).value!.autoGenerate, isFalse);
+      await tester.tap(find.byTooltip('关闭助手设置'));
+      await tester.pumpAndSettle();
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'desktop settings slide in on the right, group controls, persist and preserve draft',
     (tester) async {
       debugDisableShadows = false;

@@ -65,31 +65,28 @@ class CharacterLibraryQuery {
 
 // External assistant lookups deliberately read text only. Resolve artwork
 // through the library's own file/visitor handling only for a displayed OC.
-final _externalCover = FutureProvider.autoDispose.family<String?, String>((
-  ref,
-  entryId,
-) async {
-  final repo = ref.watch(ocRepositoryProvider);
-  final blocks = ref.watch(ocBlocksProvider);
-  final sources = await ref.watch(ocSourcesProvider.future);
-  if (!ref.mounted) return null;
-  for (final source in sources) {
-    if (!entryId.startsWith('ext:${source.id}:')) continue;
-    final character = source.catalog.characters
-        .where((c) => entryId.startsWith(c.entryPrefix(source.id)))
-        .firstOrNull;
-    if (character == null || (blocks[source.id]?.hides(character) ?? false)) {
+final externalCharacterCoverProvider = FutureProvider.autoDispose
+    .family<String?, String>((ref, entryId) async {
+      final repo = ref.watch(ocRepositoryProvider);
+      final blocks = ref.watch(ocBlocksProvider);
+      final sources = await ref.watch(ocSourcesProvider.future);
+      if (!ref.mounted) return null;
+      for (final source in sources) {
+        if (!entryId.startsWith('ext:${source.id}:')) continue;
+        final character = source.characterForEntry(entryId);
+        if (character == null ||
+            (blocks[source.id]?.hides(character) ?? false)) {
+          return null;
+        }
+        final forms = await repo.character(
+          source,
+          character,
+          coverEntryId: entryId,
+        );
+        return forms.singleOrNull?.previewUrl;
+      }
       return null;
-    }
-    final forms = await repo.character(
-      source,
-      character,
-      coverEntryId: entryId,
-    );
-    return forms.singleOrNull?.previewUrl;
-  }
-  return null;
-});
+    });
 
 /// Older AI imports saved their named OC folds without a source or avatar.
 /// Resolve those at display time so opening an old canvas preserves undo.
@@ -97,7 +94,7 @@ final characterLibraryCoverProvider = FutureProvider.autoDispose
     .family<String?, CharacterPrompt>((ref, char) async {
       final id = char.source;
       if (id != null && id.startsWith('ext:')) {
-        return ref.watch(_externalCover(id).future);
+        return ref.watch(externalCharacterCoverProvider(id).future);
       }
       final kind = PromptBlockKind.character;
       final folds = char.foldLinks.where(
@@ -164,5 +161,5 @@ final characterLibraryCoverProvider = FutureProvider.autoDispose
       final external = query.match(candidates);
       return external == null
           ? null
-          : ref.watch(_externalCover(external.id).future);
+          : ref.watch(externalCharacterCoverProvider(external.id).future);
     });

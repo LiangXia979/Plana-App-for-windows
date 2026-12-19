@@ -951,6 +951,69 @@ void main() {
     },
   );
 
+  for (final embedded in [false, true]) {
+    testWidgets('codex detail actions share one row, embedded=$embedded', (
+      tester,
+    ) async {
+      // The creation sidebar opens a sheet using the window's available width.
+      await mount(
+        tester,
+        size: Size(embedded ? 1120 : 768, 880),
+        home: embedded
+            ? const Scaffold(
+                body: Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: 350,
+                    child: MediaQuery(
+                      data: MediaQueryData(size: Size(350, 880)),
+                      child: CodexView(desktop: true, embedded: true),
+                    ),
+                  ),
+                ),
+              )
+            : null,
+      );
+      await tester.tap(key('desktop-codex-card-style0'));
+      await tester.pumpAndSettle();
+      final detail = key('desktop-codex-detail');
+      expect(detail, findsOneWidget);
+      final image = find.descendant(
+        of: detail,
+        matching: find.byType(RawImage),
+      );
+      await pumpUntil(
+        tester,
+        () => tester.widgetList<RawImage>(image).any((w) => w.image != null),
+      );
+      final buttons = [
+        for (final child in [
+          find.byIcon(Icons.star_outline_rounded),
+          for (final label in ['导入图片', '复制提示词', '导入主提示词', '创建分区并导入'])
+            find.text(label),
+        ])
+          find
+              .ancestor(
+                of: find.descendant(of: detail, matching: child),
+                matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+              )
+              .hitTestable(),
+      ];
+      await captureDesktop(
+        tester,
+        capture,
+        'codex-detail-actions-${embedded ? 'sidebar' : 'page'}',
+      );
+      final bounds = buttons.map(tester.getRect).toList();
+      for (var i = 1; i < bounds.length; i++) {
+        expect(bounds[i].center.dy, closeTo(bounds.first.center.dy, 1));
+        expect(bounds[i].left, greaterThan(bounds[i - 1].right));
+      }
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    });
+  }
+
   testWidgets('hover preview delay, crossing, dismissal and preference', (
     tester,
   ) async {

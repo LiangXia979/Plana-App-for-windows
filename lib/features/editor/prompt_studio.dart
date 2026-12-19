@@ -30,6 +30,7 @@ import '../generate/widgets/common.dart' show hintSnack;
 import '../inspiration/public_tags.dart'
     show tagCoverPreviewsProvider, tagPreviewOf;
 import '../inspiration/tag_library.dart';
+import '../inspiration/codex/codex_char_split.dart';
 import '../inspiration/inspiration_examples.dart'
     show isStockInspirationExample;
 import '../inspiration/tag_models.dart';
@@ -286,6 +287,28 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
   void _insertEntry(TagEntry entry) {
     if (!_available(_positive)) return;
     _commitInput();
+    if (splitInspirationCharacters(entry.positive) != null) {
+      _editor.flushPendingWriteBack();
+      final result = ref.read(generateProvider.notifier).addEntrySections([
+        entry,
+      ]);
+      if (result.missing > 0) {
+        hintSnack(context, context.l10n.sceneMissingSlots(result.missing));
+        return;
+      }
+      _open(
+        result.sections > 0
+            ? (
+                charId: null,
+                sectionId: ref.read(generateProvider).sections.last.id,
+              )
+            : (charId: result.characters.first.id, sectionId: null),
+        positive: true,
+        reload: true,
+      );
+      _scaffold.currentState?.closeEndDrawer();
+      return;
+    }
     final asBlocks = ref.read(themeSettingsProvider).foldLibraryImports;
     final isCharacter = entry.category == TagCategory.character;
     final insertInPlace =

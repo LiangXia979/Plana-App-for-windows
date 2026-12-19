@@ -39,6 +39,12 @@ try {
     foreach ($name in $planaWorkshopFiles) {
         Set-Content -LiteralPath "$project/windows/workshop/$name" -Value 'fixture v1'
     }
+    # Stand in for CMake's isolated runtime installation without downloading it.
+    foreach ($name in $planaWorkshopRuntimeFiles) {
+        $path = Join-Path (Split-Path $exe -Parent) $name
+        New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
+        Set-Content -LiteralPath $path -Value 'runtime fixture'
+    }
     Set-Content -LiteralPath "$project/pubspec.yaml" -Value 'name: launcher_fixture'
     Set-Content -LiteralPath "$project/lib/main.dart" -Value 'fixture v1'
     Add-Type -TypeDefinition @'

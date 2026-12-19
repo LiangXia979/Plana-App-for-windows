@@ -436,17 +436,28 @@ void main() {
           ),
         );
         final list = key('external-library-list');
-        final scroll = tester.widget<ListView>(list).controller!;
+        final scroll = tester.widget<ScrollView>(list).controller!;
         await pumpUntil(
           tester,
           () => find.text('Entry 36').evaluate().isNotEmpty,
         );
+        if (!embedded) {
+          // Day and Morning share one prompt, Night has its own.
+          await pumpUntil(
+            tester,
+            () => find.text('38 个条目').evaluate().isNotEmpty,
+          );
+          expect(find.text('Imported'), findsOneWidget);
+          expect(find.text('38'), findsOneWidget);
+          expect(find.text('37 个角色'), findsNothing);
+        }
         expect(find.text('Entry 0'), findsNothing);
         scroll.jumpTo(scroll.position.maxScrollExtent);
         await tester.pump(const Duration(milliseconds: 150));
         await tester.pumpAndSettle();
         expect(find.text('Entry 0'), findsOneWidget);
         expect(find.text('Entry 36'), findsNothing);
+        if (!embedded) expect(find.text('Imported'), findsNothing);
         final beforeRefresh = scroll.offset;
         await tester.runAsync(() async {
           final raw = jsonDecode(await file.readAsString()) as Map;
@@ -468,6 +479,10 @@ void main() {
         await tap(find.text('作者'));
         expect(scroll.offset, 0);
         expect(find.text('Studio'), findsOneWidget);
+        if (!embedded) {
+          expect(find.text('Imported'), findsNothing);
+          expect(find.text('39 个条目'), findsOneWidget);
+        }
         await tap(find.byTooltip('筛选'));
         // 37 Studio character records after refresh, 38 distinct prompt cards.
         await pumpUntil(tester, () => find.text('38').evaluate().isNotEmpty);
@@ -475,6 +490,13 @@ void main() {
         await tap(find.text('Other'));
         expect(find.text('Entry 3'), findsOneWidget);
         expect(find.text('Entry 36'), findsNothing);
+        if (!embedded) {
+          await tap(find.byTooltip('排序:作者'));
+          await tap(find.text('最新'));
+          expect(find.text('Imported'), findsOneWidget);
+          expect(find.text('1'), findsOneWidget);
+          expect(find.text('1 个条目'), findsOneWidget);
+        }
         if (embedded) {
           expect(
             find.descendant(
@@ -594,12 +616,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Iris · Day'), findsOneWidget);
         expect(find.text('Iris · Night'), findsNothing);
+        if (!embedded) {
+          expect(find.text('1 个条目'), findsOneWidget);
+          expect(find.text('1'), findsOneWidget);
+        }
         await tester.enterText(searchBox, 'Night');
         await tester.pumpAndSettle();
         expect(find.text('Iris · Day'), findsNothing);
         expect(find.text('Iris · Night'), findsOneWidget);
         await tester.enterText(searchBox, '');
         await tester.pumpAndSettle();
+        if (!embedded) {
+          expect(find.text('2 个条目'), findsOneWidget);
+          expect(find.text('2'), findsOneWidget);
+        }
         final cards = tester.widgetList<InspirationEntryCard>(
           find.byType(InspirationEntryCard),
         );

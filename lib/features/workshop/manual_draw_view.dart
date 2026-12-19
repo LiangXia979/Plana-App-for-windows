@@ -238,7 +238,12 @@ class _ManualDrawViewState extends State<ManualDrawView> {
   Future<dynamic> request(String action, [IdeaRow args = const {}]) =>
       widget.api.request(
         'manual/$action',
-        body: {'revision': data!['revision'], 'useOC': cfg['useOC'], ...args},
+        body: {
+          'revision': data!['revision'],
+          'useOC': cfg['useOC'],
+          'roleSources': ?cfg['roleSources'],
+          ...args,
+        },
       );
   Future<void> apply(String action, [IdeaRow args = const {}]) async {
     if (action == 'deal' && (data!['problems'] as List? ?? []).isNotEmpty) {
@@ -247,7 +252,11 @@ class _ManualDrawViewState extends State<ManualDrawView> {
     final d = await request(action, args) as IdeaRow;
     if (!mounted) return;
     setState(() => data = {...data!, ...d});
-    if ((d['message'] ?? '') != '') notice(d['message']);
+    final messages = [
+      d['message'],
+      d['roleWarning'],
+    ].whereType<String>().where((s) => s.isNotEmpty);
+    if (messages.isNotEmpty) notice(messages.join('。'));
     await widget.reload();
   }
 

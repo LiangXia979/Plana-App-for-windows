@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/net/anlas_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/ai_automation_notice.dart';
 import '../bot_image_price.dart';
 import '../cost.dart';
 import '../gen_modules.dart';
@@ -17,7 +18,12 @@ import '../../../l10n/l10n.dart';
 
 /// 循环生成面板:选张数 → 看预估 → 开始;运行中切换为批次进度 + 停止。
 /// 抓手由 BottomSheetTheme(showDragHandle: true)统一提供。
-Future<void> showLoopSheet(BuildContext context) {
+Future<void> showLoopSheet(BuildContext context) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  // An existing run must always be reachable for stopping.
+  if (!container.read(loopStatusProvider).active) {
+    if (!await confirmAiAutomation(context) || !context.mounted) return;
+  }
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -211,6 +217,10 @@ class _SetupState extends ConsumerState<_Setup> {
           onPressed: gen.busy || !valid
               ? null
               : () async {
+                  // The running sheet can return to setup when a loop ends.
+                  if (!await confirmAiAutomation(context) || !context.mounted) {
+                    return;
+                  }
                   // 无限 + 收费档:没有张数上限就没有花费上限,且退到后台仍会继续,
                   // 所以开跑前确认一次。免费档或有限张数不打扰。
                   if (n == 0 && (!free || relayPrice > 0)) {

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/store/ui_prefs.dart';
+import '../../core/theme/theme_settings.dart';
 import '../generate/canvas_state.dart';
 import 'idea_workspace_provider.dart';
 import 'idea_library_view.dart';
@@ -15,6 +16,7 @@ import 'rule_summary.dart';
 import 'idea_workspace.dart';
 import 'package:file_picker/file_picker.dart';
 import 'tarot_card.dart';
+import 'star_draw_stage.dart';
 import 'idea_draw_monitor.dart';
 import 'constellation_desk.dart';
 import 'workshop_drawing.dart';
@@ -54,7 +56,9 @@ class IdeaStudioScreen extends StatelessWidget {
           bodyLarge: body,
           bodyMedium: body,
           bodySmall: caption,
-          labelLarge: text.labelLarge?.copyWith(letterSpacing: 0),
+          labelLarge: embedded
+              ? text.labelLarge
+              : text.labelLarge?.copyWith(letterSpacing: 0),
           labelMedium: text.labelMedium?.copyWith(letterSpacing: 0),
         ),
         listTileTheme: theme.listTileTheme.copyWith(
@@ -102,6 +106,8 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     'writer': '',
     'preset': '',
     'scope': '',
+    'tokenBudget': defaultStarTokenBudget,
+    'roleSources': {'follow': true},
     'plannerStream': false,
     'cast': <String>[],
     'noCast': false,
@@ -138,20 +144,19 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
   bool pending = false;
 
   final drafts = <String, TextEditingController>{};
+  final _coverKeys = List.generate(3, (_) => GlobalKey());
   final images = <String, Future<Uint8List>>{};
   bool get _planning => state['phase'] == 'planning';
   bool get busy => _planning || state['phase'] == 'drawing';
   IconData get _planIcon => _planning ? Icons.stop : Icons.auto_awesome;
   String get _planLabel {
-    if (_planning) return state['stopping'] == true ? '正在停止…' : '停止抽牌';
+    if (_planning) return '停止抽牌';
     return cards.isEmpty ? '开始抽牌' : '重新抽牌';
   }
 
   VoidCallback? get _planAction {
     if (pending) return null;
-    if (_planning) {
-      return state['stopping'] == true ? null : () => _action('stop-plan', {});
-    }
+    if (_planning) return () => _action('stop-plan', {});
     return busy ? null : () => _action('plan', options);
   }
 
@@ -295,14 +300,26 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       images.removeWhere((key, _) => !keep.contains(key));
     });
     timer?.cancel();
-    if (busy) timer = Timer(const Duration(seconds: 2), _refresh);
+    if (busy) {
+      // Observe the worker's intermediate receipts without making model calls.
+      final drawingHand = _planning && state['active'] == null;
+      timer = Timer(
+        drawingHand
+            ? const Duration(milliseconds: 600)
+            : const Duration(seconds: 2),
+        _refresh,
+      );
+    }
   }
 
   Future<void> _refresh() async {
+    // A poll sent before Stop must not lock the desk again or replace a redraw.
+    final previous = state;
     try {
-      _adopt(await api.request('constellation/state') as IdeaRow);
+      final next = await api.request('constellation/state') as IdeaRow;
+      if (identical(previous, state)) _adopt(next);
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted && identical(previous, state)) setState(() => error = '$e');
     }
   }
 
@@ -322,8 +339,10 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => error = e is ProcessException && e.errorCode == 2
-              ? '无法启动灵感工坊。请安装 Python 3.10 或更高版本，将 pythonw.exe 加入 PATH 后重新启动 Plana。'
+          () => error =
+              e is ProcessException &&
+                  const {2, 3, 126, 193}.contains(e.errorCode)
+              ? '无法启动灵感工坊。请完整解压便携包或重新运行安装程序，恢复内置的 Python 运行环境。'
               : '$e',
         );
       }
@@ -339,7 +358,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       error = '';
     });
     try {
-      if (!await _flushBriefs()) return;
+      if (name != 'stop-plan' && !await _flushBriefs()) return;
       if (name == 'plan' && await api.manualSave == false) {
         throw StateError('手动抽取的修改未能保存，请先核对设置。');
       }
@@ -355,6 +374,11 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
               )
               as IdeaRow;
       _adopt(data);
+      if (data['roleWarning'] case final String warning when mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(warning)));
+      }
       if (name == 'plan' && mounted) setState(() => selected = '');
     } catch (e) {
       if (mounted) setState(() => error = '$e');
@@ -367,19 +391,19 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     if (catalog == null || pending) return;
     setState(() => pending = true);
     try {
-      final data = await Future.wait<dynamic>([
-        api.request('workshop/models'),
-        api.request('ideas/ocs').then((v) => ideaRows(v['records'])),
-      ]);
+      final roles = api.readLibraries == null
+          ? ideaRows((await api.request('ideas/ocs'))['records'])
+          : const <IdeaRow>[];
       if (!mounted) return;
       final result = await chooseIdeaOptions(
         context,
         {...options},
         ideaRows(catalog!['rulePresets']),
-        ideaRows(data[1]),
-        ideaRows(data[0]),
+        roles,
+        const [],
         ideaRows(catalog!['categories']),
         catalog!['ruleMaterials'] ?? const <String, dynamic>{},
+        api,
       );
       if (result != null && mounted) {
         final saved = await api.request('constellation/options', body: result);
@@ -410,7 +434,19 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       }
     });
     final activeCard = cards.where((c) => c['id'] == selected).firstOrNull;
-    final noNewCards = state['phase'] == 'empty' || state['message'] == '已停止抽牌';
+    final animate =
+        ref.watch(
+          themeSettingsProvider.select(
+            (settings) => settings.workshopDrawAnimation,
+          ),
+        ) &&
+        widget.active &&
+        tab == 0 &&
+        error.isEmpty &&
+        !MediaQuery.disableAnimationsOf(context);
+    final orbiting =
+        animate && _planning && state['active'] == null && activeCard == null;
+    final noNewCards = state['phase'] == 'empty';
     final showRunFirst =
         state['runEvents'] != null &&
         (state['phase'] == 'planning' ||
@@ -698,7 +734,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                                           icon: _planIcon,
                                           onAction: _planAction,
                                         ),
-                                      if (busy) ...[
+                                      if (busy && !orbiting) ...[
                                         const LinearProgressIndicator(
                                           minHeight: 2,
                                         ),
@@ -711,12 +747,20 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                                       if (!busy &&
                                           (noNewCards ||
                                               (state['phase'] == 'ready' &&
+                                                  state['message'] != '已停止抽牌' &&
                                                   cards.length < 3 &&
                                                   cards.isNotEmpty)))
                                         Text(state['message'] ?? ''),
                                       Expanded(
                                         child: activeCard == null
-                                            ? _overview(showRunFirst)
+                                            ? StarDrawStage(
+                                                enabled: animate,
+                                                embedded: widget.embedded,
+                                                state: state,
+                                                coverKeys: _coverKeys,
+                                                monitor: _monitor(),
+                                                child: _overview(showRunFirst),
+                                              )
                                             : ConstellationDesk(
                                                 embedded: widget.embedded,
                                                 briefStatus:
@@ -864,6 +908,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
             for (final (index, card) in hand.indexed)
               StarOverviewTile(
                 key: ValueKey('dock-${card['id']}'),
+                coverKey: _coverKeys[index],
                 card: card,
                 draft: drafts[card['id']]?.text.trim(),
                 index: index,
@@ -902,6 +947,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
         for (final (i, card) in hand.indexed) ...[
           if (i != 0) SizedBox(width: gap),
           SizedBox(
+            key: _coverKeys[i],
             width: width,
             child: TarotCard(
               key: ValueKey(card['id']),

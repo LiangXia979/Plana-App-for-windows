@@ -511,7 +511,7 @@
     });
     return {ideas:next,reports};
   }
-  function cast(records, count, selection = [], girlsOnly = false, random = Math.random, usage) {
+  function cast(records, count, selection = [], girlsOnly = false, random = Math.random, usage, mode = 'balanced') {
     count = integer(count,1,6,'人数');
     const result = [], used = new Set();
     // Reserve all explicitly chosen characters before filling random slots.
@@ -524,15 +524,24 @@
     for (let i=0; i<count; i++) {
       let c = fixed[i];
       if (!c) {
-        const pool = records.filter(x => !used.has(norm(x.name)) && (!girlsOnly || x.genderHint === 'girl'));
+        let pool = records.filter(x => !used.has(norm(x.name)) && (!girlsOnly || x.genderHint === 'girl'));
         if (!pool.length) throw Error('符合筛选条件的 OC 不足，请调整人数或女孩筛选。');
-        // Draw identities first so characters with many forms have no extra probability.
-        let names = [...new Set(pool.map(x => x.name))];
+        // The roster already follows library priority. Exhaust identities
+        // before repeating them, including the other cards on a recast.
         if (usage) {
-          const times = name => usage.get(norm(name)) || 0;
-          const least = Math.min(...names.map(times));
-          names = names.filter(name => times(name) === least);
+          const times = c => usage.get(norm(c.name)) || 0;
+          const least = pool.reduce((min,c) => Math.min(min,times(c)), Infinity);
+          pool = pool.filter(c => times(c) === least);
         }
+        if (mode !== 'all') {
+          const sources = [...new Set(pool.map(c => c.sourceId))];
+          if (sources.length > 1) {
+            const source = mode === 'priority' ? sources[0] : choose(sources,random);
+            pool = pool.filter(c => c.sourceId === source);
+          }
+        }
+        // Multiple forms never increase the odds of choosing a character.
+        const names = [...new Set(pool.map(x => x.name))];
         const name = choose(names,random);
         c = choose(pool.filter(x => x.name === name),random); used.add(norm(c.name));
       }
@@ -740,7 +749,7 @@
     if(options.useOC===false)return [];
     const selected = previous?.useOC!==false && previous?.castLocked
       ? previous.characters.map(c => c.id) : options.selected;
-    return cast(records,options.count,selected,options.girlsOnly,random,options.castUsage);
+    return cast(records,options.count,selected,options.girlsOnly,random,options.castUsage,options.roleSources?.mode);
   }
   const signature = idea => JSON.stringify([idea.count,idea.useOC!==false,idea.tokens.map(t=>t.id).sort(), (idea.characters||[]).map(c=>c.id).sort()]);
   const api = {sample, sampleBatch, sceneCycle, pinMaterial, applyPinnedMaterials, spreadPins, cast, exportText, assistantBrief, signature, norm, integer, index, eligibleCount,ruleSettings,applyRules,ideaCast,materialNames,materialText,reviewSignature,reviewStatus,reviewedCatalog,familyMatches,legacyVisualFamily:LEGACY_VISUAL_FAMILY};

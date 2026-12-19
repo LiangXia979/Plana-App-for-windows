@@ -47,6 +47,13 @@ class OcSource {
   final Map<String, int> added;
   int timeOf(OcCharacter c) => c.updatedAt > 0 ? c.updatedAt : added[c.id] ?? 0;
   late final String id = ocKey(location.toString());
+  final _charactersByEntry = <String, OcCharacter>{};
+
+  OcCharacter? characterForEntry(String entryId) =>
+      _charactersByEntry[entryId] ??
+      catalog.characters
+          .where((c) => entryId.startsWith(c.entryPrefix(id)))
+          .firstOrNull;
 
   Iterable<String> tagsWithEdits(
     Map<String, List<String>> overrides, {
@@ -482,6 +489,16 @@ class OcRepository {
         }
       });
 
+  Uri _formUri(OcSource source, String id) => source.location
+      .resolve('/api/forms/${Uri.encodeComponent(id)}')
+      .replace(
+        queryParameters: source.catalog.release.isEmpty
+            ? null
+            : {'release': source.catalog.release},
+      );
+
+  String _formName(Uri uri) => '${ocKey(uri.toString())}.json';
+
   Future<List<TagEntry>> character(
     OcSource source,
     OcCharacter character, {
@@ -493,7 +510,6 @@ class OcRepository {
         schedule == null
         ? _cached(file, load)
         : schedule(() => _cached(file, load));
-    final catalog = source.catalog;
     final details = <OcFormData>[];
     final visitor = source.location.isScheme('file')
         ? null
@@ -508,15 +524,9 @@ class OcRepository {
       var negative = f.negative;
       if (positive == null) {
         if (visitor == null) throw const OcAccessError('本地文件需要包含各形态的提示词');
-        final uri = source.location
-            .resolve('/api/forms/${Uri.encodeComponent(f.id)}')
-            .replace(
-              queryParameters: catalog.release.isEmpty
-                  ? null
-                  : {'release': catalog.release},
-            );
+        final uri = _formUri(source, f.id);
         final bytes = await cached(
-          _file(source.id, 'forms/${ocKey(uri.toString())}.json'),
+          _file(source.id, 'forms/${_formName(uri)}'),
           () async {
             final reply = await read(uri);
             final data = reply.json;
@@ -540,6 +550,10 @@ class OcRepository {
       ));
     }
     final entries = groupOcForms(source.id, character, details);
+    // Lazy covers need not hash every preceding character on each scroll.
+    for (final entry in entries) {
+      source._charactersByEntry[entry.id] = character;
+    }
     if (!withImages) return entries;
     final resolved = <TagEntry>[];
     for (final entry in entries) {
@@ -618,42 +632,113 @@ class OcRepository {
 
   // Character instances belong to one catalog revision. Lookup and prefetch
   // share their text without reading the artwork or pinning an old revision.
-  final _referenceCache = Expando<Map<String, Future<List<TagEntry>>>>();
+  final _referenceCache = Expando<Map<String, FutureOr<List<TagEntry>>>>();
+
+  // Prefer completed text, then forms already on disk. Keep the original
+  // catalog indices so neither network latency nor cache hits change order.
+  Future<List<int>> _cachedFirst(
+    OcSource source,
+    List<OcCharacter> characters,
+    List<int> pending,
+    bool Function()? cancelled,
+  ) async {
+    if (source.location.isScheme('file') || pending.isEmpty) return pending;
+    final files = <String>{};
+    try {
+      final dir = Directory(p.join(root.path, source.id, 'forms'));
+      if (await dir.exists()) {
+        await for (final file in dir.list(followLinks: false)) {
+          if (cancelled?.call() == true) return [];
+          if (file is File) files.add(p.basename(file.path));
+        }
+      }
+    } on FileSystemException {
+      // The directory is only a hint. Each read still uses _cached.
+      return pending;
+    }
+    final warm = <int>[], cold = <int>[];
+    final slice = Stopwatch()..start();
+    for (final i in pending) {
+      if (slice.elapsedMilliseconds >= 8) {
+        await Future<void>.delayed(Duration.zero);
+        if (cancelled?.call() == true) return [];
+        slice.reset();
+      }
+      final ready = characters[i].forms.every(
+        (f) =>
+            f.positive != null ||
+            (files.isNotEmpty &&
+                files.contains(_formName(_formUri(source, f.id)))),
+      );
+      (ready ? warm : cold).add(i);
+    }
+    return warm..addAll(cold);
+  }
+
   Future<List<TagEntry>> referenceEntries(
     OcSource source, {
     bool Function(OcCharacter)? matches,
+    void Function(Iterable<TagEntry> entries)? onProgress,
+    bool Function()? cancelled,
+    void Function()? onIncomplete,
   }) async {
     final cache = _referenceCache[source] ??= {};
     final characters = matches == null
         ? source.catalog.characters
         : source.catalog.characters.where(matches).toList();
     final entries = List<List<TagEntry>?>.filled(characters.length, null);
+    final pending = <int>[];
+    for (var i = 0; i < characters.length; i++) {
+      final hit = cache[characters[i].id];
+      if (hit is List<TagEntry>) {
+        entries[i] = hit;
+      } else {
+        pending.add(i);
+      }
+    }
+    final ready = entries.whereType<List<TagEntry>>().expand((e) => e);
+    if (pending.length < characters.length) onProgress?.call(ready);
+    final queue = onProgress == null && onIncomplete == null
+        ? pending
+        : await _cachedFirst(source, characters, pending, cancelled);
     var next = 0;
     var failed = false;
+    final slice = Stopwatch()..start();
     Future<void> worker() async {
-      while (!failed && next < characters.length) {
-        final i = next++;
+      while (!failed && next < queue.length && cancelled?.call() != true) {
+        final i = queue[next++];
         try {
           final item = characters[i];
           entries[i] = await (cache[item.id] ??=
-              character(source, item, withImages: false).onError((
-                Object error,
-                StackTrace stack,
-              ) {
-                cache.remove(item.id);
-                Error.throwWithStackTrace(error, stack);
-              }));
+              character(source, item, withImages: false)
+                  .then((forms) {
+                    cache[item.id] = forms;
+                    return forms;
+                  })
+                  .onError((Object error, StackTrace stack) {
+                    cache.remove(item.id);
+                    Error.throwWithStackTrace(error, stack);
+                  }));
+          if (onProgress != null && !failed && cancelled?.call() != true) {
+            onProgress(ready);
+            // Inline prompts can otherwise monopolize the microtask queue.
+            if (slice.elapsedMilliseconds >= 8) {
+              slice.reset();
+              await Future<void>.delayed(Duration.zero);
+            }
+          }
         } catch (_) {
           failed = true;
-          rethrow;
+          if (onIncomplete == null) rethrow;
         }
       }
     }
 
     await Future.wait([
-      for (var i = 0; i < 3 && i < characters.length; i++) worker(),
+      for (var i = 0; i < 3 && i < queue.length; i++) worker(),
     ]);
-    return [for (final group in entries) ...group!];
+    if (failed) onIncomplete?.call();
+    return ready.toList();
   }
 
   File get favoritesFile => File(p.join(root.path, 'favorites.json'));

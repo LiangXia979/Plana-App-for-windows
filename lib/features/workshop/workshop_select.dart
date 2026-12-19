@@ -19,6 +19,7 @@ class WorkshopSelect<T extends Object> extends StatelessWidget {
     this.disabled,
     this.preferAbove = false,
     this.compact = false,
+    this.singleLine = false,
   });
 
   final String id, hint;
@@ -29,7 +30,7 @@ class WorkshopSelect<T extends Object> extends StatelessWidget {
   final Map<T, String> choices;
   final bool Function(T)? disabled;
   final ValueChanged<T> onChanged;
-  final bool preferAbove, compact;
+  final bool preferAbove, compact, singleLine;
 
   @override
   Widget build(BuildContext context) => DesktopSettingsDropdown<T?>(
@@ -44,6 +45,7 @@ class WorkshopSelect<T extends Object> extends StatelessWidget {
     optionEnabled: (key) => key != null && disabled?.call(key) != true,
     preferAbove: preferAbove,
     compact: compact,
+    singleLine: singleLine,
     fieldBuilder: fieldBuilder,
     onChanged: (key) {
       if (key != null) onChanged(key);

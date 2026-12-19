@@ -29,6 +29,7 @@ import '../generate/style_recipes.dart';
 import '../generate/widgets/common.dart' show confirmDialog, hintSnack;
 import '../shell/shell_state.dart';
 import 'codex/codex_view.dart';
+import 'codex/codex_char_split.dart';
 import 'artist_models.dart';
 import 'public_tags.dart';
 import 'public_tag_blocks.dart';
@@ -60,6 +61,11 @@ const _kIconEdge = 6.0;
 
 /// 网格分组:一个区头 + 该组条目(我的/收藏的/公共)。
 typedef _Group = ({Widget header, List<TagEntry> items});
+
+// Sidebar choices live for this app session, independently of the full page.
+// Keep the last remote even while "Mine" is selected. A null remote is public.
+typedef _SidebarScope = ({bool mine, String? remote});
+final _sidebarScopes = Provider((ref) => <TagCategory, _SidebarScope>{});
 
 /// 网格卡片间距(骨架与真实网格共用,保证切换时不跳位)。
 const _gap = 10.0;
@@ -170,8 +176,28 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       }
       _sourceId = id;
       if (index > 0) _lastRemote = id;
+      if (widget.embedded) {
+        ref.read(_sidebarScopes)[_cat] = (
+          mine: index == 0,
+          remote: _lastRemote,
+        );
+      }
     });
     if (index < 2) _tab.animateTo(index);
+  }
+
+  void _restoreScope() {
+    final saved = widget.embedded ? ref.read(_sidebarScopes)[_cat] : null;
+    _lastRemote = saved?.remote;
+    _sourceId = saved?.mine == false ? _lastRemote : null;
+    if (!_def.hasPublic) {
+      _tab.index = 0;
+    } else if (saved != null) {
+      _tab.index = !saved.mine && saved.remote == null && _publicAvailable
+          ? 1
+          : 0;
+    }
+    _tabIndex = _tab.index;
   }
 
   List<OcBrowseItem> _externalItems(TagLibraryState lib) =>
@@ -187,16 +213,66 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         tagOverrides: lib.externalTags,
         blocks: _externalBlocks,
       );
-  Widget _external(TagLibraryState lib) => ExternalOcBrowser(
+
+  Object? _countQuery;
+  Future<int>? _cardCount;
+
+  // A character can expand to multiple cards. Only recount when the actual
+  // search inputs change, never on a resize, theme change or sort.
+  Future<int>? _desktopCardCount(
+    TagLibraryState lib,
+    List<OcBrowseItem>? items,
+  ) {
+    if (items == null || _codex) {
+      _countQuery = null;
+      return _cardCount = null;
+    }
+    final favorites = ref.watch(ocFavoritesProvider);
+    final matchAny = ref.watch(
+      themeSettingsProvider.select((s) => s.inspirationMatchAnyTag),
+    );
+    final query = (
+      _sources,
+      _sourceId,
+      _search,
+      _authorFilter,
+      _filter,
+      matchAny,
+      favorites,
+      lib.externalTags,
+      _externalBlocks,
+    );
+    if (_countQuery == query) return _cardCount;
+    _countQuery = query;
+    return _cardCount = countMatchingOcCards(
+      items,
+      ref.read(ocRepositoryProvider),
+      search: _search,
+      filter: _validFilter(lib),
+      matchAny: matchAny,
+      favorites: favorites,
+      tagOverrides: lib.externalTags,
+      cancelled: () => !mounted || _countQuery != query,
+    );
+  }
+
+  String get _externalLabel => _sourceId == _allExternal
+      ? context.l10n.allExternalLibraries
+      : _activeSources.first.label;
+
+  Widget _external(
+    TagLibraryState lib, {
+    List<OcBrowseItem>? items,
+    Widget? latestHeader,
+  }) => ExternalOcBrowser(
     key: ValueKey(_sourceId),
-    items: _externalItems(lib),
+    items: items ?? _externalItems(lib),
+    latestHeader: latestHeader,
     tagOverrides: lib.externalTags,
     sources: _activeSources,
     query: _search,
     author: _authorFilter,
-    scope: _sourceId == _allExternal
-        ? context.l10n.allExternalLibraries
-        : _activeSources.first.label,
+    scope: _externalLabel,
     sort: _sortMode,
     filter: _validFilter(lib),
     matchAny: ref.watch(
@@ -263,6 +339,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   @override
   void initState() {
     super.initState();
+    if (widget.embedded) _restoreScope();
     // 只在整数位变化时 setState(筛选行随 scope 显隐)。
     _tab.animation!.addListener(() {
       final i = _tab.animation!.value.round();
@@ -321,14 +398,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     // 挂上控制器时从新分类的账上落位(见 [MemoScrollController])。
     setState(() {
       _cat = c;
-      _sourceId = null;
-      _lastRemote = null;
+      _restoreScope();
       _search = '';
       _searchController.clear();
       _filter = const InspirationTagFilter();
       _modelFilter = null;
       _authorFilter = null;
-      if (!tagCategoryDef(c).hasPublic) _tab.index = 0;
     });
     // 换完 _cat 再换:上限跟着新分类的卡片形状走
     jumpGridColumns(_savedCols(c));
@@ -572,6 +647,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     if (entries.isEmpty) return;
     final cap = maxCharactersOf(ref.read(generateProvider).params.model);
     final pubPreview = ref.read(tagCoverPreviewsProvider(_cat));
+    if (entries.any((e) => splitInspirationCharacters(e.positive) != null)) {
+      await _importScene(
+        entries,
+        previewOf: (e) => tagPreviewOf(e, pubPreview),
+      );
+      return;
+    }
     final added = ref
         .read(generateProvider.notifier)
         .addEntryCharacters(
@@ -603,8 +685,34 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   ]) async {
     final entries = external ?? _resolveSelected(lib);
     if (entries.isEmpty) return;
-    ref.read(generateProvider.notifier).addEntrySections(entries);
-    await _afterConfirm(entries, '已加入 ${entries.length} 个提示词分区');
+    await _importScene(entries);
+  }
+
+  Future<void> _importScene(
+    List<TagEntry> entries, {
+    String? Function(TagEntry)? previewOf,
+  }) async {
+    final result = ref
+        .read(generateProvider.notifier)
+        .addEntrySections(
+          entries,
+          plainAsCharacters: previewOf != null,
+          previewOf: previewOf,
+        );
+    if (result.missing > 0) {
+      hintSnack(
+        context,
+        context.l10n.sceneMissingSlots(result.missing),
+        icon: Icons.block_outlined,
+      );
+      return;
+    }
+    final message = [
+      if (result.sections > 0) '已加入 ${result.sections} 个提示词分区',
+      if (result.characters.isNotEmpty)
+        context.l10n.addedChars(result.characters.length),
+    ].join(' · ');
+    await _afterConfirm(entries, message);
   }
 
   // ---- build ----
@@ -642,9 +750,13 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
         _selected.clear();
       }
     });
-    _sources = _cat == TagCategory.character && ref.watch(desktopModeProvider)
-        ? ref.watch(ocSourcesProvider).value ?? const []
-        : const [];
+    if (_cat == TagCategory.character && ref.watch(desktopModeProvider)) {
+      final libraries = ref.watch(ocSourcesProvider);
+      // A pending refresh is not a removal of the currently selected source.
+      _sources = libraries.value ?? (libraries.isLoading ? _sources : const []);
+    } else {
+      _sources = const [];
+    }
     _externalBlocks = _sources.isEmpty ? const {} : ref.watch(ocBlocksProvider);
     _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
     if (ref.watch(desktopModeProvider) && !widget.embedded) {
@@ -1065,14 +1177,24 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     );
     final external = _isExternal;
     final public = !external && _publicAvailable && _tabIndex == 1;
-    final visibleCount = external
-        ? _externalItems(lib).length
-        : public
-        ? _publicList(
-            ref.watch(visiblePublicTagsProvider(_cat)).value ?? [],
-            lib,
-          ).length
-        : _mineList(lib).length;
+    final externalItems = external ? _externalItems(lib) : null;
+    final visibleCount =
+        externalItems?.length ??
+        (public
+            ? _publicList(
+                ref.watch(visiblePublicTagsProvider(_cat)).value ?? [],
+                lib,
+              ).length
+            : _mineList(lib).length);
+    final cardCount = _desktopCardCount(lib, externalItems);
+    Widget counted(Widget Function(int) build) => cardCount == null
+        ? build(visibleCount)
+        : FutureBuilder<int>(
+            key: ObjectKey(cardCount),
+            future: cardCount,
+            builder: (_, snapshot) => build(snapshot.data ?? visibleCount),
+          );
+
     Widget header([Widget? codexSearch]) => Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
       child: Column(
@@ -1216,12 +1338,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   const SizedBox(width: 12),
                 ] else
                   const Spacer(),
-                Text(
-                  !external
-                      ? context.l10n.visibleEntriesCount(visibleCount)
-                      : context.l10n.visibleCharCount(visibleCount),
-                  style: context.texts.bodySmall!.copyWith(
-                    color: scheme.onSurfaceVariant,
+                counted(
+                  (count) => Text(
+                    context.l10n.visibleEntriesCount(count),
+                    style: context.texts.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1256,7 +1378,19 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                   ),
                 Expanded(
                   child: external
-                      ? _external(lib)
+                      ? _external(
+                          lib,
+                          items: externalItems,
+                          latestHeader: _sortMode == TagSort.time
+                              ? counted(
+                                  (count) => _sectionHeader(
+                                    Icons.collections_bookmark_outlined,
+                                    _externalLabel,
+                                    count,
+                                  ),
+                                )
+                              : null,
+                        )
                       : _publicAvailable
                       ? TabBarView(
                           controller: _tab,

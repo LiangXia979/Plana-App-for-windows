@@ -15,6 +15,7 @@ import 'package:plana_app/core/net/backend_client.dart';
 import 'package:plana_app/core/net/nai_client.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'support/automation_notice.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/util/prompt_block.dart';
 import 'package:plana_app/l10n/l10n.dart';
@@ -145,7 +146,7 @@ void main() {
       }
     }
   });
-  setUp(() {
+  setUp(() async {
     for (final entry in const {
       '1girl': '单人女性',
       'cat ears': '猫耳',
@@ -159,7 +160,7 @@ void main() {
     }.entries) {
       cacheTagMeta(entry.key, trans: entry.value);
     }
-    stores = AppStores.ephemeral();
+    stores = await storesWithAutomationNotice();
     c = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),

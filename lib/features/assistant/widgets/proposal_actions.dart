@@ -6,6 +6,7 @@
 /// 宽栏三键同排。窄栏把已导入和撤销放在首行，生成按钮单独放在下一行。
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../../../l10n/l10n.dart';
 import '../../../core/net/anlas_provider.dart';
 import '../../../core/platform/desktop.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/ai_automation_notice.dart';
 import '../../generate/cost.dart';
 import '../../generate/gen_modules.dart';
 import '../../generate/generate_state.dart';
@@ -84,10 +86,11 @@ class ProposalActions extends ConsumerWidget {
     onDone?.call();
   }
 
-  void _generate(WidgetRef ref) {
+  Future<void> _generate(BuildContext context, WidgetRef ref) async {
+    if (!await confirmAiAutomation(context) || !context.mounted) return;
     // 走 notifier 那条唯一入口:要不要切去图库、出完的图挂不挂回对话,
     // 都由那边按设置定 —— 这里再判一遍迟早和自动生成那条漂开。
-    ref.read(assistantProvider.notifier).generateFrom(msg.id);
+    unawaited(ref.read(assistantProvider.notifier).generateFrom(msg.id));
     onDone?.call();
   }
 
@@ -138,7 +141,7 @@ class ProposalActions extends ConsumerWidget {
       ),
     );
     final generateButton = FilledButton(
-      onPressed: () => _generate(ref),
+      onPressed: () => _generate(context, ref),
       style: FilledButton.styleFrom(
         minimumSize: Size(0, height),
         tapTargetSize: target,

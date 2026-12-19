@@ -52,6 +52,7 @@ import 'shell_state.dart';
 import '../../core/platform/session_history.dart';
 import '../../core/platform/windows_diagnostics.dart';
 import '../../core/platform/windows_incident_report.dart';
+import '../../core/ui/ai_automation_notice.dart';
 import '../../core/ui/recovery_notice_bar.dart';
 import '../profile/widgets/diagnostic_settings.dart'
     show exportDiagnosticSession;
@@ -362,6 +363,14 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// 「已写入创作页」,路过再弹一条是重复。撤销的入口长期留在那张卡上。
   void _onEnterCreate() => ref.read(assistantProvider.notifier).markSeen();
 
+  Future<void> _selectTab(int tab) async {
+    if (tab == kTabAssistant || tab == kTabWorkshop) {
+      if (!await confirmAiAutomation(context) || !mounted) return;
+    }
+    ref.read(shellIndexProvider.notifier).select(tab);
+    if (tab == kTabCreate) _onEnterCreate();
+  }
+
   @override
   Widget build(BuildContext context) {
     final index = ref.watch(shellIndexProvider);
@@ -641,11 +650,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                                         if (tab == kTabGallery) {
                                           openDesktopGallery(ref);
                                         } else {
-                                          ref
-                                              .read(shellIndexProvider.notifier)
-                                              .select(tab);
+                                          _selectTab(tab);
                                         }
-                                        if (tab == kTabCreate) _onEnterCreate();
                                       },
                                       style: TextButton.styleFrom(
                                         minimumSize: const Size(0, 40),
@@ -754,11 +760,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         selectedIndex: tabs.indexOf(index).clamp(0, tabs.length - 1),
         // 重绘编辑中也允许点按切页(图库页 keep-alive,回来面板还在);
         // 仅横滑仍锁(防抢涂抹手势)。
-        onDestinationSelected: (i) {
-          final tab = tabs[i];
-          ref.read(shellIndexProvider.notifier).select(tab);
-          if (tab == kTabCreate) _onEnterCreate();
-        },
+        onDestinationSelected: (i) => _selectTab(tabs[i]),
         destinations: [
           NavigationDestination(
             // 用户在 AI 页点过「导入」、但还没切过来看时点亮。

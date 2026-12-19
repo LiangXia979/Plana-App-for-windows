@@ -1,6 +1,7 @@
 """Star casting against the packaged library. Stop just before any model call."""
 from collections import Counter
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -55,6 +56,37 @@ class StarCastingTest(unittest.TestCase):
         self.assertEqual(Counter(n for g in groups for n in g), dict.fromkeys('甲乙丙丁', 12))
         with self.assertRaisesRegex(ValueError, '只有 4 位'):
             self.pool(randomGirls=True, randomCount=5)
+
+    def test_priority_draw_uses_remote_forms_in_order_without_leaking_the_library(self):
+        self.roles = [dict(id=f'pub_{i}', name=f'云{i}', sourceId='public', sourceLabel='公共库',
+                           content='1girl, green eyes', tags=[]) for i in range(24)]
+        self.roles += [dict(id='ext:1', name='夏装', sourceId='ext', sourceLabel='外部库',
+                            content='private profile', negative='private negative', tags=[])]
+        data = self.pool(roleSources={'mode': 'priority'})
+        self.assertNotIn('private profile', str(data))
+        self.assertNotIn('公共库', str(data))
+        fixed = self.pool(randomCast=False, cast=['ext:1'])
+        self.assertIn('private profile', str(fixed))
+        self.assertNotIn('private negative', str(fixed))
+        self.assertNotIn('green eyes', str(fixed))
+
+    def test_sampler_weights_libraries_or_people_only_after_filters_and_fixed_slots(self):
+        engine_dir = Path(cs.__file__).parent
+        subprocess.run(['node', '-e', """
+          const E = require('./idea-engine.js'), assert = require('node:assert/strict');
+          const row = (id,name,sourceId,genderHint='girl')=>({id,name,sourceId,genderHint});
+          const pool = [row('a','A','local'), row('a2','A','local'),
+                        row('b','B','other','boy'), row('c','C','other'), row('d','D','other')];
+          const draw=(mode,random,extra={}) => E.ideaCast(pool,
+            {count:1, roleSources:{mode},...extra},null,()=>random).map(c=>c.name);
+          assert.deepEqual(draw('priority',.9), ['A']);
+          assert.deepEqual(draw('priority',.9,{count:2,selected:['a2']}), ['A','D']);
+          assert.deepEqual(draw('balanced',.4), ['A']);
+          assert.deepEqual(draw('all',.4), ['B']);
+          assert.deepEqual(draw('balanced',.55,{girlsOnly:true}), ['D']);
+          assert.deepEqual(draw('priority',0,{castUsage:new Map([['a',1]])}), ['B']);
+          assert.deepEqual(draw('all',0,{count:2,selected:['b'], girlsOnly:true}), ['B','A']);
+        """], cwd=engine_dir, check=True)
 
     def test_recast_avoids_original_and_other_cards_while_fresh_preserves_people(self):
         people = IdeaStore(self.root).ocs(self.roles)['records']

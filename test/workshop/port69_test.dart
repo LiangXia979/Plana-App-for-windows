@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -106,6 +107,59 @@ void main() {
       }
     });
   });
+  test('star token budget persists across worker restarts', () async {
+    final dir = Directory('${root.path}/workshop');
+    final api = IdeaWorkspace(worker: worker, dataDirectory: dir);
+    addTearDown(api.close);
+    await api.request('ideas/builtin');
+    final defaults = await api.request('constellation/options', body: {});
+    expect(defaults['options']['tokenBudget'], 20000);
+    await api.request('constellation/options', body: {'tokenBudget': 37500});
+    await api.close();
+    final reopened = IdeaWorkspace(worker: worker, dataDirectory: dir);
+    addTearDown(reopened.close);
+    final state = await reopened.request('constellation/state');
+    expect(state['options']['tokenBudget'], 37500);
+  });
+
+  test(
+    'worker accepts a second hand while the first model call is outstanding',
+    () async {
+      final requests = [Completer<void>(), Completer<void>()];
+      final replies = [Completer<String>(), Completer<String>()];
+      var sent = 0;
+      final api = IdeaWorkspace(
+        worker: worker,
+        dataDirectory: Directory('${root.path}/workshop'),
+        completeModel: (frame) {
+          final index = sent++;
+          requests[index].complete();
+          return replies[index].future;
+        },
+      );
+      addTearDown(api.close);
+      await api.request('ideas/builtin');
+      for (final request in requests) {
+        await api.request('constellation/plan', body: {'noCast': true});
+        await request.future.timeout(const Duration(seconds: 15));
+        final stopped = await api
+            .request('constellation/stop-plan', body: {})
+            .timeout(const Duration(seconds: 3));
+        expect(stopped['phase'], 'idle');
+        expect(stopped['cancelled'], isTrue);
+        expect(stopped['active'], isNull);
+        expect(replies.first.isCompleted, isFalse);
+      }
+      replies.first.complete('{}');
+      replies.last.completeError(StateError('late reply'));
+      await Future<void>.delayed(Duration.zero);
+      final state = await api.request('constellation/state');
+      expect(state['phase'], 'idle');
+      expect(state['cards'], isEmpty);
+      expect(sent, 2);
+    },
+  );
+
   test(
     'manual sampler uses the real worker and no character service when disabled',
     () async {
@@ -252,10 +306,16 @@ void main() {
     },
   );
 
-  for (final fresh in [true, false]) {
+  for (final (fresh, remote) in [
+    (true, false),
+    (false, false),
+    (false, true),
+  ]) {
     test(
-      'a revealed star card uses the Windows 69 draw queue once, fresh=$fresh',
+      'a revealed star card uses the Windows 69 draw queue once, fresh=$fresh remote=$remote',
       () async {
+        final form = remote ? 'ext:source:fox:summer' : 'oc1';
+        final original = remote ? 'red hair' : 'green hair';
         final api = c.read(ideaWorkspaceProvider);
         final roster = await api.readOcEntries!();
         expect(roster.single['name'], 'Tester');
@@ -276,10 +336,15 @@ void main() {
                 'brief': 'garden',
                 'characters': [
                   {
-                    'id': 'oc1',
-                    'entryId': 'oc1',
+                    'id': form,
+                    'entryId': form,
                     'displayName': 'Tester',
-                    'prompt': 'green hair',
+                    'prompt': original,
+                    if (remote) ...{
+                      'sourceId': 'source',
+                      'sourceLabel': '星空图鉴',
+                      'negative': 'long ears',
+                    },
                   },
                 ],
                 'style': 'style1',
@@ -327,7 +392,7 @@ void main() {
           'input': {
             'brief': draft,
             'characters': [
-              {'displayName': 'Tester', 'prompt': 'green hair'},
+              {'displayName': 'Tester', 'prompt': original},
             ],
           },
         });
@@ -359,13 +424,17 @@ void main() {
         expect(s.prompt, contains('watercolor'));
         expect(s.prompt, contains('garden'));
         expect(s.params.width, 1024);
-        expect(s.characters.single.positive, contains('green hair'));
+        expect(s.characters.single.positive, contains(original));
+        if (remote) {
+          expect(s.characters.single.negative, contains('long ears'));
+          expect(s.characters.single.positive, isNot(contains('green hair')));
+        }
         expect(s.characters.single.positive, contains('standing'));
         final active = c.read(canvasWorkspaceProvider);
         final imported = active.active.prompts.characters.single;
-        expect(imported.source, 'oc1');
-        expect(imported.avatar, 'tester.jpg');
-        expect(imported.foldLinks.single.positiveBody, 'green hair');
+        expect(imported.source, form);
+        expect(imported.avatar, remote ? null : 'tester.jpg');
+        expect(imported.foldLinks.single.positiveBody, original);
         expect(generator.target, active.activeId);
         expect(active.activeId != initial, fresh);
         expect(

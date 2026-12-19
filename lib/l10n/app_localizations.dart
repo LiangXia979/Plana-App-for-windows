@@ -2686,6 +2686,48 @@ abstract class AppLocalizations {
   /// **'我已阅读并知悉'**
   String get planConfirm;
 
+  /// No description provided for @automationNoticeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 自动化使用须知与免责声明'**
+  String get automationNoticeTitle;
+
+  /// No description provided for @automationNoticeScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'Plana 是第三方客户端。AI 助手、灵感工坊和循环生成等功能可能自动提交生图请求，消耗点数、订阅额度或产生费用。'**
+  String get automationNoticeScope;
+
+  /// No description provided for @automationNoticeRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 NovelAI 时，可以用 AI 辅助写提示词，但每次生图都应由你本人发起。请勿用脚本、循环、批处理或定时任务自动生图，也请勿绕过服务限制或给服务造成过大负担。'**
+  String get automationNoticeRules;
+
+  /// No description provided for @automationNoticeRisk.
+  ///
+  /// In zh, this message translates to:
+  /// **'违规可能导致账号受限。NovelAI 不为第三方客户端提供支持，也不为误用 API 退款。请遵守所用平台的规则，自行承担使用风险。确认知悉不代表获得平台授权。'**
+  String get automationNoticeRisk;
+
+  /// No description provided for @automationImageRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'NovelAI 生图规则'**
+  String get automationImageRules;
+
+  /// No description provided for @automationTerms.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务条款 §9.1.6'**
+  String get automationTerms;
+
+  /// No description provided for @automationDecline.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂不使用'**
+  String get automationDecline;
+
   /// No description provided for @planUsage.
   ///
   /// In zh, this message translates to:
@@ -13888,6 +13930,24 @@ abstract class AppLocalizations {
   /// **'灵感工坊'**
   String get desktopWorkshop;
 
+  /// No description provided for @workshopDrawAnimation.
+  ///
+  /// In zh, this message translates to:
+  /// **'星座牌抽牌动画'**
+  String get workshopDrawAnimation;
+
+  /// No description provided for @sceneMissingSlots.
+  ///
+  /// In zh, this message translates to:
+  /// **'角色栏还差 {count} 个空位，本次未导入。'**
+  String sceneMissingSlots(int count);
+
+  /// No description provided for @workshopDrawAnimationHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'主界面和侧边栏使用「星轨漫游」，随模型返回量逐渐加速，完成后依次出牌。'**
+  String get workshopDrawAnimationHint;
+
   /// No description provided for @desktopImagesAndHistory.
   ///
   /// In zh, this message translates to:
@@ -16791,6 +16851,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'累计充值'**
   String get desktopTotalTopUps;
+
+  /// No description provided for @walletTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间'**
+  String get walletTime;
+
+  /// No description provided for @walletItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'项目'**
+  String get walletItem;
+
+  /// No description provided for @walletNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'说明'**
+  String get walletNote;
+
+  /// No description provided for @walletAmount.
+  ///
+  /// In zh, this message translates to:
+  /// **'金额'**
+  String get walletAmount;
+
+  /// No description provided for @walletSpending.
+  ///
+  /// In zh, this message translates to:
+  /// **'消费构成'**
+  String get walletSpending;
+
+  /// No description provided for @walletOwingBreakdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'欠费集中在'**
+  String get walletOwingBreakdown;
+
+  /// No description provided for @walletCharge.
+  ///
+  /// In zh, this message translates to:
+  /// **'扣款'**
+  String get walletCharge;
+
+  /// No description provided for @walletCredit.
+  ///
+  /// In zh, this message translates to:
+  /// **'入账'**
+  String get walletCredit;
+
+  /// No description provided for @walletOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get walletOther;
+
+  /// No description provided for @walletNoEntries.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有流水'**
+  String get walletNoEntries;
+
+  /// No description provided for @walletNoCharges.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有扣款记录'**
+  String get walletNoCharges;
+
+  /// No description provided for @walletNoTopUps.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有充值记录'**
+  String get walletNoTopUps;
+
+  /// No description provided for @walletLoadRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载失败,点此重试'**
+  String get walletLoadRetry;
+
+  /// No description provided for @walletEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有更多了'**
+  String get walletEnd;
+
+  /// No description provided for @walletEndFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有更多了 · 流水从 {date} 开始'**
+  String walletEndFrom(String date);
+
+  /// No description provided for @walletRentalPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'租卡进行中（{count} 台）· {amount}，关机时扣'**
+  String walletRentalPending(int count, String amount);
 
   /// No description provided for @desktopPaymentQRCodeSaved.
   ///

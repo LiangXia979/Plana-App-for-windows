@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
 import '../../l10n/l10n.dart';
+import '../../core/ui/ai_automation_notice.dart';
 import '../../core/ui/horizontal_scroll_strip.dart'
     show scrollHorizontallyWithWheel;
 import '../../core/ui/image_drop.dart';
@@ -160,12 +161,15 @@ class DesktopWorkspaceState extends ConsumerState<DesktopWorkspace>
   void showAssistant() => _tool(0);
 
   Future<void> stageWorkshopBrief(String text) async {
-    showAssistant();
+    if (!await _tool(0)) return;
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) _assistantKey.currentState?.insertDraft(text);
   }
 
-  void _tool(int value) {
+  Future<bool> _tool(int value) async {
+    if (value == 0 || value == 3) {
+      if (!await confirmAiAutomation(context) || !mounted) return false;
+    }
     shortcutFocus.requestFocus();
     if (value == 3) widget.onOpenWorkshop?.call();
     setState(() {
@@ -181,6 +185,7 @@ class DesktopWorkspaceState extends ConsumerState<DesktopWorkspace>
     );
     _revealTab(value);
     if (value == 0) unawaited(showAssistantIntro(context));
+    return true;
   }
 
   // A shortcut or a workshop send can select a tab outside the viewport.

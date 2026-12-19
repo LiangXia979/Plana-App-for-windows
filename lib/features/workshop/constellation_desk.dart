@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/anlas_provider.dart';
+import '../../core/net/backend_client.dart' show AgentCharacter;
 import '../../core/ui/external_image_drag.dart';
 import '../../core/ui/image_drop.dart';
 import '../gallery/result_clipboard.dart';
 import '../gallery/save_settings.dart';
+import '../assistant/assistant_models.dart' show DrawProposal, promptTextOf;
 import '../assistant/assistant_settings.dart';
+import '../editor/inspiration_shortcuts.dart';
 import '../generate/canvas_state.dart';
 import '../generate/gen_jobs.dart';
 import '../generate/cost.dart';
@@ -15,6 +18,7 @@ import '../generate/generate_state.dart';
 import '../generate/models.dart';
 import '../inspiration/character_library_cover.dart';
 import '../inspiration/public_tags.dart';
+import '../inspiration/tag_editor_page.dart' show TagDraft;
 import '../inspiration/tag_library.dart';
 import '../inspiration/tag_models.dart';
 import '../inspiration/widgets/tag_card.dart';
@@ -31,6 +35,32 @@ List<String> starMaterials(IdeaRow card) => [
 ];
 
 String _cast(IdeaRow c) => (c['cast'] as List? ?? []).join(' · ');
+
+// Use the same completed character prompts as the card preview. They already
+// include the local character forms, even if the original library has changed.
+TagDraft starInspirationDraft(String title, IdeaRow written) {
+  final text = promptTextOf(
+    DrawProposal(
+      positive: written['prompt'] ?? '',
+      negative: written['negative'] ?? '',
+      characters: [
+        for (final role in ideaRows(written['characters'] ?? []))
+          AgentCharacter(
+            name: role['name'] ?? '',
+            positive: role['positive'] ?? '',
+            negative: role['negative'] ?? '',
+          ),
+      ],
+    ),
+  );
+  return (
+    name: title.trim(),
+    positive: text.positive,
+    negative: text.negative,
+    tags: const [],
+  );
+}
+
 String _status(IdeaRow c) => c['image'] != null
     ? '已出图'
     : c['canvasId'] != null
@@ -43,6 +73,7 @@ String _status(IdeaRow c) => c['image'] != null
 class StarOverviewTile extends StatelessWidget {
   const StarOverviewTile({
     super.key,
+    this.coverKey,
     required this.card,
     this.draft,
     required this.index,
@@ -50,6 +81,7 @@ class StarOverviewTile extends StatelessWidget {
     required this.onReroll,
   });
   final IdeaRow card;
+  final Key? coverKey;
   final String? draft;
   final int index;
   final VoidCallback onOpen;
@@ -107,6 +139,7 @@ class StarOverviewTile extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
+                  key: coverKey,
                   width: (MediaQuery.sizeOf(context).width * .20).clamp(62, 80),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(9),
@@ -296,11 +329,21 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
         ref.watch(tagLibraryProvider).value?.entries ?? const <TagEntry>[];
     final style = library.where((e) => e.id == card['style']).firstOrNull;
     final castId = (card['castIds'] as List?)?.firstOrNull;
-    final role = characterFormByIdentity(
-      library,
-      castId,
-      (card['cast'] as List?)?.firstOrNull,
-    );
+    final remotePreview = castId is String && castId.startsWith('ext:')
+        ? ref.watch(externalCharacterCoverProvider(castId)).value
+        : (card['castPreviews'] as List?)?.firstOrNull;
+    final role = remotePreview is String
+        ? TagEntry(
+            id: castId,
+            category: TagCategory.character,
+            name: card['cast'].first,
+            previews: [remotePreview],
+          )
+        : characterFormByIdentity(
+            library,
+            castId,
+            (card['cast'] as List?)?.firstOrNull,
+          );
     return LayoutBuilder(
       builder: (context, box) {
         final narrow = widget.embedded || box.maxWidth < 730;
@@ -476,8 +519,11 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
   }
 
   Widget _dockNavigation() {
-    ButtonStyle chip({bool selected = false}) => OutlinedButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+    ButtonStyle chip({
+      bool selected = false,
+      double inset = 6,
+    }) => OutlinedButton.styleFrom(
+      padding: EdgeInsets.symmetric(horizontal: inset),
       minimumSize: const Size(0, 28),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.standard,
@@ -486,20 +532,28 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
       side: BorderSide(
         color: selected ? cs.primary.withValues(alpha: .4) : cs.outlineVariant,
       ),
-      textStyle: theme.textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
+      textStyle: theme.textTheme.labelLarge,
       shape: const StadiumBorder(),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         children: [
-          OutlinedButton.icon(
-            style: chip(),
+          OutlinedButton(
+            style: chip(inset: 8),
             onPressed: () => widget.onSelect(''),
-            icon: const Icon(Icons.chevron_left, size: 15),
-            label: const Text('总览'),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 3,
+              children: [
+                // Match the visual center of the Windows Chinese glyphs.
+                Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.arrow_back_ios_rounded, size: 11),
+                ),
+                Text('总览', maxLines: 1),
+              ],
+            ),
           ),
           for (final c in widget.cards)
             Expanded(
@@ -810,6 +864,7 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
         return WorkshopSelect<String>(
           id: 'star-style',
           compact: true,
+          singleLine: widget.embedded,
           leading: widget.embedded
               ? null
               : _thumbnail(style, Icons.palette_outlined),
@@ -834,6 +889,7 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
     final ratioSelect = WorkshopSelect<String>(
       id: 'star-ratio',
       compact: true,
+      singleLine: widget.embedded,
       value: ratio,
       leading: widget.embedded
           ? null
@@ -875,19 +931,39 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
     );
   }
 
+  Future<void> _saveInspiration(IdeaRow written) async {
+    final draft = starInspirationDraft(card['title'] ?? '', written);
+    final TagLibraryState library =
+        ref.read(tagLibraryProvider).value ??
+        await ref.read(tagLibraryProvider.future);
+    if (!mounted) return;
+    await showPromptInspirationEditor(
+      ref,
+      library,
+      preferredCategory: TagCategory.scene,
+      draft: draft,
+    );
+  }
+
   Widget _brief() {
     final dock = widget.embedded;
     final actionStyle = TextButton.styleFrom(
       backgroundColor: cs.primary.withValues(alpha: .09),
       foregroundColor: cs.primary,
       shape: const StadiumBorder(),
-      padding: EdgeInsets.symmetric(horizontal: dock ? 6 : 12),
+      padding: EdgeInsets.symmetric(horizontal: dock ? 4 : 12),
       minimumSize: Size(0, dock ? 26 : 32),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.standard,
-      textStyle:
-          (dock ? theme.textTheme.labelMedium : theme.textTheme.labelLarge)
-              ?.copyWith(fontWeight: FontWeight.w600),
+      textStyle: theme.textTheme.labelMedium,
+    );
+    Widget toolLabel(IconData icon, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: dock ? 14 : 16),
+        SizedBox(width: dock ? 3 : 8),
+        Text(text),
+      ],
     );
     final tools = Wrap(
       spacing: dock ? 4 : 6,
@@ -902,15 +978,14 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                 )
               : theme.textTheme.titleSmall,
         ),
-        TextButton.icon(
+        TextButton(
           key: ValueKey('explore-$id'),
           style: actionStyle,
           onPressed: widget.locked ? null : widget.onExplore,
-          icon: Icon(Icons.explore_outlined, size: dock ? 14 : 16),
-          label: const Text('再构思'),
+          child: toolLabel(Icons.explore_outlined, '再构思'),
         ),
         if (card['previousId'] != null)
-          TextButton.icon(
+          TextButton(
             style: actionStyle,
             onPressed: widget.locked
                 ? null
@@ -918,12 +993,11 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                     'id': id,
                     'brief': widget.editor.text,
                   }),
-            icon: Icon(Icons.swap_horiz, size: dock ? 14 : 16),
-            label: const Text('切换版本'),
+            child: toolLabel(Icons.swap_horiz, '切换版本'),
           ),
         ValueListenableBuilder(
           valueListenable: widget.editor,
-          builder: (context, value, _) => TextButton.icon(
+          builder: (context, value, _) => TextButton(
             key: const ValueKey('star-writer-preview'),
             onPressed: widget.locked || value.text.trim().isEmpty
                 ? null
@@ -935,9 +1009,38 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                     widget.writer,
                   ),
             style: actionStyle,
-            icon: Icon(Icons.visibility_outlined, size: dock ? 14 : 16),
-            label: Text(dock ? '写词预览' : '写词前预览'),
+            child: toolLabel(
+              Icons.visibility_outlined,
+              dock ? '写词预览' : '写词前预览',
+            ),
           ),
+        ),
+        ValueListenableBuilder(
+          valueListenable: widget.editor,
+          builder: (context, value, _) {
+            final written = card['written'] as IdeaRow?;
+            final missing = (written?['prompt'] as String? ?? '')
+                .trim()
+                .isEmpty;
+            final changed =
+                written?['brief'] != null &&
+                written!['brief'] != value.text.trim();
+            return Tooltip(
+              message: missing
+                  ? '请先写词填入画布或绘制，再保存提示词'
+                  : changed
+                  ? '创作要求已修改，请先重新写词'
+                  : '保存主提示词和各角色的正负提示词',
+              child: TextButton(
+                key: const ValueKey('star-save-inspiration'),
+                style: actionStyle,
+                onPressed: widget.locked || missing || changed
+                    ? null
+                    : () => _saveInspiration(written!),
+                child: toolLabel(Icons.library_add_outlined, '存为灵感库'),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -1348,9 +1451,7 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
       foregroundColor: cs.onSurface,
       visualDensity: VisualDensity.standard,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: theme.textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
+      textStyle: theme.textTheme.labelLarge,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     );
     final mode = ref.watch(
@@ -1436,9 +1537,7 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
                       minimumSize: const Size(0, 35),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       visualDensity: VisualDensity.standard,
-                      textStyle: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      textStyle: theme.textTheme.labelLarge,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 7,

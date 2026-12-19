@@ -80,6 +80,7 @@ class ThemeSettings {
     this.foldAfterInspirationSave = true,
     this.showQuickInspiration = true,
     this.foldLibraryImports = true,
+    this.workshopDrawAnimation = true,
     this.blockEditorFixedToSide = false,
     this.completionFixedToSide = false,
     this.studioCompletionFixedToSide = true,
@@ -126,6 +127,7 @@ class ThemeSettings {
   final bool foldAfterInspirationSave;
   final bool showQuickInspiration;
   final bool foldLibraryImports;
+  final bool workshopDrawAnimation;
   final bool blockEditorFixedToSide;
   final bool completionFixedToSide;
   final bool studioCompletionFixedToSide;
@@ -153,6 +155,7 @@ class ThemeSettings {
     bool? foldAfterInspirationSave,
     bool? showQuickInspiration,
     bool? foldLibraryImports,
+    bool? workshopDrawAnimation,
     bool? blockEditorFixedToSide,
     bool? completionFixedToSide,
     bool? studioCompletionFixedToSide,
@@ -178,6 +181,7 @@ class ThemeSettings {
         foldAfterInspirationSave ?? this.foldAfterInspirationSave,
     showQuickInspiration: showQuickInspiration ?? this.showQuickInspiration,
     foldLibraryImports: foldLibraryImports ?? this.foldLibraryImports,
+    workshopDrawAnimation: workshopDrawAnimation ?? this.workshopDrawAnimation,
     blockEditorFixedToSide:
         blockEditorFixedToSide ?? this.blockEditorFixedToSide,
     completionFixedToSide: completionFixedToSide ?? this.completionFixedToSide,
@@ -209,6 +213,7 @@ class ThemeSettings {
     foldAfterInspirationSave: j['foldAfterInspirationSave'] != false,
     showQuickInspiration: j['showQuickInspiration'] != false,
     foldLibraryImports: j['foldLibraryImports'] != false,
+    workshopDrawAnimation: j['workshopDrawAnimation'] != false,
     blockEditorFixedToSide: j['blockEditorFixedToSide'] == true,
     completionFixedToSide: j['completionFixedToSide'] == true,
     studioCompletionFixedToSide: j['studioCompletionFixedToSide'] != false,
@@ -240,6 +245,7 @@ class ThemeSettings {
     'foldAfterInspirationSave': foldAfterInspirationSave,
     'showQuickInspiration': showQuickInspiration,
     'foldLibraryImports': foldLibraryImports,
+    'workshopDrawAnimation': workshopDrawAnimation,
     'blockEditorFixedToSide': blockEditorFixedToSide,
     'completionFixedToSide': completionFixedToSide,
     'studioCompletionFixedToSide': studioCompletionFixedToSide,
@@ -266,6 +272,7 @@ class ThemeSettings {
       other.foldAfterInspirationSave == foldAfterInspirationSave &&
       other.showQuickInspiration == showQuickInspiration &&
       other.foldLibraryImports == foldLibraryImports &&
+      other.workshopDrawAnimation == workshopDrawAnimation &&
       other.blockEditorFixedToSide == blockEditorFixedToSide &&
       other.completionFixedToSide == completionFixedToSide &&
       other.studioCompletionFixedToSide == studioCompletionFixedToSide &&
@@ -290,6 +297,7 @@ class ThemeSettings {
     foldAfterInspirationSave,
     showQuickInspiration,
     foldLibraryImports,
+    workshopDrawAnimation,
     blockEditorFixedToSide,
     completionFixedToSide,
     studioCompletionFixedToSide,

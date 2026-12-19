@@ -1544,6 +1544,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planConfirm => 'I have read and understood';
 
   @override
+  String get automationNoticeTitle => 'AI automation notice and disclaimer';
+
+  @override
+  String get automationNoticeScope =>
+      'Plana is a third-party client. The AI assistant, Inspiration Workshop and repeat generation can submit image requests automatically. These requests may use credits or subscription quota, or incur charges.';
+
+  @override
+  String get automationNoticeRules =>
+      'NovelAI allows AI assistance with prompts, but you must initiate each image generation yourself. Do not automate generation with scripts, loops, batch jobs or scheduled runs. Respect service limits and avoid excessive load.';
+
+  @override
+  String get automationNoticeRisk =>
+      'Violations may lead to account restrictions. NovelAI does not support third-party clients or refund API misuse. Follow your provider’s rules and use these features at your own risk. Acknowledging this notice does not grant permission from a provider.';
+
+  @override
+  String get automationImageRules => 'NovelAI image API rules';
+
+  @override
+  String get automationTerms => 'Terms §9.1.6';
+
+  @override
+  String get automationDecline => 'Not now';
+
+  @override
   String get planUsage => 'Manage ChatGPT usage';
 
   @override
@@ -8425,6 +8449,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopWorkshop => 'Idea Workshop';
 
   @override
+  String get workshopDrawAnimation => 'Constellation draw animation';
+
+  @override
+  String sceneMissingSlots(int count) {
+    return 'Import skipped. You need $count more character slots.';
+  }
+
+  @override
+  String get workshopDrawAnimationHint =>
+      'Orbit the cards in the workshop and sidebar, speeding up as the model responds, then deal them in order.';
+
+  @override
   String get desktopImagesAndHistory => 'Images and history';
 
   @override
@@ -10036,6 +10072,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopTotalTopUps => 'Total top-ups';
+
+  @override
+  String get walletTime => 'Time';
+
+  @override
+  String get walletItem => 'Item';
+
+  @override
+  String get walletNote => 'Details';
+
+  @override
+  String get walletAmount => 'Amount';
+
+  @override
+  String get walletSpending => 'Spending breakdown';
+
+  @override
+  String get walletOwingBreakdown => 'Charges by category';
+
+  @override
+  String get walletCharge => 'Charges';
+
+  @override
+  String get walletCredit => 'Credit';
+
+  @override
+  String get walletOther => 'Other';
+
+  @override
+  String get walletNoEntries => 'No transactions yet';
+
+  @override
+  String get walletNoCharges => 'No charges yet';
+
+  @override
+  String get walletNoTopUps => 'No top-ups yet';
+
+  @override
+  String get walletLoadRetry => 'Loading failed. Try again';
+
+  @override
+  String get walletEnd => 'End of transactions';
+
+  @override
+  String walletEndFrom(String date) {
+    return 'End of transactions · Records start on $date';
+  }
+
+  @override
+  String walletRentalPending(int count, String amount) {
+    return 'Active GPU rentals ($count) · $amount due at shutdown';
+  }
 
   @override
   String get desktopPaymentQRCodeSaved => 'Payment QR code saved';

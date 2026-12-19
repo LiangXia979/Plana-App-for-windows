@@ -781,6 +781,38 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertFalse(self.calls)
         self.assertTrue(any(e['kind']=='budget' for e in self.log[-1]))
 
+    def test_custom_budget_allows_a_needed_refill_above_twenty_thousand(self):
+        self.options['tokenBudget'] = 40000
+        self.usage = dict(inputTokens=5900, outputTokens=500)
+        self.actions = {'B': 'redraw'}
+        self.assertCountEqual([c['title'] for c in self.plan()], ['A', 'B', 'C'])
+        self.assertEqual(len(self.attempts), 5)
+        self.assertFalse(any(e['kind'] == 'budget' for e in self.log[-1]))
+
+    def test_higher_budget_does_not_change_a_complete_draw(self):
+        self.options['tokenBudget'] = 100000
+        self.assertEqual(len(self.plan()), 3)
+        self.assertEqual([f['maxOutputTokens'] for f in self.attempts], [4600, 4600, 3800])
+        self.assertEqual(studio.engine.call_count, 1)
+        self.assertNotIn('tokenBudget', str(self.attempts))
+
+    def test_small_budget_stops_before_dispatch(self):
+        self.options['tokenBudget'] = 5000
+        with self.assertRaisesRegex(studio.PlanLimit, '5,000'):
+            self.plan()
+        self.assertFalse(self.attempts)
+
+    def test_legacy_options_default_and_invalid_budget_does_not_replace_saved_value(self):
+        session = studio.Studio(self.root, None, None, None)
+        session.update(options=self.options)
+        session = studio.Studio(self.root, None, None, None)
+        self.assertEqual(session.public()['options']['tokenBudget'], 20000)
+        session.start('options', dict(self.options, tokenBudget=31415))
+        for bad in (True, 0, -1, 0.5, '20000', None):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, '正整数'):
+                session.start('options', dict(self.options, tokenBudget=bad))
+        self.assertEqual(session.public()['options']['tokenBudget'], 31415)
+
     def test_exhausted_output_limit_does_not_trigger_identical_retry(self):
         self.usage = dict(inputTokens=800,outputTokens=4600)
         self.invalid = {1}
@@ -946,7 +978,9 @@ class PlanBudgetTest(unittest.TestCase):
 
     def test_stop_through_studio_preserves_previous_deck_and_releases_planning(self):
         entered, release = threading.Event(), threading.Event()
+        workers = []
         def planning(_root, _options, _progress, _observe, _ask, _ocs, check_stop):
+            workers.append(threading.current_thread())
             entered.set()
             self.assertTrue(release.wait(3))
             check_stop()
@@ -959,15 +993,99 @@ class PlanBudgetTest(unittest.TestCase):
             self.assertTrue(entered.wait(3))
             try:
                 state=session.start('stop-plan',{})
-                self.assertTrue(state['stopping'])
+                self.assertFalse(state['stopping'])
+                self.assertTrue(state['cancelled'])
+                self.assertEqual(state['phase'], 'ready')
+                self.assertIsNone(state['active'])
+                session.start('edit', dict(id='old', brief='立即编辑'))
+                self.assertEqual(session.public()['cards'][0]['brief'], '立即编辑')
             finally:
                 release.set()
-            until=time.monotonic()+3
-            while session.public()['phase']=='planning' and time.monotonic()<until:
-                time.sleep(.01)
+            workers[0].join(3)
+            self.assertFalse(workers[0].is_alive())
         self.assertEqual(session.public()['phase'],'ready')
         self.assertEqual(session.state['cards'],old)
         self.assertEqual(session.public()['message'],'已停止抽牌')
+
+    def test_stop_detaches_model_replies_even_after_another_draw(self):
+        # Leave two real launcher requests unanswered while a third draw
+        # completes. Neither a late success nor an error can modify that draw.
+        pending = []
+        def send(frame):
+            if len(pending) < 2:
+                pending.append((frame, threading.current_thread()))
+            else:
+                self.send(frame)
+        self.model = LauncherModel(send)
+        session = studio.Studio(self.root, self.model.ask, None, None)
+        settings = dict(self.options, planner='test-channel-A')
+        def wait_for(predicate):
+            until = time.monotonic() + 5
+            while time.monotonic() < until:
+                snapshot = session.public()
+                if predicate(snapshot):
+                    return snapshot
+                time.sleep(.005)
+            self.fail(session.public().get('message'))
+        for _ in range(2):
+            session.start('plan', settings)
+            wait_for(lambda s: any(e['kind'] == 'model' for e in s['runEvents']))
+            stopped = session.start('stop-plan', {})
+            self.assertEqual(stopped['phase'], 'idle')
+            self.assertEqual(stopped['cards'], [])
+        session.start('plan', settings)
+        ready = wait_for(lambda s: s['phase'] != 'planning')
+        self.assertEqual(ready['phase'], 'ready', ready.get('message'))
+        self.assertEqual(len(ready['cards']), 3)
+        saved = session.path.read_bytes()
+        requests = len(self.attempts)
+        for (frame, thread), response in zip(pending, [
+            dict(text='{}', usage=dict(inputTokens=50, outputTokens=7777)),
+            dict(error='旧请求失败'),
+        ]):
+            self.model.receive(dict(modelResponse=frame['modelRequest'], **response))
+            thread.join(3)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(session.public(), ready)
+            self.assertEqual(session.path.read_bytes(), saved)
+            self.assertEqual(len(self.attempts), requests)
+        self.assertFalse(self.model.pending)
+
+    def test_cancelled_exploration_cannot_publish_over_new_draw(self):
+        entered, release = threading.Event(), threading.Event()
+        workers = []
+        card = self.plan()[0]
+        session = studio.Studio(self.root, None, None, None)
+        session.update(cards=[card], phase='ready')
+        def planning(_root, options, progress, observe, _ask, _ocs, _check):
+            workers.append(threading.current_thread())
+            if 'exploring' in options:
+                entered.set()
+                release.wait(4)
+                for fn, value in [(progress, '过期进度'), (observe, [dict(kind='model')])]:
+                    try:
+                        fn(value)
+                    except studio.PlanStopped:
+                        pass
+                return [dict(card, id='stale')]
+            return [dict(card, id='new')]
+        with patch.object(studio, 'plan', side_effect=planning):
+            session.start('explore', dict(id=card['id'], mode='reframe'))
+            self.assertTrue(entered.wait(3))
+            try:
+                stopped = session.start('stop-plan', {})
+                self.assertIsNone(stopped['active'])
+                self.assertEqual(stopped['phase'], 'ready')
+                session.start('plan', self.options)
+                until = time.monotonic() + 3
+                while session.public()['phase'] == 'planning' and time.monotonic() < until:
+                    time.sleep(.005)
+                ready = session.public()
+                self.assertEqual(ready['cards'][0]['id'], 'new')
+            finally:
+                release.set()
+                workers[0].join(3)
+            self.assertEqual(session.public(), ready)
 
     def test_exploration_uses_only_the_source_card_and_its_original_note(self):
         self.options.update(note='远处是灯塔', planner='test-channel-A', plannerStream=False)
@@ -976,7 +1094,8 @@ class PlanBudgetTest(unittest.TestCase):
         source.update(style='ink', styleName='墨色', image='saved', imagePath='old.png')
         self.attempts.clear()
         session = studio.Studio(self.root,self.model.ask,None,None)
-        settings = dict(self.options, note='下一次普通抽牌', preset='different')
+        settings = dict(self.options, note='下一次普通抽牌', preset='different', tokenBudget=45000)
+        self.assertEqual(studio.exploration_options(source, {'mode':'reframe'}, settings)['tokenBudget'], 45000)
         session.update(cards=cards, phase='ready', options=settings)
         session.start('explore', dict(id=source['id'], mode='reframe', brief='刚编辑的画面'))
         until = time.monotonic()+3

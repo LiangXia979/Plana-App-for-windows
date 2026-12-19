@@ -11,6 +11,8 @@ import 'workshop_select.dart';
 import 'idea_workspace.dart';
 import 'manual_candidates.dart';
 import 'rule_summary.dart';
+import 'role_source_controls.dart';
+import 'workshop_sources.dart';
 
 Future<IdeaRow?> chooseManualSettings(
   BuildContext context,
@@ -478,6 +480,21 @@ class _DrawSettingsState extends State<_DrawSettings>
           ),
         ],
       ),
+      if (widget.api?.readLibraries != null) ...[
+        const SizedBox(height: 14),
+        heading('角色库范围'),
+        SettingCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: RoleSourceControls(
+                value: WorkshopSources.read(s['roleSources']),
+                onChanged: (v) => setState(() => s['roleSources'] = v.toJson()),
+              ),
+            ),
+          ],
+        ),
+      ],
     ];
   }
 

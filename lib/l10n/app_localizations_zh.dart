@@ -1440,6 +1440,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get planConfirm => '我已阅读并知悉';
 
   @override
+  String get automationNoticeTitle => 'AI 自动化使用须知与免责声明';
+
+  @override
+  String get automationNoticeScope =>
+      'Plana 是第三方客户端。AI 助手、灵感工坊和循环生成等功能可能自动提交生图请求，消耗点数、订阅额度或产生费用。';
+
+  @override
+  String get automationNoticeRules =>
+      '使用 NovelAI 时，可以用 AI 辅助写提示词，但每次生图都应由你本人发起。请勿用脚本、循环、批处理或定时任务自动生图，也请勿绕过服务限制或给服务造成过大负担。';
+
+  @override
+  String get automationNoticeRisk =>
+      '违规可能导致账号受限。NovelAI 不为第三方客户端提供支持，也不为误用 API 退款。请遵守所用平台的规则，自行承担使用风险。确认知悉不代表获得平台授权。';
+
+  @override
+  String get automationImageRules => 'NovelAI 生图规则';
+
+  @override
+  String get automationTerms => '服务条款 §9.1.6';
+
+  @override
+  String get automationDecline => '暂不使用';
+
+  @override
   String get planUsage => '管理 ChatGPT 用量';
 
   @override
@@ -7787,6 +7811,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopWorkshop => '灵感工坊';
 
   @override
+  String get workshopDrawAnimation => '星座牌抽牌动画';
+
+  @override
+  String sceneMissingSlots(int count) {
+    return '角色栏还差 $count 个空位，本次未导入。';
+  }
+
+  @override
+  String get workshopDrawAnimationHint => '主界面和侧边栏使用「星轨漫游」，随模型返回量逐渐加速，完成后依次出牌。';
+
+  @override
   String get desktopImagesAndHistory => '图片与历史';
 
   @override
@@ -9315,6 +9350,58 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopTotalTopUps => '累计充值';
+
+  @override
+  String get walletTime => '时间';
+
+  @override
+  String get walletItem => '项目';
+
+  @override
+  String get walletNote => '说明';
+
+  @override
+  String get walletAmount => '金额';
+
+  @override
+  String get walletSpending => '消费构成';
+
+  @override
+  String get walletOwingBreakdown => '欠费集中在';
+
+  @override
+  String get walletCharge => '扣款';
+
+  @override
+  String get walletCredit => '入账';
+
+  @override
+  String get walletOther => '其他';
+
+  @override
+  String get walletNoEntries => '还没有流水';
+
+  @override
+  String get walletNoCharges => '还没有扣款记录';
+
+  @override
+  String get walletNoTopUps => '还没有充值记录';
+
+  @override
+  String get walletLoadRetry => '加载失败,点此重试';
+
+  @override
+  String get walletEnd => '没有更多了';
+
+  @override
+  String walletEndFrom(String date) {
+    return '没有更多了 · 流水从 $date 开始';
+  }
+
+  @override
+  String walletRentalPending(int count, String amount) {
+    return '租卡进行中（$count 台）· $amount，关机时扣';
+  }
 
   @override
   String get desktopPaymentQRCodeSaved => '已保存收款码';

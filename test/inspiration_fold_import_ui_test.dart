@@ -39,8 +39,12 @@ import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 import 'package:plana_app/features/inspiration/widgets/char_pick_sheet.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
+import 'package:plana_app/features/workshop/constellation_desk.dart';
+import 'package:plana_app/features/workshop/idea_studio_screen.dart';
+import 'package:plana_app/features/workshop/tarot_card.dart';
 import 'support/desktop_capture.dart';
 import 'support/pump_until.dart';
+import 'workshop/idea_studio_screen_test.dart' show TestWorkspace;
 
 class _MemoryPresets extends PromptPresetsNotifier {
   @override
@@ -224,6 +228,171 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  const scene = TagEntry(
+    id: 'stars',
+    category: TagCategory.scene,
+    name: '床单尖耳',
+    positive:
+        '2girls, sunny balcony\nchar1: cat ears, blue eyes\n[char1-] hat\nchar2: black hair\n[char2-] ribbon',
+    negative: 'rain',
+  );
+
+  for (final dock in [false, true]) {
+    testWidgets(
+      'workshop saves a full scene through the library dialog dock=$dock',
+      (tester) async {
+        tester.view.physicalSize = const Size(1340, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.runAsync(() => container.read(tagLibraryProvider.future));
+        final api = TestWorkspace();
+        api.deck.first.addAll({
+          'title': scene.name,
+          'written': {
+            'brief': api.deck.first['brief'],
+            'prompt': '2girls, sunny balcony',
+            'negative': 'rain',
+            'characters': [
+              {'positive': 'cat ears, blue eyes', 'negative': 'hat'},
+              {'positive': 'black hair', 'negative': 'ribbon'},
+            ],
+          },
+        });
+        final theme = AppTheme.light();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: RepaintBoundary(
+              key: capture,
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: theme.copyWith(
+                  textTheme: theme.textTheme.apply(
+                    fontFamily: 'Microsoft YaHei',
+                  ),
+                ),
+                home: Scaffold(
+                  body: Align(
+                    alignment: Alignment.topRight,
+                    child: SizedBox(
+                      width: dock ? 336 : 1340,
+                      child: IdeaStudioScreen(workspace: api, embedded: dock),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('星座牌'));
+        await tap(
+          tester,
+          find.byType(dock ? StarOverviewTile : TarotCard).first,
+        );
+        final save = key('star-save-inspiration');
+        expect(find.text('存为灵感库'), findsOneWidget);
+        await captureDesktop(
+          tester,
+          capture,
+          dock ? 'workshop-dock-save' : 'workshop-main-save',
+        );
+        await tap(tester, save);
+        expect(key('tag-editor-dialog'), findsOneWidget);
+        expect(find.text('新建场景'), findsOneWidget);
+        expect(find.widgetWithText(TextField, scene.positive), findsOneWidget);
+        expect(find.widgetWithText(TextField, scene.negative), findsOneWidget);
+        if (!dock) {
+          await captureDesktop(tester, capture, 'workshop-scene-editor');
+        }
+        await tester.tap(
+          find.descendant(
+            of: key('tag-editor-save-actions'),
+            matching: find.text('保存'),
+          ),
+        );
+        await pumpUntil(
+          tester,
+          () => key('tag-editor-dialog').evaluate().isEmpty,
+        );
+        final saved = container
+            .read(tagLibraryProvider)
+            .requireValue
+            .entries
+            .singleWhere((e) => e.name == scene.name);
+        expect(saved.positive, scene.positive);
+        expect(saved.negative, scene.negative);
+        expect(saved.category, scene.category);
+        expect(api.posts, isEmpty);
+        final result = gen.addEntrySections([saved]);
+        expect(result.characters, hasLength(2));
+        expect(gen.state.sections.last.positive, '2girls, sunny balcony');
+        await tester.enterText(key('brief-star-0'), '已修改');
+        await tester.pump();
+        expect(tester.widget<TextButton>(save).onPressed, isNull);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+  for (final folded in [true, false]) {
+    test('workshop scene keeps named roles with blocks=$folded', () async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldLibraryImports: folded));
+      final result = gen.addEntrySections([scene]);
+      expect(result.sections, 1);
+      final main = gen.state.sections.last;
+      expect(main.name, scene.name);
+      expect(main.positive, '2girls, sunny balcony');
+      expect(main.negative, 'rain');
+      expect(main.positiveRaw.contains('<#床单尖耳:'), folded);
+      final roles = gen.state.characters;
+      expect(roles.map((r) => r.name), ['床单尖耳 · 角色 1', '床单尖耳 · 角色 2']);
+      expect(roles.map((r) => r.positive), [
+        'cat ears, blue eyes',
+        'black hair',
+      ]);
+      expect(roles.map((r) => r.negative), ['hat', 'ribbon']);
+      for (final role in roles) {
+        expect(role.positiveRaw.contains('<#${role.name}:'), folded);
+        expect(role.negativeRaw.contains('·排除:'), folded);
+        expect(
+          role.foldLinks.any((link) => link.sourceEntryId == scene.id),
+          isFalse,
+        );
+      }
+      expect(
+        main.foldLinks.any((link) => link.sourceEntryId == scene.id),
+        isFalse,
+      );
+    });
+  }
+  test('workshop scene preflights all roles without partially importing', () {
+    for (var i = 0; i < 5; i++) {
+      gen.addCharacter();
+    }
+    final before = gen.state;
+    expect(gen.addEntrySections([scene]).missing, 1);
+    expect(gen.state, same(before));
+  });
+  test(
+    'workshop scene keeps plain models and legacy text free of marker noise',
+    () {
+      gen.setModel('Anima Turbo');
+      gen.addEntrySections([scene]);
+      expect(gen.state.characters, isEmpty);
+      expect(
+        gen.state.sections.last.positive,
+        '2girls, sunny balcony, cat ears, blue eyes, black hair',
+      );
+      expect(gen.state.sections.last.negative, 'rain, hat, ribbon');
+      const legacy = 'wide shot, mychar1: gradient, char2: blue';
+      gen.addEntrySections([scene.copyWith(positive: legacy)]);
+      expect(gen.state.sections.last.positive, legacy);
+    },
+  );
 
   Future<void> importEntries(
     WidgetTester tester,

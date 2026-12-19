@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../core/auth/bot_session_store.dart';
 import '../../core/net/backend_config.dart';
 import 'workshop_drawing.dart';
+import 'workshop_sources.dart';
 import '../inspiration/tag_models.dart';
 import '../../core/store/app_stores.dart';
 import '../assistant/agent_model.dart';
@@ -85,6 +86,8 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
         },
     ],
     readOcEntries: api.roster,
+    readLibraries: (scope) => WorkshopRoster.load(ref, scope),
+    watchLibraries: (scope) => WorkshopRoster.watch(ref, scope),
     readModels: () async {
       final endpoints = await ref.read(customEndpointsProvider.future);
       final plans = await ref.read(planAccountsProvider.future);
