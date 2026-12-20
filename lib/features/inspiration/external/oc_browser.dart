@@ -145,6 +145,50 @@ Iterable<TagEntry> matchingOcCards(
   }
 }
 
+/// One gate per desktop query. Only the count's missing form reads wait here.
+/// The grid, the sidebar and explicit user actions never queue behind a count.
+class OcCountGate {
+  Timer? _timer;
+  Completer<void>? _waiting;
+  bool _busy = false, _ready = false, _closed = false;
+  bool get closed => _closed;
+
+  void activity({required bool busy}) {
+    _busy = busy;
+    _ready = false;
+    _timer?.cancel();
+    if (_closed || busy || _waiting == null) return;
+    _timer = Timer(const Duration(milliseconds: 350), () {
+      _ready = true;
+      _resume();
+    });
+  }
+
+  void _resume() {
+    final waiting = _waiting;
+    _waiting = null;
+    waiting?.complete();
+  }
+
+  Future<Uint8List> read(Future<Uint8List> Function() load) async {
+    while (!_ready && !_closed) {
+      if (_waiting == null) {
+        _waiting = Completer<void>();
+        activity(busy: _busy);
+      }
+      await _waiting!.future;
+    }
+    if (_closed) throw const CodexLoadCancelled();
+    return load();
+  }
+
+  void close() {
+    _closed = true;
+    _timer?.cancel();
+    _resume();
+  }
+}
+
 /// Favorites and private tag edits use the resolved card ID. Other single-form
 /// matches can be counted from the index without fetching offscreen details.
 Future<int> countMatchingOcCards(
@@ -156,6 +200,7 @@ Future<int> countMatchingOcCards(
   required Set<String> favorites,
   Map<String, List<String>> tagOverrides = const {},
   bool Function()? cancelled,
+  OcRead? backgroundRead,
 }) async {
   final byCharacter = _tagsByCharacter(tagOverrides);
   var count = 0;
@@ -179,7 +224,13 @@ Future<int> countMatchingOcCards(
       group.key,
       matches: group.value.contains,
       cancelled: cancelled,
+      backgroundRead: backgroundRead,
     );
+    if (cancelled?.call() == true) break;
+    if (query.words.isEmpty && !filter.active) {
+      count += entries.length;
+      continue;
+    }
     count += matchingOcCards(
       entries,
       query: query,
@@ -207,6 +258,8 @@ class ExternalOcBrowser extends ConsumerStatefulWidget {
     required this.limit,
     required this.scope,
     this.latestHeader,
+    this.countGate,
+    this.paneVisible = true,
     required this.onPrompt,
     this.onCharacters,
   });
@@ -214,6 +267,8 @@ class ExternalOcBrowser extends ConsumerStatefulWidget {
   final List<OcSource> sources;
   final String scope, query;
   final Widget? latestHeader;
+  final OcCountGate? countGate;
+  final bool paneVisible;
   final String? author;
   final InspirationTagFilter filter;
   final Map<String, List<String>> tagOverrides;
@@ -226,7 +281,7 @@ class ExternalOcBrowser extends ConsumerStatefulWidget {
   ConsumerState<ExternalOcBrowser> createState() => _ExternalOcBrowserState();
 }
 
-typedef _Tile = ({OcBrowseItem item, TagEntry? entry, String title});
+typedef _Tile = ({OcBrowseItem item, TagEntry? entry, OcForm? form});
 typedef _Row = ({String? header, List<_Tile> tiles});
 
 class _OcJob {
@@ -240,25 +295,28 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
   late final _scroll = ScrollController(
     onAttach: _loading.attach,
     onDetach: _loading.detach,
-  );
+  )..addListener(_activity);
   final _selected = <String, TagEntry>{};
   final _entries = <OcBrowseItem, List<TagEntry>>{};
   final _jobs = <OcBrowseItem, _OcJob>{};
   final _failed = <OcBrowseItem>{};
   bool _applying = false;
 
+  void _activity() => widget.countGate?.activity(busy: _jobs.isNotEmpty);
+
   @override
   void didUpdateWidget(ExternalOcBrowser old) {
     super.didUpdateWidget(old);
-    if ((old.sort != widget.sort ||
-            old.author != widget.author ||
-            old.query != widget.query ||
-            old.filter.favorites != widget.filter.favorites ||
-            old.matchAny != widget.matchAny ||
-            !setEquals(old.filter.tags, widget.filter.tags)) &&
-        _scroll.hasClients) {
-      _scroll.jumpTo(0);
-    }
+    if (old.countGate != widget.countGate) _activity();
+    final changed =
+        old.sort != widget.sort ||
+        old.author != widget.author ||
+        old.query != widget.query ||
+        old.filter.favorites != widget.filter.favorites ||
+        old.matchAny != widget.matchAny ||
+        !setEquals(old.filter.tags, widget.filter.tags);
+    if (changed && _scroll.hasClients) _scroll.jumpTo(0);
+    if (changed || old.tagOverrides != widget.tagOverrides) _orderKey = null;
     final current = widget.sources.toSet();
     final expired = old.sources.where((s) => !current.contains(s)).toSet();
     if (expired.isNotEmpty) {
@@ -297,7 +355,11 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
             schedule: next.ticket.run,
           );
           if (mounted && _jobs[item] == next) {
-            setState(() => _entries[item] = cards);
+            setState(() {
+              _entries[item] = cards;
+              _tiles.remove(item);
+              _cachedRows = null;
+            });
           }
         } on CodexLoadCancelled {
           // This character left the viewport before its next read.
@@ -310,10 +372,12 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
       return next;
     });
     job.owners++;
+    _activity();
     return () {
       if (--job.owners == 0 && _jobs[item] == job) {
         _jobs.remove(item);
         job.ticket.cancel();
+        _activity();
       }
     };
   }
@@ -402,9 +466,18 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
     }
   }
 
-  List<_Row> _rows(int columns, Set<String> favorites) {
-    final query = NameQuery(widget.query);
-    final byCharacter = _tagsByCharacter(widget.tagOverrides);
+  // Per-query order and matches are independent of how fast details arrive.
+  // Only row wrapping changes when the window is resized.
+  Object? _orderKey;
+  late Map<String, List<OcBrowseItem>> _ordered;
+  late NameQuery _query;
+  late Map<String, Set<String>> _byCharacter;
+  final _tiles = <OcBrowseItem, List<_Tile>>{};
+  (List<_Row>, List<TagEntry>)? _cachedRows;
+  Set<String>? _lastFavorites;
+  int _columns = 0;
+
+  Map<String, List<OcBrowseItem>> _orderedGroups() {
     final groups = <String, List<OcBrowseItem>>{};
     for (final item in widget.items) {
       (groups[widget.sort == TagSort.author ? item.character.author : ''] ??=
@@ -425,7 +498,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
         return count != 0 ? count : naturalCompare(a, b);
       });
     }
-    final rows = <_Row>[];
+    final result = <String, List<OcBrowseItem>>{};
     for (final author in authors) {
       final items = groups[author]!;
       // A catalog without individual timestamps keeps its own sequence on ties.
@@ -436,42 +509,66 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
               .compareTo(a.$2.source.timeOf(a.$2.character));
           return time != 0 ? time : a.$1.compareTo(b.$1);
         });
-      final tiles = <_Tile>[];
-      for (final (_, item) in ordered) {
-        final entries = _entries[item];
-        if (entries == null) {
-          // The index supplies names before any private details or media are fetched.
-          final localTags = byCharacter.isEmpty
-              ? null
-              : byCharacter[item.character.entryPrefix(item.source.id)];
-          for (final f in item.character.forms) {
-            if (!item.character.matchesForm(
-              query,
-              f,
-              localTags: localTags ?? const [],
-            )) {
-              continue;
-            }
-            tiles.add((
-              item: item,
-              entry: null,
-              title: item.character.formLabel(f),
-            ));
-          }
-        } else {
-          for (final card in matchingOcCards(
-            entries,
-            query: query,
-            filter: widget.filter,
-            matchAny: widget.matchAny,
-            favorites: favorites,
-            tagOverrides: widget.tagOverrides,
-          )) {
-            tiles.add((item: item, entry: card, title: card.name));
-          }
-        }
-      }
+      result[author] = [for (final pair in ordered) pair.$2];
+    }
+    return result;
+  }
+
+  List<_Tile> _itemTiles(OcBrowseItem item, Set<String> favorites) {
+    final entries = _entries[item];
+    if (entries == null) {
+      final localTags = _byCharacter.isEmpty
+          ? null
+          : _byCharacter[item.character.entryPrefix(item.source.id)];
+      return [
+        for (final f in item.character.forms)
+          if (item.character.matchesForm(
+            _query,
+            f,
+            localTags: localTags ?? const [],
+          ))
+            (item: item, entry: null, form: f),
+      ];
+    }
+    return [
+      for (final card in matchingOcCards(
+        entries,
+        query: _query,
+        filter: widget.filter,
+        matchAny: widget.matchAny,
+        favorites: favorites,
+        tagOverrides: widget.tagOverrides,
+      ))
+        (item: item, entry: card, form: null),
+    ];
+  }
+
+  (List<_Row>, List<TagEntry>) _rows(int columns, Set<String> favorites) {
+    final key = (widget.items, widget.sort);
+    if (_orderKey != key) {
+      _orderKey = key;
+      _ordered = _orderedGroups();
+      _query = NameQuery(widget.query);
+      _byCharacter = _tagsByCharacter(widget.tagOverrides);
+      _tiles.clear();
+      _cachedRows = null;
+    }
+    if (_lastFavorites != favorites) {
+      _lastFavorites = favorites;
+      _tiles.clear();
+      _cachedRows = null;
+    }
+    if (columns == _columns && _cachedRows != null) return _cachedRows!;
+    _columns = columns;
+    final rows = <_Row>[];
+    final order = <TagEntry>[];
+    for (final MapEntry(key: author, value: items) in _ordered.entries) {
+      final tiles = <_Tile>[
+        for (final item in items)
+          ...(_tiles[item] ??= _itemTiles(item, favorites)),
+      ];
       if (tiles.isEmpty) continue;
+      order.addAll(tiles.map((tile) => tile.entry).whereType<TagEntry>());
       if (widget.sort == TagSort.author) {
         rows.add((header: author.isEmpty ? '未认领' : author, tiles: const []));
       }
@@ -482,10 +579,10 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
         ));
       }
     }
-    return rows;
+    return _cachedRows = (rows, order);
   }
 
-  Widget _tile(_Tile tile, double width, List<TagEntry> order) {
+  Widget _tile(_Tile tile, double width, List<TagEntry> order, bool active) {
     final item = tile.item;
     void blockCharacter() {
       ref
@@ -564,9 +661,11 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                         onPressed: () => setState(() => _failed.remove(item)),
                       ),
                     )
-                  : _OcDemand(item: item, watch: _watch),
+                  : active
+                  ? _OcDemand(item: item, watch: _watch)
+                  : const SizedBox.expand(),
             ),
-            InspirationCardCaption(name: tile.title),
+            InspirationCardCaption(name: item.character.formLabel(tile.form!)),
           ],
         ),
       ),
@@ -589,6 +688,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
       });
     });
     final favorites = ref.watch(ocFavoritesProvider);
+    final active = widget.paneVisible && TickerMode.valuesOf(context).enabled;
     final characters = widget.onCharacters;
     final onCharacters = characters == null ? null : () => _apply(characters);
     return Column(
@@ -613,7 +713,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                 width,
                 MediaQuery.textScalerOf(context),
               );
-              final rows = _rows(columns, favorites);
+              final (rows, order) = _rows(columns, favorites);
               if (rows.isEmpty) {
                 return Center(
                   child: Text(
@@ -621,10 +721,6 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                   ),
                 );
               }
-              final order = [
-                for (final row in rows)
-                  for (final tile in row.tiles) ?tile.entry,
-              ];
               Widget buildRow(BuildContext context, int i) {
                 final row = rows[i];
                 if (row.header case final name?) {
@@ -657,7 +753,7 @@ class _ExternalOcBrowserState extends ConsumerState<ExternalOcBrowser> {
                         if (i > 0) const SizedBox(width: gap),
                         SizedBox(
                           width: width,
-                          child: _tile(tile, width, order),
+                          child: _tile(tile, width, order, active),
                         ),
                       ],
                     ],

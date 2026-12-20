@@ -26,6 +26,7 @@ class TestWorkspace extends IdeaWorkspace {
   List<IdeaRow>? runEvents;
   bool failStyles = false;
   bool failPreview = false;
+  bool failPlan = false;
   Future<void> Function()? beforeEdit;
   final deck = <IdeaRow>[
     for (final (i, name) in ['雾里露出半截袖口', '我在车边等你', '转过来才是我的生日'].indexed)
@@ -59,6 +60,9 @@ class TestWorkspace extends IdeaWorkspace {
       last = body;
     }
     if (path == 'constellation/styles' && failStyles) throw StateError('离线');
+    if (path == 'constellation/plan' && failPlan) {
+      throw StateError('本地 Idea 工作进程已退出，请重试。');
+    }
     if (path.startsWith('constellation/image/')) {
       // A one-pixel PNG stands in for a completed drawing.
       return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
@@ -160,6 +164,7 @@ void main() {
     WidgetTester tester,
     TestWorkspace api, {
     _Queue? queue,
+    bool embedded = false,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -167,7 +172,9 @@ void main() {
           appStoresProvider.overrideWithValue(AppStores.ephemeral()),
           if (queue != null) generationProvider.overrideWith(() => queue),
         ],
-        child: MaterialApp(home: IdeaStudioScreen(workspace: api)),
+        child: MaterialApp(
+          home: IdeaStudioScreen(workspace: api, embedded: embedded),
+        ),
       ),
     );
     await tester.pump();
@@ -707,6 +714,28 @@ void main() {
       expect(api.last!['id'], 'star-2');
     },
   );
+  for (final embedded in [false, true]) {
+    testWidgets('worker exit unlocks manual retry (sidebar=$embedded)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(embedded ? 380 : 1280, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = TestWorkspace()..failPlan = true;
+      await openStars(tester, api, embedded: embedded);
+      await tester.pumpAndSettle();
+      final draw = find.text('重新抽牌');
+      await tester.tap(draw);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('工作进程已退出'), findsOneWidget);
+      expect(api.posts, ['constellation/plan']);
+      api.failPlan = false;
+      await tester.tap(draw);
+      await tester.pumpAndSettle();
+      expect(api.posts, ['constellation/plan', 'constellation/plan']);
+      expect(find.textContaining('工作进程已退出'), findsNothing);
+    });
+  }
   testWidgets('stop during a pending deal keeps the last completed cards', (
     tester,
   ) async {

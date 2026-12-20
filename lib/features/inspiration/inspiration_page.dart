@@ -77,13 +77,18 @@ const _kCols = 2;
 /// 布局随 Vibe 管理器(搜索 + 我的/公共库分段 + 网格 + 底部操作条),
 /// 分类切换走左侧抽屉(角色/画风/场景/其他;自定义分类未开放,不做)。
 class InspirationPage extends ConsumerStatefulWidget {
-  const InspirationPage({super.key, this.embedded = false})
-    : manageBlocks = false;
+  const InspirationPage({
+    super.key,
+    this.embedded = false,
+    this.paneVisible = true,
+  }) : manageBlocks = false;
   const InspirationPage.blocklist({super.key})
     : embedded = false,
+      paneVisible = true,
       manageBlocks = true;
   final bool manageBlocks;
   final bool embedded;
+  final bool paneVisible;
 
   @override
   ConsumerState<InspirationPage> createState() => _InspirationPageState();
@@ -124,14 +129,25 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       : _sources.where((s) => s.id == _sourceId).toList();
   bool get _publicAvailable =>
       _def.hasPublic && ref.read(extendedAccessProvider);
-  bool get _isExternal => _activeSources.isNotEmpty;
+  bool get _isExternal => _sourceId == _allExternal
+      ? _sources.isNotEmpty
+      : _sources.any((s) => s.id == _sourceId);
   Map<String, OcBlockRule> _externalBlocks = const {};
-  List<String> _tagPool(TagLibraryState lib) => _isExternal
-      ? ({
-          for (final s in _activeSources)
-            ...s.tagsWithEdits(lib.externalTags, blocks: _externalBlocks[s.id]),
-        }.toList()..sort())
-      : lib.knownTags(_cat);
+  Object? _tagQuery;
+  List<String> _externalTags = const [];
+  List<String> _tagPool(TagLibraryState lib) {
+    if (!_isExternal) return lib.knownTags(_cat);
+    final query = (_sources, _sourceId, lib.externalTags, _externalBlocks);
+    if (_tagQuery != query) {
+      _externalTags = {
+        for (final s in _activeSources)
+          ...s.tagsWithEdits(lib.externalTags, blocks: _externalBlocks[s.id]),
+      }.toList()..sort();
+      _tagQuery = query;
+    }
+    return _externalTags;
+  }
+
   int get _remoteIndex {
     if (_lastRemote == _allExternal && _sources.isNotEmpty) {
       return _sources.length + 2;
@@ -200,34 +216,14 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     _tabIndex = _tab.index;
   }
 
-  List<OcBrowseItem> _externalItems(TagLibraryState lib) =>
-      matchingOcCharacters(
-        _activeSources,
-        search: _search,
-        author: _authorFilter,
-        filter: _validFilter(lib),
-        matchAny: ref.watch(
-          themeSettingsProvider.select((s) => s.inspirationMatchAnyTag),
-        ),
-        favorites: ref.watch(ocFavoritesProvider),
-        tagOverrides: lib.externalTags,
-        blocks: _externalBlocks,
-      );
-
-  Object? _countQuery;
-  Future<int>? _cardCount;
-
-  // A character can expand to multiple cards. Only recount when the actual
-  // search inputs change, never on a resize, theme change or sort.
-  Future<int>? _desktopCardCount(
-    TagLibraryState lib,
-    List<OcBrowseItem>? items,
-  ) {
-    if (items == null || _codex) {
-      _countQuery = null;
-      return _cardCount = null;
-    }
-    final favorites = ref.watch(ocFavoritesProvider);
+  // The sidebar header and grid use the same matches. Keep a stable list
+  // across layout, selection and theme changes on both surfaces.
+  Object? _externalQuery;
+  List<OcBrowseItem> _externalMatches = const [];
+  List<OcBrowseItem> _externalItems(TagLibraryState lib) {
+    final favorites = _filter.favorites
+        ? ref.watch(ocFavoritesProvider)
+        : const <String>{};
     final matchAny = ref.watch(
       themeSettingsProvider.select((s) => s.inspirationMatchAnyTag),
     );
@@ -242,17 +238,51 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       lib.externalTags,
       _externalBlocks,
     );
-    if (_countQuery == query) return _cardCount;
-    _countQuery = query;
+    if (_externalQuery != query) {
+      _externalMatches = matchingOcCharacters(
+        _activeSources,
+        search: _search,
+        author: _authorFilter,
+        filter: _validFilter(lib),
+        matchAny: matchAny,
+        favorites: favorites,
+        tagOverrides: lib.externalTags,
+        blocks: _externalBlocks,
+      );
+      _externalQuery = query;
+    }
+    return _externalMatches;
+  }
+
+  OcCountGate? _countGate;
+  Future<int>? _cardCount;
+  List<OcBrowseItem>? _countedItems;
+
+  Future<int>? _desktopCardCount(
+    TagLibraryState lib,
+    List<OcBrowseItem>? items,
+  ) {
+    if (_codex ||
+        !widget.paneVisible ||
+        !TickerMode.valuesOf(context).enabled) {
+      items = null;
+    }
+    if (identical(_countedItems, items)) return _cardCount;
+    _countGate?.close();
+    _countGate = null;
+    _countedItems = items;
+    if (items == null) return _cardCount = null;
+    final gate = _countGate = OcCountGate();
     return _cardCount = countMatchingOcCards(
       items,
       ref.read(ocRepositoryProvider),
       search: _search,
       filter: _validFilter(lib),
-      matchAny: matchAny,
-      favorites: favorites,
+      matchAny: ref.read(themeSettingsProvider).inspirationMatchAnyTag,
+      favorites: ref.read(ocFavoritesProvider),
       tagOverrides: lib.externalTags,
-      cancelled: () => !mounted || _countQuery != query,
+      cancelled: () => gate.closed,
+      backgroundRead: gate.read,
     );
   }
 
@@ -268,6 +298,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     key: ValueKey(_sourceId),
     items: items ?? _externalItems(lib),
     latestHeader: latestHeader,
+    countGate: _countGate,
+    paneVisible: widget.paneVisible,
     tagOverrides: lib.externalTags,
     sources: _activeSources,
     query: _search,
@@ -349,6 +381,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
 
   @override
   void dispose() {
+    _countGate?.close();
     _searchController.dispose();
     _tab.dispose();
     _mineScroll.dispose();
@@ -758,6 +791,11 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       _sources = const [];
     }
     _externalBlocks = _sources.isEmpty ? const {} : ref.watch(ocBlocksProvider);
+    if (!_isExternal && _externalQuery != null) {
+      _externalQuery = _tagQuery = null;
+      _externalMatches = const [];
+      _externalTags = const [];
+    }
     _authorNames = ref.watch(tagAuthorNamesProvider).value ?? const {};
     if (ref.watch(desktopModeProvider) && !widget.embedded) {
       return _desktopPage(scheme, lib);
@@ -1187,12 +1225,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
               ).length
             : _mineList(lib).length);
     final cardCount = _desktopCardCount(lib, externalItems);
-    Widget counted(Widget Function(int) build) => cardCount == null
-        ? build(visibleCount)
+    Widget counted(Widget Function(int?, bool) build) => cardCount == null
+        ? build(visibleCount, false)
         : FutureBuilder<int>(
             key: ObjectKey(cardCount),
             future: cardCount,
-            builder: (_, snapshot) => build(snapshot.data ?? visibleCount),
+            builder: (_, snapshot) => build(snapshot.data, snapshot.hasError),
           );
 
     Widget header([Widget? codexSearch]) => Padding(
@@ -1339,8 +1377,12 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                 ] else
                   const Spacer(),
                 counted(
-                  (count) => Text(
-                    context.l10n.visibleEntriesCount(count),
+                  (count, failed) => Text(
+                    failed
+                        ? context.l10n.visibleCharCount(visibleCount)
+                        : count == null
+                        ? context.l10n.loading
+                        : context.l10n.visibleEntriesCount(count),
                     style: context.texts.bodySmall!.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -1383,10 +1425,11 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
                           items: externalItems,
                           latestHeader: _sortMode == TagSort.time
                               ? counted(
-                                  (count) => _sectionHeader(
+                                  (count, failed) => _sectionHeader(
                                     Icons.collections_bookmark_outlined,
                                     _externalLabel,
                                     count,
+                                    countFailed: failed,
                                   ),
                                 )
                               : null,
@@ -2226,7 +2269,8 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   Widget _sectionHeader(
     IconData icon,
     String label,
-    int count, {
+    int? count, {
+    bool countFailed = false,
     bool muted = false,
     Widget? action,
   }) {
@@ -2259,7 +2303,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
             Flexible(child: title),
           const SizedBox(width: 6),
           Text(
-            '$count',
+            count?.toString() ?? (countFailed ? '—' : '…'),
             style: context.texts.labelMedium!.copyWith(
               color: scheme.onSurfaceVariant,
             ),

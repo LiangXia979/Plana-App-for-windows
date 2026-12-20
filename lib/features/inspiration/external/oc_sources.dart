@@ -171,6 +171,10 @@ class OcRepository {
     ..maxConnectionsPerHost = 3;
   final _visitors = <String, _Visitor>{};
   final _pending = <String, Future<Uint8List>>{};
+  // Share the decoded text, never the artwork, across the grid, counts and
+  // pickers. A refreshed catalog gets a new source and its own form IDs.
+  static const _recentTextLimit = 512;
+  final _formText = Expando<Map<String, (String, String)>>();
   final _mutations = <String, Future<void>>{};
   final _checkedHour = <String, int>{};
   Timer? _refreshTimer;
@@ -520,8 +524,9 @@ class OcRepository {
       secret: () => readSecret(source.id),
     );
     for (final f in character.forms) {
-      String? positive = f.positive;
-      var negative = f.negative;
+      final saved = f.positive == null ? (_formText[source]?[f.id]) : null;
+      String? positive = f.positive ?? saved?.$1;
+      var negative = saved?.$2 ?? f.negative;
       if (positive == null) {
         if (visitor == null) throw const OcAccessError('本地文件需要包含各形态的提示词');
         final uri = _formUri(source, f.id);
@@ -542,6 +547,9 @@ class OcRepository {
         final data = jsonDecode(utf8.decode(bytes)) as Map;
         positive = data['prompt'] as String? ?? '';
         negative = data['negativePrompt'] as String? ?? '';
+        final recent = _formText[source] ??= {};
+        recent[f.id] = (positive, negative);
+        if (recent.length > _recentTextLimit) recent.remove(recent.keys.first);
       }
       details.add((
         positive: positive,
@@ -681,6 +689,7 @@ class OcRepository {
     void Function(Iterable<TagEntry> entries)? onProgress,
     bool Function()? cancelled,
     void Function()? onIncomplete,
+    OcRead? backgroundRead,
   }) async {
     final cache = _referenceCache[source] ??= {};
     final characters = matches == null
@@ -709,18 +718,33 @@ class OcRepository {
         final i = queue[next++];
         try {
           final item = characters[i];
-          entries[i] = await (cache[item.id] ??=
-              character(source, item, withImages: false)
-                  .then((forms) {
-                    cache[item.id] = forms;
-                    return forms;
-                  })
-                  .onError((Object error, StackTrace stack) {
-                    cache.remove(item.id);
-                    Error.throwWithStackTrace(error, stack);
-                  }));
-          if (onProgress != null && !failed && cancelled?.call() != true) {
-            onProgress(ready);
+          // Never put an idle/cancellable read into the shared in-flight
+          // cache. A foreground picker must not wait for the grid to settle.
+          if (backgroundRead != null && cache[item.id] == null) {
+            final forms = await character(
+              source,
+              item,
+              withImages: false,
+              schedule: backgroundRead,
+            );
+            cache[item.id] ??= forms;
+            entries[i] = forms;
+          } else {
+            entries[i] = await (cache[item.id] ??=
+                character(source, item, withImages: false)
+                    .then((forms) {
+                      cache[item.id] = forms;
+                      return forms;
+                    })
+                    .onError((Object error, StackTrace stack) {
+                      cache.remove(item.id);
+                      Error.throwWithStackTrace(error, stack);
+                    }));
+          }
+          if ((onProgress != null || backgroundRead != null) &&
+              !failed &&
+              cancelled?.call() != true) {
+            onProgress?.call(ready);
             // Inline prompts can otherwise monopolize the microtask queue.
             if (slice.elapsedMilliseconds >= 8) {
               slice.reset();
@@ -729,13 +753,16 @@ class OcRepository {
           }
         } catch (_) {
           failed = true;
+          if (cancelled?.call() == true) return;
           if (onIncomplete == null) rethrow;
         }
       }
     }
 
+    // Leave the other two connections to the visible cards.
+    final concurrency = backgroundRead == null ? 3 : 1;
     await Future.wait([
-      for (var i = 0; i < 3 && i < queue.length; i++) worker(),
+      for (var i = 0; i < concurrency && i < queue.length; i++) worker(),
     ]);
     if (failed) onIncomplete?.call();
     return ready.toList();

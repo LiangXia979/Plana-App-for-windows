@@ -565,6 +565,101 @@ void main() {
   );
 
   test(
+    'cold counts yield to the grid and share form text within one release',
+    () async {
+      await HttpOverrides.runWithHttpOverrides(() async {
+        repo.close();
+        repo = open();
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final calls = <String>[];
+        var active = 0, peak = 0;
+        server.listen((request) async {
+          final id = request.uri.pathSegments.last;
+          calls.add(id);
+          active++;
+          if (peak < active) peak = active;
+          await Future<void>.delayed(const Duration(milliseconds: 2));
+          request.response.write(
+            jsonEncode({
+              'id': id,
+              'prompt': '${request.uri.queryParameters['release']} $id',
+            }),
+          );
+          active--;
+          await request.response.close();
+        });
+        OcSource catalog(String release) => OcSource(
+          Uri.parse('http://127.0.0.1:${server.port}/'),
+          'Sample',
+          OcCatalog(
+            'Sample',
+            [
+              for (var i = 0; i < 40; i++)
+                OcCharacter('c$i', 'C$i', 'Studio', [], [], [
+                  for (var j = 0; j < (i < 20 ? 1 : 3); j++)
+                    OcForm('f$i-$j', 'F$j', null, '', [], []),
+                ]),
+            ],
+            true,
+            release,
+          ),
+          false,
+        );
+        final source = catalog('one');
+        final items = matchingOcCharacters(
+          [source],
+          search: '',
+          author: null,
+          filter: const InspirationTagFilter(),
+          matchAny: false,
+          favorites: {},
+        );
+        final gate = OcCountGate()..activity(busy: true);
+        addTearDown(gate.close);
+        Future<int> count(OcRepository r) => countMatchingOcCards(
+          items,
+          r,
+          search: '',
+          filter: const InspirationTagFilter(),
+          matchAny: false,
+          favorites: {},
+          backgroundRead: gate.read,
+          cancelled: () => gate.closed,
+        );
+        final cold = count(repo);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(calls, isEmpty);
+        final visible = source.catalog.characters.last;
+        await repo.character(source, visible);
+        expect(calls, ['f39-0', 'f39-1', 'f39-2']);
+        gate.activity(busy: false);
+        expect(await cold, 80);
+        expect(peak, 1);
+        expect(calls, hasLength(60));
+        expect(calls.toSet(), hasLength(60));
+        await repo.character(
+          source,
+          source.catalog.characters[20],
+          schedule: (_) => fail('already decoded for the count'),
+        );
+        expect(await count(repo), 80);
+        final fresh = open();
+        addTearDown(fresh.close);
+        expect(await count(fresh), 80);
+        expect(calls, hasLength(60));
+        final revised = catalog('two');
+        final updated = await repo.character(
+          revised,
+          revised.catalog.characters.last,
+        );
+        expect(updated.first.positive, 'two f39-0');
+        expect(calls, hasLength(63));
+      }, _Network());
+    },
+  );
+
+  test(
     'visitor catalog signs in, loads per-form details lazily and sends the cookie only to its origin',
     () async {
       final log = enableLog();

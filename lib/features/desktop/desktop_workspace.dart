@@ -324,7 +324,9 @@ class DesktopWorkspaceState extends ConsumerState<DesktopWorkspace>
             embedded: true,
             imageDropKey: assistantDropKey,
           ),
-          const InspirationPage(embedded: true),
+          tool == 1 && !_rightCollapsed
+              ? const InspirationPage(embedded: true)
+              : const InspirationPage(embedded: true, paneVisible: false),
           if (_codexBuilt)
             const CodexView(
               key: ValueKey('desktop-codex-pane'),

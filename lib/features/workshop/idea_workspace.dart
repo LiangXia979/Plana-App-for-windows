@@ -306,9 +306,19 @@ class IdeaWorkspace {
       if (writes) 'styles': await readStyles!(),
       if (importFrom != null) 'importFrom': importFrom,
     });
+    // Role and preset reads above can outlive this worker. A disconnected
+    // process cannot resolve new requests, even if another one has started.
+    if (!identical(_process, process)) {
+      throw StateError('本地 Idea 工作进程已退出，请重试。');
+    }
     final reply = Completer<dynamic>();
     _pending[id] = reply;
-    process.stdin.writeln(line);
+    try {
+      process.stdin.writeln(line);
+    } catch (_) {
+      _pending.remove(id);
+      rethrow;
+    }
     final result = await reply.future;
     // Recasts and manual draws use the last saved scope, never a picker draft.
     if (result is IdeaRow) {
