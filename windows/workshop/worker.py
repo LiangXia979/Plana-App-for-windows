@@ -4,6 +4,7 @@ import base64
 import json
 import sys
 import threading
+from contextvars import ContextVar
 from pathlib import Path
 
 from functools import partial
@@ -86,7 +87,10 @@ def main():
             sys.stdout.buffer.write(encoded(frame) + b'\n')
             sys.stdout.buffer.flush()
 
-    model = LauncherModel(send)
+    # The local pipe ID belongs to one dispatch, including model frames emitted
+    # before its acknowledgement or after a subsequent stop.
+    parent_request = ContextVar('parent_request', default=None)
+    model = LauncherModel(lambda frame: send(dict(frame, parentRequest=parent_request.get())))
     workspace = None
     for line in sys.stdin.buffer:
         request = json.loads(line)
@@ -105,6 +109,7 @@ def main():
                 location=encoded({'tools':str(Path(__file__).resolve().parent)})
                 if not runtime.exists() or runtime.read_bytes()!=location: atomic(runtime,location)
                 workspace=Workspace(args.data_dir,model)
+            parent_request.set(request['id'])
             result = {'value': workspace.dispatch(request)}
         except Exception as err:
             result = {'error': str(err) or type(err).__name__}

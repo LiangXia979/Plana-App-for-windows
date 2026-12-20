@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -5,8 +6,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart' show MockClient;
 import 'package:plana_app/core/net/backend_client.dart';
+import 'package:plana_app/core/net/bot_connection_trace.dart';
 import 'package:plana_app/core/net/bot_socket.dart';
 import 'package:plana_app/core/net/bot_stream.dart';
+import 'package:plana_app/core/platform/diagnostic_operation.dart';
+import 'package:plana_app/core/platform/session_history.dart';
+import 'package:plana_app/core/util/runtime_diagnostics.dart';
 
 class _RealHttp extends HttpOverrides {}
 
@@ -94,6 +99,154 @@ void main() {
       HttpOverrides.runWithHttpOverrides(body, _RealHttp());
 
   tearDown(() => BotSocket.instance.stop());
+
+  group('Bot diagnostics', () {
+    late Directory root;
+    late RuntimeDiagnostics detail;
+    const session = '134371441230000000-417';
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('plana-bot-trace-');
+      SessionHistory.current = SessionHistory(root, session);
+      RuntimeDiagnostics.current = detail = RuntimeDiagnostics.open(
+        root,
+        shareable: true,
+      )!;
+    });
+    tearDown(() {
+      BotSocket.instance.stop();
+      SessionHistory.current = null;
+      detail.dispose();
+      root.deleteSync(recursive: true);
+    });
+    List<Map> events() {
+      final file = File('${root.path}/$session.events');
+      for (final log in [file, detail.file]) {
+        expect(log.readAsStringSync(), isNot(contains('bot-canary')));
+        expect(log.readAsStringSync(), isNot(contains('127.0.0.1')));
+      }
+      return file
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map)
+          .toList();
+    }
+
+    test(
+      'subscription recovery requires confirmation, and a new journal starts fresh',
+      () {
+        const base = 'https://bot-canary.invalid';
+        final trace = BotConnectionTrace();
+        void failed() => trace.failed(
+          base,
+          DiagnosticPhase.subscription,
+          outcome: DiagnosticOutcome.timeout,
+          elapsed: const Duration(seconds: 5),
+        );
+        failed();
+        trace.connected(hasSubscriptions: true);
+        trace.received();
+        expect(events().single['outcome'], 'timeout');
+        trace.received(subscribed: true);
+        expect(events().last['outcome'], 'recovered');
+        failed();
+        final oldOp = events().last['op'];
+        SessionHistory.current = null;
+        failed();
+        SessionHistory.current = SessionHistory(root, session);
+        failed();
+        expect(events().last['op'], isNot(oldOp));
+        expect(events().last['retries'], 0);
+      },
+    );
+
+    test(
+      'repeat failures are sampled, changes and exact recovery count survive',
+      () {
+        final trace = BotConnectionTrace();
+        const base = 'https://bot-canary.invalid';
+        for (var i = 0; i < 9; i++) {
+          trace.failed(
+            base,
+            DiagnosticPhase.connect,
+            error: const HandshakeException('bot-canary'),
+            elapsed: const Duration(milliseconds: 25),
+          );
+        }
+        trace.failed(
+          base,
+          DiagnosticPhase.connect,
+          error: const SocketException('bot-canary'),
+          elapsed: Duration.zero,
+        );
+        trace.failed(
+          base,
+          DiagnosticPhase.heartbeat,
+          error: TimeoutException('bot-canary'),
+          elapsed: const Duration(seconds: 60),
+        );
+        trace.connected();
+        trace.received();
+        trace.connected();
+        final rows = events();
+        expect(rows.map((r) => r['retries']), [0, 1, 3, 7, 9, 10, 11]);
+        expect(rows.map((r) => r['op']).toSet(), hasLength(1));
+        expect(rows.first['outcome'], 'tls');
+        expect(rows.first['attemptMs'], 25);
+        expect(rows[4]['outcome'], 'socket');
+        expect(rows[5]['phase'], 'heartbeat');
+        expect(rows[5]['outcome'], 'timeout');
+        expect(rows.last['outcome'], 'recovered');
+        trace.failed(
+          base,
+          DiagnosticPhase.subscription,
+          outcome: DiagnosticOutcome.timeout,
+          elapsed: Duration.zero,
+        );
+        trace.reset();
+        trace.connected();
+        expect(events().last['outcome'], 'timeout');
+      },
+    );
+
+    test(
+      'a failed upgrade retries on loopback and logs one recovery',
+      () => withRealHttp(() async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final bound = Completer<void>();
+        var seen = 0;
+        server.listen((request) async {
+          if (++seen == 1) {
+            request.response.statusCode = 503;
+            await request.response.close();
+            return;
+          }
+          final socket = await WebSocketTransformer.upgrade(request);
+          socket.listen((_) {
+            if (!bound.isCompleted) bound.complete();
+          });
+        });
+        try {
+          BotSocket.instance.warm(
+            'http://127.0.0.1:${server.port}',
+            'bot-canary',
+            resident: true,
+          );
+          await bound.future.timeout(const Duration(seconds: 8));
+          final rows = events();
+          expect(rows.map((e) => e['event']), [
+            'diagnostic-failure',
+            'diagnostic-end',
+          ]);
+          expect(rows.first['phase'], 'connect');
+          expect(rows.first['http'], 503);
+          expect(rows.last['outcome'], 'recovered');
+          expect(rows.last['retries'], 1);
+        } finally {
+          BotSocket.instance.stop();
+          await server.close(force: true);
+        }
+      }),
+    );
+  });
 
   test('任务完成只给 URL，结果图经 302 跳转后一次取回', () async {
     await withRealHttp(() async {

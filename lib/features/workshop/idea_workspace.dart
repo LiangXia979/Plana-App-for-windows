@@ -60,13 +60,16 @@ class IdeaWorkspace {
   Process? _process;
   Future<void>? _starting;
   int _nextId = 0;
-  DiagnosticOperation? _activeTask;
+  // A fast model request can arrive before the worker's start acknowledgement.
+  // Keep only live constellation dispatches, keyed by the private pipe ID.
+  final _tasks = <int, DiagnosticOperation>{};
+  int? _activeTask;
   bool _stopping = false;
 
   // A worker acknowledgement only starts a star task. Finish its operation
   // when the worker reports a terminal phase, without logging poll traffic.
   void _finishTask(DiagnosticOutcome outcome) {
-    _activeTask?.end(outcome);
+    _tasks.remove(_activeTask)?.end(outcome, userStopped: _stopping);
     _activeTask = null;
     _stopping = false;
   }
@@ -116,7 +119,13 @@ class IdeaWorkspace {
     void disconnected(Object reason) {
       if (!identical(_process, process)) return;
       _process = null;
-      _finishTask(DiagnosticOutcome.interrupted);
+      _finishTask(
+        _stopping ? DiagnosticOutcome.cancelled : DiagnosticOutcome.workerExit,
+      );
+      for (final task in _tasks.values) {
+        task.end(DiagnosticOutcome.workerExit);
+      }
+      _tasks.clear();
       for (final response in _pending.values) {
         response.completeError(reason);
       }
@@ -128,6 +137,7 @@ class IdeaWorkspace {
         .transform(const LineSplitter())
         .listen(
           (line) {
+            if (!identical(_process, process)) return;
             final reply = jsonDecode(line) as IdeaRow;
             if (reply.containsKey('modelRequest')) {
               unawaited(_answerModel(process, reply));
@@ -152,31 +162,67 @@ class IdeaWorkspace {
 
   Future<void> _answerModel(Process process, IdeaRow frame) async {
     final result = <String, dynamic>{'modelResponse': frame['modelRequest']};
+    final requestId = frame['parentRequest'];
+    final parent = requestId is int
+        ? _tasks[requestId]
+        : _tasks[_activeTask] ??
+              (_tasks.length == 1 ? _tasks.values.single : null);
+    if (requestId is int && parent == null) {
+      // A stopped batch can wake up after a different batch has started.
+      result['error'] = '该任务已结束。';
+      process.stdin.writeln(jsonEncode(result));
+      return;
+    }
     final operation = DiagnosticOperation(
       frame['native'] is IdeaRow
           ? DiagnosticKind.workshopCanvas
           : frame['stage'] == 'writer'
           ? DiagnosticKind.workshopWriter
           : DiagnosticKind.workshopPlanner,
+      parent: parent,
     )..start(DiagnosticPhase.request);
     try {
       if (frame['native'] case final IdeaRow op) {
-        result['text'] = jsonEncode(await native!(op));
+        result['text'] = jsonEncode(
+          await operation.withChildren(() => native!(op)),
+        );
       } else {
         final complete = completeModel;
         if (complete == null) throw StateError('未连接启动器聊天模型。');
-        result['text'] = await complete(frame);
+        result['text'] = await operation.withChildren(() => complete(frame));
         if (frame['usage'] case final Map usage) result['usage'] = usage;
       }
       operation.end(
         result['text'] == null ? DiagnosticOutcome.empty : DiagnosticOutcome.ok,
       );
     } catch (error) {
-      operation.fail(error);
+      final cause = _taskFailure(operation.childOutcome);
+      final direct = DiagnosticOperation.failureFor(error);
+      operation.end(
+        cause ??
+            (direct == DiagnosticOutcome.failed && frame['native'] == null
+                ? DiagnosticOutcome.modelError
+                : direct),
+        error: error,
+      );
       result['error'] = error.toString();
     }
     if (identical(_process, process)) process.stdin.writeln(jsonEncode(result));
   }
+
+  // The provider may translate a transport error into a user-facing message.
+  // Prefer the typed transport outcome, never classify by parsing that message.
+  static DiagnosticOutcome? _taskFailure(DiagnosticOutcome? outcome) =>
+      switch (outcome) {
+        null ||
+        DiagnosticOutcome.ok ||
+        DiagnosticOutcome.cancelled ||
+        DiagnosticOutcome.endedWithoutMarker => null,
+        DiagnosticOutcome.failed => null,
+        DiagnosticOutcome.remoteError ||
+        DiagnosticOutcome.malformed => DiagnosticOutcome.modelError,
+        _ => outcome,
+      };
 
   Future<dynamic> request(
     String path, {
@@ -212,8 +258,9 @@ class IdeaWorkspace {
     final op = kind == null
         ? null
         : (DiagnosticOperation(kind)..start(DiagnosticPhase.request));
+    final id = ++_nextId;
     try {
-      final result = await _request(path, body: body, query: query);
+      final result = await _request(path, id, op, body: body, query: query);
       final phase = result is IdeaRow ? result['phase'] : null;
       if (path == 'constellation/stop-plan' &&
           result is IdeaRow &&
@@ -222,15 +269,23 @@ class IdeaWorkspace {
       }
       if (path == 'constellation/state' || path == 'constellation/stop-plan') {
         if (phase != 'planning' && phase != 'drawing') {
-          _finishTask(switch (phase) {
-            'error' => DiagnosticOutcome.remoteError,
-            'empty' => DiagnosticOutcome.empty,
-            _ => _stopping ? DiagnosticOutcome.cancelled : DiagnosticOutcome.ok,
-          });
+          _finishTask(
+            _stopping
+                ? DiagnosticOutcome.cancelled
+                : switch (phase) {
+                    'error' =>
+                      result['modelError'] == true
+                          ? DiagnosticOutcome.modelError
+                          : _taskFailure(_tasks[_activeTask]?.childOutcome) ??
+                                DiagnosticOutcome.remoteError,
+                    'empty' => DiagnosticOutcome.empty,
+                    _ => DiagnosticOutcome.ok,
+                  },
+          );
         }
       } else if (op != null && (phase == 'planning' || phase == 'drawing')) {
         _finishTask(DiagnosticOutcome.interrupted);
-        _activeTask = op;
+        _activeTask = id;
       } else {
         op?.end(DiagnosticOutcome.ok);
       }
@@ -238,11 +293,15 @@ class IdeaWorkspace {
     } catch (error) {
       (op ?? DiagnosticOperation(DiagnosticKind.workshopWorker)).fail(error);
       rethrow;
+    } finally {
+      if (_activeTask != id) _tasks.remove(id);
     }
   }
 
   Future<dynamic> _request(
-    String path, {
+    String path,
+    int id,
+    DiagnosticOperation? operation, {
     IdeaRow? body,
     Map<String, String>? query,
   }) async {
@@ -253,7 +312,6 @@ class IdeaWorkspace {
     await connect();
     final process = _process;
     if (process == null) throw StateError('本地 Idea 工作进程未能启动。');
-    final id = ++_nextId;
     final usesRoster = switch (path) {
       'ideas/ocs' || 'constellation/explore' => true,
       'manual/deal' || 'manual/reroll' => body?['useOC'] != false,
@@ -313,6 +371,9 @@ class IdeaWorkspace {
     }
     final reply = Completer<dynamic>();
     _pending[id] = reply;
+    if (operation != null && path.startsWith('constellation/')) {
+      _tasks[id] = operation;
+    }
     try {
       process.stdin.writeln(line);
     } catch (_) {

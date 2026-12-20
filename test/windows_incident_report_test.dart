@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/widgets.dart';
@@ -475,6 +476,217 @@ void main() {
   );
 
   test(
+    'merge rotated detail, brief failures and recovery with fixed fields only',
+    () {
+      const canary = 'private-message-canary';
+      const failure = {
+        'op': 42,
+        'operation': 'botConnection',
+        'phase': 'connect',
+        'route': 'direct',
+        'outcome': 'tls',
+        'retries': 0,
+        'ms': 7,
+      };
+      String row(int second, String event, [Object? detail]) => jsonEncode({
+        'at': '2026-01-01T00:00:0${second}Z',
+        'event': event,
+        'detail': detail is Map ? jsonEncode(detail) : detail,
+      });
+      File('${sessions.path}/$id.events.1').writeAsStringSync(
+        jsonEncode({
+          'at': '2026-01-01T00:00:03.001Z',
+          'event': 'diagnostic-failure',
+          ...failure,
+        }),
+      );
+      final log = '${logs.path}/dart-22-417-0-s$id.log';
+      File('$log.1').writeAsStringSync(
+        [
+          row(0, 'bot-connection-failed', canary),
+          row(
+            1,
+            'external-oc',
+            'stage=catalog result=failed reason=tls route=app-proxy text=$canary',
+          ),
+          row(2, 'external-oc', 'stage=$canary result=success'),
+          row(3, 'diagnostic-failure', {
+            ...failure,
+            'type': canary,
+            'message': canary,
+          }),
+        ].join('\n'),
+      );
+      File(log).writeAsStringSync(
+        [
+          row(4, 'diagnostic-failure', {...failure, 'retries': 3}),
+          row(5, 'diagnostic-end', {
+            ...failure,
+            'outcome': 'recovered',
+            'retries': 4,
+          }),
+          row(6, 'diagnostic-end', {...failure, 'outcome': 'cancelled'}),
+          row(7, 'diagnostic-end', '{partial'),
+          row(8, 'exit-storage-flushed'),
+          '{partial',
+        ].join('\n'),
+      );
+      final target = File('${root.path}/report.zip');
+      report.writeArchive(target, {}, includeDump: false);
+      final zip = ZipDecoder().decodeBytes(
+        target.readAsBytesSync(),
+        verify: true,
+      );
+      String content(String name) => utf8.decode(zip.findFile(name)!.content);
+      final findings =
+          jsonDecode(content('report.json'))['recentDiagnosticFindings']
+              as List;
+      expect(findings.map((e) => e['outcome']), [
+        'recovered',
+        'tls',
+        'failed',
+        'failed',
+      ]);
+      expect(findings[1]['retries'], 3);
+      expect(findings[2]['reason'], 'tls');
+      expect(findings[2]['route'], 'app-proxy');
+      expect(findings.last['event'], 'bot-connection-failed');
+      expect(content('report.json'), isNot(contains(canary)));
+      expect(content('summary.txt'), isNot(contains(canary)));
+    },
+  );
+
+  test(
+    'fast thumbnail failures and slow history failures both reach the report',
+    () {
+      history.beginThumbnail();
+      history.endThumbnail(failed: false);
+      expect(File('${sessions.path}/$id.events').existsSync(), isFalse);
+      history.beginThumbnail();
+      history.endThumbnail(failed: true);
+      history.finishTiming(
+        GalleryTiming.historyLoad,
+        const Duration(milliseconds: 500),
+        0,
+        outcome: 'failed',
+      );
+      final target = File('${root.path}/report.zip');
+      report.writeArchive(target, {}, includeDump: false);
+      final zip = ZipDecoder().decodeBytes(
+        target.readAsBytesSync(),
+        verify: true,
+      );
+      final findings =
+          jsonDecode(
+                utf8.decode(zip.findFile('report.json')!.content),
+              )['recentDiagnosticFindings']
+              as List;
+      expect(findings, hasLength(2));
+      expect(
+        findings.singleWhere(
+          (e) => e['operation'] == 'thumbnailBatch',
+        )['failures'],
+        1,
+      );
+    },
+  );
+
+  test(
+    'paired error handlers do not hide distinct errors or flood the eight latest findings',
+    () {
+      String event(int ms, String name) => jsonEncode({
+        'at': DateTime.utc(2026, 1, 1, 0, 0, 0, ms).toIso8601String(),
+        'event': name,
+      });
+      File(
+        '${sessions.path}/$id.events',
+      ).writeAsStringSync(event(201, 'flutter-error'));
+      File('${logs.path}/dart-42-417-0-s$id.log').writeAsStringSync(
+        [
+          for (var i = 0; i < 12; i++) event(i, 'bot-connection-failed'),
+          event(202, 'flutter-error'),
+          event(204, 'flutter-error'),
+        ].join('\n'),
+      );
+      final target = File('${root.path}/report.zip');
+      report.writeArchive(target, {}, includeDump: false);
+      final zip = ZipDecoder().decodeBytes(
+        target.readAsBytesSync(),
+        verify: true,
+      );
+      final findings =
+          jsonDecode(
+                utf8.decode(zip.findFile('report.json')!.content),
+              )['recentDiagnosticFindings']
+              as List;
+      expect(findings, hasLength(8));
+      expect(
+        findings.where((e) => e['event'] == 'flutter-error'),
+        hasLength(2),
+      );
+      expect(findings.first['at'], endsWith('.204Z'));
+    },
+  );
+
+  List<int> syntheticDump() {
+    final header = ByteData(44)
+      ..setUint32(0, 0x504d444d, Endian.little)
+      ..setUint16(4, 0xa793, Endian.little)
+      ..setUint32(8, 1, Endian.little)
+      ..setUint32(12, 32, Endian.little)
+      ..setUint32(32, 10, Endian.little)
+      ..setUint32(36, 21, Endian.little)
+      ..setUint32(40, 44, Endian.little);
+    return [
+      ...header.buffer.asUint8List(),
+      ...utf8.encode('private-memory-canary'),
+    ];
+  }
+
+  test(
+    'missing, empty and damaged dumps still allow text export after consent',
+    () {
+      final start = report.start.toIso8601String();
+      final day = start.substring(0, 10).replaceAll('-', '');
+      final time = start.substring(11, 19).replaceAll(':', '');
+      final stem = 'native-$day-$time-${start.substring(20, 23)}-417';
+      final dump = File('${root.path}/diagnostics/$stem.dmp')
+        ..createSync(recursive: true);
+      final target = File('${root.path}/report.zip');
+      for (final bytes in <List<int>?>[
+        [],
+        List.filled(64, 0),
+        syntheticDump().take(33).toList(),
+        null,
+      ]) {
+        dump.writeAsBytesSync(syntheticDump());
+        expect(report.hasDump, isTrue);
+        if (bytes == null) {
+          dump.deleteSync();
+        } else {
+          dump.writeAsBytesSync(bytes);
+        }
+        expect(report.hasDump, isFalse);
+        report.writeArchive(target, {}, includeDump: true);
+        final zip = ZipDecoder().decodeBytes(
+          target.readAsBytesSync(),
+          verify: true,
+        );
+        expect(zip.findFile('private/process.dmp'), isNull);
+        final summary = jsonDecode(
+          utf8.decode(zip.findFile('report.json')!.content),
+        );
+        expect(summary['dumpIncluded'], isFalse);
+        expect(summary['dumpStatus'], bytes == null ? 'missing' : 'invalid');
+        expect(
+          utf8.decode(zip.findFile('summary.txt')!.content),
+          contains('转储不可用'),
+        );
+      }
+    },
+  );
+
+  test(
     'rotated actions, previous binary identity and matching detailed logs form one private-by-default ZIP',
     () async {
       history.requestTab('create');
@@ -507,7 +719,7 @@ void main() {
       Directory('${root.path}/diagnostics').createSync();
       File(
         '${root.path}/diagnostics/$stem.dmp',
-      ).writeAsStringSync('private-memory-canary');
+      ).writeAsBytesSync(syntheticDump());
       final target = File('${root.path}/report.zip')..writeAsStringSync('old');
       report.writeArchive(target, {'status': 'no-match'}, includeDump: false);
       Archive read() =>
@@ -534,10 +746,7 @@ void main() {
       File('${sessions.path}/$id.end').writeAsStringSync('normal-exit');
       await report.export(target, includeDump: true);
       zip = read();
-      expect(
-        utf8.decode(zip.findFile('private/process.dmp')!.content),
-        'private-memory-canary',
-      );
+      expect(zip.findFile('private/process.dmp')!.content, syntheticDump());
       expect(
         utf8.decode(zip.findFile('report.json')!.content),
         contains('normal-exit'),

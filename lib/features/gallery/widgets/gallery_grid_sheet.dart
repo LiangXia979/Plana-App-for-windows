@@ -1160,74 +1160,86 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
   ) => SliverPadding(
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
     sliver: SliverLayoutBuilder(
-      builder: (_, constraints) => SliverGrid(
-        gridDelegate: _zoomDelegate(
+      builder: (_, constraints) {
+        final grid = _zoomDelegate(
           (cols) => JustifiedGridDelegate(items, cols: cols, gap: 6, inset: 10),
           width: constraints.crossAxisExtent,
-        ),
-        delegate: SliverChildBuilderDelegate((_, i) {
-          final r = items[i];
-          // Shared range selection resolves each tile through this ID.
-          return MetaData(
-            metaData: r.id,
-            child: GalleryImageTile(
-              key: ValueKey(
-                '${widget.browser == null ? 'quick-gallery-image' : 'desktop-image'}-${r.id}',
-              ),
-              fit: widget.desktop || _picking ? BoxFit.contain : BoxFit.cover,
-              result: r,
-              selected: !_picking && !_selecting && r.id == selectedId,
-              picked: _selecting && _picked.contains(r.id),
-              selecting: _selecting,
-              mouseDragSelect: widget.desktop || widget.browser != null,
-              onFavorite: widget.desktop
-                  ? () => toggleGalleryFavorite(context, r.id)
-                  : null,
-              onTap: () {
-                if (widget.onPickImage case final pick?) {
-                  pick(r);
-                } else if (_selecting) {
-                  _toggle(r.id);
-                } else if (widget.browser != null) {
-                  widget.browser!.onOpenImage(
-                    viewing,
-                    viewing.indexWhere((image) => image.id == r.id),
-                  );
-                } else {
-                  if (widget.desktop) {
-                    ref.read(generationProvider.notifier).select(null);
-                    ref.read(galleryResultPreviewProvider.notifier).clear();
-                  }
-                  ref.read(galleryProvider.notifier).select(r.id);
-                  _close();
-                }
-              },
-              longPressDuration: widget.desktop || widget.browser != null
-                  ? gallerySelectionHold
-                  : const Duration(milliseconds: 500),
-              onLongPress: _picking || _pinching
-                  ? null
-                  : widget.desktop || widget.browser != null
-                  ? (_) {
-                      if (_pinching) return;
-                      setState(() => _selection.enter());
-                      if (!(_dragSelectionKey.currentState?.beginHold(r.id) ??
-                          false)) {
-                        _enterSelect(r.id);
-                      }
+        );
+        // SliverGrid probes the first tile even for a later, offscreen date.
+        // Keep the exact justified/zoomed extent without requesting that image.
+        final height = grid
+            .getLayout(constraints)
+            .computeMaxScrollOffset(items.length);
+        if (constraints.remainingCacheExtent <= 0 ||
+            constraints.scrollOffset + constraints.cacheOrigin >= height) {
+          return SliverToBoxAdapter(child: SizedBox(height: height));
+        }
+        return SliverGrid(
+          gridDelegate: grid,
+          delegate: SliverChildBuilderDelegate((_, i) {
+            final r = items[i];
+            // Shared range selection resolves each tile through this ID.
+            return MetaData(
+              metaData: r.id,
+              child: GalleryImageTile(
+                key: ValueKey(
+                  '${widget.browser == null ? 'quick-gallery-image' : 'desktop-image'}-${r.id}',
+                ),
+                fit: widget.desktop || _picking ? BoxFit.contain : BoxFit.cover,
+                result: r,
+                selected: !_picking && !_selecting && r.id == selectedId,
+                picked: _selecting && _picked.contains(r.id),
+                selecting: _selecting,
+                mouseDragSelect: widget.desktop || widget.browser != null,
+                onFavorite: widget.desktop
+                    ? () => toggleGalleryFavorite(context, r.id)
+                    : null,
+                onTap: () {
+                  if (widget.onPickImage case final pick?) {
+                    pick(r);
+                  } else if (_selecting) {
+                    _toggle(r.id);
+                  } else if (widget.browser != null) {
+                    widget.browser!.onOpenImage(
+                      viewing,
+                      viewing.indexWhere((image) => image.id == r.id),
+                    );
+                  } else {
+                    if (widget.desktop) {
+                      ref.read(generationProvider.notifier).select(null);
+                      ref.read(galleryResultPreviewProvider.notifier).clear();
                     }
-                  : _selecting
-                  ? null
-                  : (from) => _thumbMenu(r.id, from),
-              // Right click keeps the existing per-image menu and never
-              // enters selection. Touch holds and primary mouse drags select.
-              onSecondaryTap: _picking || _selecting || _pinching
-                  ? null
-                  : (from) => _thumbMenu(r.id, from),
-            ),
-          );
-        }, childCount: items.length),
-      ),
+                    ref.read(galleryProvider.notifier).select(r.id);
+                    _close();
+                  }
+                },
+                longPressDuration: widget.desktop || widget.browser != null
+                    ? gallerySelectionHold
+                    : const Duration(milliseconds: 500),
+                onLongPress: _picking || _pinching
+                    ? null
+                    : widget.desktop || widget.browser != null
+                    ? (_) {
+                        if (_pinching) return;
+                        setState(() => _selection.enter());
+                        if (!(_dragSelectionKey.currentState?.beginHold(r.id) ??
+                            false)) {
+                          _enterSelect(r.id);
+                        }
+                      }
+                    : _selecting
+                    ? null
+                    : (from) => _thumbMenu(r.id, from),
+                // Right click keeps the existing per-image menu and never
+                // enters selection. Touch holds and primary mouse drags select.
+                onSecondaryTap: _picking || _selecting || _pinching
+                    ? null
+                    : (from) => _thumbMenu(r.id, from),
+              ),
+            );
+          }, childCount: items.length),
+        );
+      },
     ),
   );
 

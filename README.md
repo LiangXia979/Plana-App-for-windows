@@ -10,7 +10,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64-3572A5)](#下载与安装)
-[![Status](https://img.shields.io/badge/状态-v1.2.6--windows.71-6A5ACD)](#项目状态)
+[![Status](https://img.shields.io/badge/状态-v1.2.6--windows.72-6A5ACD)](#项目状态)
 [![Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 
 [下载与安装](#下载与安装) · [界面预览](#界面预览) · [灵感工坊](#灵感工坊) · [桌面版亮点](#桌面版亮点) · [更新日志](CHANGELOG.md) · [来源与致谢](#来源与致谢) · [贡献者](#贡献者) · [问题反馈](#反馈与上游) · [上游项目](https://github.com/mc5024/Plana-App)
@@ -21,23 +21,19 @@
 
 这是 [Plana App](https://github.com/mc5024/Plana-App) 的非官方 Windows 桌面版。项目已选择性同步上游至 v1.2.6，整合了 [shenghuo2 的桌面改进](https://github.com/shenghuo2/Plana-App-Desktop)和 [Kusakiya-Koimu 设计的灵感工坊](https://github.com/Kusakiya-Koimu/Plana-App-for-windows)。
 
-最新正式版为 **1.2.6-windows.71（构建 91）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.71) · [完整更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.72（构建 92）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.72) · [完整更新说明](CHANGELOG.md)
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
 - Android 原版介绍与下载请前往[上游仓库](https://github.com/mc5024/Plana-App)。
 
-## 本次更新 · windows.71
+## 本次更新 · windows.72
 
-本版包含 windows.70 测试版的改动。完整记录见[更新日志](CHANGELOG.md)。
-
-- **创作侧栏加入灵感工坊**。可以在画布旁锁定角色、搭配素材、联想、编辑和复制委托，也可以把星座牌的构思直接写入当前画布。
-- **星座牌自动保存创作要求**。写词会使用当前模型的助手预设，导入时沿用分块设置和负面提示词权限。
-- 支持透明输出的 NAI V5 模型可以按画布开启**透明背景**。修复了部分 4.5 任务因重定向而无法下载成图的问题。
-- AI 助手新增**自动停用上一分区**选项。管理接口时可以刷新官方 DeepSeek 和 OpenRouter 的余额或额度。
-- 访客图鉴的令牌改在每小时第 1 分钟刷新。「我的 → 关于 Plana」新增更新日志入口，诊断报告可追踪工坊任务。
-
-> 从当前源码打包的 Windows 安装版和便携版均内置工坊所需的 Python 与 Node.js。便携版请完整解压，保留主程序旁的 `tools` 目录。手动抽取可离线使用。此前发布的 windows.71 构建 91 原包仍需系统提供 Python 3.10+ 和 Node.js 18+。
+- 安装版和便携版都内置了工坊需要的 Python 和 Node.js。完整解压后保留主程序旁的 `tools` 文件夹，即可离线手动抽取。
+- 手动抽取和星座牌支持本地库、公共库和外部库。可以跟随 AI 助手的选择，也可为两种抽取分别设置范围和顺序。
+- 星座牌增加星轨动画、可调整的 Token 预算，以及保存多角色场景的「存为灵感库」。停止后可直接重新抽牌。
+- 外部角色库优先读取可见卡片，大图库限制同时读取的原图。改进钱包、回收站和法典详情的桌面布局。
+- 补充 AI 自动化使用须知和工坊中断恢复，诊断报告可查看连接失败与恢复经过。[完整更新说明](CHANGELOG.md)
 
 ## 灵感工坊
 
@@ -49,9 +45,9 @@
 
 ## 下载与安装
 
-- [中文安装包（Windows x64，构建 91）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-setup.exe)
-- [便携版 ZIP（构建 91）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91.zip)
-- [SHA-256 校验清单（构建 91）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-SHA256.txt)
+- [中文安装包（Windows x64，构建 92）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-setup.exe)
+- [便携版 ZIP（构建 92）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92.zip)
+- [SHA-256 校验清单（构建 92）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-SHA256.txt)
 
 升级前请关闭旧版。作品自动保存到程序旁的 `output` 文件夹，卸载保留个人数据。发布包不附带个人账号、API/Bot/Web 授权、提示词草稿或私人 tag 库，首次使用请自行配置。当前安装包未进行代码签名。
 
@@ -59,7 +55,7 @@
 
 ## 桌面版亮点
 
-以下功能汇总截至 **windows.71** 的主要桌面特性：
+以下功能汇总截至 **windows.72** 的主要桌面特性：
 
 - **三栏桌面工作台与多画布**：左右侧栏与底部历史栏可折叠并记住宽度；多画布独立保存提示词、分区、角色、参考图、LoRA、底图与参数；支持全屏三栏提示词工作台、语义折叠块、拼音快插以及跨应用原生复制／拖出／粘贴图片。
 - **灵感工坊（独立页 + 创作侧栏）**：内置 7.1 万+ 已审核素材库与 43 套抽取规则，提供纯本地「手动抽取」与 AI 辅助「星座牌」构思，并可在创作页右侧栏边抽灵感边实时写入当前画布。

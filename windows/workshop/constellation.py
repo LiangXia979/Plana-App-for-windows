@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import threading
 import uuid
+from contextvars import copy_context
 from pathlib import Path
 
 from constellation_clients import HIDDEN, TEXT, ModelReplyError, array, object_type
@@ -537,6 +538,7 @@ class Studio:
         self.path = root/'.data-work'/'constellation-session.json'
         self.lock = threading.RLock()
         self.stop = threading.Event()
+        self.model_error = False
         self.state = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else {'phase':'idle','cards':[]}
         if 'options' in self.state:
             self.state['options'].setdefault('tokenBudget', DEFAULT_PLAN_TOKEN_BUDGET)
@@ -557,6 +559,8 @@ class Studio:
     def public(self):
         with self.lock:
             s = copy.deepcopy(self.state)
+            if self.model_error and s['phase'] == 'error':
+                s['modelError'] = True
         for card in s['cards']:
             card['cast'] = [c['displayName'] for c in card['characters']]
             card['castIds'] = [c.get('entryId') or c.get('id') for c in card['characters']]
@@ -754,10 +758,12 @@ class Studio:
                             self.update(phase='empty', message=previous+str(exc), active=None)
                         else:
                             message = str(exc) or type(exc).__name__
+                            self.model_error = isinstance(exc, ModelReplyError)
                             if action in ('plan', 'explore') and self.state['cards']:
                                 message = '本次抽牌未完成，当前显示上次的牌。' + message
                             self.update(phase='error',message=message,active=None)
-            threading.Thread(target=worker,daemon=True).start()
+            self.model_error = False
+            threading.Thread(target=copy_context().run, args=(worker,), daemon=True).start()
             return self.public()
 
     def image(self, ident):

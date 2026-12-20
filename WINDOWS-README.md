@@ -1,12 +1,12 @@
 # Plana app for windows
 
-最新正式版为 **1.2.6-windows.71（构建 91）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.71/Plana-Windows-1.2.6-windows.71-x64-build91-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.71) · [更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.72（构建 92）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.72) · [更新说明](CHANGELOG.md)
 
-## 本次更新 · windows.71
+## 本次更新 · windows.72
 
-新增创作侧栏「灵感工坊」，可在当前画布旁搭配素材、用星座牌构思和写词。更新包含 windows.70 测试版的改动。 [查看更新说明](CHANGELOG.md)
+灵感工坊支持跨库选角、星座牌抽牌动画、自定义 Token 预算和多角色场景回用。改进外部角色库加载及大图库内存占用，增加工坊中断恢复和诊断记录。[查看更新说明](CHANGELOG.md)
 
-从当前源码生成的安装版和便携版已内置灵感工坊所需的 Python 与 Node.js。安装或完整解压后，保留主程序旁的 `tools` 文件夹即可。手动抽取无需在线模型。此前发布的 windows.71 构建 91 原包仍需系统提供 Python 3.10+ 和 Node.js 18+。
+安装版和便携版已内置 Python 与 Node.js。安装或完整解压后，保留主程序旁的 `tools` 文件夹即可。手动抽取无需在线模型。
 
 ### 构建工坊运行环境
 

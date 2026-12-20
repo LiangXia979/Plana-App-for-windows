@@ -8,6 +8,7 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'diagnostic_findings.dart';
 import 'session_history.dart';
 
 /// A runner-issued process creation FILETIME and PID identify one launch,
@@ -39,7 +40,37 @@ class WindowsIncidentReport {
 
   File get _dump =>
       File(p.join(logs.parent.path, 'diagnostics', '$_nativeStem.dmp'));
-  bool get hasDump => !isCurrent && _regular(_dump);
+  bool get hasDump => _dumpStatus == 'available';
+
+  // Check just the MINIDUMP_HEADER and directory bounds. A crash during
+  // MiniDumpWriteDump can leave a zero-length or truncated file behind.
+  String get _dumpStatus {
+    if (isCurrent) return 'unavailable';
+    try {
+      if (!_regular(_dump)) return 'missing';
+      final file = _dump.openSync();
+      try {
+        final bytes = file.readSync(32);
+        if (bytes.length < 32) return 'invalid';
+        final header = ByteData.sublistView(bytes);
+        final streams = header.getUint32(8, Endian.little);
+        final offset = header.getUint32(12, Endian.little);
+        if (header.getUint32(0, Endian.little) != 0x504d444d ||
+            header.getUint16(4, Endian.little) != 0xa793 ||
+            streams == 0 ||
+            offset < 32 ||
+            offset + 12 * streams > file.lengthSync()) {
+          return 'invalid';
+        }
+        return 'available';
+      } finally {
+        file.closeSync();
+      }
+    } on FileSystemException {
+      return 'unavailable';
+    }
+  }
+
   static bool _regular(File f) =>
       FileSystemEntity.typeSync(f.path, followLinks: false) ==
       FileSystemEntityType.file;
@@ -316,7 +347,9 @@ class WindowsIncidentReport {
       for (final line in const LineSplitter().convert(snapshot[suffix] ?? '')) {
         try {
           final parsed = jsonDecode(line);
-          if (parsed is Map<String, dynamic>) events.add(parsed);
+          if (parsed is Map<String, dynamic> && parsed['event'] is String) {
+            events.add(parsed);
+          }
         } on FormatException {
           /* A forced exit can leave a partial last line. */
         }
@@ -359,17 +392,7 @@ class WindowsIncidentReport {
         .toList();
     final latestOp = generationEvents.lastOrNull?['op'];
     final latest = generationEvents.where((e) => e['op'] == latestOp).toList();
-    final recentProblems = events
-        .where(
-          (event) =>
-              event['event'] == 'diagnostic-failure' ||
-              (event['event'] == 'diagnostic-end' &&
-                  !const {'ok', 'cancelled'}.contains(event['outcome'])),
-        )
-        .toList()
-        .reversed
-        .take(8)
-        .toList();
+    final recentProblems = recentDiagnosticFindings(events, snapshot);
     final temp = destination.parent.createTempSync('.plana-report-');
     final pending = File(p.join(temp.path, 'report.zip'));
     try {
@@ -385,6 +408,10 @@ class WindowsIncidentReport {
         };
         final hasNativeFault = runnerText.contains('native-crash code=');
         final evidence = system['status'] == 'matched' || hasNativeFault;
+        // Re-check after the file picker, before publishing attachment metadata.
+        final dumpStatus = _dumpStatus;
+        final attachDump = includeDump && dumpStatus == 'available';
+        if (attachDump) zip.addFileSync(_dump, 'private/process.dmp');
         final summary = {
           'session': id,
           'startedUtc': start.toIso8601String(),
@@ -408,7 +435,8 @@ class WindowsIncidentReport {
           'lastResponsiveUtc': lastResponsive,
           'lastCompletedAction': completed,
           'windowsApplicationErrors': system,
-          'dumpIncluded': includeDump,
+          'dumpIncluded': attachDump,
+          'dumpStatus': dumpStatus,
         };
         const pretty = JsonEncoder.withIndent('  ');
         addText('report.json', pretty.convert(summary));
@@ -418,6 +446,11 @@ class WindowsIncidentReport {
             state,
             '会话 $id',
             '开始时间 ${start.toIso8601String()}',
+            if (!isCurrent &&
+                (dumpStatus == 'invalid' ||
+                    dumpStatus == 'unavailable' ||
+                    (includeDump && !attachDump)))
+              '崩溃转储不可用或不完整，已仅导出文本记录。',
             if (capturedUtc != null) '导出现场时间 $capturedUtc',
             runnerText.split('\n').first.trim(),
             '最后简要记录 ${jsonEncode(events.lastOrNull)}',
@@ -464,12 +497,6 @@ class WindowsIncidentReport {
           (e) => e.key.startsWith('details/'),
         )) {
           addText(entry.key, entry.value);
-        }
-        if (includeDump) {
-          if (!hasDump) {
-            throw const FileSystemException('Dump no longer available');
-          }
-          zip.addFileSync(_dump, 'private/process.dmp');
         }
       } finally {
         zip.closeSync();

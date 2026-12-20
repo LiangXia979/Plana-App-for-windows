@@ -42,7 +42,10 @@ final galleryInputProvider = FutureProvider.autoDispose
 /// 结果缩略图懒读(胶片条/网格用,缺缩略图时店内退回原图)。
 final galleryThumbProvider = FutureProvider.autoDispose
     .family<Uint8List?, String>(
-      (ref, id) => ref.watch(appStoresProvider).gallery.readThumb(id),
+      (ref, id) => ref
+          .watch(appStoresProvider)
+          .gallery
+          .readThumb(id, isWanted: () => ref.mounted),
     );
 
 /// 图库大图是否已放大(scale > 1)。画布据此撤掉分页 PageView 的翻页物理,

@@ -16,6 +16,21 @@ import '../../core/util/webp_to_png.dart' show isWebp;
 import '../generate/models.dart' show GenerateState, imageSizeOf;
 import '../generate/state_codec.dart';
 import 'models.dart';
+import 'thumbnail_read_queue.dart';
+
+class _ThumbRead {
+  final listeners = <bool Function()?>[];
+  late final Future<Uint8List?> result;
+  bool skipped = false, failed = false, cached = false;
+  Duration? waited;
+
+  void recordWait(Duration duration) {
+    waited = (waited ?? Duration.zero) + duration;
+  }
+
+  // Direct reads (no predicate) stay interested until completion.
+  bool get wanted => listeners.any((active) => active?.call() ?? true);
+}
 
 class InpaintHistoryInventory {
   const InpaintHistoryInventory(this.ids, this.detachedRefs, this.retainedRefs);
@@ -102,7 +117,9 @@ class GalleryStore {
   String? initialSelectedId;
   int seq = 0;
   final _clearedInpaintIds = <String>{};
-  final _thumbReads = <String, Future<Uint8List?>>{};
+  final _thumbReads = <String, _ThumbRead>{};
+  // Permanent and per-canvas temporary galleries share the original-byte budget.
+  static final _thumbRebuilds = ThumbnailReadQueue();
   // Limit simultaneous decoding when a whole row of old thumbnails is rebuilt.
   final _thumbLanes = List.generate(3, (_) => Future<void>.value());
   int _nextThumbLane = 0;
@@ -406,6 +423,11 @@ class GalleryStore {
 
   /// 写入队列排空(存储管理在清空后等它,再做 GC/重扫)。
   Future<void> get idle => Future.wait([_chain, _searchChain]).then((_) {});
+
+  // Separate from idle: a rebuild may itself need the serialized writer.
+  Future<void> get pendingThumbnails => Future.wait(
+    _thumbReads.values.map((read) => read.result.then<void>((_) {})),
+  ).then((_) {});
 
   Future<T> _enqueue<T>(Future<T> Function() job) {
     final work = _chain.then((_) => job());
@@ -825,23 +847,24 @@ class GalleryStore {
     Uint8List bytes,
     FileStat source,
   ) async {
-    final thumb = await _makeThumb(bytes);
-    await _cacheThumb(id, thumb, source);
-    return thumb.bytes;
+    final history = SessionHistory.current;
+    history?.beginThumbnail();
+    var failed = true;
+    try {
+      final thumb = await _makeThumb(bytes);
+      await _cacheThumb(id, thumb, source);
+      failed = false;
+      return thumb.bytes;
+    } finally {
+      history?.endThumbnail(failed: failed);
+    }
   }
 
   Future<({Uint8List bytes, bool jpeg})> _makeThumb(Uint8List bytes) {
     final lane = _nextThumbLane++ % _thumbLanes.length;
-    final history = SessionHistory.current;
-    history?.beginThumbnail();
     final work = _thumbLanes[lane].then((_) => makeThumb(bytes));
     // Release the decoding lane before waiting for the serialized disk writer.
-    _thumbLanes[lane] = work.then<void>(
-      (_) => history?.endThumbnail(failed: false),
-      onError: (Object _) {
-        history?.endThumbnail(failed: true);
-      },
-    );
+    _thumbLanes[lane] = work.then<void>((_) {}, onError: (Object _) {});
     return work;
   }
 
@@ -881,19 +904,54 @@ class GalleryStore {
 
   /// A thumbnail can be replaced independently of its source/signature. Rebuild
   /// legacy caches once, then verify both the source and the cached pixels.
-  Future<Uint8List?> readThumb(String id) =>
-      temporarySource?.call(id)?.readThumb(id) ??
-      _thumbReads.putIfAbsent(
-        id,
-        () => _readThumb(id).whenComplete(() {
-          _thumbReads.remove(id);
-        }),
-      );
+  Future<Uint8List?> readThumb(String id, {bool Function()? isWanted}) {
+    final other = temporarySource?.call(id);
+    if (other != null) return other.readThumb(id, isWanted: isWanted);
+    final pending = _thumbReads[id];
+    if (pending != null) {
+      pending.listeners.add(isWanted);
+      return pending.result;
+    }
+    final read = _ThumbRead()..listeners.add(isWanted);
+    _thumbReads[id] = read;
+    void forget() {
+      if (identical(_thumbReads[id], read)) _thumbReads.remove(id);
+    }
+
+    bool wanted() {
+      if (read.wanted) return true;
+      read.skipped = true;
+      // A tile returning immediately must not join an abandoned request.
+      forget();
+      return false;
+    }
+
+    // Count one logical read, even with several tiles or a replaced original.
+    Future<Uint8List?> run() async {
+      final history = SessionHistory.current;
+      history?.beginThumbnail();
+      try {
+        return await _readThumb(id, wanted, read);
+      } catch (_) {
+        read.failed = true;
+        rethrow;
+      } finally {
+        forget();
+        history?.endThumbnail(
+          failed: read.failed,
+          skipped: read.skipped,
+          cached: read.cached,
+          waited: read.waited,
+        );
+      }
+    }
+
+    read.result = run();
+    return read.result;
+  }
 
   /// Read and close files before a queued Windows delete/clear can unlink them.
-  Future<({FileStat source, Uint8List bytes, bool cached})?> _thumbInput(
-    String id,
-  ) async {
+  Future<({FileStat source, Uint8List? cached})?> _thumbInput(String id) async {
     final source = await imageFileForPreview(id).stat();
     if (source.type != FileSystemEntityType.file) return null;
     try {
@@ -909,22 +967,63 @@ class GalleryStore {
                 .readAsBytes();
         if (signature['thumbSha256'] == sha256.convert(thumb).toString() &&
             _sameSource(await imageFileForPreview(id).stat(), source)) {
-          return (source: source, bytes: thumb, cached: true);
+          return (source: source, cached: thumb);
         }
       }
     } catch (_) {}
-    final bytes = await readImage(id);
-    if (bytes == null) return null;
-    return (source: source, bytes: bytes, cached: false);
+    return (source: source, cached: null);
   }
 
-  Future<Uint8List?> _readThumb(String id) async {
-    final input = await _enqueue(() => _thumbInput(id));
-    if (input == null) return null;
-    if (input.cached) return input.bytes;
-    final source = input.source;
+  Future<Uint8List?> _readThumb(
+    String id,
+    bool Function() wanted,
+    _ThumbRead read,
+  ) async {
+    // A file replaced during a rebuild needs a fresh signature and reservation.
+    // Retry once, outside both queues, so a changing file cannot loop forever.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final input = await _enqueue(
+        () async => wanted() ? await _thumbInput(id) : null,
+      );
+      if (input == null) return null;
+      if (input.cached != null) {
+        read.cached = true;
+        return input.cached;
+      }
+
+      // Never wait for a slot on the writer: a running rebuild needs that same
+      // writer to commit. Cache hits bypass the rebuild queue entirely.
+      final source = input.source;
+      final result = await _thumbRebuilds.run(source.size, () async {
+        if (!wanted()) return null;
+        final bytes = await _enqueue(() async {
+          if (!wanted()) return null;
+          if (!_sameSource(await imageFileForPreview(id).stat(), source)) {
+            return null;
+          }
+          final original = await readImage(id);
+          if (original == null &&
+              _sameSource(await imageFileForPreview(id).stat(), source)) {
+            read.failed = true;
+          }
+          return original;
+        });
+        if (bytes == null) return null;
+        return _rebuildThumb(id, source, bytes, read);
+      }, onWait: read.recordWait);
+      if (result != null || !wanted()) return result;
+    }
+    return null;
+  }
+
+  Future<Uint8List?> _rebuildThumb(
+    String id,
+    FileStat source,
+    Uint8List bytes,
+    _ThumbRead read,
+  ) async {
     try {
-      final thumb = await _makeThumb(input.bytes);
+      final thumb = await _makeThumb(bytes);
       // Decoding runs outside the write queue; only a still-current original may
       // publish its cache. A delete/clear queued during decoding wins safely.
       await _enqueue(() => _cacheThumb(id, thumb, source));
@@ -947,11 +1046,12 @@ class GalleryStore {
         });
         return null;
       }
-      return _sameSource(current, source)
-          ? thumb.bytes
-          : await _enqueue(() => readImage(id));
+      return _sameSource(current, source) ? thumb.bytes : null;
     } catch (_) {
-      return _enqueue(() => readImage(id));
+      final current = await imageFileForPreview(id).stat();
+      if (!_sameSource(current, source)) return null;
+      read.failed = true;
+      return bytes;
     }
   }
 

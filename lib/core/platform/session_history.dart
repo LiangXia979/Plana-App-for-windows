@@ -38,6 +38,7 @@ class SessionHistory {
   final _clock = Stopwatch()..start();
   int _tabStart = 0;
   int _decoding = 0, _decoded = 0, _decodeFailures = 0;
+  int _queued = 0, _skipped = 0, _maxWaitMs = 0;
   Stopwatch? _decodeClock;
   File _file(String suffix) => File(p.join(directory.path, '$id.$suffix'));
   // Another live Plana instance can disable the shared preference.
@@ -73,7 +74,9 @@ class SessionHistory {
 
   void milestone(String stage) => _append({'event': stage});
 
-  int newOperation() => ++_next;
+  // One namespace even if brief history is toggled during a detailed session.
+  static int nextOperation() => ++_next;
+  int newOperation() => nextOperation();
 
   void diagnostic(int op, String stage, Map<String, Object> fields) {
     if (identical(current, this)) {
@@ -109,17 +112,27 @@ class SessionHistory {
     int count, {
     String outcome = 'ok',
   }) {
-    if (!identical(current, this) ||
-        elapsed.inMilliseconds < operation.thresholdMs) {
+    if (!identical(current, this)) return;
+    final slow = elapsed.inMilliseconds >= operation.thresholdMs;
+    final thumbs = operation == GalleryTiming.thumbnailBatch;
+    if (!slow &&
+        outcome != 'failed' &&
+        !(thumbs && (_queued > 0 || _skipped > 0))) {
       return;
     }
     _append({
-      'event': 'gallery-slow',
+      'event': slow ? 'gallery-slow' : 'gallery-batch',
       'operation': operation.name,
       'ms': elapsed.inMilliseconds,
       'count': count,
       'outcome': outcome,
-    });
+      if (thumbs) ...{
+        'queued': _queued,
+        'maxWaitMs': _maxWaitMs,
+        'skipped': _skipped,
+        'failures': _decodeFailures,
+      },
+    }, flush: outcome != 'ok');
   }
 
   // Many decoded thumbnails in a scrolling grid share one timed batch.
@@ -127,17 +140,32 @@ class SessionHistory {
     if (_decoding++ == 0) _decodeClock = Stopwatch()..start();
   }
 
-  void endThumbnail({required bool failed}) {
+  void endThumbnail({
+    required bool failed,
+    bool skipped = false,
+    bool cached = false,
+    Duration? waited,
+  }) {
     final elapsed = _decodeClock!.elapsed;
     if (failed) _decodeFailures++;
-    _decoded++;
+    if (skipped) _skipped++;
+    if (waited != null) {
+      _queued++;
+      if (waited.inMilliseconds > _maxWaitMs) {
+        _maxWaitMs = waited.inMilliseconds;
+      }
+    }
+    if (!cached || failed || skipped || waited != null) _decoded++;
     if (--_decoding > 0 && elapsed.inSeconds < 2) return;
-    finishTiming(
-      GalleryTiming.thumbnailBatch,
-      elapsed,
-      _decoded,
-      outcome: _decodeFailures == 0 ? 'ok' : 'failed',
-    );
+    if (_decoded > 0) {
+      finishTiming(
+        GalleryTiming.thumbnailBatch,
+        elapsed,
+        _decoded,
+        outcome: _decodeFailures == 0 ? 'ok' : 'failed',
+      );
+    }
+    _queued = _skipped = _maxWaitMs = 0;
     _decoded = _decodeFailures = 0;
     _decodeClock = _decoding == 0 ? null : (Stopwatch()..start());
   }

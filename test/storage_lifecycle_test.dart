@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/storage_lifecycle.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/util/runtime_diagnostics.dart';
 import 'package:plana_app/features/editor/editor_page.dart';
 import 'package:plana_app/features/editor/editor_settings.dart';
 import 'package:plana_app/features/editor/widgets/annotated_field.dart';
@@ -19,7 +20,7 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
   late AppStores stores;
-  late AppLifecycleListener lifecycle;
+  late StorageLifecycleRegistration lifecycle;
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('plana_exit_');
@@ -76,6 +77,53 @@ void main() {
     },
   );
 
+  test(
+    'all active drafts precede one exit decision and one final record',
+    () async {
+      final log = RuntimeDiagnostics.open(
+        Directory('${root.path}/logs')..createSync(),
+        shareable: true,
+      )!;
+      RuntimeDiagnostics.current = log;
+      var drafts = 0, decisions = 0;
+      final owner = createStorageLifecycleListener(
+        stores,
+        beforeExit: () async {
+          decisions++;
+          expect(drafts, decisions == 1 ? 2 : 3);
+          return decisions > 1;
+        },
+      );
+      final a = createStorageLifecycleListener(
+        stores,
+        beforeFlush: () => drafts++,
+      );
+      final b = createStorageLifecycleListener(
+        stores,
+        beforeFlush: () => drafts++,
+      );
+      try {
+        expect(await binding.handleRequestAppExit(), AppExitResponse.cancel);
+        a.dispose();
+        expect(await binding.handleRequestAppExit(), AppExitResponse.exit);
+        expect(decisions, 2);
+        expect(drafts, 3);
+        expect(
+          log.file
+              .readAsLinesSync()
+              .map((s) => jsonDecode(s)['event'])
+              .where((s) => s.startsWith('exit-storage-')),
+          ['exit-storage-cancelled', 'exit-storage-flushed'],
+        );
+      } finally {
+        a.dispose();
+        b.dispose();
+        owner.dispose();
+        log.dispose();
+      }
+    },
+  );
+
   test('failed workspace write cancels exit until it can be retried', () async {
     final blocker = Directory('${root.path}/workspace/state.json.tmp')
       ..createSync();
@@ -99,7 +147,14 @@ void main() {
         stores,
         beforeFlush: () => throw StateError('editor writeback failed'),
       );
+      var submitted = 0;
+      final sibling = createStorageLifecycleListener(
+        stores,
+        beforeFlush: () => submitted++,
+      );
+      addTearDown(sibling.dispose);
       expect(await binding.handleRequestAppExit(), AppExitResponse.cancel);
+      expect(submitted, 1);
       expect(stores.saveError.value, contains('保存未完成'));
     },
   );

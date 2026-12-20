@@ -5,20 +5,82 @@ import 'package:flutter/widgets.dart';
 import '../util/runtime_diagnostics.dart';
 import 'app_stores.dart';
 
-/// Commit editor drafts before flushing, and let desktop exit only after the
-/// storage queues finish. Background transitions still start an immediate save.
-AppLifecycleListener createStorageLifecycleListener(
+final _groups = Expando<_StorageLifecycle>();
+
+/// Each editor owns only its draft hook. One observer per store commits every
+/// draft before flushing the shared queues and asking whether to exit.
+StorageLifecycleRegistration createStorageLifecycleListener(
   AppStores stores, {
   VoidCallback? beforeFlush,
   Future<bool> Function()? beforeExit,
 }) {
-  Future<AppExitResponse>? pending;
-  Future<AppExitResponse> exitRequest() async {
+  final group = _groups[stores] ??= _StorageLifecycle(stores);
+  final hook = StorageLifecycleRegistration._(group, beforeFlush, beforeExit);
+  group.hooks.add(hook);
+  return hook;
+}
+
+class StorageLifecycleRegistration {
+  StorageLifecycleRegistration._(
+    this._group,
+    this._beforeFlush,
+    this._beforeExit,
+  );
+  final _StorageLifecycle _group;
+  final VoidCallback? _beforeFlush;
+  final Future<bool> Function()? _beforeExit;
+
+  void dispose() {
+    if (_group.hooks.remove(this) && _group.hooks.isEmpty) {
+      _group.listener.dispose();
+      _groups[_group.stores] = null;
+    }
+  }
+}
+
+class _StorageLifecycle {
+  _StorageLifecycle(this.stores) {
+    listener = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state == AppLifecycleState.inactive ||
+            state == AppLifecycleState.paused) {
+          _commitDrafts();
+          stores.flushNow();
+        }
+      },
+      onExitRequested: () =>
+          _pending ??= _exitRequest().whenComplete(() => _pending = null),
+    );
+  }
+
+  final AppStores stores;
+  final hooks = <StorageLifecycleRegistration>{};
+  late final AppLifecycleListener listener;
+  Future<AppExitResponse>? _pending;
+
+  void _commitDrafts() {
+    (Object, StackTrace)? failure;
+    for (final hook in hooks.toList()) {
+      try {
+        if (hooks.contains(hook)) hook._beforeFlush?.call();
+      } catch (error, stack) {
+        // One failed editor must not prevent its siblings committing drafts.
+        failure ??= (error, stack);
+      }
+    }
+    if (failure != null) Error.throwWithStackTrace(failure.$1, failure.$2);
+  }
+
+  Future<AppExitResponse> _exitRequest() async {
     try {
-      beforeFlush?.call();
+      _commitDrafts();
       await stores.flushForExit();
-      if (beforeExit != null && !await beforeExit()) {
-        return AppExitResponse.cancel;
+      for (final hook in hooks.toList()) {
+        final confirm = hook._beforeExit;
+        if (confirm != null && hooks.contains(hook) && !await confirm()) {
+          RuntimeDiagnostics.current?.event('exit-storage-cancelled');
+          return AppExitResponse.cancel;
+        }
       }
       RuntimeDiagnostics.current?.event('exit-storage-flushed');
       return AppExitResponse.exit;
@@ -28,16 +90,4 @@ AppLifecycleListener createStorageLifecycleListener(
       return AppExitResponse.cancel;
     }
   }
-
-  return AppLifecycleListener(
-    onStateChange: (state) {
-      if (state == AppLifecycleState.inactive ||
-          state == AppLifecycleState.paused) {
-        beforeFlush?.call();
-        stores.flushNow();
-      }
-    },
-    onExitRequested: () =>
-        pending ??= exitRequest().whenComplete(() => pending = null),
-  );
 }

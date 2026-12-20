@@ -4,8 +4,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../app_info.dart' show kAppVersion;
-import '../util/log.dart';
+import '../platform/diagnostic_operation.dart';
 import 'backend_http.dart' show kAppVersionHeader;
+import 'bot_connection_trace.dart';
 
 /// 一个任务在 [BotSocket] 上的订阅。
 class BotSubscription {
@@ -63,6 +64,7 @@ class BotSocket {
   Timer? _idle;
   Timer? _reconnect;
   var _reconnectDelay = 1;
+  final _trace = BotConnectionTrace();
   DateTime _lastRx = DateTime.now();
   final _subs = <String, BotSubscription>{};
   final _ackTimers = <String, Timer>{};
@@ -163,6 +165,7 @@ class BotSocket {
     final sid = _sid;
     final url = '${base.replaceFirst(RegExp(r'^http'), 'ws')}/ws/bot';
     final generation = _generation;
+    final elapsed = Stopwatch()..start();
     final client = HttpClient()..connectionTimeout = _connectTimeout;
     _client = client;
     final WebSocket ws;
@@ -175,7 +178,12 @@ class BotSocket {
     } catch (e) {
       client.close(force: true);
       if (generation != _generation) return;
-      logi('[bot-ws] 连接失败: $e', diagnosticEvent: 'bot-connection-failed');
+      _trace.failed(
+        base,
+        DiagnosticPhase.connect,
+        error: e,
+        elapsed: elapsed.elapsed,
+      );
       _scheduleReconnect();
       return;
     }
@@ -185,12 +193,13 @@ class BotSocket {
       return;
     }
     _ws = ws;
+    _trace.connected(hasSubscriptions: _subs.isNotEmpty);
     _lastRx = DateTime.now();
     _reconnectDelay = 1;
     _sub = ws.listen(
       _onData,
       onDone: () => _onClosed(ws),
-      onError: (_) => _onClosed(ws),
+      onError: (Object error) => _onClosed(ws, error),
       cancelOnError: true,
     );
     _send({'action': 'bind_session', 'session_id': sid, 'result_frames': true});
@@ -205,7 +214,12 @@ class BotSocket {
     if (!isOpen) return;
     // 服务端每个心跳都回 heartbeat_ack,两轮多没收到任何消息就是连接失效
     if (DateTime.now().difference(_lastRx) > _heartbeatEvery * 2.4) {
-      logi('[bot-ws] 心跳无应答,重连', diagnosticEvent: 'bot-heartbeat-timeout');
+      _trace.failed(
+        _base,
+        DiagnosticPhase.heartbeat,
+        outcome: DiagnosticOutcome.timeout,
+        elapsed: DateTime.now().difference(_lastRx),
+      );
       _restart();
       return;
     }
@@ -220,9 +234,11 @@ class BotSocket {
     _ackTimers[s.taskId] = Timer(_ackTimeout, () {
       _ackTimers.remove(s.taskId);
       if (identical(ws, _ws) && _subs[s.taskId] == s && !s._acked) {
-        logi(
-          '[bot-ws] ${s.taskId} 订阅无确认,重连',
-          diagnosticEvent: 'bot-subscription-timeout',
+        _trace.failed(
+          _base,
+          DiagnosticPhase.subscription,
+          outcome: DiagnosticOutcome.timeout,
+          elapsed: _ackTimeout,
         );
         _restart();
       }
@@ -237,6 +253,7 @@ class BotSocket {
 
   void _onData(dynamic raw) {
     _lastRx = DateTime.now();
+    _trace.received();
     if (raw is List<int>) {
       _onFrame(raw);
       return;
@@ -261,6 +278,7 @@ class BotSocket {
     if (m['action'] == 'subscribed') {
       _ackTimers.remove(s.taskId)?.cancel();
       s._acked = m['success'] == true;
+      if (s._acked) _trace.received(subscribed: true);
       return;
     }
     s._onJson(m);
@@ -291,15 +309,23 @@ class BotSocket {
     }
   }
 
-  void _onClosed(WebSocket ws) {
+  void _onClosed(WebSocket ws, [Object? error]) {
     if (!identical(ws, _ws)) return;
+    if (_wanted || error != null) {
+      _trace.failed(
+        _base,
+        DiagnosticPhase.stream,
+        error: error,
+        elapsed: DateTime.now().difference(_lastRx),
+      );
+    }
     _teardown();
     _scheduleReconnect();
   }
 
   /// 换一条新连接,订阅照旧。
   void _restart() {
-    _drop();
+    _drop(restarting: _wanted);
     if (_wanted) unawaited(_ensure(_base, _sid).catchError((_) {}));
   }
 
@@ -339,7 +365,8 @@ class BotSocket {
     _client = null;
   }
 
-  void _drop() {
+  void _drop({bool restarting = false}) {
+    if (!restarting) _trace.reset();
     _generation++;
     _connecting = null;
     final ws = _ws;

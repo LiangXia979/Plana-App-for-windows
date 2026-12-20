@@ -50,6 +50,10 @@ void main() {
     await pumpUntilComplete(t, stores.temporaryGallery.abandon());
     c.dispose();
     await t.pump(const Duration(seconds: 5));
+    // A gallery tile may have started a rebuild before unmounting. Its cache
+    // commit runs after decoding and can outlive the initial storage flush.
+    await pumpUntilComplete(t, stores.gallery.pendingThumbnails);
+    await pumpUntilComplete(t, stores.gallery.idle);
     await t.runAsync(
       () => stores.prefs.supportDirectory.delete(recursive: true),
     );

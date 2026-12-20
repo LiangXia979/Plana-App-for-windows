@@ -172,7 +172,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
 
   /// 编辑中退后台:先冲刷编辑器回写,再让工作台立即落盘——
   /// 覆盖「切走后进程被杀」,不依赖防抖计时器有没有走完。
-  AppLifecycleListener? _lifecycle;
+  StorageLifecycleRegistration? _lifecycle;
 
   /// 编辑器行为开关(设置弹层里改,即时生效);载入前用默认值(全开)。
   EditorSettings get _settings =>

@@ -258,6 +258,43 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('offscreen dates keep their extent without mounting images', (
+    tester,
+  ) async {
+    final pixels = images.first.bytes;
+    images = [
+      for (var i = 0; i < 100; i++)
+        ResultImage(
+          id: 'day$i',
+          width: i.isEven ? 80 : 120,
+          height: 100,
+          seed: i,
+          createdAt: DateTime(2026, 5, 20 - i, 12).millisecondsSinceEpoch,
+          bytes: pixels,
+        ),
+    ];
+    await mount(tester);
+    await openAll(tester);
+    final tiles = find.byType(GalleryImageTile, skipOffstage: false);
+    expect(tiles.evaluate().length, lessThan(20));
+    final first = key('desktop-image-day0');
+    final last = key('desktop-image-day99');
+    expect(first, findsOneWidget);
+    expect(last, findsNothing);
+    final scroll = Scrollable.of(tester.element(first)).position;
+    final extent = scroll.maxScrollExtent;
+    expect(extent, greaterThan(scroll.viewportDimension * 10));
+    for (final fraction in [0.5, 1.0, 0.0]) {
+      scroll.jumpTo(extent * fraction);
+      await tester.pumpAndSettle();
+      expect(scroll.maxScrollExtent, closeTo(extent, 0.01));
+      expect(tiles.evaluate().length, inInclusiveRange(1, 19));
+      expect(first, fraction == 0 ? findsOneWidget : findsNothing);
+      expect(last, fraction == 1 ? findsOneWidget : findsNothing);
+    }
+    await finish(tester);
+  });
+
   for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
     testWidgets(
       '${kind.name} selection starts with its pointer gesture and release never opens the image',

@@ -8,9 +8,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:plana_app/core/platform/session_history.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/util/image_ops.dart';
+import 'package:plana_app/features/gallery/gallery_state.dart';
+import 'package:plana_app/features/gallery/gallery_store.dart';
 import 'package:plana_app/features/gallery/models.dart';
+import 'package:plana_app/features/gallery/thumbnail_read_queue.dart';
 import 'package:plana_app/features/gallery/widgets/result_thumb.dart';
 
 Uint8List _png(int w, int h, {bool transparent = false}) {
@@ -24,6 +28,20 @@ Uint8List _png(int w, int h, {bool transparent = false}) {
     }
   }
   return Uint8List.fromList(img.encodePng(pixels));
+}
+
+class _ObservedStore extends GalleryStore {
+  _ObservedStore(super.blobs, super.root, this.onFirstRead);
+
+  final Future<void> Function(String id) onFirstRead;
+  int reads = 0;
+
+  @override
+  Future<Uint8List?> readImage(String id) async {
+    final original = await super.readImage(id);
+    if (++reads == 1) await onFirstRead(id);
+    return original;
+  }
 }
 
 void main() {
@@ -162,8 +180,17 @@ void main() {
       expect((await cache(original.id, 'jpg').stat()).modified, modified);
 
       final bad = stores.gallery.imageFileForPreview('gen_bad');
+      const session = '134371441230000000-417';
+      SessionHistory.current = SessionHistory(root, session);
+      addTearDown(() => SessionHistory.current = null);
       await bad.writeAsBytes([1, 2, 3]);
       expect(await stores.gallery.readThumb('gen_bad'), [1, 2, 3]);
+      final line = File(
+        '${root.path}/$session.events',
+      ).readAsLinesSync().single;
+      expect(jsonDecode(line)['failures'], 1);
+      expect(jsonDecode(line)['outcome'], 'failed');
+      expect(line, isNot(contains('gen_bad')));
       await bad.writeAsBytes(original.bytes!);
       expect(
         await decodeImageSize((await stores.gallery.readThumb('gen_bad'))!),
@@ -171,6 +198,156 @@ void main() {
       );
     },
   );
+
+  test('thumbnail originals respect both slots and the byte budget', () async {
+    final queue = ThumbnailReadQueue();
+    const mib = 1024 * 1024;
+    final started = <int>[];
+    final gates = List.generate(7, (_) => Completer<void>());
+    Future<void> read(int index, int size) => queue.run(size * mib, () {
+      started.add(index);
+      return gates[index].future;
+    });
+    final jobs = [
+      read(0, 10),
+      read(1, 10),
+      read(2, 10),
+      read(3, 10),
+      read(4, 30),
+      read(5, 60),
+      read(6, 1),
+    ];
+    Future<void> finish(int index) async {
+      gates[index].complete();
+      await jobs[index];
+      // The next admitted reader resumes on a separate microtask.
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await Future<void>.delayed(Duration.zero);
+    expect(started, [0, 1, 2]);
+    await finish(1);
+    expect(started, [0, 1, 2, 3]);
+    await finish(0);
+    expect(started, hasLength(4)); // 20 + 30 exceeds 48 MiB.
+    await finish(2);
+    expect(started.last, 4);
+    await finish(3);
+    expect(started.last, 4);
+    await finish(4);
+    expect(started.last, 5); // The single oversized file runs alone.
+    final failed = expectLater(jobs[5], throwsStateError);
+    gates[5].completeError(StateError('read failed'));
+    await failed;
+    await Future<void>.delayed(Duration.zero);
+    expect(started.last, 6);
+    await finish(6);
+  });
+
+  test('offscreen reads skip rebuild and a returning tile can retry', () async {
+    final image = await persist('gen11', 160, 240);
+    final signature = cache(image.id, 'json');
+    await signature.delete();
+    var visible = true;
+    final departed = stores.gallery.readThumb(
+      image.id,
+      isWanted: () => visible,
+    );
+    visible = false;
+    expect(await departed, isNull);
+    expect(await signature.exists(), isFalse);
+    final returning = stores.gallery.readThumb(image.id, isWanted: () => false);
+    final active = stores.gallery.readThumb(image.id, isWanted: () => true);
+    expect(identical(returning, active), isTrue);
+    expect(await active, isNotEmpty);
+    expect(await signature.exists(), isTrue);
+    final retiring = stores.gallery.readThumb(image.id, isWanted: () => false);
+    expect(identical(retiring, stores.gallery.readThumb(image.id)), isTrue);
+    expect(await retiring, await active);
+  });
+
+  test('waiting originals stay on disk and do not block cache hits', () async {
+    for (var i = 0; i < 5; i++) {
+      await persist('gen$i', 80, 120);
+      if (i < 4) await cache('gen$i', 'json').delete();
+    }
+    const session = '134371441230000000-417';
+    SessionHistory.current = SessionHistory(root, session);
+    addTearDown(() => SessionHistory.current = null);
+    // Independent stores model the separate writers for temporary canvases.
+    final release = Completer<void>();
+    final full = Completer<void>();
+    var started = 0;
+    final busy = [
+      for (var i = 0; i < 3; i++)
+        _ObservedStore(stores.blobs, root, (_) {
+          if (++started == 3) full.complete();
+          return release.future;
+        }).readThumb('gen$i'),
+    ];
+    final target = _ObservedStore(stores.blobs, root, (_) async {});
+    var visible = true;
+    late Future<Uint8List?> waiting;
+    try {
+      await full.future.timeout(const Duration(seconds: 5));
+      waiting = target.readThumb('gen3', isWanted: () => visible);
+      final hit = await target
+          .readThumb('gen4')
+          .timeout(const Duration(seconds: 5));
+      expect(hit, isNotEmpty);
+      await target.idle;
+      expect(target.reads, 0);
+      visible = false;
+    } finally {
+      release.complete();
+      await Future.wait(busy);
+    }
+    expect(await waiting, isNull);
+    expect(target.reads, 0);
+    expect(await cache('gen3', 'json').exists(), isFalse);
+    final events = File('${root.path}/$session.events').readAsLinesSync();
+    final batch = jsonDecode(events.last);
+    expect(batch['operation'], 'thumbnailBatch');
+    expect(batch['count'], 4);
+    expect(batch['queued'], 1);
+    expect(batch['skipped'], 1);
+    expect(batch['failures'], 0);
+    expect(batch['maxWaitMs'], isNonNegative);
+    expect(events.join(), isNot(contains('gen3')));
+  });
+
+  test('replacing the original mid-read rebuilds for the new size', () async {
+    final original = await persist('gen12', 160, 240);
+    await cache(original.id, 'json').delete();
+    final replacement = _png(256, 128, transparent: true);
+    final store = _ObservedStore(stores.blobs, root, (id) async {
+      await stores.gallery.imageFileForPreview(id).writeAsBytes(replacement);
+    });
+    final thumb = await store.readThumb(original.id);
+    expect(await decodeImageSize(thumb!), (256, 128));
+    expect(store.reads, 2);
+    expect(await store.readThumb(original.id), thumb);
+    expect(store.reads, 2);
+    expect(
+      await store.imageFileForPreview(original.id).readAsBytes(),
+      replacement,
+    );
+  });
+
+  test('disposing the thumbnail provider cancels unstarted work', () async {
+    final image = await persist('gen13', 120, 160);
+    final signature = cache(image.id, 'json');
+    await signature.delete();
+    final container = ProviderContainer(
+      overrides: [appStoresProvider.overrideWithValue(stores)],
+    );
+    container.listen(galleryThumbProvider(image.id), (_, _) {});
+    container.dispose();
+    await stores.gallery.idle;
+    expect(await signature.exists(), isFalse);
+    expect(await stores.gallery.readThumb(image.id), isNotEmpty);
+    expect(await signature.exists(), isTrue);
+  });
 
   for (final clearAll in [false, true]) {
     test(
