@@ -15,6 +15,7 @@ import '../../generate/gen_jobs.dart' show GenJob;
 import '../../generate/widgets/common.dart' show StripeThumb, hintSnack;
 import '../models.dart';
 import 'gallery_grid_sheet.dart';
+import 'gallery_output_folder_button.dart';
 import 'result_badge_chip.dart';
 import 'result_thumb.dart';
 import '../../../core/util/haptics.dart';
@@ -997,6 +998,10 @@ class _FilmThumbState extends State<_FilmThumb> {
     final scheme = context.scheme;
     final w = _thumbImgW(_resultAspect(result));
     if (widget.vacant) return _vacantSlot(scheme, w);
+    final showSaved = widget.desktop
+        ? result.savedIndividually
+        : result.fromTemporaryGallery && result.saved;
+    final showFavorite = result.fromTemporaryGallery && result.favorite;
     final draggable = Draggable<String>(
       data: result.id,
       // affinity 竖直 = 只用 VerticalDragGestureRecognizer 进竞技场:一上来就
@@ -1038,8 +1043,7 @@ class _FilmThumbState extends State<_FilmThumb> {
                 height: _thumbH,
                 radius: 10,
               ),
-              if (result.fromTemporaryGallery &&
-                  (result.saved || result.favorite))
+              if (showSaved || showFavorite)
                 Positioned(
                   left: 3,
                   bottom: 3,
@@ -1051,13 +1055,18 @@ class _FilmThumbState extends State<_FilmThumb> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (result.saved)
-                          const Icon(
-                            Icons.download_done,
-                            size: 15,
-                            color: Colors.white,
+                        if (showSaved)
+                          Tooltip(
+                            message: context.l10n.savedLabel,
+                            triggerMode: TooltipTriggerMode.manual,
+                            child: Icon(
+                              Icons.download_done,
+                              key: ValueKey('history-saved-${result.id}'),
+                              size: 15,
+                              color: Colors.white,
+                            ),
                           ),
-                        if (result.favorite)
+                        if (showFavorite)
                           const Icon(Icons.star, size: 15, color: Colors.amber),
                       ],
                     ),
@@ -1109,7 +1118,7 @@ class _FilmThumbState extends State<_FilmThumb> {
             result: result,
             onStart: widget.onDragStart,
             onEnd: widget.onDragEnd,
-            child: draggable.child,
+            child: GalleryOriginalMenu(result: result, child: draggable.child),
           )
         : draggable;
     if (widget.deleteButton == null) return image;

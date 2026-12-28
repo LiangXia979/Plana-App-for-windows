@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/store/app_stores.dart';
 
@@ -146,8 +147,8 @@ String defaultLoraStackName(List<ActiveLora> loras) {
     for (final l in loras)
       if (l.pending == null && l.displayName.isNotEmpty) l.displayName,
   ].join(' + ');
-  return joined.length > kLoraStackNameMax
-      ? '${joined.substring(0, kLoraStackNameMax - 1)}…'
+  return joined.characters.length > kLoraStackNameMax
+      ? '${joined.characters.take(kLoraStackNameMax - 1)}…'
       : joined;
 }
 
@@ -275,7 +276,7 @@ class LoraStackStore {
     final all = _items!;
     final trimmed = name.trim();
     if (trimmed.isEmpty ||
-        trimmed.length > kLoraStackNameMax ||
+        trimmed.characters.length > kLoraStackNameMax ||
         !const {'anima', 'krea'}.contains(base) ||
         loras.isEmpty) {
       throw ArgumentError('无效的 LoRA 组合');

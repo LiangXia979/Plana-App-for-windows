@@ -47,6 +47,11 @@ class _Completion extends Fake implements TagCompletion {
   Future<SuggestResult> query(String raw) async {
     queries.add(raw);
     if (pending[raw] case final lookup?) return lookup.future;
+    if (raw == 'missile') {
+      return const SuggestResult(
+        tags: [Suggestion(text: 'missile228', kind: SuggestionKind.tag)],
+      );
+    }
     if (raw == '猫耳') {
       return const SuggestResult(
         tags: [
@@ -308,6 +313,29 @@ void main() {
         matching: find.byType(TextField),
       )
       .first;
+  testWidgets('Enter leaves an open numeric weight ready for its closing ::', (
+    tester,
+  ) async {
+    await mount(tester, false);
+    await tester.enterText(field(), '1.8::missile');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('completion-row-tag-missile228')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final value = tester.widget<TextField>(field()).controller!.value;
+    expect(value.text, '1.8::missile228 ');
+    expect(value.selection.extentOffset, value.text.length);
+    await tester.enterText(field(), '${value.text}::,');
+    await tester.pumpAndSettle();
+    expect(container.read(generateProvider).prompt, '1.8::missile228 ::,');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   Future<void> typeQuery(WidgetTester tester, String text) async {
     await tester.enterText(field(), text);
     await tester.pump(const Duration(milliseconds: 300));

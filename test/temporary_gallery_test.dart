@@ -54,6 +54,50 @@ void main() {
   const a = GallerySaveTarget.temporary('canvas1', '画布甲');
   const b = GallerySaveTarget.temporary('canvas2', '画布乙');
   test(
+    'single saves persist independently of album collection and batch exports',
+    () async {
+      const standard = GallerySaveTarget.all();
+      final download = await generate(standard, 101);
+      final batch = await generate(standard, 102);
+      final linked = await generate(a, 103);
+      final local = await generate(a, 104);
+      final options = c.read(temporaryOptionsProvider.notifier);
+      await gallery.markSaved([batch.id], individual: false);
+      await gallery.retainTemporary(linked.id, favorite: true);
+      options.update(collectSaved: false);
+      await gallery.markSaved([download.id]);
+      await gallery.markSaved([linked.id]);
+      await gallery.markSaved([local.id]);
+      await gallery.markSaved([download.id], individual: false);
+      gallery.setFavorite(download.id, true);
+      await stores.flushForExit();
+      await stores.temporaryGallery.finish(keep: 2, exit: true);
+      final reloaded = await AppStores.open(rootOverride: root);
+      try {
+        await reloaded.temporaryGallery.open();
+        final records = {
+          for (final r in reloaded.gallery.initialResults) r.id: r,
+        };
+        expect(records[download.id]!.savedIndividually, isTrue);
+        expect(records[download.id]!.saved, isFalse);
+        expect(records[download.id]!.favorite, isTrue);
+        expect(records[batch.id]!.savedIndividually, isFalse);
+        expect(records[batch.id]!.saved, isTrue);
+        expect(records[linked.id]!.savedIndividually, isTrue);
+        expect(records[linked.id]!.saved, isFalse);
+        expect(records[local.id], isNull);
+        expect(
+          reloaded.temporaryGallery.find(local.id)!.savedIndividually,
+          isTrue,
+        );
+      } finally {
+        await reloaded.temporaryGallery.abandon();
+        await reloaded.flushForExit();
+      }
+    },
+  );
+
+  test(
     'submitted destinations follow the originating canvas, with disk-backed originals and parameters',
     () async {
       final options = c.read(temporaryOptionsProvider.notifier);
@@ -112,6 +156,7 @@ void main() {
       ]);
       final permanent = c.read(galleryProvider).results.single;
       expect(permanent.saved && permanent.favorite, isTrue);
+      expect(permanent.savedIndividually, isTrue);
       expect(temp.sourceFor(image.id), isNull);
       final originals = root
           .listSync(recursive: true)
@@ -125,6 +170,14 @@ void main() {
       c.read(temporaryOptionsProvider.notifier).update(collectSaved: false);
       await gallery.markSaved([exportedOnly.id, favoriteOnly.id]);
       await gallery.retainTemporary(favoriteOnly.id, favorite: true);
+      expect(
+        c
+            .read(galleryProvider)
+            .results
+            .singleWhere((r) => r.id == favoriteOnly.id)
+            .savedIndividually,
+        isTrue,
+      );
       final dest = await c.read(albumsProvider.notifier).create('留下');
       await gallery.retainTemporary(
         albumEntry.id,

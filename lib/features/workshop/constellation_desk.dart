@@ -1455,9 +1455,7 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     );
     final mode = ref.watch(
-      assistantSettingsProvider.select(
-        (settings) => (settings.value ?? const AssistantSettings()).importTo,
-      ),
+      effectiveAssistantSettingsProvider.select((s) => s.importTo),
     );
     final destination =
         '${widget.newCanvas ? "新建画布" : "沿用同一画布"} · ${sectionImportLabel(mode)}';

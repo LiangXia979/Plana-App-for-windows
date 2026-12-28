@@ -344,7 +344,7 @@ void main() {
         checkRow(l.diagnosticDirectory, l.diagnosticDirectoryHint);
         checkRow(l.copyDiagnostics, l.copyDiagnosticsHint);
       }
-      await section(tester, 'generation');
+      await section(tester, 'gallerySave');
       await reveal(l.customMetadata);
       checkRow(l.customMetadata, l.toolboxMetadataSource);
       await section(tester, 'dataImport');

@@ -44,6 +44,7 @@ class AnnotatedField extends StatefulWidget {
     this.showWeightWash = true,
     this.fontSize = 16,
     this.onCursorDrag,
+    this.selectionAction,
     this.scrollController,
     this.onFoldTap,
     this.onFoldDoubleTap,
@@ -71,6 +72,7 @@ class AnnotatedField extends StatefulWidget {
   /// 正在拖水滴手柄挪光标 / 拽选区:true=起拖,false=松手。
   /// 页面据此把吸底的词条栏收起来 —— 拖光标时它正好压在手指下方那一片。
   final ValueChanged<bool>? onCursorDrag;
+  final ContextMenuButtonItem? Function(EditableTextState)? selectionAction;
 
   final ScrollController? scrollController;
 
@@ -129,12 +131,21 @@ class AnnotatedFieldState extends State<AnnotatedField>
   }
 
   /// Use the visual line under the caret when a long token wraps.
-  Rect? tokenAnchor(Tok token) {
+  Rect? tokenAnchor(Tok token, {int offset = 0}) {
     final render = _editable();
     final caret = selectionAnchor();
     if (render == null || caret == null) return caret;
     final boxes = render.getBoxesForSelection(
-      TextSelection(baseOffset: token.nameStart, extentOffset: token.nameEnd),
+      TextSelection(
+        baseOffset: (token.nameStart - offset).clamp(
+          0,
+          widget.controller.text.length,
+        ),
+        extentOffset: (token.nameEnd - offset).clamp(
+          0,
+          widget.controller.text.length,
+        ),
+      ),
     );
     for (final box in boxes) {
       final rect = box.toRect();
@@ -625,7 +636,12 @@ class AnnotatedFieldState extends State<AnnotatedField>
                     child: DefaultTextHeightBehavior(
                       textHeightBehavior: _kEvenLeading,
                       child: TextField(
-                        contextMenuBuilder: DesktopTextSelection.contextMenu,
+                        contextMenuBuilder: (context, field) =>
+                            DesktopTextSelection.contextMenu(
+                              context,
+                              field,
+                              extra: widget.selectionAction?.call(field),
+                            ),
                         inputFormatters: [
                           DesktopSelectionFormatter(widget.controller),
                         ],

@@ -21,6 +21,8 @@ import '../../../core/ui/setting_row.dart';
 import '../../../core/util/haptics.dart';
 import '../../generate/generate_state.dart' show generateProvider;
 import '../../generate/prompt_sections.dart' show SectionImport;
+import '../../../core/store/gen_settings.dart'
+    show promptSectionsEnabledProvider;
 import '../../generate/widgets/common.dart' show dropFocusSoon, hintSnack;
 import '../agent_model.dart' show assistantBotAuthorizedProvider;
 import '../assistant_settings.dart';
@@ -28,6 +30,7 @@ import '../assistant_state.dart';
 import '../preset_rules.dart';
 import '../rules_page.dart';
 import 'desktop_settings_dropdown.dart';
+import 'help_trace_settings.dart';
 import 'library_scope_picker.dart';
 
 Future<void> _setAutoGenerate(WidgetRef ref, bool enabled) async {
@@ -84,6 +87,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(assistantSettingsProvider).value;
+    final sectionsEnabled = ref.watch(promptSectionsEnabledProvider);
     final n = ref.read(assistantSettingsProvider.notifier);
     final authorized = ref.watch(assistantBotAuthorizedProvider);
     final theme = Theme.of(context);
@@ -326,6 +330,80 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         ),
                                       ),
                                     ]),
+                                    section('应用权限', [
+                                      SettingRow(
+                                        icon: Icons.menu_book_outlined,
+                                        title: '查阅使用手册',
+                                        desc:
+                                            '在本机查步骤和手册修订。附一张图问「这个有什么用」时，先在本机识别 Plana 界面。未识别的图片按普通对话发送。',
+                                        value: s.helpManual,
+                                        onChanged: (v) => n.patch(
+                                          (o) => o.copyWith(helpManual: v),
+                                        ),
+                                      ),
+                                      SettingRow(
+                                        icon: Icons.tune,
+                                        title: '读取应用偏好',
+                                        desc: '可查询和定位设置。关闭后不能改动偏好。没有账号和密钥访问权限。',
+                                        value: s.helpRead,
+                                        onChanged: (v) => n.patch(
+                                          (o) => o.copyWith(helpRead: v),
+                                        ),
+                                      ),
+                                      SettingRow(
+                                        icon: Icons.manage_search_outlined,
+                                        title: 'AI 辅助查询与解答',
+                                        desc:
+                                            '明确的操作、入口和设置优先在本机回答。询问用途、排查问题或本机查不到时，当前模型可根据本次文字问题和公开资料解答。每次最多请求两次，可能消耗额度。不会附带图片、画布或偏好值，也不会自动改设置。',
+                                        value: s.helpMatch,
+                                        onChanged: (v) => n.patch(
+                                          (o) => o.copyWith(helpMatch: v),
+                                        ),
+                                      ),
+                                      const HelpTraceSettings(),
+                                      Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text(
+                                              '修改应用偏好',
+                                              style: theme.textTheme.titleSmall,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '「允许」仅对明确的单项外观和布局指令生效。其他设置请前往「我的」调整。',
+                                              style: theme.textTheme.bodySmall,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            SegmentedButton<AppEditAccess>(
+                                              showSelectedIcon: false,
+                                              segments: [
+                                                for (final access
+                                                    in AppEditAccess.values)
+                                                  ButtonSegment(
+                                                    value: access,
+                                                    label: Text(access.label),
+                                                  ),
+                                              ],
+                                              selected: {
+                                                s.helpRead
+                                                    ? s.helpEdit
+                                                    : AppEditAccess.deny,
+                                              },
+                                              onSelectionChanged: s.helpRead
+                                                  ? (v) => n.patch(
+                                                      (o) => o.copyWith(
+                                                        helpEdit: v.single,
+                                                      ),
+                                                    )
+                                                  : null,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ]),
                                     section(context.l10n.chatMemoryUi, [
                                       ..._retrySettings(context, s, n),
                                       SettingStepperRow(
@@ -358,15 +436,17 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                           (o) => o.copyWith(noDraw: v),
                                         ),
                                       ),
-                                      _DesktopImportChoice(
-                                        enabled: !s.noDraw,
-                                        value: s.importTo,
-                                        onChanged: (v) => n.patch(
-                                          (o) => o.copyWith(importTo: v),
+                                      if (sectionsEnabled)
+                                        _DesktopImportChoice(
+                                          enabled: !s.noDraw,
+                                          value: s.importTo,
+                                          onChanged: (v) => n.patch(
+                                            (o) => o.copyWith(importTo: v),
+                                          ),
                                         ),
-                                      ),
                                       _negativeSetting(context, s, n),
-                                      _previousSectionSetting(context, s, n),
+                                      if (sectionsEnabled)
+                                        _previousSectionSetting(context, s, n),
                                     ]),
                                     section(context.l10n.autoActionsUi, [
                                       SettingRow(
@@ -587,6 +667,7 @@ class _SettingsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(assistantSettingsProvider).value;
+    final sectionsEnabled = ref.watch(promptSectionsEnabledProvider);
     final n = ref.read(assistantSettingsProvider.notifier);
     final authorized = ref.watch(assistantBotAuthorizedProvider);
     return SettingSheet(
@@ -625,18 +706,19 @@ class _SettingsSheet extends ConsumerWidget {
             value: s.noDraw,
             onChanged: (v) => n.patch((o) => o.copyWith(noDraw: v)),
           ),
-          SettingChoiceRow<SectionImport>(
-            icon: Icons.splitscreen_outlined,
-            title: context.l10n.importMode,
-            desc: context.l10n.importDestHint,
-            enabled: !s.noDraw,
-            value: s.importTo,
-            options: SectionImport.values,
-            labelOf: sectionImportLabel,
-            onChanged: (v) => n.patch((o) => o.copyWith(importTo: v)),
-          ),
+          if (sectionsEnabled)
+            SettingChoiceRow<SectionImport>(
+              icon: Icons.splitscreen_outlined,
+              title: context.l10n.importMode,
+              desc: context.l10n.importDestHint,
+              enabled: !s.noDraw,
+              value: s.importTo,
+              options: SectionImport.values,
+              labelOf: sectionImportLabel,
+              onChanged: (v) => n.patch((o) => o.copyWith(importTo: v)),
+            ),
           _negativeSetting(context, s, n),
-          _previousSectionSetting(context, s, n),
+          if (sectionsEnabled) _previousSectionSetting(context, s, n),
           settingSection(context, context.l10n.aiChoice),
           // 纯文本格式开着时这两项不会发生,淡显
           SettingRow(

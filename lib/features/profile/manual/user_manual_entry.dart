@@ -21,10 +21,16 @@ class UserManualEntry extends StatefulWidget {
     super.key,
     this.asButton = false,
     this.changelog = false,
+    this.article,
+    this.initialHeading,
+    this.linkBuilder,
   });
 
   final bool asButton;
   final bool changelog;
+  final ({String id, String title})? article;
+  final String? initialHeading;
+  final Widget Function(VoidCallback open)? linkBuilder;
 
   @override
   State<UserManualEntry> createState() => _UserManualEntryState();
@@ -113,7 +119,12 @@ class _UserManualEntryState extends State<UserManualEntry> {
           value = {
             ...await library.load(),
             'version': kAppVersion,
-            if (widget.changelog) 'initialPage': 'release-notes',
+            if (widget.changelog)
+              'initialPage': 'release-notes'
+            else if (widget.article case final article?)
+              'initialPage': article.id,
+            if (widget.article != null && widget.initialHeading != null)
+              'initialHeading': widget.initialHeading,
             'returnToGuide': widget.asButton,
           };
         case 'save':
@@ -160,20 +171,32 @@ class _UserManualEntryState extends State<UserManualEntry> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.asButton
-      ? OutlinedButton.icon(
-          onPressed: _open,
-          icon: const Icon(Icons.auto_stories_outlined, size: 18),
-          label: Text(context.l10n.guideBrowseManual),
-        )
-      : SettingsRow(
-          icon: widget.changelog
-              ? Icons.history_outlined
-              : Icons.auto_stories_outlined,
-          title: widget.changelog
-              ? context.l10n.windowsChangelog
-              : context.l10n.userManual,
-          value: widget.changelog ? kAppVersion : null,
-          onTap: _open,
-        );
+  Widget build(BuildContext context) =>
+      widget.linkBuilder?.call(_open) ??
+      (widget.article != null
+          ? TextButton.icon(
+              onPressed: _open,
+              icon: const Icon(Icons.menu_book_outlined, size: 16),
+              label: Text(
+                widget.article!.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            )
+          : widget.asButton
+          ? OutlinedButton.icon(
+              onPressed: _open,
+              icon: const Icon(Icons.auto_stories_outlined, size: 18),
+              label: Text(context.l10n.guideBrowseManual),
+            )
+          : SettingsRow(
+              icon: widget.changelog
+                  ? Icons.history_outlined
+                  : Icons.auto_stories_outlined,
+              title: widget.changelog
+                  ? context.l10n.windowsChangelog
+                  : context.l10n.userManual,
+              value: widget.changelog ? kAppVersion : null,
+              onTap: _open,
+            ));
 }

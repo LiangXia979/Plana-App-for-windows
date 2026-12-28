@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/desktop_output_location.dart';
 import 'package:plana_app/core/store/desktop_output_store.dart';
+import 'package:plana_app/core/store/storage_lifecycle.dart';
 import 'package:plana_app/features/gallery/models.dart';
 
 void main() {
@@ -486,6 +488,125 @@ void main() {
       } finally {
         binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
       }
+    },
+  );
+
+  Future<AppStores> openIsolatedDesktop() async {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => switch (call.method) {
+        'getApplicationSupportDirectory' => support.path,
+        'getApplicationDocumentsDirectory' => documents.path,
+        _ => null,
+      },
+    );
+    try {
+      return await AppStores.open(
+        executablePath: p.join(program.path, 'Plana.exe'),
+      );
+    } finally {
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    }
+  }
+
+  test(
+    'closing during migration finishes the active pair and foreground saves, not the archive',
+    () async {
+      if (!Platform.isWindows) return;
+      final app = await openIsolatedDesktop();
+      final listener = createStorageLifecycleListener(app);
+      addTearDown(listener.dispose);
+      final sources = [
+        for (var i = 0; i < 12; i++)
+          await old.save(result('history$i', bytes: [i, 4, 9])),
+      ];
+      final migration = app.desktopOutput.migrateLegacy();
+      // Request exit while the first pair is in flight or just committed.
+      while (sources.every((file) => file.existsSync()) &&
+          app.desktopOutput.migrating) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      final image = result('new');
+      final saved = File(
+        p.join(
+          app.desktopOutput
+              .folderFor(
+                null,
+                DateTime.fromMillisecondsSinceEpoch(image.createdAt),
+              )
+              .path,
+          'new_${image.createdAt}.png',
+        ),
+      );
+      final fresh = app.desktopOutput.save(image);
+      expect(await binding.handleRequestAppExit(), AppExitResponse.exit);
+      // Check the two files at the exit boundary, before awaiting the save caller.
+      expect(saved.readAsBytesSync(), [1, 2, 3]);
+      expect(jsonDecode(sidecar(saved).readAsStringSync())['id'], 'new');
+      expect(p.equals((await fresh).path, saved.path), isTrue);
+      final report = await migration;
+      expect(report.issues, isEmpty);
+      expect(report.migrated, inInclusiveRange(1, sources.length - 1));
+      final remaining = await pngs(old.root);
+      final moved = await pngs(app.desktopOutput.root);
+      expect(remaining.length + moved.length, sources.length + 1);
+      expect(
+        [...remaining, ...moved].map((file) => p.basename(file.path)),
+        unorderedEquals(
+          [...sources, saved].map((file) => p.basename(file.path)),
+        ),
+      );
+      for (final file in [...remaining, ...moved]) {
+        expect(await sidecar(file).exists(), isTrue);
+        expect(await file.length(), 3);
+      }
+      final next = await openIsolatedDesktop();
+      final resumed = await next.desktopOutput.migrateLegacy();
+      expect(resumed.migrated + report.migrated, sources.length);
+      expect(resumed.issues, isEmpty);
+      expect(await pngs(old.root), isEmpty);
+      expect(
+        await pngs(next.desktopOutput.root),
+        hasLength(sources.length + 1),
+      );
+      await next.flushForExit();
+    },
+  );
+
+  test(
+    'exit decision holds a delayed migration and cancellation resumes it',
+    () async {
+      if (!Platform.isWindows) return;
+      final app = await openIsolatedDesktop();
+      final source = await old.save(result('old'));
+      late Future<DesktopOutputMigrationReport> delayed;
+      var cancel = true;
+      var heldDuringConfirmation = false;
+      final listener = createStorageLifecycleListener(
+        app,
+        beforeExit: () async {
+          delayed = app.desktopOutput.migrateLegacy();
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          heldDuringConfirmation =
+              source.existsSync() && app.desktopOutput.migrating;
+          return !cancel;
+        },
+      );
+      addTearDown(listener.dispose);
+      expect(await binding.handleRequestAppExit(), AppExitResponse.cancel);
+      expect(heldDuringConfirmation, isTrue);
+      expect((await delayed).migrated, 1);
+      expect(source.existsSync(), isFalse);
+      await old.save(result('old'));
+      cancel = false;
+      expect(await binding.handleRequestAppExit(), AppExitResponse.exit);
+      expect(heldDuringConfirmation, isTrue);
+      expect((await delayed).migrated, 0);
+      expect((await app.desktopOutput.migrateLegacy()).migrated, 0);
+      expect(source.existsSync(), isTrue);
+      expect(sidecar(source).existsSync(), isTrue);
+      await app.desktopOutput.idle;
     },
   );
 

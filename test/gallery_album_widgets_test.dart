@@ -17,6 +17,7 @@ import 'package:plana_app/features/gallery/albums/import_album_options.dart';
 import 'package:plana_app/features/gallery/gallery_date_filter.dart';
 import 'package:plana_app/features/gallery/gallery_groups.dart';
 import 'package:plana_app/features/gallery/gallery_page.dart';
+import 'package:plana_app/features/gallery/gallery_search.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/widgets/gallery_date_sheet.dart';
 import 'package:plana_app/features/gallery/widgets/gallery_grid_sheet.dart';
@@ -69,6 +70,9 @@ void main() {
                   target: GallerySaveTarget.album(albumId),
                 ))
             .id;
+    // Start real index IO outside the widget's fake clock. tearDown waits for
+    // the same queue after the test has stopped pumping frames.
+    c.read(gallerySearchProvider);
   });
   tearDown(() async {
     stores.flushNow();

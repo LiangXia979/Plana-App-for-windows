@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../generate/generate_state.dart';
 import '../generate/canvas_state.dart';
 import '../generate/models.dart' show GenerateState, PromptSection;
-import '../generate/prompt_sections.dart' show normalizeSections;
+import '../generate/prompt_sections.dart' show normalizeSections, withMainRow;
 import 'editor_models.dart';
 
 (String, String) editorDrafts(
@@ -604,12 +604,8 @@ class EditorNotifier extends Notifier<EditorState> {
           promptRaw: posRaw,
           negativePromptRaw: negRaw,
           promptFoldLinks: links,
-          sections: p.prompt != pos && pos.trim().isNotEmpty
-              ? normalizeSections([
-                  for (final section in p.sections)
-                    section.isMain ? section.copyWith(enabled: true) : section,
-                ])
-              : null,
+          // Editing a disabled row must not silently enable either side.
+          sections: withMainRow(p.sections, pos, negative: neg),
         );
       }
       final c = p.characters.where((c) => c.id == id).firstOrNull;
@@ -720,6 +716,23 @@ class EditorNotifier extends Notifier<EditorState> {
       positiveText: positive,
       negativeText: negative,
       foldLinks: nextLinks,
+      canUndo: true,
+      canRedo: false,
+    );
+    _scheduleWriteBack();
+  }
+
+  /// 大屏双栏同时从芯片切到文本，两个可见侧的空白排版只占一次撤销。
+  void formatPromptLayout({String? positive, String? negative}) {
+    if ((positive == null || positive == state.positiveText) &&
+        (negative == null || negative == state.negativeText)) {
+      return;
+    }
+    _remember();
+    _lastPushMs = DateTime.now().millisecondsSinceEpoch;
+    state = state.copyWith(
+      positiveText: positive,
+      negativeText: negative,
       canUndo: true,
       canRedo: false,
     );

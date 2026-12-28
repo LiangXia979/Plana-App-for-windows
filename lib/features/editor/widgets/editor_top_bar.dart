@@ -6,7 +6,8 @@ import '../../../core/util/nai_tokenizer.dart';
 import '../../generate/generate_state.dart';
 import '../../generate/models.dart' show tokenLimitOf;
 import '../../generate/prompt_presets.dart';
-import '../../generate/prompt_sections.dart' show mainEnabled, sectionTexts;
+import '../../generate/prompt_sections.dart'
+    show mainEnabled, mainNegativeForOutput, sectionTexts;
 import '../editor_state.dart';
 import '../../../l10n/l10n.dart';
 
@@ -58,15 +59,19 @@ class EditorTopBar extends ConsumerWidget {
               ),
             ),
           );
-    // 主体的正向停用了就不算(负面那侧一直算,同出图)
-    final mainOn =
-        gen == null || !st.activePositive || mainEnabled(gen.sections);
+    final mainOn = gen == null || mainEnabled(gen.sections);
     final parts = gen == null
         ? const <String>[]
         : [
             // 分区会话:编辑器里是这一格,主体换成存着的那份
             if (sectionId != null && mainOn)
-              st.activePositive ? gen.prompt : gen.negative,
+              st.activePositive
+                  ? gen.prompt
+                  : mainNegativeForOutput(
+                      gen.sections,
+                      gen.prompt,
+                      gen.negative,
+                    ),
             ...sectionTexts(
               gen.sections,
               positive: st.activePositive,

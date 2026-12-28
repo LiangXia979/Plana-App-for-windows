@@ -25,6 +25,56 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'two views keep separate roots and incremental updates when the studio closes',
+    () {
+      final main = WindowsSemanticsTree();
+      final studio = WindowsSemanticsTree();
+      final views = {
+        main: {0, 1},
+        studio: {0, 2},
+      };
+      final sent = <int, List<int>>{};
+      final builder = _ActionBuilder();
+      void node(WindowsSemanticsTree tree, int id, List<int> children) {
+        tree.update(
+          id,
+          traversal: Int32List.fromList(children),
+          hitTest: Int32List.fromList(children),
+          actions: Int32List(0),
+          write: (_, traversal, _, _) => sent[id] = traversal.toList(),
+        );
+      }
+
+      for (final id in [1, 2]) {
+        final frame = WindowsSemanticsTree();
+        node(frame, 0, [id]);
+        node(frame, id, []);
+        frame.commitForViews(builder, views);
+        expect(sent, {
+          0: [id],
+          id: <int>[],
+        });
+        sent.clear();
+      }
+      final frame = WindowsSemanticsTree();
+      node(frame, 2, []);
+      frame.commitForViews(builder, views);
+      expect(sent.keys, [2]);
+      sent.clear();
+      final rootOnly = WindowsSemanticsTree();
+      node(rootOnly, 0, [1]);
+      rootOnly.commitForViews(builder, views);
+      expect(sent, {
+        0: [1],
+      });
+      sent.clear();
+      node(main, 1, []);
+      main.commit(builder, views[main]!.contains);
+      expect(sent.keys, [1]);
+    },
+  );
+
+  test(
     'Windows only receives reachable nodes and restores a reattached subtree',
     () {
       final tree = WindowsSemanticsTree();

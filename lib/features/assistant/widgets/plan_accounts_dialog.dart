@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/timed_notice_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -235,13 +236,15 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              TextFormField(
+              ImeNameField(
                 initialValue: p.displayLabel,
                 autofocus: true,
-                maxLength: 64,
+                maxCharacters: 64,
+                showCounter: true,
                 decoration: InputDecoration(labelText: l.planAccountLabel),
                 textInputAction: TextInputAction.next,
                 onChanged: (s) => label = s,
+                onSubmit: () => FocusScope.of(ctx).nextFocus(),
               ),
               DropdownButtonFormField<PlanWorkspaceType>(
                 initialValue: p.workspaceType,
@@ -257,15 +260,16 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
                 onChanged: (type) =>
                     workspaceType = type ?? PlanWorkspaceType.unspecified,
               ),
-              TextFormField(
+              ImeNameField(
                 initialValue: p.planTier,
-                maxLength: 48,
+                maxCharacters: 48,
+                showCounter: true,
                 decoration: InputDecoration(
                   labelText: l.subscriptionTier,
                   hintText: 'Plus / Pro / Business',
                 ),
                 onChanged: (s) => planTier = s,
-                onFieldSubmitted: (_) => Navigator.pop(ctx, true),
+                onSubmit: () => Navigator.pop(ctx, true),
               ),
               Text(
                 l.planLocalNotesHint,
@@ -309,8 +313,6 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
       );
     }
   }
-
-  bool showSelected = true;
 
   Widget _account(PlanProfile profile, bool active) {
     final l = context.l10n;
@@ -460,35 +462,17 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
         : const <String, String>{};
     final l = context.l10n;
     final theme = Theme.of(context);
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
-      child: Row(
-        children: [
-          Image.asset(
-            'assets/assistant/providers/openai.png',
-            width: 28,
-            height: 28,
-            color: theme.colorScheme.onSurface,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 3,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l.planSection,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                AssistantTag(l.accountsCount(profiles.length)),
-              ],
-            ),
-          ),
-          if (widget.embedded)
-            Tooltip(
+    final header = SubscriptionHeader(
+      mark: Image.asset(
+        'assets/assistant/providers/openai.png',
+        width: 28,
+        height: 28,
+        color: theme.colorScheme.onSurface,
+      ),
+      title: l.planSection,
+      badge: l.accountsCount(profiles.length),
+      trailing: widget.embedded
+          ? Tooltip(
               message: accounts?.enabled == false ? l.enable : l.disable,
               child: Switch(
                 value: accounts?.enabled ?? true,
@@ -497,14 +481,11 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
                     : (v) => _work(() => store.setEnabled(v)),
               ),
             )
-          else
-            IconButton(
+          : IconButton(
               tooltip: l.close,
               icon: const Icon(Icons.close),
               onPressed: busy ? null : () => Navigator.pop(context),
             ),
-        ],
-      ),
     );
     final actions = <Widget>[
       FilledButton.icon(
@@ -594,53 +575,10 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
             ),
           if (!widget.embedded) ...[const SizedBox(height: 12), buttons],
           const SizedBox(height: 16),
-          Material(
-            color: theme.colorScheme.surfaceContainerLow,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              side: BorderSide(color: theme.colorScheme.outlineVariant),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  dense: true,
-                  title: Text(
-                    l.planSelectedModels,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AssistantTag('${selected.length}'),
-                      Icon(
-                        showSelected ? Icons.expand_less : Icons.expand_more,
-                      ),
-                    ],
-                  ),
-                  onTap: () => setState(() => showSelected = !showSelected),
-                ),
-                if (showSelected && active?.connected == true)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                    child: selected.isEmpty
-                        ? Text(l.planNoSelected)
-                        : Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final e in selected.entries)
-                                Chip(
-                                  key: ValueKey('plan-selected-${e.key}'),
-                                  avatar: const Icon(Icons.check, size: 16),
-                                  label: Text(e.value),
-                                ),
-                            ],
-                          ),
-                  ),
-              ],
-            ),
+          SubscriptionModels(
+            selected: selected,
+            connected: active?.connected == true,
+            prefix: 'plan',
           ),
         ],
       ),
@@ -700,6 +638,121 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shared by the two subscription sign-in panels.
+class SubscriptionHeader extends StatelessWidget {
+  const SubscriptionHeader({
+    super.key,
+    required this.mark,
+    required this.title,
+    required this.badge,
+    required this.trailing,
+  });
+  final Widget mark, trailing;
+  final String title, badge;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+      child: Row(
+        children: [
+          mark,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 3,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                AssistantTag(badge),
+              ],
+            ),
+          ),
+          trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class SubscriptionModels extends StatefulWidget {
+  const SubscriptionModels({
+    super.key,
+    required this.selected,
+    required this.connected,
+    required this.prefix,
+  });
+  final Map<String, String> selected;
+  final bool connected;
+  final String prefix;
+  @override
+  State<SubscriptionModels> createState() => _SubscriptionModelsState();
+}
+
+class _SubscriptionModelsState extends State<SubscriptionModels> {
+  bool showSelected = true;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = context.l10n;
+    final selected = widget.selected;
+    final prefix = widget.prefix;
+    final connected = widget.connected;
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            dense: true,
+            title: Text(
+              l.planSelectedModels,
+              style: theme.textTheme.titleSmall,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AssistantTag('${selected.length}'),
+                Icon(showSelected ? Icons.expand_less : Icons.expand_more),
+              ],
+            ),
+            onTap: () => setState(() => showSelected = !showSelected),
+          ),
+          if (showSelected && connected)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: selected.isEmpty
+                  ? Text(l.planNoSelected)
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final e in selected.entries)
+                          Chip(
+                            key: ValueKey('$prefix-selected-${e.key}'),
+                            avatar: const Icon(Icons.check, size: 16),
+                            label: Text(e.value),
+                          ),
+                      ],
+                    ),
+            ),
+        ],
       ),
     );
   }

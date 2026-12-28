@@ -29,6 +29,7 @@ import 'features/gallery/temporary_gallery_actions.dart';
 import 'core/util/haptics.dart';
 import 'core/util/runtime_diagnostics.dart';
 import 'features/editor/data/local_tag_db.dart';
+import 'features/editor/studio_window.dart';
 
 Future<void> main() async {
   if (Platform.isWindows) {
@@ -59,8 +60,13 @@ Future<void> _startApplication() async {
   RuntimeDiagnostics.current?.event('boot-stores');
   SessionHistory.current?.milestone('boot-stores');
   final stores = await AppStores.open();
+  final networkSettings = NetworkProxySettings.decode(
+    stores.prefs.get(kNetworkProxyKey),
+  );
   final networkProxy = NetworkProxyOverrides(
-    NetworkProxySettings.decode(stores.prefs.get(kNetworkProxyKey)),
+    networkSettings.enabled && networkSettings.automatic
+        ? networkSettings.withSystem(await readSystemProxy())
+        : networkSettings,
   );
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     HttpOverrides.global = networkProxy;
@@ -109,6 +115,7 @@ class PlanaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ts = ref.watch(themeSettingsProvider);
     if (Platform.isWindows) ref.watch(recordDiagnosticEnvironmentProvider);
+    if (Platform.isWindows) ref.watch(systemProxyLifecycleProvider);
     final desktop = ref.watch(desktopModeProvider);
     ThemeData adapt(ThemeData theme) => !desktop
         ? theme
@@ -148,10 +155,12 @@ class PlanaApp extends ConsumerWidget {
       builder: (context, child) {
         syncL10nNow(context);
         return desktop
-            ? AppTextScale(
-                factor: ts.textScale,
-                child: DesktopTextSelection(
-                  child: DesktopImageDropHost(child: child!),
+            ? StudioWindowHost(
+                child: AppTextScale(
+                  factor: ts.textScale,
+                  child: DesktopTextSelection(
+                    child: DesktopImageDropHost(child: child!),
+                  ),
                 ),
               )
             : child!;

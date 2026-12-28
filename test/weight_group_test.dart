@@ -24,6 +24,52 @@ List<(String, double)> _spans(String text) {
 }
 
 void main() {
+  test('选词补全在权重收口后加逗号，未闭合时等待输入', () {
+    (String, int) pick(
+      String raw, {
+      bool auto = true,
+      String tag = 'missile228',
+    }) => completePromptAt(
+      raw,
+      raw.indexOf('mis') + 3,
+      (_) => tag,
+      autoComma: auto,
+    );
+    const single = '1.8::missile228 ::';
+    expect(pick('1.8::mis'), ('1.8::missile228 ', 16));
+    expect(pick('1.8::mis::'), ('$single, ', single.length + 2));
+    expect(pick('1.8::mis ::,'), ('$single,', single.length));
+    expect(pick('1.8::mis::,', auto: false).$1, '1.8::missile228::,');
+    for (final tail in [', next', '，下一项', '\nnext', '\r\nnext', '']) {
+      const closed = '-1.8::fog, missile228 ::';
+      final raw = '-1.8::fog, mis::$tail';
+      final result = pick(raw);
+      expect(result, (
+        '$closed${tail.isEmpty ? ", " : tail}',
+        closed.length + (tail.isEmpty ? 2 : 0),
+      ));
+      expect(_toks(result.$1).take(2), [('fog', -1.8), ('missile228', -1.8)]);
+      expect(extractUnitsDraft(result.$1, const {}, [0, 1]), closed);
+    }
+    expect(pick('1.8::fog, mis ::, sky').$1, '1.8::fog, missile228 ::, sky');
+    expect(pick('{1.8::fog, mis::}, sky').$1, '{1.8::fog, missile228 ::}, sky');
+    expect(pick('[1.8::mis::]').$1, '[1.8::missile228 ::], ');
+    expect(pick('1.8::fog, mis').$1, '1.8::fog, missile228 ');
+    expect(pick('1.8::fog, mis, blue::').$1, '1.8::fog, missile228, blue::');
+    expect(pick('1.8::fog, mis::', tag: 'rain').$1, '1.8::fog, rain::, ');
+    expect(pick('mis').$1, 'missile228, ');
+    expect(pick('mis, next').$1, 'missile228, next');
+    const category = '<x> 1.8::fog, mis:: <x>';
+    final body = completePromptAt(
+      category,
+      category.indexOf('mis') + 3,
+      (_) => 'missile228',
+      autoComma: true,
+      bounds: (4, category.length - 4),
+    );
+    expect(body.$1, '<x> 1.8::fog, missile228 :: <x>');
+    expect(body.$2, body.$1.lastIndexOf(' <x>'));
+  });
   test('闭记号在逗号之后:收得了口,不吞后文', () {
     // 实机截图里的真实形态(画师串被写成 `w::name,::` )
     const t =

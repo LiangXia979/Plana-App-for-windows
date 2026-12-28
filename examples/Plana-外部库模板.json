@@ -1,0 +1,29 @@
+{
+  "name": "我的灵感示例",
+  "characters": [
+    {
+      "id": "sky",
+      "name": "雨后天空",
+      "tags": ["风景", "天气"],
+      "prompt": "scenery, after rain, blue sky, rainbow, puddle, reflection",
+      "negativePrompt": "text, watermark"
+    },
+    {
+      "id": "harbor",
+      "name": "海港",
+      "tags": ["风景", "海边"],
+      "forms": [
+        {
+          "id": "day",
+          "name": "清晨",
+          "prompt": "scenery, harbor, fishing boat, sunrise, mist, soft light"
+        },
+        {
+          "id": "night",
+          "name": "夜晚",
+          "prompt": "scenery, harbor, lighthouse, night sky, stars, moonlight, reflection"
+        }
+      ]
+    }
+  ]
+}

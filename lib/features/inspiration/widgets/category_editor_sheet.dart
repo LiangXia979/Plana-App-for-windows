@@ -1,78 +1,6 @@
 part of 'category_sheets.dart';
 
 const _categoryNameLimit = 8;
-const _categoryNameFormatters = [
-  TextInputFormatter.withFunction(_limitCategoryName),
-];
-
-extension _CategoryNameValue on TextEditingValue {
-  bool get choosingCandidate => isComposingRangeValid && !composing.isCollapsed;
-
-  String get confirmedText => choosingCandidate
-      ? text.replaceRange(composing.start, composing.end, '')
-      : text;
-}
-
-TextEditingValue _limitCategoryName(
-  TextEditingValue _,
-  TextEditingValue value,
-) {
-  // Windows sends the phonetic spelling and then the selected candidate in
-  // the composing range. Editing that range interrupts candidate selection.
-  if (value.choosingCandidate) return value;
-  final end = value.text.characters.take(_categoryNameLimit).toString().length;
-  if (end == value.text.length) return value;
-  return value.replaced(TextRange(start: end, end: value.text.length), '');
-}
-
-class _CategoryNameField extends StatefulWidget {
-  const _CategoryNameField({
-    required this.controller,
-    required this.autofocus,
-    required this.decoration,
-    required this.onSubmit,
-  });
-  final TextEditingController controller;
-  final bool autofocus;
-  final InputDecoration decoration;
-  final VoidCallback onSubmit;
-
-  @override
-  State<_CategoryNameField> createState() => _CategoryNameFieldState();
-}
-
-class _CategoryNameFieldState extends State<_CategoryNameField> {
-  // The platform may send the action for Enter after committing the candidate.
-  bool _candidateEnter = false;
-
-  @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    onKeyEvent: (_, event) {
-      if (event is KeyUpEvent) return KeyEventResult.ignored;
-      final key = event.logicalKey;
-      _candidateEnter =
-          (key == LogicalKeyboardKey.enter ||
-              key == LogicalKeyboardKey.numpadEnter) &&
-          widget.controller.value.choosingCandidate;
-      return _candidateEnter
-          ? KeyEventResult.skipRemainingHandlers
-          : KeyEventResult.ignored;
-    },
-    child: TextField(
-      controller: widget.controller,
-      autofocus: widget.autofocus,
-      decoration: widget.decoration,
-      inputFormatters: _categoryNameFormatters,
-      onEditingComplete: () {
-        if (!_candidateEnter && !widget.controller.value.choosingCandidate) {
-          widget.onSubmit();
-        }
-        _candidateEnter = false;
-      },
-    ),
-  );
-}
 
 class _RenameCategoryDialog extends StatefulWidget {
   const _RenameCategoryDialog({required this.initialName});
@@ -98,7 +26,8 @@ class _RenameCategoryDialogState extends State<_RenameCategoryDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(context.l10n.renameShort),
-    content: _CategoryNameField(
+    content: ImeNameField(
+      maxCharacters: _categoryNameLimit,
       controller: _name,
       autofocus: true,
       onSubmit: _submit,
@@ -241,7 +170,8 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _CategoryNameField(
+              child: ImeNameField(
+                maxCharacters: _categoryNameLimit,
                 controller: _name,
                 autofocus: creating,
                 onSubmit: save,

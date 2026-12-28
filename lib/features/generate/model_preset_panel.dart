@@ -60,11 +60,13 @@ class _ModelPresetTabs extends StatefulWidget {
     required this.model,
     required this.memory,
     required this.library,
+    required this.embedded,
     required this.onModel,
   });
   final String model;
   final Map<String, ModelPresetSlot> memory;
   final List<PromptPreset> library;
+  final bool embedded;
   final ValueChanged<String> onModel;
   @override
   State<_ModelPresetTabs> createState() => _ModelPresetTabsState();
@@ -108,141 +110,190 @@ class _ModelPresetTabsState extends State<_ModelPresetTabs> {
       if (!presetModelLabels.containsKey(widget.model))
         widget.model: widget.model,
     };
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final compact = box.maxWidth < models.length * 114;
-          final width = compact
-              ? 134.0
-              : (box.maxWidth - 8 * (models.length - 1)) / models.length;
-          final row = Row(
-            children: [
-              for (final entry in models.entries) ...[
-                if (entry.key != models.keys.first) const SizedBox(width: 8),
-                SizedBox(
-                  key: entry.key == widget.model ? _selected : null,
-                  width: width,
-                  child: Builder(
-                    builder: (context) {
-                      final selected = entry.key == widget.model;
-                      final summary = _presetSummary(
-                        l,
-                        entry.key,
-                        widget.memory[entry.key]?.activeId ?? 'none',
-                        widget.library,
-                      );
-                      return Semantics(
-                        selected: selected,
-                        button: true,
-                        child: Tooltip(
-                          message: '${entry.key} · $summary',
-                          child: Material(
-                            color: selected
-                                ? Color.alphaBlend(
-                                    scheme.primary.withValues(alpha: .07),
-                                    scheme.surfaceContainerLow,
-                                  )
-                                : scheme.surfaceContainerLow,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(
-                                color: selected
-                                    ? scheme.primary
-                                    : scheme.outlineVariant,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              key: ValueKey('preset-model-${entry.key}'),
-                              onTap: () => widget.onModel(entry.key),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 7,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            entry.value,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: context.texts.labelLarge!
-                                                .copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                  color: selected
-                                                      ? scheme.primary
-                                                      : null,
-                                                ),
-                                          ),
-                                        ),
-                                        if (selected)
-                                          Icon(
-                                            Icons.circle,
-                                            size: 6,
-                                            color: scheme.primary,
-                                          ),
-                                      ],
-                                    ),
-                                    Text(
-                                      summary,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.texts.labelSmall!.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+    String summaryFor(String model) => _presetSummary(
+      l,
+      model,
+      widget.memory[model]?.activeId ?? 'none',
+      widget.library,
+    );
+    Widget modelCard(MapEntry<String, String> entry) {
+      final selected = entry.key == widget.model;
+      final summary = summaryFor(entry.key);
+      return Semantics(
+        selected: selected,
+        button: true,
+        child: Tooltip(
+          message: '${entry.key} · $summary',
+          child: Material(
+            color: selected
+                ? Color.alphaBlend(
+                    scheme.primary.withValues(alpha: .07),
+                    scheme.surfaceContainerLow,
+                  )
+                : scheme.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: selected ? scheme.primary : scheme.outlineVariant,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: ValueKey('preset-model-${entry.key}'),
+              onTap: () => widget.onModel(entry.key),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: widget.embedded ? 5 : 7,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            entry.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.labelLarge!.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: selected ? scheme.primary : null,
                             ),
                           ),
                         ),
-                      );
-                    },
-                  ),
+                        if (selected)
+                          Icon(Icons.circle, size: 6, color: scheme.primary),
+                      ],
+                    ),
+                    Text(
+                      summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.labelSmall!.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: widget.embedded
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          const gap = 8.0;
+          final compact = box.maxWidth < models.length * 114;
+          final scrollable = compact && !widget.embedded;
+          final columns = compact && widget.embedded ? 2 : models.length;
+          final width = scrollable
+              ? 134.0
+              : (box.maxWidth - gap * (columns - 1)) / columns;
+          final cards = Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final entry in models.entries)
+                SizedBox(
+                  key: entry.key == widget.model ? _selected : null,
+                  width: width,
+                  child: modelCard(entry),
+                ),
             ],
           );
-          return compact
+          return scrollable
               ? SingleChildScrollView(
                   controller: _scroll,
                   scrollDirection: Axis.horizontal,
-                  child: row,
+                  child: cards,
                 )
-              : row;
+              : cards;
         },
       ),
     );
   }
 }
 
-class _OfficialPresetCard extends StatefulWidget {
-  const _OfficialPresetCard({
+// In settings the model cards and the controls share one outline. The smaller
+// creation dialog keeps the model strip pinned above its scrolling content.
+class _PresetPanel extends StatelessWidget {
+  const _PresetPanel({
+    this.tabs,
+    required this.customActive,
+    required this.child,
+  });
+
+  final Widget? tabs;
+  final bool customActive;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.scheme;
+    return Container(
+      key: const ValueKey('preset-panel'),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: tabs != null
+            ? Border.all(color: scheme.outlineVariant)
+            : Border.all(
+                color: customActive ? scheme.outlineVariant : scheme.primary,
+                width: 1.3,
+              ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (tabs != null) ...[
+            Semantics(
+              container: true,
+              label: context.l10n.applicableModels,
+              child: tabs!,
+            ),
+            Divider(
+              height: 20,
+              color: scheme.outlineVariant.withValues(alpha: .6),
+            ),
+          ],
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _OfficialPresetControls extends StatefulWidget {
+  const _OfficialPresetControls({
     super.key,
     required this.choice,
     required this.displayPreset,
     required this.customActive,
+    required this.showStatus,
     required this.medium,
     required this.onSelect,
     required this.onCopy,
   });
   final OfficialPromptChoice choice;
   final PromptPreset displayPreset;
-  final bool customActive, medium;
+  final bool customActive, medium, showStatus;
   final ValueChanged<String> onSelect;
   final VoidCallback onCopy;
   @override
-  State<_OfficialPresetCard> createState() => _OfficialPresetCardState();
+  State<_OfficialPresetControls> createState() =>
+      _OfficialPresetControlsState();
 }
 
-class _OfficialPresetCardState extends State<_OfficialPresetCard> {
+class _OfficialPresetControlsState extends State<_OfficialPresetControls> {
   bool _expanded = false;
 
   Widget _tiers(BuildContext context, {required bool positive}) {
@@ -327,7 +378,6 @@ class _OfficialPresetCardState extends State<_OfficialPresetCard> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.scheme;
     final l = context.l10n;
     final preset = widget.displayPreset;
     final title = Wrap(
@@ -341,14 +391,15 @@ class _OfficialPresetCardState extends State<_OfficialPresetCard> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        _PresetBadge(
-          widget.customActive
-              ? l.modelPresetUsingCustom
-              : preset.id == 'none'
-              ? l.modelPresetIdle
-              : l.modelPresetEnabled,
-          highlight: !widget.customActive,
-        ),
+        if (widget.showStatus)
+          _PresetBadge(
+            widget.customActive
+                ? l.modelPresetUsingCustom
+                : preset.id == 'none'
+                ? l.modelPresetIdle
+                : l.modelPresetEnabled,
+            highlight: !widget.customActive,
+          ),
       ],
     );
     final actions = Wrap(
@@ -377,74 +428,63 @@ class _OfficialPresetCardState extends State<_OfficialPresetCard> {
       if (preset.positive.isNotEmpty) '+ ${preset.positive}',
       if (preset.negative.isNotEmpty) '− ${preset.negative}',
     ];
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: widget.customActive ? scheme.outlineVariant : scheme.primary,
-          width: 1.3,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) =>
+              box.maxWidth > 590 &&
+                  MediaQuery.textScalerOf(context).scale(14) < 18
+              ? Row(
+                  children: [
+                    Expanded(child: title),
+                    actions,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, actions],
+                ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, box) =>
-                box.maxWidth > 590 &&
-                    MediaQuery.textScalerOf(context).scale(14) < 18
-                ? Row(
-                    children: [
-                      Expanded(child: title),
-                      actions,
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [title, actions],
+        const SizedBox(height: 7),
+        _tiers(context, positive: true),
+        const SizedBox(height: 9),
+        _tiers(context, positive: false),
+        const SizedBox(height: 12),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.scheme.surface,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (lines.isEmpty)
+                  Text(
+                    widget.customActive
+                        ? l.modelPresetNone
+                        : l.modelPresetOriginal,
+                    style: context.texts.bodySmall,
                   ),
-          ),
-          const SizedBox(height: 7),
-          _tiers(context, positive: true),
-          const SizedBox(height: 9),
-          _tiers(context, positive: false),
-          const SizedBox(height: 12),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (lines.isEmpty)
+                for (final line in lines)
+                  if (_expanded)
+                    SelectableText(line, style: mono(context, size: 12))
+                  else
                     Text(
-                      widget.customActive
-                          ? l.modelPresetNone
-                          : l.modelPresetOriginal,
-                      style: context.texts.bodySmall,
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mono(context, size: 12),
                     ),
-                  for (final line in lines)
-                    if (_expanded)
-                      SelectableText(line, style: mono(context, size: 12))
-                    else
-                      Text(
-                        line,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: mono(context, size: 12),
-                      ),
-                  if (widget.medium)
-                    Text(l.modelPresetMedium, style: context.texts.labelSmall),
-                ],
-              ),
+                if (widget.medium)
+                  Text(l.modelPresetMedium, style: context.texts.labelSmall),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

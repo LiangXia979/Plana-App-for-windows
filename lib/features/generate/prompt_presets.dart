@@ -222,7 +222,11 @@ final activePromptPresetIdProvider = Provider<String>((ref) {
   return selectedPromptPresetId(s, presets);
 });
 
-final activePromptPresetProvider = Provider<PromptPreset?>((ref) {
+final activePromptPresetProvider = Provider<PromptPreset?>(
+  activePromptPresetForEditor,
+);
+
+PromptPreset? activePromptPresetForEditor(Ref ref) {
   final presets = ref.watch(promptPresetsProvider).value;
   if (presets == null) return null;
   final s = ref.watch(generateProvider);
@@ -231,7 +235,7 @@ final activePromptPresetProvider = Provider<PromptPreset?>((ref) {
     presets.presets,
     s.params.model,
   );
-});
+}
 
 /// 持久化:support 目录 `prompt_presets.json`,只存自定义预设和顺序
 /// (默认预设恒用内置文本,web 同款——localStorage 里的默认项每次加载都被覆盖)。
@@ -538,6 +542,37 @@ String _rejoinTextBlock(String merged, String rest) {
   );
 }
 
+/// Resolve the effective preset for this model once. Both the request and
+/// the studio preview work on a copy so history retains the unmerged prompt.
+({
+  GenerateState state,
+  PromptPreset? preset,
+  String presetId,
+  bool qualityToggle,
+})
+prepareGenerationPreset(GenerateState s, PromptPresetsState ps) {
+  final preset = resolvePromptPreset(
+    selectedPromptPresetId(s, ps),
+    ps.presets,
+    s.params.model,
+  );
+  var state = s;
+  if (preset != null &&
+      (preset.positive.isNotEmpty || preset.negative.isNotEmpty)) {
+    final merged = applyPromptPreset(preset, s.prompt, s.negativePrompt);
+    state = s.copyWith(
+      prompt: merged.positive,
+      negativePrompt: merged.negative,
+    );
+  }
+  return (
+    state: state,
+    preset: preset,
+    presetId: preset?.id ?? 'none',
+    qualityToggle: preset != null && preset.positive.isNotEmpty,
+  );
+}
+
 /// 内置档是否带正面质量词(= `qualityToggle` 的取值)。
 /// 自定义预设不在这张表里,恒 false —— 拿得到预设对象的调用方应直接看
 /// `preset.positive.isNotEmpty`,这个函数只是给拿不到对象的地方兜底。
@@ -701,12 +736,12 @@ List<String> _splitTags(String text) => [
 ///
 /// 按 tag 比而不是按字符串前缀比:我们自己的内置档里就有 `absurdres,very aesthetic`
 /// 这种少一个空格的写法,字符串匹配一碰格式化就废。
-String? _stripTagRun(
+({String rest, String removed})? _stripTagRunDetail(
   String source,
   List<String> needle, {
   required bool suffix,
 }) {
-  if (needle.isEmpty) return source;
+  if (needle.isEmpty) return (rest: source, removed: '');
   final parts = _splitTagParts(source);
   if (needle.length > parts.length) return null;
   final start = suffix ? parts.length - needle.length : 0;
@@ -714,29 +749,40 @@ String? _stripTagRun(
   for (var i = 0; i < needle.length; i++) {
     if (seg[i].text.toLowerCase() != needle[i].toLowerCase()) return null;
   }
+  final removedText = source.substring(seg.first.start, seg.last.end);
 
-  if (needle.length == parts.length) return '';
+  if (needle.length == parts.length) return (rest: '', removed: removedText);
 
   if (suffix) {
     final kept = parts[start - 1];
     final removed = parts[start];
     final between = source.substring(kept.end, removed.start);
     final separators = RegExp('[,，]').allMatches(between).toList();
-    if (separators.isEmpty) return source.substring(0, kept.end);
+    if (separators.isEmpty) {
+      return (rest: source.substring(0, kept.end), removed: removedText);
+    }
     var whitespace = between.substring(separators.last.end);
     // applyPromptPreset 插入的是 `, `；只去掉这个连接空格，额外的换行仍归用户。
     if (whitespace.startsWith(' ')) whitespace = whitespace.substring(1);
-    return '${source.substring(0, kept.end)}$whitespace';
+    return (
+      rest: '${source.substring(0, kept.end)}$whitespace',
+      removed: removedText,
+    );
   }
 
   final removed = parts[needle.length - 1];
   final kept = parts[needle.length];
   final between = source.substring(removed.end, kept.start);
   final separator = RegExp('[,，]').firstMatch(between);
-  if (separator == null) return source.substring(kept.start);
+  if (separator == null) {
+    return (rest: source.substring(kept.start), removed: removedText);
+  }
   var whitespace = between.substring(separator.end);
   if (whitespace.startsWith(' ')) whitespace = whitespace.substring(1);
-  return '$whitespace${source.substring(kept.start)}';
+  return (
+    rest: '$whitespace${source.substring(kept.start)}',
+    removed: removedText,
+  );
 }
 
 /// Medium always uses this built-in UC, independently of the quality preset.
@@ -755,7 +801,15 @@ String get naiMediumNegativePrompt =>
 ///
 /// [hintQt] / [hintUcPreset] 是元数据里的档位提示,只用来把候选排到队首。
 /// [naiMedium] 仅用于明确识别为 Medium 的图片，负面证据改用固定 Heavy。
-({PromptPreset preset, String positive, String negative})? detectPromptPreset(
+({
+  PromptPreset preset,
+  String positive,
+  String negative,
+  String positiveRemoved,
+  String negativeRemoved,
+  bool positiveSuffix,
+})?
+detectPromptPresetDetailed(
   List<PromptPreset> presets,
   String positive,
   String negative, {
@@ -837,24 +891,56 @@ String get naiMediumNegativePrompt =>
     //
     // 放宽到两端不会松掉判据:真正把误判挡住的是「正负两边都要剥得掉」,
     // 而负面一律前缀、从没变过。
-    final restPos = wantPos.isEmpty
-        ? posHead
-        : (_stripTagRun(posHead, wantPos, suffix: c.preset.suffixPositive) ??
-              _stripTagRun(posHead, wantPos, suffix: !c.preset.suffixPositive));
-    if (restPos == null) continue;
-    final restNeg = wantNeg.isEmpty
-        ? negative
-        : _stripTagRun(negative, wantNeg, suffix: false);
-    if (restNeg == null) continue;
+    var posSuffix = c.preset.suffixPositive;
+    ({String rest, String removed})? posHit;
+    if (wantPos.isEmpty) {
+      posHit = (rest: posHead, removed: '');
+    } else {
+      posHit = _stripTagRunDetail(posHead, wantPos, suffix: posSuffix);
+      if (posHit == null) {
+        posSuffix = !posSuffix;
+        posHit = _stripTagRunDetail(posHead, wantPos, suffix: posSuffix);
+      }
+    }
+    if (posHit == null) continue;
+    final negHit = wantNeg.isEmpty
+        ? (rest: negative, removed: '')
+        : _stripTagRunDetail(negative, wantNeg, suffix: false);
+    if (negHit == null) continue;
     return (
       preset: c.preset,
       positive: wantPos.isEmpty
           ? positive
-          : _rejoinTextBlock(restPos, posTextBlock),
-      negative: restNeg,
+          : _rejoinTextBlock(posHit.rest, posTextBlock),
+      negative: negHit.rest,
+      positiveRemoved: posHit.removed,
+      negativeRemoved: negHit.removed,
+      positiveSuffix: posSuffix,
     );
   }
   return null;
+}
+
+({PromptPreset preset, String positive, String negative})? detectPromptPreset(
+  List<PromptPreset> presets,
+  String positive,
+  String negative, {
+  int? hintQt,
+  int? hintUcPreset,
+  bool naiMedium = false,
+  String? displayModel,
+}) {
+  final hit = detectPromptPresetDetailed(
+    presets,
+    positive,
+    negative,
+    hintQt: hintQt,
+    hintUcPreset: hintUcPreset,
+    naiMedium: naiMedium,
+    displayModel: displayModel,
+  );
+  if (hit == null) return null;
+  return (preset: hit.preset, positive: hit.positive, negative: hit.negative);
 }
 
 /// 各模型的官方**负面档数组**——只留 id 顺序,档位正文 app 自己有。

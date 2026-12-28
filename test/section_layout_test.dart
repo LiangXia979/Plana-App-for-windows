@@ -114,14 +114,26 @@ void main() {
       'artist:wlop, smile, 1girl, smile, night',
     );
 
-    final noMain = importSectionsInto(
+    final positiveOnly = importSectionsInto(
       base,
       [rows[0], rows[2]],
       append: false,
       newId: _id,
     );
+    expect(positiveOnly.prompt, isEmpty);
+    expect(positiveOnly.negativePrompt, 'bad');
+    expect(positiveOnly.sections.first.isMain, isTrue);
+    expect(composeSections(positiveOnly).negativePrompt, startsWith('bad'));
+
+    final noMain = importSectionsInto(
+      base,
+      [rows[0], rows[2]],
+      mainNegative: '',
+      append: false,
+      newId: _id,
+    );
     expect(noMain.prompt, isEmpty);
-    expect(noMain.negativePrompt, 'bad');
+    expect(noMain.negativePrompt, isEmpty);
     expect([for (final s in noMain.sections) s.name], ['画风', '场景']);
 
     final add = importSectionsInto(

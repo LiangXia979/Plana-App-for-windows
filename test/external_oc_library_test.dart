@@ -60,6 +60,17 @@ void main() {
     repo.close();
     await dir.delete(recursive: true);
   });
+  test('the local example imports without a website or credentials', () async {
+    final file = File('examples/Plana-外部库模板.json').absolute;
+    final source = await repo.connect(file.uri);
+    expect(source.label, '我的灵感示例');
+    expect(
+      source.catalog.characters.last.forms.last.positive,
+      contains('lighthouse'),
+    );
+    expect(await repo.referenceEntries(source), hasLength(3));
+    expect(secret, isEmpty);
+  });
   test(
     'blocked characters and authors are excluded in the index before reading any forms',
     () async {
@@ -152,6 +163,73 @@ void main() {
       final restored = rule.selectAuthor('Shared', false);
       expect(restored.hides(lazy.characters.first), isTrue);
       expect(restored.hides(lazy.characters.last), isFalse);
+    },
+  );
+
+  test(
+    'a partial library respects later search, blocks and the legacy snapshot',
+    () async {
+      final source = OcSource(
+        Uri.file('${dir.path}/partial.json'),
+        'partial',
+        OcCatalog.parse({
+          'releaseId': 'v1',
+          'characters': [
+            {
+              'id': 'a',
+              'name': 'Aria',
+              'formIds': ['a'],
+            },
+            {
+              'id': 'b',
+              'name': 'Bianca',
+              'formIds': ['b'],
+            },
+          ],
+          'entries': [
+            {
+              'id': 'a',
+              'name': 'Aria',
+              'hasPrompt': false,
+              'prompt': 'blue dress',
+            },
+            {'id': 'b', 'name': 'Bianca'},
+          ],
+        }),
+        false,
+      );
+      final skipped = <(String, String, int)>[];
+      final turn = ExternalOcTurn(
+        onSkip: (id, reason, kept) => skipped.add((id, reason, kept)),
+      );
+      final initial = await externalOcReferences(repo, [source], turn: turn);
+      expect(initial[source.id]!.single.positive, 'blue dress');
+      final miss = await externalOcReferences(
+        repo,
+        [source],
+        turn: turn,
+        query: 'Bianca',
+        search: true,
+      );
+      expect(miss[source.id], isEmpty);
+      final hit = await externalOcReferences(
+        repo,
+        [source],
+        turn: turn,
+        query: 'Ari',
+        search: true,
+      );
+      expect(hit[source.id]!.single.name, 'Aria');
+      final blocked = await externalOcReferences(
+        repo,
+        [source],
+        turn: turn,
+        blocks: {
+          source.id: const OcBlockRule(characters: {'a': 'Aria'}),
+        },
+      );
+      expect(blocked[source.id], isEmpty);
+      expect(skipped, [(source.id, 'incomplete', 1)]);
     },
   );
 

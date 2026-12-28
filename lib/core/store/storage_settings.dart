@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app_stores.dart';
 import 'prefs_store.dart';
 
-/// 存储上限设置(持久化):各仓库超出上限自动删最旧
+/// 存储上限设置(持久化)。桌面图库超限后仅将未受保护的旧图移入回收站。
 /// (图库按入库顺序,库按最近使用)。上限由用户自由输入,0 = 无上限(默认)。
 class StorageSettings {
   const StorageSettings({

@@ -14,8 +14,12 @@ class ProxyAssistError : public std::runtime_error {
 };
 
 // Local-only OCR; neither image bytes nor recognized text leave the process.
-std::string RecognizeProxyImage(const std::vector<uint8_t>& bytes);
+std::string RecognizeProxyImage(const std::vector<uint8_t>& bytes,
+                                bool small_controls = false);
 // Only inspect the listener selected by host:port, not unrelated applications.
 std::string DetectProxySoftware(const std::string& host, uint16_t port);
+
+// Current user's enabled, explicit system proxy. Never execute a PAC script.
+std::string ReadSystemProxy();
 
 #endif

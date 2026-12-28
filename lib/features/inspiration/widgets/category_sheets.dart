@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/desktop.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/desktop_panel_dialog.dart';
+import '../../../core/ui/ime_name_field.dart';
 import '../../../l10n/l10n.dart';
 import '../../generate/widgets/common.dart' show confirmDialog, hintSnack;
 import '../../generate/widgets/prompt_reorder_scroll.dart'

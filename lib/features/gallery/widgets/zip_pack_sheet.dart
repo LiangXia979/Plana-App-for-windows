@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import '../../../core/theme/app_theme.dart';
@@ -79,6 +80,7 @@ class _ZipPackSheetState extends State<_ZipPackSheet> {
   }
 
   Future<void> _pack() async {
+    if (_name.value.choosingCandidate) return;
     final base = sanitizeZipName(_name.text);
     if (base.isEmpty || _busy) return;
     final fileName = '$base.zip';
@@ -168,7 +170,7 @@ class _ZipPackSheetState extends State<_ZipPackSheet> {
                 child: TextField(
                   controller: _name,
                   enabled: !_busy,
-                  maxLength: 60,
+                  inputFormatters: const [CommittedLengthFormatter(60)],
                   textInputAction: TextInputAction.next,
                   onChanged: (_) => setState(() {}),
                   decoration: field.copyWith(

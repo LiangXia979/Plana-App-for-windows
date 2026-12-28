@@ -22,6 +22,7 @@ import '../assistant/llm/plana_channel_provider.dart';
 import '../assistant/presets/preset_rule.dart';
 import '../assistant/presets/rules_library.dart';
 import '../assistant/presets/default_rules.dart';
+import '../assistant/subscription/agy_account.dart';
 import '../assistant/subscription/plan_accounts.dart';
 import '../assistant/subscription/plan_runtime.dart';
 import '../generate/generate_state.dart';
@@ -41,12 +42,14 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
       if (writer.isEmpty) {
         await ref.read(assistantModelPrefProvider.future);
         writer = ref.read(effectiveAssistantModelKeyProvider);
-        if (customEndpointIdOf(writer) == null &&
+        if (agyChoiceOf(writer) == null &&
+            customEndpointIdOf(writer) == null &&
             planChoiceOf(writer) == null &&
             imageChoiceKeyOf(writer) == null) {
           writer = ref.read(assistantModelKeyProvider);
         }
       }
+      _checkWriter(writer);
       final library = await ref.read(rulesLibraryProvider.future);
       final custom = library.customRulesFor(family);
       final bundled = custom == null
@@ -123,6 +126,12 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
   return workspace;
 });
 
+void _checkWriter(String key) {
+  if (agyChoiceOf(key) != null) {
+    throw StateError('Antigravity 仅用于 AI 助手对话，请在抽牌设置中另选写词模型。');
+  }
+}
+
 Future<String> _ask(Ref ref, IdeaRow frame) async {
   await ref.read(assistantModelPrefProvider.future);
   final pinned = frame['model'] as String? ?? '';
@@ -132,6 +141,7 @@ Future<String> _ask(Ref ref, IdeaRow frame) async {
   if (imageChoiceKeyOf(key) != null) {
     throw StateError('当前选择的是出图模型，请在抽牌设置中指定对话模型。');
   }
+  _checkWriter(key);
   final plan = planChoiceOf(key);
   final httpClient = http.Client();
   PlanStore? store;

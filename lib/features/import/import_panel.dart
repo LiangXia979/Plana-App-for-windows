@@ -20,7 +20,9 @@ import '../../core/net/backend_client.dart';
 import '../../core/net/remote_image.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/store/app_stores.dart';
+import '../../core/store/gen_settings.dart' show promptSectionsEnabledProvider;
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/theme_settings.dart';
 import '../../core/util/image_ops.dart';
 import '../../core/util/image_pick.dart';
 import '../../core/util/prompt_convert.dart' show convertSdToNai;
@@ -40,7 +42,6 @@ import '../generate/models.dart';
 import '../generate/nai_image_model.dart' show naiImageModelName;
 import '../generate/nai_request.dart' show naiModelId;
 import '../generate/prompt_presets.dart';
-import '../generate/prompt_sections.dart' show joinSections, importSectionsInto;
 import '../generate/section_layout.dart';
 import '../generate/widgets/common.dart';
 import '../lora/lora_install_queue.dart';
@@ -175,9 +176,6 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
   /// null 表示还没读到(build 时按当前模型补上)。
   ModelCategory? _target;
 
-  // 提示词
-  bool _useNegative = false;
-
   /// 把 a1111 权重语法转成 NAI 方言。只在「源是 a1111、目标是 NovelAI」时有意义。
   bool _convertPrompt = true;
 
@@ -198,10 +196,13 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
   /// 二十来个词,常驻着会把下面的角色/Vibe/参数全顶出屏幕。点头部展开。
   bool _presetExpanded = false;
 
-  // 正向按分区逐行列出(图里存的分区拼出来对得上时;否则只有一行主体)
-  List<PromptSection>? _layout;
-  final Set<int> _secOff = {}; // 取消勾选的行
+  // 保持预览、勾选和写入使用同一份分区。行以来源 ID 标识，正负向相互独立。
+  SectionLayout? _layout;
+  List<ImagePromptRow> _promptRows = const [];
+  final _promptChecks = <(String, bool), bool>{};
+  bool _selectPositive = true, _selectNegative = true;
   bool _secExpanded = true;
+  bool _negativeExpanded = true;
 
   // 角色
   final Set<int> _charChecked = {};
@@ -504,13 +505,13 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
           ref.read(authModeProvider).value == AuthMode.bot);
 
   void _initSelections(ImageMetadata m) {
-    _layout = decodeSectionLayout(m.sectionLayout);
-    _secOff.clear();
-    _secExpanded = _prefs.sectionExpanded;
+    _layout = readSectionLayout(m.sectionLayout);
+    _promptChecks.clear();
+    _selectPositive = true;
+    _secExpanded = _negativeExpanded = _prefs.sectionExpanded;
     // Medium's fixed UC is not an editable draft; keep the user's High draft
     // by default. Explicitly selecting negative import still permits it.
-    _useNegative =
-        m.negativePrompt.isNotEmpty && !naiSourceIsV5Medium(m.source);
+    _selectNegative = !naiSourceIsV5Medium(m.source);
     _convertPrompt = needsPromptConversion(m, _targetCategory);
     // NAI 图默认勾上:认出档位时不剥的话,当前档下次生成会把那段文本重复拼
     // 一遍。认不出时这个开关不产生任何动作(见导入落地那段),整张卡也不显示,
@@ -888,50 +889,48 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     return issues.isEmpty ? null : issues.join('、');
   }
 
-  /// 正向要不要导:分区模式看勾了几格。
-  bool get _positiveOn => _posOn.isNotEmpty;
-
-  /// 正向那几行里勾着的(行序)。
-  List<int> get _posOn {
-    final count = _posRows.length;
-    return [
-      for (var i = 0; i < count; i++)
-        if (!_secOff.contains(i)) i,
-    ];
-  }
-
-  /// 正向那几行:图里存的分区(主体没词就不列),对不上 / 没存就一行主体放整串。
-  List<PromptSection> get _posRows {
-    final m = _meta;
-    if (m == null || m.prompt.isEmpty) return const [];
-    final rows = _secRows;
-    if (rows == null) {
-      return [
-        PromptSection(id: kMainSectionId, name: '主体', positive: m.prompt),
-      ];
-    }
-    return [
-      for (final r in rows)
-        if (!r.isMain || r.positive.trim().isNotEmpty) r,
-    ];
-  }
-
-  /// 即将导入的正 / 负向(剥过预设,同导入落地)。
-  ({String positive, String negative}) _importTexts(ImageMetadata m) {
+  List<ImagePromptRow> _prepareRows(ImageMetadata m) {
     final hit = _usePreset ? _presetMatch : null;
-    return (
-      positive: hit?.positive ?? _preparedPositive(m),
-      negative: hit?.negative ?? _prep(m.negativePrompt),
+    return imagePromptRows(
+      context.l10n,
+      layout: _inNai ? _layout?.rows : null,
+      legacyLayout: _layout?.legacy ?? false,
+      positive: m.prompt.isEmpty ? null : hit?.positive ?? _preparedPositive(m),
+      negative: m.negativePrompt.isEmpty
+          ? null
+          : hit?.negative ?? _prep(m.negativePrompt),
     );
   }
 
-  /// 图里存的分区,拼出来和要导入的正向对得上才用,否则按整串导入。
-  List<PromptSection>? get _secRows {
-    final rows = _layout, m = _meta;
-    if (rows == null || m == null || !_inNai || m.prompt.isEmpty) return null;
-    return sectionLayoutMatches(rows, _importTexts(m).positive, positive: true)
-        ? rows
-        : null;
+  List<ImagePromptRow> _sideRows(bool positive) => [
+    for (final row in _promptRows)
+      if ((positive ? row.positive : row.negative) != null) row,
+  ];
+
+  bool _checked(ImagePromptRow row, bool positive) =>
+      _promptChecks[(row.source?.id ?? '', positive)] ??
+      (positive ? _selectPositive : _selectNegative);
+
+  void _togglePrompt(ImagePromptRow row, bool positive) => setState(() {
+    _promptChecks[(row.source?.id ?? '', positive)] = !_checked(row, positive);
+  });
+
+  int _selectedCount(bool positive) =>
+      _sideRows(positive).where((r) => _checked(r, positive)).length;
+
+  bool get _positiveOn => _selectedCount(true) > 0;
+  bool get _useNegative => _selectedCount(false) > 0;
+
+  List<ImagePromptRow> get _selectedPrompts {
+    final selected = <ImagePromptRow>[];
+    for (final row in _promptRows) {
+      final p = _checked(row, true) ? row.positive : null;
+      final n = _checked(row, false) ? row.negative : null;
+      if (p != null || n != null) {
+        selected.add((source: row.source, positive: p, negative: n));
+      }
+    }
+    return selected;
   }
 
   bool get _hasAnySelection {
@@ -992,13 +991,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     final notifier = ref.read(generateProvider.notifier);
     final msgs = <String>[];
 
-    // 提示词。见 _prep / _preparedPositive，写入方式独立于角色和参数。
-    String? pos, neg;
-    final secRows = _secRows;
-    if (_positiveOn && m.prompt.isNotEmpty) pos = _preparedPositive(m);
-    if (_useNegative && m.negativePrompt.isNotEmpty) {
-      neg = _prep(m.negativePrompt);
-    }
+    final selected = _selectedPrompts;
 
     // 提示词预设。**两档都剥文本**(只剥被勾选要导的那一侧);区别只在档位:
     //  - 剥离:档位保持用户现在选的
@@ -1009,13 +1002,9 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     // 档下次生成就会在它之上再拼一遍"。但那是拿一个**猜测**去改用户明确选过的
     // 设置:绝大多数认不出的图根本没有预设文本(手写提示词、别处导来的),代价是
     // 每导一张这样的图,用户的质量档就被悄悄清掉一次。宁可漏防也不误伤。
-    if (_usePreset && (pos != null || neg != null)) {
+    if (_usePreset && selected.isNotEmpty) {
       final hit = _presetMatch;
-      if (hit == null) {
-        // 认不出:不剥、不改档位、也不报消息
-      } else {
-        if (pos != null) pos = hit.positive;
-        if (neg != null) neg = hit.negative;
+      if (hit != null) {
         if (_presetImport) {
           // 跨系列导入(4.5 图导进 V5)剥的是 4.5 的文本、落的是目标模型的同强度
           // 档,与「切模型自动映射档位」一致。
@@ -1045,59 +1034,34 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       }
     }
 
-    if (secRows != null &&
-        pos != null &&
-        _prefs.promptMode == ImagePromptImportMode.replaceMain &&
-        _posOn.length != _posRows.length) {
-      final selected = [for (final i in _posOn) _posRows[i]];
-      pos = joinSections(
-        selected,
-        selected.where((r) => r.isMain).firstOrNull?.positive ?? '',
-        positive: true,
-      );
-    }
-
-    if (secRows != null &&
-        pos != null &&
-        _prefs.promptMode != ImagePromptImportMode.replaceMain) {
-      final withNeg =
-          neg != null && sectionLayoutMatches(secRows, neg, positive: false);
-      final rows = _posRows;
-      ref.read(canvasWorkspaceProvider.notifier).updatePrompts(
-        before.canvasId,
-        (current) {
-          final updated = importSectionsInto(
-            current.applyTo(ref.read(generateProvider)),
-            [
-              for (final i in _posOn)
-                withNeg ? rows[i] : rows[i].copyWith(negative: ''),
-            ],
-            mainNegative: withNeg
-                ? secRows.where((r) => r.isMain).firstOrNull?.negative ?? ''
-                : neg,
-            append: _prefs.promptMode == ImagePromptImportMode.addSection,
-            newId: notifier.allocateItemId,
-          );
-          return CanvasPrompts.of(updated);
-        },
-      );
-    } else {
-      _writeImagePrompts(before.canvasId, positive: pos, negative: neg);
-    }
+    _writeImagePrompts(before.canvasId, selected);
 
     // 角色(站位跟着角色勾选一起走,不单独设开关)
     if (_inNai && _charChecked.isNotEmpty) {
       final idx = _charChecked.toList()..sort();
       final positions = importPositions(m.characters);
+      final asBlocks = ref.read(themeSettingsProvider).foldImageImports;
+      final matches = _characterMatches(m);
+      PromptSection characterDraft(int i) {
+        final c = m.characters[i];
+        final title = matches[i]?.name ?? context.l10n.characterN(i + 1);
+        return imagePromptDraft([
+          (
+            source: null,
+            positive: (title: title, text: c.prompt),
+            negative: (
+              title: '$title · ${context.l10n.negativeShort}',
+              text: c.uc ?? '',
+            ),
+          ),
+        ], asBlocks: asBlocks);
+      }
+
       final chars = [
         for (final i in idx)
-          (
-            positive: m.characters[i].prompt,
-            negative: m.characters[i].uc ?? '',
-            position: positions[i],
-          ),
+          (prompts: characterDraft(i), position: positions[i]),
       ];
-      notifier.addCharactersFrom(chars, replace: !_charAppend);
+      notifier.addCharacterDraftsFrom(chars, replace: !_charAppend);
       // AI's Choice / Custom 是整张图的属性,跟着角色一起导。元数据里没有这个
       // 字段(V3 / 非 NAI 图)时按官方默认 false 落 —— 那种图本来也没有站位可言。
       notifier.setUseCoords(m.useCoords ?? false);
@@ -1410,20 +1374,35 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     });
   }
 
-  void _writeImagePrompts(
-    String canvasId, {
-    String? positive,
-    String? negative,
-  }) {
+  ImagePromptImportMode _modeFor(bool sectionsEnabled) =>
+      !sectionsEnabled && _prefs.promptMode == ImagePromptImportMode.replaceMain
+      ? ImagePromptImportMode.replaceAll
+      : _prefs.promptMode;
+
+  String _modeHint(bool sectionsEnabled) {
+    final mode = _modeFor(sectionsEnabled);
+    if (sectionsEnabled) return mode.description(context.l10n);
+    return mode == ImagePromptImportMode.addSection
+        ? context.l10n.singlePromptAppendHint
+        : context.l10n.singlePromptReplaceHint;
+  }
+
+  String _modeLabel(ImagePromptImportMode mode, bool sectionsEnabled) =>
+      !sectionsEnabled && mode == ImagePromptImportMode.addSection
+      ? context.l10n.importAppendEnd
+      : mode.label(context.l10n);
+
+  void _writeImagePrompts(String canvasId, List<ImagePromptRow> rows) {
+    if (rows.isEmpty) return;
     ref
         .read(canvasWorkspaceProvider.notifier)
         .updatePrompts(
           canvasId,
-          (current) => importImagePromptsInto(
-            current,
-            _prefs.promptMode,
-            positive: positive,
-            negative: negative,
+          (current) => importImageRowsInto(
+            current.applyTo(ref.read(generateProvider)),
+            _modeFor(ref.read(promptSectionsEnabledProvider)),
+            rows,
+            asBlocks: ref.read(themeSettingsProvider).foldImageImports,
             newId: ref.read(generateProvider.notifier).allocateItemId,
           ),
         );
@@ -1436,13 +1415,18 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     final before = _before(canvasId: _reverseCanvasId);
     if (ref.read(canvasWorkspaceProvider).find(before.canvasId) == null) return;
     unawaited(ref.read(importPrefsProvider.notifier).save(_prefs));
-    _writeImagePrompts(before.canvasId, positive: tags);
+    _writeImagePrompts(
+      before.canvasId,
+      imagePromptRows(context.l10n, positive: tags),
+    );
     _finish(context.l10n.imageImportExtracted, Icons.download_done, before);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    final m = _meta;
+    if (m != null && _reverseTags == null) _promptRows = _prepareRows(m);
     if (ref.watch(desktopModeProvider)) return _desktop(scheme);
     final Widget body;
     if (_loading) {
@@ -1492,13 +1476,11 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     final all = pick == _ImportPick.full;
     final characters = all || pick == _ImportPick.characters;
     final prompts = pick != _ImportPick.none;
-    final rows = _posRows;
     return {
-      for (var i = 0; i < rows.length; i++)
-        if (pick == null ? !_secOff.contains(i) : prompts) 'pos$i',
-      if (m.negativePrompt.isNotEmpty &&
-          (pick == null ? _useNegative : prompts))
-        'neg',
+      for (final positive in [true, false])
+        for (final row in _sideRows(positive))
+          if (pick == null ? _checked(row, positive) : prompts)
+            '${positive ? 'pos' : 'neg'}:${row.source?.id ?? ''}',
       if (_inNai &&
           (pick != null || _useNegative || _positiveOn) &&
           _presetMatch != null &&
@@ -1540,12 +1522,8 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       _usePreset = _inNai && m.isNovelAI && pick != _ImportPick.none;
       if (pick == _ImportPick.full) _presetImport = true;
       final chosen = _checkedItems(m, pick);
-      _secOff.clear();
-      final rowCount = _posRows.length;
-      for (var i = 0; i < rowCount; i++) {
-        if (!chosen.contains('pos$i')) _secOff.add(i);
-      }
-      _useNegative = chosen.contains('neg');
+      _promptChecks.clear();
+      _selectPositive = _selectNegative = pick != _ImportPick.none;
       _charChecked
         ..clear()
         ..addAll([
@@ -1591,13 +1569,16 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     final count = reverse
         ? (_useReverse ? 1 : 0)
         : checked.where((key) => key != 'preset').length;
-    final pos = _posOn.length;
+    final pos = _selectedCount(true), neg = _selectedCount(false);
     final params = checked.where((key) => key.startsWith('param:')).length;
     final summary = <String>[
       if (reverse && _useReverse) l.desktopExtractedPrompt,
       if (!reverse) ...[
         if (pos > 0) l.imageImportPositiveSections(pos),
-        if (checked.contains('neg')) l.negativePrompt,
+        if (neg > 0)
+          _sideRows(false).any((r) => r.source != null)
+              ? l.imageImportNegativeSections(neg)
+              : l.negativePrompt,
         if (checked.contains('preset'))
           _presetImport ? l.imageImportApplyPreset : l.imageImportStripPreset,
         if (_inNai && _charChecked.isNotEmpty)
@@ -1698,16 +1679,14 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
   }
 
   Widget _desktopPromptGroup(ColorScheme scheme, ImageMetadata m) {
-    final rows = _posRows;
+    final sectionsEnabled = ref.watch(promptSectionsEnabledProvider);
     final modes = [
       ImagePromptImportMode.replaceAll,
-      ImagePromptImportMode.replaceMain,
+      if (sectionsEnabled) ImagePromptImportMode.replaceMain,
       ImagePromptImportMode.addSection,
     ];
-    final imported = _importTexts(m);
-    final singlePrompt = _secRows == null;
-    final total = rows.length + (m.negativePrompt.isNotEmpty ? 1 : 0);
-    final selected = _posOn.length + (_useNegative ? 1 : 0);
+    final total = _sideRows(true).length + _sideRows(false).length;
+    final selected = _selectedCount(true) + _selectedCount(false);
     return _desktopGroup(
       scheme,
       title: context.l10n.prompt,
@@ -1716,8 +1695,10 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       control: KeyedSubtree(
         key: const ValueKey('image-prompt-import-mode'),
         child: _SlideSeg(
-          options: [for (final mode in modes) mode.label(context.l10n)],
-          index: modes.indexOf(_prefs.promptMode),
+          options: [
+            for (final mode in modes) _modeLabel(mode, sectionsEnabled),
+          ],
+          index: modes.indexOf(_modeFor(sectionsEnabled)),
           enabled: selected > 0,
           optWidth: 64,
           textStyle: context.texts.labelLarge,
@@ -1726,34 +1707,19 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
         ),
       ),
       children: [
-        Text(
-          _prefs.promptMode.description(context.l10n),
-          style: context.texts.bodySmall,
-        ),
+        Text(_modeHint(sectionsEnabled), style: context.texts.bodySmall),
         if (_showConvert) _convertRow(scheme),
-        for (var i = 0; i < rows.length; i++)
-          _desktopChoiceRow(
-            scheme,
-            id: 'pos$i',
-            title: rows.length == 1 && rows[i].isMain
-                ? context.l10n.positivePrompt
-                : '${context.l10n.positiveShort} · ${promptSectionName(context.l10n, rows[i])}',
-            value: singlePrompt ? imported.positive : rows[i].positive,
-            selected: !_secOff.contains(i),
-            toggle: () => setState(() {
-              if (!_secOff.remove(i)) _secOff.add(i);
-            }),
-          ),
-        if (m.negativePrompt.isNotEmpty)
-          _desktopChoiceRow(
-            scheme,
-            id: 'neg',
-            title: context.l10n.negativePrompt,
-            value: imported.negative,
-            selected: _useNegative,
-            danger: true,
-            toggle: () => setState(() => _useNegative = !_useNegative),
-          ),
+        for (final positive in [true, false])
+          for (final row in _sideRows(positive))
+            _desktopChoiceRow(
+              scheme,
+              id: '$positive:${row.source?.id ?? ''}',
+              title: (positive ? row.positive : row.negative)!.title,
+              value: (positive ? row.positive : row.negative)!.text,
+              selected: _checked(row, positive),
+              danger: !positive,
+              toggle: () => _togglePrompt(row, positive),
+            ),
         if (_inNai && m.isNovelAI && _presetRecognized) _presetRow(scheme),
       ],
     );
@@ -1947,15 +1913,20 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     );
   }
 
-  Widget _desktopCharacters(ColorScheme scheme, ImageMetadata m) {
-    final indexes = Iterable<int>.generate(m.characters.length);
+  List<TagEntry?> _characterMatches(ImageMetadata m) {
     final entries =
-        ref.watch(tagLibraryProvider).value?.of(TagCategory.character) ??
+        ref.read(tagLibraryProvider).value?.of(TagCategory.character) ??
         const <TagEntry>[];
-    final matches = [
+    return [
       for (final c in m.characters)
         entries.where((e) => e.positive.trim() == c.prompt.trim()).singleOrNull,
     ];
+  }
+
+  Widget _desktopCharacters(ColorScheme scheme, ImageMetadata m) {
+    final indexes = Iterable<int>.generate(m.characters.length);
+    ref.watch(tagLibraryProvider);
+    final matches = _characterMatches(m);
     final positions = importPositions(m.characters);
     return _desktopGroup(
       scheme,
@@ -2201,41 +2172,11 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
             ),
           ),
           const SizedBox(height: 11),
-          // 正向:同角色区,图里存了分区就逐格列出,没有就一行主体
-          if (m.prompt.isNotEmpty) ...[
-            if (_secRows == null ||
-                (_posRows.length == 1 && _posRows.single.isMain))
-              _fixedRow(
-                scheme,
-                icon: Icons.notes,
-                title: context.l10n.positivePrompt,
-                preview: m.prompt,
-                checked: _positiveOn,
-                onTap: () => setState(() {
-                  if (_positiveOn) {
-                    _secOff.add(0);
-                  } else {
-                    _secOff.remove(0);
-                  }
-                }),
-              )
-            else
-              _sectionsSection(scheme, _posRows),
-            const SizedBox(height: 9),
-          ],
-          // 负向
-          if (m.negativePrompt.isNotEmpty) ...[
-            _fixedRow(
-              scheme,
-              icon: Icons.block,
-              title: context.l10n.negativePrompt,
-              preview: m.negativePrompt,
-              checked: _useNegative,
-              onTap: () => setState(() => _useNegative = !_useNegative),
-              danger: true,
-            ),
-            const SizedBox(height: 9),
-          ],
+          for (final positive in [true, false])
+            if (_sideRows(positive).isNotEmpty) ...[
+              _sectionsSection(scheme, positive),
+              const SizedBox(height: 9),
+            ],
           if (m.prompt.isNotEmpty || m.negativePrompt.isNotEmpty) ...[
             _promptImportMode(scheme, enabled: _positiveOn || _useNegative),
             const SizedBox(height: 9),
@@ -3096,37 +3037,53 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
     );
   }
 
-  // ---- 正向 section ----
-  Widget _sectionsSection(ColorScheme scheme, List<PromptSection> rows) {
+  Widget _sectionsSection(ColorScheme scheme, bool positive) {
+    final rows = _sideRows(positive);
     final total = rows.length;
-    final on = _posOn.length;
+    final on = _selectedCount(positive);
     final allOn = on == total;
+    final title = positive
+        ? context.l10n.positivePrompt
+        : context.l10n.negativePrompt;
+    final icon = positive ? Icons.notes : Icons.block;
+    final color = positive ? scheme.primary : scheme.error;
+    ImagePromptPart part(ImagePromptRow row) =>
+        (positive ? row.positive : row.negative)!;
+    if (total == 1 && part(rows.single).title == title) {
+      return _fixedRow(
+        scheme,
+        icon: icon,
+        title: title,
+        preview: part(rows.single).text,
+        checked: allOn,
+        onTap: () => _togglePrompt(rows.single, positive),
+        danger: !positive,
+      );
+    }
     return _section(
       scheme,
-      icon: Icons.notes,
-      iconColor: scheme.primary,
-      title: context.l10n.positivePrompt,
+      icon: icon,
+      iconColor: color,
+      title: title,
       count: '$on/$total',
       allOn: allOn,
       onToggleAll: () => setState(() {
-        if (allOn) {
-          _secOff.addAll([for (var i = 0; i < total; i++) i]);
-        } else {
-          _secOff.clear();
+        for (final row in rows) {
+          _promptChecks[(row.source?.id ?? '', positive)] = !allOn;
         }
       }),
-      expanded: _secExpanded,
-      onToggleExpand: () => setState(() => _secExpanded = !_secExpanded),
+      expanded: positive ? _secExpanded : _negativeExpanded,
+      onToggleExpand: () => setState(() {
+        if (positive) {
+          _secExpanded = !_secExpanded;
+        } else {
+          _negativeExpanded = !_negativeExpanded;
+        }
+      }),
       action: _copyButton(
         scheme,
-        text: _secRows == null
-            ? rows.first.positive
-            : joinSections(
-                rows,
-                rows.where((r) => r.isMain).firstOrNull?.positive ?? '',
-                positive: true,
-              ),
-        what: context.l10n.positivePrompt,
+        text: rows.map((row) => part(row).text).join(', '),
+        what: title,
         size: 28,
       ),
       child: Column(
@@ -3134,14 +3091,12 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
           for (var i = 0; i < total; i++) ...[
             _itemRow(
               scheme,
-              tag: promptSectionName(context.l10n, rows[i]),
-              tagColor: scheme.primary,
-              text: rows[i].positive,
-              copyWhat: context.l10n.positivePrompt,
-              checked: !_secOff.contains(i),
-              onTap: () => setState(() {
-                _secOff.contains(i) ? _secOff.remove(i) : _secOff.add(i);
-              }),
+              tag: promptSectionName(context.l10n, rows[i].source!),
+              tagColor: color,
+              text: part(rows[i]).text,
+              copyWhat: title,
+              checked: _checked(rows[i], positive),
+              onTap: () => _togglePrompt(rows[i], positive),
             ),
             if (i != total - 1) const SizedBox(height: 9),
           ],
@@ -3514,6 +3469,11 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
   }
 
   Widget _promptImportMode(ColorScheme scheme, {required bool enabled}) {
+    final sectionsEnabled = ref.watch(promptSectionsEnabledProvider);
+    final modes = [
+      for (final mode in ImagePromptImportMode.values)
+        if (sectionsEnabled || mode != ImagePromptImportMode.replaceMain) mode,
+    ];
     return Container(
       key: const ValueKey('image-prompt-import-mode'),
       padding: const EdgeInsets.all(12),
@@ -3536,21 +3496,18 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
                     ? context.texts.labelLarge
                     : null,
                 options: [
-                  for (final mode in ImagePromptImportMode.values)
-                    mode.label(context.l10n),
+                  for (final mode in modes) _modeLabel(mode, sectionsEnabled),
                 ],
-                index: _prefs.promptMode.index,
+                index: modes.indexOf(_modeFor(sectionsEnabled)),
                 onChanged: (i) => setState(() {
-                  _prefs = _prefs.copyWith(
-                    promptMode: ImagePromptImportMode.values[i],
-                  );
+                  _prefs = _prefs.copyWith(promptMode: modes[i]);
                 }),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            _prefs.promptMode.description(context.l10n),
+            _modeHint(sectionsEnabled),
             style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
         ],

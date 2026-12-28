@@ -1,9 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/desktop_scroll_rail.dart';
 import '../../../core/theme/theme_settings.dart';
 import '../../../l10n/l10n.dart';
 
@@ -184,9 +183,17 @@ class _DesktopCategoryStripState extends State<DesktopCategoryStrip> {
       );
       Widget content;
       if (scroll) {
-        content = _HorizontalCategories(
+        content = DesktopScrollRail(
+          keyPrefix: 'inspiration-category',
+          backTooltip: context.l10n.categoryScrollBack,
+          forwardTooltip: context.l10n.categoryScrollForward,
           controller: widget.controller,
-          child: row(items.length),
+          child: SingleChildScrollView(
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            controller: widget.controller,
+            child: row(items.length),
+          ),
         );
       } else if (prefix.last <= width || items.isEmpty) {
         content = Align(
@@ -317,129 +324,4 @@ class _DesktopCategoryStripState extends State<DesktopCategoryStrip> {
       );
     },
   );
-}
-
-class _HorizontalCategories extends StatefulWidget {
-  const _HorizontalCategories({required this.controller, required this.child});
-  final ScrollController controller;
-  final Widget child;
-  @override
-  State<_HorizontalCategories> createState() => _HorizontalCategoriesState();
-}
-
-class _HorizontalCategoriesState extends State<_HorizontalCategories> {
-  bool _back = false, _forward = false;
-
-  bool _metrics(ScrollMetrics m) {
-    final back = m.extentBefore > .5, forward = m.extentAfter > .5;
-    if (_back != back || _forward != forward) {
-      setState(() {
-        _back = back;
-        _forward = forward;
-      });
-    }
-    return false;
-  }
-
-  void _wheel(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || !widget.controller.hasClients) return;
-    final p = widget.controller.position;
-    final delta = event.scrollDelta.dy.abs() > event.scrollDelta.dx.abs()
-        ? event.scrollDelta.dy
-        : event.scrollDelta.dx *
-              (p.axisDirection == AxisDirection.left ? -1 : 1);
-    final target = (p.pixels + delta).clamp(
-      p.minScrollExtent,
-      p.maxScrollExtent,
-    );
-    if (target == p.pixels) return;
-    GestureBinding.instance.pointerSignalResolver.register(
-      event,
-      (_) => p.pointerScroll(target - p.pixels),
-    );
-  }
-
-  Widget _arrow(bool forward) {
-    final colors = Theme.of(context).colorScheme;
-    final end = forward
-        ? AlignmentDirectional.centerEnd
-        : AlignmentDirectional.centerStart;
-    final start = forward
-        ? AlignmentDirectional.centerStart
-        : AlignmentDirectional.centerEnd;
-    return Align(
-      alignment: end,
-      child: Container(
-        width: 42,
-        alignment: end,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: start,
-            end: end,
-            colors: [colors.surface.withValues(alpha: 0), colors.surface],
-            stops: const [0, .65],
-          ),
-        ),
-        child: IconButton.filledTonal(
-          key: ValueKey('inspiration-category-${forward ? "forward" : "back"}'),
-          tooltip: forward
-              ? context.l10n.categoryScrollForward
-              : context.l10n.categoryScrollBack,
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(30),
-            fixedSize: const Size.square(30),
-            padding: EdgeInsets.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            backgroundColor: colors.surfaceContainerLow,
-          ),
-          icon: Icon(
-            forward ? Icons.chevron_right : Icons.chevron_left,
-            size: 18,
-          ),
-          onPressed: () {
-            final p = widget.controller.position;
-            p.animateTo(
-              (p.pixels +
-                      (forward ? 1 : -1) *
-                          math.min(p.viewportDimension * .8, 240))
-                  .clamp(p.minScrollExtent, p.maxScrollExtent),
-              duration: Motion.fast,
-              curve: Curves.easeOut,
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      NotificationListener<ScrollMetricsNotification>(
-        onNotification: (n) => _metrics(n.metrics),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) => _metrics(n.metrics),
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerSignal: _wheel,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(scrollbars: false),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    scrollDirection: Axis.horizontal,
-                    controller: widget.controller,
-                    child: widget.child,
-                  ),
-                ),
-                if (_back) _arrow(false),
-                if (_forward) _arrow(true),
-              ],
-            ),
-          ),
-        ),
-      );
 }

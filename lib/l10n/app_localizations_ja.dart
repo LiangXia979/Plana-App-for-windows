@@ -354,6 +354,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get autoByDate => '日付ごとに自動選択';
 
   @override
+  String get galleryDateLocationHint =>
+      '「日付ごとに自動選択」は output/YYYY-MM-DD に保存し、当日のギャラリーに追加します。\n「すべての作品」も同じ場所に保存しますが、日付ギャラリーの作成や追加は行いません。';
+
+  @override
+  String get dailyGalleryLabel => '日付別';
+
+  @override
+  String get galleryLocateFile => '元のファイルを表示';
+
+  @override
+  String get galleryLocateMissing =>
+      '元のファイルが見つかりません。移動・削除済みか、まだ保存されていない可能性があります。';
+
+  @override
+  String get galleryLocateFailed => '元のファイルを表示できません。作品フォルダーとアクセス権限を確認してください。';
+
+  @override
+  String get galleryCapHint =>
+      '上限を超えた古い作品はまずごみ箱に移動します。お気に入り、保存済み、自作ギャラリー内の作品、一時ギャラリーから移した作品は保護されるため、上限を超える場合があります。';
+
+  @override
   String get viewEveryImage => 'すべての画像を表示';
 
   @override
@@ -762,6 +783,72 @@ class AppLocalizationsJa extends AppLocalizations {
   String assistantImageNumber(int n) {
     return '画像 $n';
   }
+
+  @override
+  String get assistantAnnotate => '注釈';
+
+  @override
+  String get assistantMarkupTitle => '画像の注釈';
+
+  @override
+  String get assistantMarkupCopy => '注釈を付けたコピーを下書きに追加';
+
+  @override
+  String get assistantMarkupHint => 'ホイールで拡大縮小 · スペース＋ドラッグで移動';
+
+  @override
+  String get assistantMarkupMove => '注釈を選択・移動';
+
+  @override
+  String get assistantMarkupText => 'テキスト';
+
+  @override
+  String get assistantMarkupNote => 'コメントを追加';
+
+  @override
+  String get assistantMarkupShapes => '図形';
+
+  @override
+  String get assistantMarkupArrow => '矢印';
+
+  @override
+  String get assistantMarkupRectangle => '四角形';
+
+  @override
+  String get assistantMarkupOval => '楕円';
+
+  @override
+  String get assistantMarkupLine => '直線';
+
+  @override
+  String get assistantMarkupErase => '注釈を消す';
+
+  @override
+  String get assistantMarkupReset => '注釈を消して元の画像に戻す';
+
+  @override
+  String get assistantMarkupGrip => 'ツールバーを移動';
+
+  @override
+  String get assistantMarkupSaveError => '注釈を保存できませんでした。もう一度お試しください。';
+
+  @override
+  String get assistantMarkupClose => '閉じる前に注釈を保存しますか？';
+
+  @override
+  String get assistantMarkupZoomIn => '拡大';
+
+  @override
+  String get assistantMarkupZoomOut => '縮小';
+
+  @override
+  String get assistantMarkupEdit => 'テキストを編集';
+
+  @override
+  String get assistantMarkupNewCopy => '下書きに追加';
+
+  @override
+  String get assistantMarkupNoSpace => '画像の上限に達しています。先に1枚削除してください。';
 
   @override
   String assistantAttachedCount(int n) {
@@ -1426,6 +1513,51 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get planCachedModels => '前回取得したモデル一覧を使用します';
+
+  @override
+  String get agyBeta => 'ベータ版';
+
+  @override
+  String get agyLogin => 'Google でログイン';
+
+  @override
+  String get agyInstall => '公式 CLI をインストール';
+
+  @override
+  String get agyAccount => '個人用 Google アカウント';
+
+  @override
+  String get agyInfo =>
+      '個人プランでチャット、画像の添付、プロンプト作成ができます。公式 CLI をインストールし、Plana を再起動してログインしてください。';
+
+  @override
+  String get agyDisclosure =>
+      '個人アカウントと個人プランを選択してください。CLI は Windows のログイン状態を使用する場合があります。アカウント変更後は再接続してください。専用設定では超過課金を無効にします。課金は Google に従います。';
+
+  @override
+  String get agyPrivacy =>
+      'ログインは公式 CLI が管理し、会話を端末に保存する場合があります。設定に応じて履歴、添付画像、描画資料を送信します。一時チャット、工房、直接の画像生成には使えません。';
+
+  @override
+  String get agyStatus => 'ローカル agy · オフにすると Plana でのみ無効になります';
+
+  @override
+  String get agyWait => 'agy に接続しています。必要に応じてログインしてください。';
+
+  @override
+  String get agyQuota => 'プランと利用状況';
+
+  @override
+  String get agyEmpty => '未接続';
+
+  @override
+  String get agySignOut => 'Plana の接続を解除';
+
+  @override
+  String get agySignOutConfirm => '接続とモデル選択を解除しますか？会話と公式 CLI のログインは残ります。';
+
+  @override
+  String get agyCredits => '専用設定では超過課金を無効にします。利用枠は Google に従います。';
 
   @override
   String get planSection => 'ChatGPT プラン';
@@ -5706,6 +5838,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get savedLabel => '保存済み';
 
   @override
+  String get historySaveAgain => '保存済みです。クリックで再保存、右クリックまたは長押しで保存設定を開きます。';
+
+  @override
   String get compare => '比較';
 
   @override
@@ -7698,7 +7833,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopFilterByTag => 'タグで絞り込み';
 
   @override
-  String get desktopSearchGalleries => 'ギャラリー名を検索…';
+  String get desktopSearchGalleries => 'ギャラリー名またはグループを検索…';
 
   @override
   String get desktopSearchTags => 'タグを検索…';
@@ -9805,6 +9940,100 @@ class AppLocalizationsJa extends AppLocalizations {
   String get completionPlacement => 'プロンプト補完の表示位置';
 
   @override
+  String get studioOpenMode => '大画面エディターの開き方';
+
+  @override
+  String get studioOpenModeHint =>
+      '別ウィンドウは他の画面に移動でき、開いた時のキャンバスを編集します。F11 で全画面表示を切り替えます。';
+
+  @override
+  String get studioPage => 'ページ';
+
+  @override
+  String get studioWindow => '別ウィンドウ';
+
+  @override
+  String get studioPreview => '生成プロンプトのプレビュー';
+
+  @override
+  String get studioFinal => '送信内容';
+
+  @override
+  String get studioSources => 'セクションとプリセット';
+
+  @override
+  String get studioSourceOrder => '生成に使うセクションをキャンバス順に表示します。キャラクターは個別に送信されます。';
+
+  @override
+  String get studioNotSent => '生成対象外';
+
+  @override
+  String get studioFixedNegative =>
+      'Medium は固定のネガティブを使い、キャンバス、キャラクター、プリセットのネガティブは使用しません。';
+
+  @override
+  String get studioPresetHead => 'ポジティブの先頭';
+
+  @override
+  String get studioPresetTail => 'ポジティブの末尾';
+
+  @override
+  String get studioPresetNegative => 'ネガティブの先頭';
+
+  @override
+  String get studioAutoText => '引用部分から text: ブロックを追加しました';
+
+  @override
+  String get studioAutoBackground => '先頭に transparent background を追加しました';
+
+  @override
+  String get studioPreviewError => '生成設定を読み込めませんでした。もう一度お試しください。';
+
+  @override
+  String get studioPageReturn => 'ページで生成後に創作に戻る';
+
+  @override
+  String get studioPageReturnHint =>
+      '送信後に創作に戻り、再度開くと編集を再開できます。オフにするとページに留まります。';
+
+  @override
+  String get studioWindowReturn => '別ウィンドウで生成後にメイン画面に戻る';
+
+  @override
+  String get studioWindowReturnHint =>
+      '送信後に編集画面を開いたままメイン画面を手前に表示します。オフにすると編集を続けられます。';
+
+  @override
+  String get studioReturn => '生成後に戻る';
+
+  @override
+  String get studioStay => 'ここに留まる';
+
+  @override
+  String get studioSubmitted => '送信しました。編集を続けられます。';
+
+  @override
+  String get studioFinished => '生成完了';
+
+  @override
+  String get studioBilling => 'サーバー側で算定';
+
+  @override
+  String get studioAwaitInput => '文字入力を確定してください';
+
+  @override
+  String get studioSwitchReturn => '生成後の動作を切り替え';
+
+  @override
+  String get studioToggleFullscreen => '全画面表示の切り替え (F11)';
+
+  @override
+  String get studioCloseWindow => '編集ウィンドウを閉じる';
+
+  @override
+  String get studioWindowUnavailable => '別ウィンドウを開けないため、このページでエディターを開きました。';
+
+  @override
   String get studioCompletionPlacement => '全画面編集のプロンプト補完位置';
 
   @override
@@ -9890,7 +10119,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get libraryCollectLocally => 'ローカルライブラリに保存';
 
   @override
-  String get foldLibraryImports => 'インポート時にブロックにまとめる';
+  String get foldLibraryImports => 'ライブラリからの読み込み時にブロック化';
+
+  @override
+  String get foldImageImports => '画像からの読み込み時にブロック化';
+
+  @override
+  String get foldImageImportsHint =>
+      'どの読み込み方法でもセクション名やキャラクター名でブロックを作ります。オフにすると個別に編集でき、メインの置き換え時にはセクション間に空行を2行入れます。';
 
   @override
   String get foldLibraryImportsHint =>
@@ -9902,6 +10138,32 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get foldAfterInspirationSaveHint =>
       '選択したプロンプトをライブラリに保存すると、元の位置で名前付きブロックにまとめます。';
+
+  @override
+  String get promptSections => 'プロンプトのセクション';
+
+  @override
+  String get promptSectionsHint =>
+      'オフにすると正負のプロンプトをメインカードで編集します。キャラクターには影響しません。';
+
+  @override
+  String get disablePromptSectionsQ => 'セクションをオフにしますか？';
+
+  @override
+  String get disablePromptSectionsBody =>
+      '全キャンバスのセクションを順番にメインに統合します。無効な語は無効のまま、無効なブロックは展開されます。再度オンにしても元の区分には戻りません。';
+
+  @override
+  String get turnOff => 'オフにする';
+
+  @override
+  String get importAppendEnd => '末尾に追加';
+
+  @override
+  String get singlePromptReplaceHint => 'メインプロンプトの選択した側を置き換え、未選択の側は保持します。';
+
+  @override
+  String get singlePromptAppendHint => '選択した内容を元の順序でメインプロンプトの末尾に追加します。';
 
   @override
   String get savedWithoutFolding =>
@@ -11108,14 +11370,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get imageImportReplaceAll => 'すべて置換';
 
   @override
-  String get imageImportReplaceAllHint => 'すべてのセクションを消去し、選択したプロンプトをメインに書き込みます。';
+  String get imageImportReplaceAllHint =>
+      '既存のセクションを消去し、選択した内容を元のセクションに復元します。セクションがない場合はメインに入れます。';
 
   @override
   String get imageImportAddSectionHint =>
-      'メインと既存のセクションを残し、番号付きの「画像インポート」セクションを追加します。';
+      '既存の内容を残し、元のセクションを追加します。セクションがない場合は連番の「画像インポート」を作ります。';
 
   @override
-  String get imageImportReplaceMainHint => 'メインで選択したプロンプトだけを置き換え、他のセクションは残します。';
+  String get imageImportReplaceMainHint =>
+      '選択した内容を順番にまとめてメインに入れます。他のセクションと未選択の側はそのまま残します。';
 
   @override
   String imageImportSectionName(int n) {
@@ -11154,6 +11418,11 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String imageImportPositiveSections(int n) {
     return '正のプロンプト $n セクション';
+  }
+
+  @override
+  String imageImportNegativeSections(int n) {
+    return '負のプロンプト $n セクション';
   }
 
   @override
@@ -12398,4 +12667,209 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sortAlbumGroups => 'グループの並べ替え';
+
+  @override
+  String get albumGroupLayout => 'ギャラリーグループの配置';
+
+  @override
+  String get albumGroupLayoutHint =>
+      '上部の横スクロールまたは左側の一覧でグループを切り替えます。カードをドラッグしてグループに移動できます。';
+
+  @override
+  String get albumGroupSidebar => '左サイドバー';
+
+  @override
+  String get albumGroupToggle => 'グループ一覧を開閉';
+
+  @override
+  String get albumGroupFilter => 'グループを検索…';
+
+  @override
+  String get albumGroupPinned => '固定したグループ';
+
+  @override
+  String get albumGroupAll => 'すべてのグループ';
+
+  @override
+  String albumGroupOverview(int count) {
+    return '全 $count グループ';
+  }
+
+  @override
+  String albumGroupTotal(int count) {
+    return '$count グループ';
+  }
+
+  @override
+  String get albumGroupBack => '前のグループ';
+
+  @override
+  String get albumGroupForward => '次のグループ';
+
+  @override
+  String get albumGroupNoMatch => '該当するグループはありません';
+
+  @override
+  String get albumGroupEmpty => 'このグループにはまだギャラリーがありません';
+
+  @override
+  String get albumGroupBadge => '分類';
+
+  @override
+  String get albumGroupMembers => 'メンバーを管理';
+
+  @override
+  String get albumGroupMemberHint => 'チェックしてこのグループに追加し、チェックを外してグループから外します。';
+
+  @override
+  String get albumGroupQuick => '最近使用・固定';
+
+  @override
+  String get albumGroupCreateMove => '作成して移動';
+
+  @override
+  String get albumGroupMoveHint => '検索して Enter で先頭を選択';
+
+  @override
+  String albumGroupMoved(String album, String group) {
+    return '「$album」を「$group」に移動しました';
+  }
+
+  @override
+  String albumGroupRemoved(String album) {
+    return '「$album」をグループから外しました';
+  }
+
+  @override
+  String get albumGroupColor => 'グループの色';
+
+  @override
+  String get albumGroupDropHint => 'ギャラリーをグループにドロップして移動します。星でグループを固定できます。';
+
+  @override
+  String get profileGallerySave => 'ギャラリーと保存';
+
+  @override
+  String get profileSearch => '設定を検索';
+
+  @override
+  String get profileSearchEmpty => '一致する設定がありません';
+
+  @override
+  String get profileEditorLayout => 'エディターの配置';
+
+  @override
+  String get textCategories => 'テキストの分類';
+
+  @override
+  String get textCategoriesHint =>
+      '創作画面と大画面エディターで、同じ <名前> のペアを折りたたみ可能にします。Tab でペアを補完します。オフにすると原文を表示します。';
+
+  @override
+  String get newTextCategory => '分類を作成';
+
+  @override
+  String get expandTextCategories => 'すべて展開';
+
+  @override
+  String get copyTextSource => '原文をコピー';
+
+  @override
+  String get wrapTextCategory => '分類で囲む';
+
+  @override
+  String get invalidTextCategory => 'スペースを含まず、既存のマーカーと競合しない名前を入力してください。';
+
+  @override
+  String get profileGenerationBasics => '生成の基本設定';
+
+  @override
+  String get profilePromptRules => 'プロンプトと取り込み';
+
+  @override
+  String get profileGalleryExport => '書き出し形式とゴミ箱';
+
+  @override
+  String get profileGalleryTemporary => '一時ギャラリーと保存';
+
+  @override
+  String get profileGalleryLayout => 'ギャラリーの配置と操作';
+
+  @override
+  String get profileInspirationWorkshop => 'インスピレーションと工房';
+
+  @override
+  String get profileSaveFormat => '保存形式の既定値';
+
+  @override
+  String get profileSaveMetadata => 'メタデータの書き出し';
+
+  @override
+  String get profileSaveMetadataHint => '元の生成情報を残すか、削除するか、内容をカスタマイズします。';
+
+  @override
+  String get profileStreamHint => '生成中の画像を段階的にプレビューします。';
+
+  @override
+  String get profileAlphaHint => '透明な画像の輪郭の色を保持します。';
+
+  @override
+  String get profileRetryHint => 'リクエスト制限（429）に達した時に、設定した間隔と回数で再試行します。';
+
+  @override
+  String get desktopShortcuts => 'ショートカット';
+
+  @override
+  String get shortcutFixed => '固定ショートカット（中国語マニュアル）';
+
+  @override
+  String get shortcutFixedHint => '使用場面で絞り込めます。キーは変更できません。';
+
+  @override
+  String get shortcutAllScopes => 'すべての場面';
+
+  @override
+  String get shortcutFind => 'キー、ページ、操作を検索';
+
+  @override
+  String get shortcutNotFound => '該当するショートカットはありません';
+
+  @override
+  String get shortcutUnbound => '未設定';
+
+  @override
+  String get shortcutUnbind => '割り当てを解除';
+
+  @override
+  String get shortcutRestoreAll => 'すべて初期設定に戻す';
+
+  @override
+  String get shortcutRecord =>
+      'Ctrl または Alt と英数字、または F1〜F12 を押します。Shift も追加できます。Esc でキャンセルします。';
+
+  @override
+  String get shortcutInvalid => 'この組み合わせは使用できません。システムや編集のショートカットを避けてください。';
+
+  @override
+  String shortcutConflict(String name) {
+    return '「$name」に割り当てられています。';
+  }
+
+  @override
+  String get proxyAddressMode => 'プロキシアドレス';
+
+  @override
+  String get proxyAutoSystem => '自動（システム）';
+
+  @override
+  String get proxySystemHint =>
+      '起動時と Plana に戻ったときに Windows の HTTP / Mixed プロキシを検出します。固定アドレスのみ対応し、PAC スクリプトは実行しません。';
+
+  @override
+  String get proxySystemMissing =>
+      '対応するシステムプロキシが見つかりません。Windows の設定を確認するか手動に切り替えてください。自動モードの検出失敗時に直接接続へ切り替わることはありません。';
+
+  @override
+  String get proxyAutoApplyHint =>
+      '保存して適用するとモードが更新され、手動アドレスは保持されます。上のスイッチで有効にしてください。';
 }

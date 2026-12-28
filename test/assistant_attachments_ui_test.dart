@@ -23,9 +23,12 @@ import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
+import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/models.dart';
+import 'package:plana_app/features/import/image_metadata.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
+import 'package:plana_app/features/tools/metadata_draft.dart';
 
 import 'support/pump_until.dart';
 
@@ -241,19 +244,127 @@ void main() {
     WidgetTester tester,
     String method,
     Offset point,
-    List<String> paths,
-  ) async {
+    List<String> paths, {
+    String? internalToken,
+  }) async {
     await tester.runAsync(() async {
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         DesktopImageDropHost.channel.name,
         const StandardMethodCodec().encodeMethodCall(
-          MethodCall(method, {'x': point.dx, 'y': point.dy, 'paths': paths}),
+          MethodCall(method, {
+            'x': point.dx,
+            'y': point.dy,
+            'paths': paths,
+            'internalToken': ?internalToken,
+          }),
         ),
         (_) {},
       );
     });
     await settle(tester);
   }
+
+  Future<void> saveAnnotation(WidgetTester tester) async {
+    await pumpUntil(
+      tester,
+      () => key('annotation-image').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    final center = tester.getCenter(key('annotation-image'));
+    await tester.dragFrom(center - const Offset(60, 0), const Offset(120, 0));
+    await tester.pump();
+    await tester.tap(key('annotation-save'));
+    await pumpUntil(
+      tester,
+      () => key('assistant-annotation').evaluate().isEmpty,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  for (final embedded in [false, true]) {
+    testWidgets(
+      'markup replaces only the selected draft slot and keeps the source, embedded=$embedded',
+      (tester) async {
+        await mount(tester, embedded: embedded);
+        picker.files = [
+          PlatformFile(name: 'first.png', size: pngA.length, bytes: pngA),
+          PlatformFile(name: 'second.png', size: pngB.length, bytes: pngB),
+          PlatformFile(name: 'again.png', size: pngB.length, bytes: pngB),
+        ];
+        await tester.tap(find.byTooltip('添加图片（可多选）'));
+        await tester.pumpAndSettle();
+        final input = find.widgetWithText(TextField, '想画什么、想改哪里…');
+        await tester.enterText(input, '看画线处');
+        await tester.tap(find.byTooltip('标注').at(1));
+        await saveAnnotation(tester);
+        expect(recorder().sent, isEmpty);
+        expect(find.text('已添加 3 张图片'), findsOneWidget);
+        await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
+        await tester.pumpAndSettle();
+        final sent = recorder().sent.single;
+        expect(sent.text, '看画线处');
+        expect(sent.images, hasLength(3));
+        expect(sent.images.first, orderedEquals(pngA));
+        expect(sent.images.last, orderedEquals(pngB));
+        final marked = img.decodePng(sent.images[1])!;
+        expect((marked.width, marked.height), (24, 16));
+        expect(marked.getPixel(12, 8).r, greaterThan(100));
+        expect(marked.getPixel(2, 1).r, 80);
+        expect(img.decodePng(pngB)!.getPixel(12, 8).r, 80);
+        expect(key('assistant-pending-images'), findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'marking up a sent attachment stages a copy without changing the conversation',
+    (tester) async {
+      final hashes = (await tester.runAsync(
+        () => stores.assistant.putImages([pngB]),
+      ))!;
+      recorder().seed(
+        AssistantState(
+          msgs: [
+            AssistantMsg(
+              id: 'original',
+              role: MsgRole.user,
+              text: '原图',
+              at: 1,
+              imageHashes: hashes,
+            ),
+          ],
+        ),
+      );
+      await mount(tester, embedded: true);
+      final conversation = container.read(assistantProvider);
+      await pumpUntil(tester, () => find.byType(Image).evaluate().isNotEmpty);
+      await tester.tap(key('assistant-message-image-original-0'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('assistant-annotate-copy'));
+      await saveAnnotation(tester);
+      expect(key('reference-image-preview'), findsNothing);
+      expect(find.text('已添加 1 张图片'), findsOneWidget);
+      expect(container.read(assistantProvider), same(conversation));
+      expect(recorder().sent, isEmpty);
+      final original = await tester.runAsync(
+        () => stores.assistant.image(hashes.single),
+      );
+      expect(original, orderedEquals(pngB));
+      await tester.tap(find.byTooltip('标注'));
+      await pumpUntil(
+        tester,
+        () => key('annotation-image').evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(key('annotation-restore'));
+      await tester.pump();
+      await tester.tap(key('annotation-save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
+      await tester.pumpAndSettle();
+      expect(recorder().sent.single.images.single, orderedEquals(pngB));
+    },
+  );
 
   testWidgets(
     'file picker adds multiple images, later picks append and individual removal preserves order',
@@ -346,6 +457,292 @@ void main() {
       },
     );
   }
+
+  group('Windows assistant attachment export', () {
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final drags = <Map<Object?, Object?>>[];
+    final original = Uint8List.fromList(
+      img.encodePng(
+        img.Image(width: 320, height: 200)
+          ..clear(img.ColorRgb8(20, 130, 215))
+          ..textData = {'Comment': '{"prompt":"source prompt"}'},
+      ),
+    );
+
+    setUp(() {
+      drags.clear();
+      messenger.setMockMethodCallHandler(paths, (_) async => files.path);
+      messenger.setMockMethodCallHandler(DesktopClipboard.channel, (
+        call,
+      ) async {
+        if (call.method == 'startDrag') {
+          drags.add(call.arguments as Map<Object?, Object?>);
+          return 'copied';
+        }
+        return null;
+      });
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      messenger.setMockMethodCallHandler(DesktopClipboard.channel, null);
+    });
+
+    final sentImage = key('assistant-message-image-sent-0');
+
+    Future<String> storeMessage(WidgetTester tester, Uint8List bytes) async {
+      final hash = (await tester.runAsync(
+        () => stores.assistant.putImage(bytes),
+      ))!;
+      recorder().seed(
+        AssistantState(
+          msgs: [
+            AssistantMsg(
+              id: 'sent',
+              role: MsgRole.user,
+              text: '附图',
+              at: 1,
+              imageHash: hash,
+            ),
+          ],
+        ),
+      );
+      return hash;
+    }
+
+    Future<Uint8List> dragOut(
+      WidgetTester tester,
+      Finder source,
+      SaveSettings settings,
+    ) async {
+      await pumpUntil(
+        tester,
+        () => find
+            .descendant(of: source, matching: find.byType(Image))
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await container.read(saveSettingsProvider.future);
+        await container
+            .read(saveSettingsProvider.notifier)
+            .patch((_) => settings);
+      });
+      final count = drags.length;
+      final mouse = await tester.startGesture(
+        tester.getCenter(source),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(12, 0));
+      await tester.pump();
+      expect(drags, hasLength(count));
+      await mouse.moveTo(const Offset(1220, 250));
+      await pumpUntil(tester, () => drags.length > count);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(drags, hasLength(count + 1));
+      expect(find.text('松开以将图片添加到对话框'), findsNothing);
+      expect(key('assistant-annotation'), findsNothing);
+      expect(key('reference-image-preview'), findsNothing);
+      final path = drags.last['filePath'] as String;
+      expect(path, startsWith(files.path));
+      expect(path, endsWith('.${settings.format.name}'));
+      return (await tester.runAsync(() => File(path).readAsBytes()))!;
+    }
+
+    for (final embedded in [true, false]) {
+      testWidgets(
+        'dragging a sent image into the composer appends the original once, embedded=$embedded',
+        (tester) async {
+          final hash = await storeMessage(tester, original);
+          await mount(tester, embedded: embedded);
+          final input = find.widgetWithText(TextField, '想画什么、想改哪里…');
+          await native(tester, 'drop', tester.getCenter(input), [second.path]);
+          await tester.enterText(input, '再参考这张');
+          await tester.pumpAndSettle();
+          expect(find.text('已添加 1 张图片'), findsOneWidget);
+          final mouse = await tester.startGesture(
+            tester.getCenter(sentImage),
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.moveBy(const Offset(-18, 0));
+          await tester.pump();
+          await mouse.moveTo(tester.getCenter(input));
+          await tester.pump();
+          expect(find.text('松开以将图片添加到对话框'), findsOneWidget);
+          await mouse.up();
+          await pumpUntil(
+            tester,
+            () => find.text('已添加 2 张图片').evaluate().isNotEmpty,
+          );
+          await tester.pumpAndSettle();
+          expect(drags, isEmpty);
+          expect(recorder().sent, isEmpty);
+          expect(fallbackImports, 0);
+          expect(key('reference-image-preview'), findsNothing);
+          expect(key('assistant-annotation'), findsNothing);
+          expect(tester.widget<TextField>(input).controller!.text, '再参考这张');
+          expect(container.read(assistantProvider).msgs.single.imageHashes, [
+            hash,
+          ]);
+          await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
+          await tester.pumpAndSettle();
+          final images = recorder().sent.single.images;
+          expect(images, hasLength(2));
+          expect(images.first, orderedEquals(pngB));
+          expect(images.last, orderedEquals(original));
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      );
+    }
+
+    testWidgets(
+      'draft exports original then marked pixels with the current metadata settings',
+      (tester) async {
+        await mount(tester, embedded: true);
+        picker.files = [
+          PlatformFile(
+            name: 'draft.png',
+            size: original.length,
+            bytes: original,
+          ),
+          PlatformFile(name: 'two.png', size: pngB.length, bytes: pngB),
+        ];
+        await tester.tap(find.byTooltip('添加图片（可多选）'));
+        await tester.pumpAndSettle();
+        final draft = find.byTooltip('标注').first;
+        final input = find.widgetWithText(TextField, '想画什么、想改哪里…');
+        await tester.enterText(input, '保留这份草稿');
+        await tester.dragFrom(
+          tester.getCenter(draft),
+          const Offset(0, -140),
+          kind: PointerDeviceKind.mouse,
+        );
+        await settle(tester);
+        expect(drags, isEmpty);
+        expect(find.text('已添加 2 张图片'), findsOneWidget);
+        final first = await dragOut(tester, draft, const SaveSettings());
+        expect(first, orderedEquals(original));
+        await tester.tap(draft, kind: PointerDeviceKind.mouse);
+        await saveAnnotation(tester);
+        final edited = await dragOut(
+          tester,
+          draft,
+          SaveSettings(
+            meta: SaveMeta.custom,
+            metadataDraft: MetadataDraft(
+              fields: {
+                ...MetadataDraft.defaults,
+                'prompt': 'export prompt',
+                'uc': 'export negative',
+              },
+            ),
+          ),
+        );
+        final marked = img.decodePng(edited)!;
+        expect((marked.width, marked.height), (320, 200));
+        expect(marked.getPixel(160, 100).r, greaterThan(100));
+        await tester.runAsync(() async {
+          final metadata = (await extractImageMetadata(edited))!;
+          expect(metadata.prompt, 'export prompt');
+          expect(metadata.negativePrompt, 'export negative');
+        });
+        await native(
+          tester,
+          'drop',
+          const Offset(1000, 220),
+          [drags.last['filePath'] as String],
+          internalToken: drags.last['internalToken'] as String,
+        );
+        expect(recorder().sent, isEmpty);
+        expect(fallbackImports, 0);
+        expect(find.text('已添加 2 张图片'), findsOneWidget);
+        expect(tester.widget<TextField>(input).controller!.text, '保留这份草稿');
+        await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
+        await tester.pumpAndSettle();
+        final sent = recorder().sent.single.images;
+        expect(sent, hasLength(2));
+        expect(sent.last, orderedEquals(pngB));
+        expect(
+          img.decodePng(sent.first)!.getPixel(160, 100).r,
+          greaterThan(100),
+        );
+        expect(sent.first, isNot(orderedEquals(edited)));
+
+        // Reopen the actual sent bytes from the conversation store and switch
+        // format. The marks must survive both sending and the export conversion.
+        await storeMessage(tester, sent.first);
+        final webp = await dragOut(
+          tester,
+          sentImage,
+          const SaveSettings(format: SaveFormat.webp),
+        );
+        final pixels = img.decodeWebP(webp)!;
+        expect((pixels.width, pixels.height), (320, 200));
+        expect(pixels.getPixel(160, 100).r, greaterThan(100));
+        expect(key('assistant-pending-images'), findsNothing);
+
+        // Re-entering through Windows should reuse the sent, annotated PNG.
+        await native(
+          tester,
+          'drop',
+          tester.getCenter(input),
+          [drags.last['filePath'] as String],
+          internalToken: drags.last['internalToken'] as String,
+        );
+        expect(find.text('已添加 1 张图片'), findsOneWidget);
+        expect(recorder().sent, hasLength(1));
+        expect(fallbackImports, 0);
+        await tester.tap(find.byTooltip('发送 (Enter) · Shift + Enter 换行'));
+        await tester.pumpAndSettle();
+        expect(recorder().sent.last.images.single, orderedEquals(sent.first));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'sent attachment exports full size with clean or JPG settings without opening it',
+      (tester) async {
+        final hash = await storeMessage(tester, original);
+        await mount(tester);
+        final conversation = container.read(assistantProvider);
+        final clean = await dragOut(
+          tester,
+          sentImage,
+          const SaveSettings(meta: SaveMeta.clean),
+        );
+        await tester.runAsync(() async {
+          expect(await extractImageMetadata(clean), isNull);
+          expect(
+            (await extractImageMetadata(original))!.prompt,
+            'source prompt',
+          );
+        });
+        final jpg = await dragOut(
+          tester,
+          sentImage,
+          const SaveSettings(format: SaveFormat.jpg, quality: .6),
+        );
+        final pixels = img.decodeJpg(jpg)!;
+        expect((pixels.width, pixels.height), (320, 200));
+        expect(container.read(assistantProvider), same(conversation));
+        expect(
+          await tester.runAsync(() => stores.assistant.image(hash)),
+          orderedEquals(original),
+        );
+        expect(key('assistant-pending-images'), findsNothing);
+        expect(recorder().sent, isEmpty);
+        await tester.tap(sentImage, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(key('reference-image-preview'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  });
 
   testWidgets(
     'canvas drag to conversation appends to existing attachments without import or send',
@@ -572,6 +969,9 @@ void main() {
           final canvas = container.read(generateProvider);
           final gallery = container.read(galleryProvider);
           final tab = container.read(shellIndexProvider);
+          // The portrait has side margins and the landscape has top/bottom ones.
+          tester.view.physicalSize = const Size(960, 840);
+          await tester.pumpAndSettle();
           for (final (index, bytes) in [(0, pngA), (1, pngB)]) {
             await tester.tap(key('assistant-message-image-sent-$index'));
             await tester.pumpAndSettle();
@@ -582,7 +982,20 @@ void main() {
             expect(preview.image, isA<MemoryImage>());
             expect((preview.image as MemoryImage).bytes, orderedEquals(bytes));
             expect(find.byType(InteractiveViewer), findsOneWidget);
-            await tester.tap(find.byTooltip('关闭预览'));
+            if (platform == TargetPlatform.windows) {
+              final frame = find.descendant(
+                of: key('reference-preview-image'),
+                matching: find.byType(RawImage),
+              );
+              await pumpUntil(tester, () => frame.evaluate().isNotEmpty);
+              final view = tester.getRect(find.byType(InteractiveViewer));
+              final margin = index == 0
+                  ? view.centerLeft + const Offset(12, 0)
+                  : view.topCenter + const Offset(0, 12);
+              await tester.tapAt(margin, kind: PointerDeviceKind.mouse);
+            } else {
+              await tester.tap(find.byTooltip('关闭预览'));
+            }
             await tester.pumpAndSettle();
             expect(key('reference-image-preview'), findsNothing);
           }

@@ -2,6 +2,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,8 @@ import 'widgets/assistant_tag.dart';
 import 'widgets/catalog_model_picker.dart';
 import 'widgets/model_sheet.dart' show AssistantModelDropdown;
 import 'widgets/plan_accounts_dialog.dart';
+import 'widgets/agy_panel.dart';
+import 'subscription/agy_account.dart';
 import 'subscription/plan_accounts.dart';
 import '../generate/widgets/common.dart'
     show
@@ -205,6 +208,7 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
     final saved = ref.watch(customEndpointsProvider);
     final list = saved.value ?? const <CustomEndpoint>[];
     final account = ref.watch(planAccountsProvider).value?.active;
+    final agy = ref.watch(agyAccountProvider).value;
     final source = list.where((e) => e.id == _open).firstOrNull;
     final scratch = source == null;
     Widget library() {
@@ -313,6 +317,27 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
                     ),
                     onTap: () => _toggle(planHubId),
                   ),
+                  if (Platform.isWindows)
+                    ListTile(
+                      key: const ValueKey('agy-subscription'),
+                      selected: _open == agyHubId,
+                      selectedTileColor: context.scheme.secondaryContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      leading: const _ProviderMark('Gemini'),
+                      title: const Text('Antigravity'),
+                      subtitle: Text(
+                        agy?.connected == true
+                            ? (agy!.enabled
+                                  ? context.l10n.agyAccount
+                                  : context.l10n.agyEmpty)
+                            : context.l10n.agyLogin,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () => _toggle(agyHubId),
+                    ),
                   const Divider(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
@@ -360,7 +385,9 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
       );
     }
 
-    final detail = _open == planHubId
+    final detail = _open == agyHubId && Platform.isWindows
+        ? const AgyPanel()
+        : _open == planHubId
         ? const PlanAccountsPanel(embedded: true)
         : Card(
             margin: EdgeInsets.zero,
@@ -580,6 +607,42 @@ class _BalanceLine extends ConsumerWidget {
   }
 }
 
+class _GrokMark extends CustomPainter {
+  const _GrokMark(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final paint = Paint()..color = color;
+    canvas.drawArc(
+      const Rect.fromLTWH(3, 3, 18, 18),
+      -.39,
+      5.08,
+      false,
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(23.5, .5)
+        ..lineTo(14.5, 13)
+        ..lineTo(9.5, 14.5)
+        ..lineTo(11, 9.5)
+        ..close()
+        ..moveTo(.5, 23.5)
+        ..lineTo(8, 14)
+        ..lineTo(10, 16)
+        ..close(),
+      paint..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GrokMark oldDelegate) => oldDelegate.color != color;
+}
+
 class _ProviderMark extends StatelessWidget {
   const _ProviderMark(this.label, {this.size = 24});
   final String? label;
@@ -592,6 +655,12 @@ class _ProviderMark extends StatelessWidget {
         Icons.code,
         size: size,
         color: context.scheme.onSurfaceVariant,
+      );
+    }
+    if (label == 'Grok') {
+      return CustomPaint(
+        size: Size.square(size),
+        painter: _GrokMark(context.scheme.onSurface),
       );
     }
     return Image.asset(

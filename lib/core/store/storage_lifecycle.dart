@@ -72,6 +72,8 @@ class _StorageLifecycle {
   }
 
   Future<AppExitResponse> _exitRequest() async {
+    var exiting = false;
+    stores.desktopOutput.beginExit();
     try {
       _commitDrafts();
       await stores.flushForExit();
@@ -83,11 +85,14 @@ class _StorageLifecycle {
         }
       }
       RuntimeDiagnostics.current?.event('exit-storage-flushed');
+      exiting = true;
       return AppExitResponse.exit;
     } catch (error, stack) {
       RuntimeDiagnostics.current?.error('exit-storage-failed', error, stack);
       stores.reportSaveError('保存未完成，应用已保留打开，请检查磁盘后重试');
       return AppExitResponse.cancel;
+    } finally {
+      stores.desktopOutput.finishExit(exiting: exiting);
     }
   }
 }

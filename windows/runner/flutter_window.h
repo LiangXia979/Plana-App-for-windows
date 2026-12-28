@@ -9,8 +9,10 @@
 #include <memory>
 
 #include "win32_window.h"
+#include "studio_window.h"
 #include "manual_view.h"
 #include "clipboard_channel.h"
+#include "explorer_channel.h"
 #include "image_drop_target.h"
 #include "image_clipboard.h"
 #include "proxy_assist_channel.h"
@@ -35,6 +37,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<StudioWindowHost> studio_;
   std::unique_ptr<ManualView> manual_view_;
   ImageDropTarget* image_drop_target_ = nullptr;
   HWND image_drop_window_ = nullptr;
@@ -42,6 +45,7 @@ class FlutterWindow : public Win32Window {
   // 「把图写进剪贴板 / 从剪贴板读图」的通道(Flutter 自带的 Clipboard 只有文本)。
   // 复制出去那半截只有它有,见 clipboard_channel.h。
   std::unique_ptr<ClipboardChannel> clipboard_channel_;
+  std::unique_ptr<ExplorerChannel> explorer_channel_;
   std::unique_ptr<ProxyAssistChannel> proxy_assist_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> diagnostics_channel_;
 

@@ -52,9 +52,13 @@ bool FlutterWindow::OnCreate() {
   RecordRuntimeEvent("engine-ready");
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  studio_ = std::make_unique<StudioWindowHost>(
+      GetHandle(), flutter_controller_->engine()->messenger());
   manual_view_ = std::make_unique<ManualView>(GetHandle(),
       flutter_controller_->view()->GetNativeWindow(), flutter_controller_->engine()->messenger());
   clipboard_channel_ = std::make_unique<ClipboardChannel>(
+      GetHandle(), flutter_controller_->engine()->messenger());
+  explorer_channel_ = std::make_unique<ExplorerChannel>(
       GetHandle(), flutter_controller_->engine()->messenger());
   proxy_assist_channel_ = std::make_unique<ProxyAssistChannel>(
       GetHandle(), flutter_controller_->engine()->messenger());
@@ -177,10 +181,12 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  studio_.reset();
   manual_view_.reset();
   image_clipboard_.reset();
   paste_channel_.reset();
   clipboard_channel_.reset();
+  explorer_channel_.reset();
   proxy_assist_channel_.reset();
   diagnostics_channel_.reset();
   if (image_drop_target_) {
@@ -210,12 +216,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE && manual_view_->Focus()) return 0;
   }
   if (message == WM_CLOSE) RecordRuntimeEvent("window-close-request");
+  // Flutter asks Dart to save and confirm exit only for the last top-level
+  // window. Detach the studio view first, then retry the normal close.
+  if (message == WM_CLOSE && studio_ && studio_->CloseBeforeMain()) return 0;
   if (message == WM_DESTROY) RecordRuntimeEvent("window-destroy");
   if (message == WM_QUERYENDSESSION) RecordRuntimeEvent("system-session-end-request");
   if (message == WM_ENDSESSION) {
     RecordRuntimeEvent(wparam ? "system-session-ending" : "system-session-end-cancelled");
   }
   if (proxy_assist_channel_ && proxy_assist_channel_->HandleMessage(message, wparam)) return 0;
+  if (explorer_channel_ && explorer_channel_->HandleMessage(message, wparam)) return 0;
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

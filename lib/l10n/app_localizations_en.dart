@@ -371,6 +371,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoByDate => 'By date';
 
   @override
+  String get galleryDateLocationHint =>
+      '“By date” saves new images in output/YYYY-MM-DD and adds them to the daily gallery.\n“All Images” uses the same folder without creating or joining a daily gallery.';
+
+  @override
+  String get dailyGalleryLabel => 'Daily';
+
+  @override
+  String get galleryLocateFile => 'Show in folder';
+
+  @override
+  String get galleryLocateMissing =>
+      'The original was not found. It may have been moved, deleted or not yet written to the output folder.';
+
+  @override
+  String get galleryLocateFailed =>
+      'Could not locate the original. Check the output folder and permissions, then try again.';
+
+  @override
+  String get galleryCapHint =>
+      'Older works over the limit go to Trash first. Favorites, saved works, works in custom galleries and transfers from temporary galleries are protected. The count may exceed the limit.';
+
+  @override
   String get viewEveryImage => 'View all images';
 
   @override
@@ -804,6 +826,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String assistantImageNumber(int n) {
     return 'Image $n';
   }
+
+  @override
+  String get assistantAnnotate => 'Annotate';
+
+  @override
+  String get assistantMarkupTitle => 'Image markup';
+
+  @override
+  String get assistantMarkupCopy => 'Save a marked copy to the draft';
+
+  @override
+  String get assistantMarkupHint =>
+      'Scroll to zoom · Hold Space and drag to pan';
+
+  @override
+  String get assistantMarkupMove => 'Select or move annotations';
+
+  @override
+  String get assistantMarkupText => 'Text';
+
+  @override
+  String get assistantMarkupNote => 'Add comment';
+
+  @override
+  String get assistantMarkupShapes => 'Shapes';
+
+  @override
+  String get assistantMarkupArrow => 'Arrow';
+
+  @override
+  String get assistantMarkupRectangle => 'Rectangle';
+
+  @override
+  String get assistantMarkupOval => 'Ellipse';
+
+  @override
+  String get assistantMarkupLine => 'Line';
+
+  @override
+  String get assistantMarkupErase => 'Erase an annotation';
+
+  @override
+  String get assistantMarkupReset => 'Clear annotations and restore original';
+
+  @override
+  String get assistantMarkupGrip => 'Move toolbar';
+
+  @override
+  String get assistantMarkupSaveError =>
+      'Could not save annotations. Try again.';
+
+  @override
+  String get assistantMarkupClose => 'Save your annotations before closing?';
+
+  @override
+  String get assistantMarkupZoomIn => 'Zoom in';
+
+  @override
+  String get assistantMarkupZoomOut => 'Zoom out';
+
+  @override
+  String get assistantMarkupEdit => 'Edit text';
+
+  @override
+  String get assistantMarkupNewCopy => 'Add to draft';
+
+  @override
+  String get assistantMarkupNoSpace =>
+      'Remove an attachment before adding another image.';
 
   @override
   String assistantAttachedCount(int n) {
@@ -1503,6 +1594,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planCachedModels => 'Using the last saved model list';
+
+  @override
+  String get agyBeta => 'Beta';
+
+  @override
+  String get agyLogin => 'Sign in with Google';
+
+  @override
+  String get agyInstall => 'Install CLI';
+
+  @override
+  String get agyAccount => 'Personal Google Account';
+
+  @override
+  String get agyInfo =>
+      'Use a personal plan with the local agy CLI for chat, images and prompts. Install the official CLI, then restart Plana to sign in.';
+
+  @override
+  String get agyDisclosure =>
+      'Use a personal account and plan. The CLI may reuse your Windows sign-in. Reconnect after switching accounts outside Plana. The dedicated configuration disables credit overages. Google controls billing.';
+
+  @override
+  String get agyPrivacy =>
+      'The CLI manages login and may retain local transcripts. Messages include conversation context, attachments and drawing references according to your settings. Temporary chat, Workshop and image generation are excluded.';
+
+  @override
+  String get agyStatus => 'Local agy · Turning off disables use in Plana only';
+
+  @override
+  String get agyWait => 'Connecting to agy. Sign in if prompted.';
+
+  @override
+  String get agyQuota => 'Plans and usage';
+
+  @override
+  String get agyEmpty => 'Not connected';
+
+  @override
+  String get agySignOut => 'Disconnect from Plana';
+
+  @override
+  String get agySignOutConfirm =>
+      'Remove this connection and its model selection? Your chat history and official CLI sign-in will be kept.';
+
+  @override
+  String get agyCredits =>
+      'Plana requires credit overages to be off. Google determines your quota.';
 
   @override
   String get planSection => 'ChatGPT plan';
@@ -6140,6 +6278,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedLabel => 'Saved';
 
   @override
+  String get historySaveAgain =>
+      'Already saved. Click to save another copy. Right-click or hold to open save settings.';
+
+  @override
   String get compare => 'Compare';
 
   @override
@@ -8276,7 +8418,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopFilterByTag => 'Filter by tag';
 
   @override
-  String get desktopSearchGalleries => 'Search galleries…';
+  String get desktopSearchGalleries => 'Search galleries or groups…';
 
   @override
   String get desktopSearchTags => 'Search tags…';
@@ -10436,6 +10578,104 @@ class AppLocalizationsEn extends AppLocalizations {
   String get completionPlacement => 'Prompt completion position';
 
   @override
+  String get studioOpenMode => 'Large prompt editor';
+
+  @override
+  String get studioOpenModeHint =>
+      'Move a separate window to another display. It stays on the original canvas. Press F11 to toggle full screen.';
+
+  @override
+  String get studioPage => 'Page';
+
+  @override
+  String get studioWindow => 'Separate window';
+
+  @override
+  String get studioPreview => 'Generation prompt preview';
+
+  @override
+  String get studioFinal => 'Request text';
+
+  @override
+  String get studioSources => 'Sources & presets';
+
+  @override
+  String get studioSourceOrder =>
+      'Sections appear in canvas order. Characters are sent separately.';
+
+  @override
+  String get studioNotSent => 'Excluded';
+
+  @override
+  String get studioFixedNegative =>
+      'Medium uses a fixed negative prompt and ignores canvas, character and preset negatives.';
+
+  @override
+  String get studioPresetHead => 'Positive prefix';
+
+  @override
+  String get studioPresetTail => 'Positive suffix';
+
+  @override
+  String get studioPresetNegative => 'Negative prefix';
+
+  @override
+  String get studioAutoText => 'Added a text: block from quoted text';
+
+  @override
+  String get studioAutoBackground =>
+      'Added transparent background at the start';
+
+  @override
+  String get studioPreviewError =>
+      'Could not load generation settings. Try again.';
+
+  @override
+  String get studioPageReturn => 'Return to Create from the page';
+
+  @override
+  String get studioPageReturnHint =>
+      'Return after submission and resume when reopened. Turn off to keep editing.';
+
+  @override
+  String get studioWindowReturn => 'Show the main window after submission';
+
+  @override
+  String get studioWindowReturnHint =>
+      'Bring Create forward and keep the editor open. Turn off to keep focus on the editor.';
+
+  @override
+  String get studioReturn => 'Auto-return';
+
+  @override
+  String get studioStay => 'Stay here';
+
+  @override
+  String get studioSubmitted => 'Submitted. You can keep editing.';
+
+  @override
+  String get studioFinished => 'Generation complete';
+
+  @override
+  String get studioBilling => 'Server pricing applies';
+
+  @override
+  String get studioAwaitInput => 'Finish composing text first';
+
+  @override
+  String get studioSwitchReturn => 'Change what happens after submission';
+
+  @override
+  String get studioToggleFullscreen => 'Toggle full screen (F11)';
+
+  @override
+  String get studioCloseWindow => 'Close editor window';
+
+  @override
+  String get studioWindowUnavailable =>
+      'Couldn’t open a separate window. The editor opened on this page.';
+
+  @override
   String get studioCompletionPlacement =>
       'Full-screen prompt completion position';
 
@@ -10524,7 +10764,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryCollectLocally => 'Save to local library';
 
   @override
-  String get foldLibraryImports => 'Group imported prompts into blocks';
+  String get foldLibraryImports => 'Group imported library prompts into blocks';
+
+  @override
+  String get foldImageImports => 'Group prompts from images into blocks';
+
+  @override
+  String get foldImageImportsHint =>
+      'All three modes name blocks after sections and characters. Turn off to edit tags individually. Replace main then leaves two blank lines between sections.';
 
   @override
   String get foldLibraryImportsHint =>
@@ -10536,6 +10783,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get foldAfterInspirationSaveHint =>
       'Group selected prompts in place as a named block after saving them to Inspiration.';
+
+  @override
+  String get promptSections => 'Prompt sections';
+
+  @override
+  String get promptSectionsHint =>
+      'Edit both sides in one main prompt card when off. Characters are unaffected.';
+
+  @override
+  String get disablePromptSectionsQ => 'Turn off prompt sections?';
+
+  @override
+  String get disablePromptSectionsBody =>
+      'On every canvas, sections will merge into the main prompt in order. Disabled terms stay disabled and disabled blocks expand. Turning sections back on will not restore the layout.';
+
+  @override
+  String get turnOff => 'Turn off';
+
+  @override
+  String get importAppendEnd => 'Append to end';
+
+  @override
+  String get singlePromptReplaceHint =>
+      'Replace the selected sides of the main prompt. Unselected sides stay unchanged.';
+
+  @override
+  String get singlePromptAppendHint =>
+      'Append the selection to the main prompt in its original order.';
 
   @override
   String get savedWithoutFolding =>
@@ -11802,15 +12077,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get imageImportReplaceAllHint =>
-      'Clear all sections and put the selected prompts in the main section.';
+      'Clear existing sections and restore the selected prompts in their original sections. Unsectioned prompts go into the main section.';
 
   @override
   String get imageImportAddSectionHint =>
-      'Keep existing sections and add a numbered “Image import” section.';
+      'Keep existing prompts and append the original sections. Images without sections get a numbered “Image import” section.';
 
   @override
   String get imageImportReplaceMainHint =>
-      'Replace only the selected prompts in the main section. Keep all other sections.';
+      'Merge selected prompts into the main section in order. Keep other sections and any unselected side.';
 
   @override
   String imageImportSectionName(int n) {
@@ -11855,6 +12130,17 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$n positive sections',
       one: '1 positive section',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String imageImportNegativeSections(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n negative sections',
+      one: '1 negative section',
     );
     return '$_temp0';
   }
@@ -13262,4 +13548,218 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sortAlbumGroups => 'Sort groups';
+
+  @override
+  String get albumGroupLayout => 'Gallery group layout';
+
+  @override
+  String get albumGroupLayoutHint =>
+      'Browse groups along the top or search the left sidebar. Drag a gallery onto a group to move it.';
+
+  @override
+  String get albumGroupSidebar => 'Left sidebar';
+
+  @override
+  String get albumGroupToggle => 'Show or hide group sidebar';
+
+  @override
+  String get albumGroupFilter => 'Search groups…';
+
+  @override
+  String get albumGroupPinned => 'Pinned';
+
+  @override
+  String get albumGroupAll => 'All groups';
+
+  @override
+  String albumGroupOverview(int count) {
+    return 'All $count groups';
+  }
+
+  @override
+  String albumGroupTotal(int count) {
+    return '$count groups';
+  }
+
+  @override
+  String get albumGroupBack => 'Previous groups';
+
+  @override
+  String get albumGroupForward => 'Next groups';
+
+  @override
+  String get albumGroupNoMatch => 'No matching groups';
+
+  @override
+  String get albumGroupEmpty => 'This group has no galleries yet';
+
+  @override
+  String get albumGroupBadge => 'Group';
+
+  @override
+  String get albumGroupMembers => 'Manage galleries';
+
+  @override
+  String get albumGroupMemberHint =>
+      'Check galleries to add them here. Uncheck to remove them from this group.';
+
+  @override
+  String get albumGroupQuick => 'Recent and pinned';
+
+  @override
+  String get albumGroupCreateMove => 'Create and move';
+
+  @override
+  String get albumGroupMoveHint =>
+      'Search groups, press Enter for the first match';
+
+  @override
+  String albumGroupMoved(String album, String group) {
+    return 'Moved “$album” to “$group”';
+  }
+
+  @override
+  String albumGroupRemoved(String album) {
+    return 'Removed “$album” from its group';
+  }
+
+  @override
+  String get albumGroupColor => 'Group color';
+
+  @override
+  String get albumGroupDropHint =>
+      'Drop a gallery on a group to move it. Use the star to pin a group.';
+
+  @override
+  String get profileGallerySave => 'Gallery & saving';
+
+  @override
+  String get profileSearch => 'Search settings';
+
+  @override
+  String get profileSearchEmpty => 'No matching settings';
+
+  @override
+  String get profileEditorLayout => 'Editor layout';
+
+  @override
+  String get textCategories => 'Text categories';
+
+  @override
+  String get textCategoriesHint =>
+      'Group matching <name> markers in the creation and large prompt editors. Press Tab to complete a pair. Turn off to show the original text.';
+
+  @override
+  String get newTextCategory => 'New category';
+
+  @override
+  String get expandTextCategories => 'Expand all';
+
+  @override
+  String get copyTextSource => 'Copy source text';
+
+  @override
+  String get wrapTextCategory => 'Wrap in category';
+
+  @override
+  String get invalidTextCategory =>
+      'Choose a name without spaces that does not conflict with existing markers.';
+
+  @override
+  String get profileGenerationBasics => 'Generation basics';
+
+  @override
+  String get profilePromptRules => 'Prompts & import rules';
+
+  @override
+  String get profileGalleryExport => 'Export format & trash';
+
+  @override
+  String get profileGalleryTemporary => 'Temporary galleries & saving';
+
+  @override
+  String get profileGalleryLayout => 'Gallery layout & interaction';
+
+  @override
+  String get profileInspirationWorkshop => 'Inspiration & workshop';
+
+  @override
+  String get profileSaveFormat => 'Default save format';
+
+  @override
+  String get profileSaveMetadata => 'Export metadata';
+
+  @override
+  String get profileSaveMetadataHint =>
+      'Keep the original generation data, remove metadata, or customize it.';
+
+  @override
+  String get profileStreamHint => 'Show previews as the image is generated.';
+
+  @override
+  String get profileAlphaHint =>
+      'Preserve the original colors at transparent edges.';
+
+  @override
+  String get profileRetryHint =>
+      'Retry rate-limited requests (429) using the selected delay and retry count.';
+
+  @override
+  String get desktopShortcuts => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutFixed => 'Fixed shortcuts (Chinese manual)';
+
+  @override
+  String get shortcutFixedHint =>
+      'Filter by context. These shortcuts cannot be changed.';
+
+  @override
+  String get shortcutAllScopes => 'All contexts';
+
+  @override
+  String get shortcutFind => 'Search keys, pages or actions';
+
+  @override
+  String get shortcutNotFound => 'No matching shortcuts';
+
+  @override
+  String get shortcutUnbound => 'Unassigned';
+
+  @override
+  String get shortcutUnbind => 'Unbind';
+
+  @override
+  String get shortcutRestoreAll => 'Restore all defaults';
+
+  @override
+  String get shortcutRecord =>
+      'Press Ctrl or Alt with a letter or number, or use F1–F12. Shift is optional. Esc cancels.';
+
+  @override
+  String get shortcutInvalid =>
+      'Unavailable combination. Avoid system and common editing shortcuts.';
+
+  @override
+  String shortcutConflict(String name) {
+    return 'Already assigned to $name.';
+  }
+
+  @override
+  String get proxyAddressMode => 'Proxy address';
+
+  @override
+  String get proxyAutoSystem => 'Auto (system)';
+
+  @override
+  String get proxySystemHint =>
+      'Reads the HTTP or mixed proxy set in Windows at startup and on return to Plana. Only fixed addresses are supported. PAC scripts are not run.';
+
+  @override
+  String get proxySystemMissing =>
+      'No supported system proxy found. Check Windows settings or switch to manual mode. An enabled automatic proxy will not fall back to direct connections.';
+
+  @override
+  String get proxyAutoApplyHint =>
+      'Save and apply updates the mode and keeps the manual address. Use the switch above to enable the proxy.';
 }

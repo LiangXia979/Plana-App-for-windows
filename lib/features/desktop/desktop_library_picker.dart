@@ -148,8 +148,12 @@ class _DesktopLibraryPickerState extends ConsumerState<_DesktopLibraryPicker> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    context.l10n.desktopNewImagesAreSavedToTheGalleryYou,
-                    style: TextStyle(fontSize: 12),
+                    context.l10n.galleryDateLocationHint,
+                    style: TextStyle(
+                      color: context.scheme.onSurfaceVariant,
+                      fontSize: 12,
+                      height: 1.45,
+                    ),
                   ),
                 ),
               ],

@@ -11,6 +11,7 @@ enum EndpointBilling {
   openAI('https://platform.openai.com/settings/organization/billing/overview'),
   gemini('https://aistudio.google.com/billing'),
   claude('https://platform.claude.com/spending/billing'),
+  grok('https://console.x.ai/team/default/billing'),
   deepSeek('https://platform.deepseek.com/usage'),
   openRouter('https://openrouter.ai/settings/credits');
 
@@ -26,6 +27,7 @@ enum EndpointBilling {
         'OpenAI' => openAI,
         'Gemini' => gemini,
         'Claude' => claude,
+        'Grok' => grok,
         'DeepSeek' => deepSeek,
         'OpenRouter' => openRouter,
         _ => null,

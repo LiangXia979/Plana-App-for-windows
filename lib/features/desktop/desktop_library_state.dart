@@ -89,6 +89,10 @@ String desktopLibraryLabel(
 ]) {
   final album = albums.album(selection.albumId);
   if (album != null) return album.name;
-  if (isDailyAlbum(selection.albumId)) return selection.albumId!.substring(4);
+  if (isDailyAlbum(selection.albumId)) {
+    return dailyAlbumName(selection.albumId!, {
+      for (final a in albums.albums) a.name,
+    }, strings);
+  }
   return albums.name(selection.albumId, strings);
 }

@@ -22,6 +22,8 @@ import '../../core/store/app_stores.dart';
 import '../../core/store/prefs_store.dart';
 import 'custom_endpoint.dart';
 import 'assistant_settings.dart' show ThinkLevel;
+import 'subscription/agy_account.dart';
+import 'subscription/agy_runtime.dart';
 import 'subscription/plan_accounts.dart';
 import 'subscription/plan_runtime.dart';
 import 'image_gen/image_models.dart' show assistantImageModelProvider;
@@ -318,7 +320,8 @@ final assistantModelKeyProvider = Provider<String>((ref) {
   bool backend(String key) =>
       customEndpointIdOf(key) == null &&
       imageChoiceKeyOf(key) == null &&
-      planChoiceOf(key) == null;
+      planChoiceOf(key) == null &&
+      agyChoiceOf(key) == null;
   if (ref.watch(assistantBotAuthorizedProvider)) return backend(k) ? k : '';
   final shown = ref.watch(assistantModelProvider);
   return shown == null || !backend(shown.key) ? '' : shown.key;
@@ -343,6 +346,15 @@ final assistantBackendAvailableProvider = Provider<bool>((ref) {
 /// 授权回来就还是它。
 final assistantModelProvider = Provider<AgentModelChoice?>((ref) {
   final pinned = ref.watch(effectiveAssistantModelKeyProvider);
+  if (agyChoiceOf(pinned) case final choice?) {
+    final account = ref.watch(agyAccountProvider).value;
+    return AgentModelChoice(
+      key: pinned,
+      name: account?.allows(choice) == true
+          ? account!.models[choice.model]!
+          : 'Antigravity · 未连接',
+    );
+  }
   if (planChoiceOf(pinned) case final p?) {
     final profile = ref.watch(planAccountsProvider).value?.find(p.client);
     return AgentModelChoice(
@@ -374,6 +386,16 @@ final assistantModelProvider = Provider<AgentModelChoice?>((ref) {
 /// 这一轮该走哪条路:非 null = 直连这个自定义接口,null = 走 Plana 后端。
 final assistantEndpointProvider = Provider<CustomEndpoint?>((ref) {
   final key = ref.watch(effectiveAssistantModelKeyProvider);
+  if (agyChoiceOf(key) case final choice?) {
+    return AgyEndpoint(
+      ref.watch(agyClientProvider),
+      choice,
+      () =>
+          ref.mounted &&
+          ref.read(agyAccountProvider).value?.allows(choice) == true,
+      tier: ref.watch(agyAccountProvider).value?.tier,
+    );
+  }
   if (planChoiceOf(key) case final p?) {
     final account = ref.watch(planAccountsProvider).value?.active;
     return PlanEndpoint(
@@ -395,6 +417,9 @@ final assistantEndpointProvider = Provider<CustomEndpoint?>((ref) {
 /// 当前选的模型支持什么。界面据此置灰思考等级、逐字显示。
 final assistantCapabilitiesProvider = Provider<LlmCapabilities>((ref) {
   final e = ref.watch(assistantEndpointProvider);
+  if (e is AgyEndpoint) {
+    return const LlmCapabilities(streaming: true, thinking: false);
+  }
   if (e is PlanEndpoint) {
     return LlmCapabilities(streaming: true, thinking: e.thinkLevels.length > 1);
   }

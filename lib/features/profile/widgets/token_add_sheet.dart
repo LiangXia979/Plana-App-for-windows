@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/auth/nai_credential_login.dart';
 import '../../../core/auth/nai_keys.dart';
 import '../../../core/auth/token_probe.dart';
-import '../../../core/auth/token_store.dart';
-import '../../../core/net/nai_client.dart';
+import '../../../core/net/nai_client.dart' show naiClientProvider;
 import '../../../core/net/nai_endpoint.dart';
 import '../../../core/net/nai_proxy.dart';
 import '../../../core/theme/app_theme.dart';
@@ -19,9 +17,7 @@ import '../../../l10n/l10n.dart';
 /// 做成弹层而不是常驻在管理页底部:添加是**偶发**动作,常驻会被令牌列表越推越
 /// 靠下,存了十几把时要滚过整页才够得着。
 ///
-/// 三种来路(手贴令牌 / 邮箱登录 / 第三方接口)在**同一个弹层**里切,不是
-/// 「弹层里再弹一层」—— 那样两层拖拽条叠着,退回来还得点两次。切换时键盘不落,
-/// 弹层高度只补一段过渡,不会看着像重开一次。
+/// 官方令牌和第三方接口在同一弹层切换。已保存的凭据仍由令牌管理器维护。
 ///
 /// 第三方那一路要的是**地址 + key 一起填**:地址跟着这把令牌存(见
 /// [NaiKey.endpoint]),不是全局设置 —— 中转站各有各的地址,做成全局的话
@@ -35,7 +31,7 @@ Future<bool> showTokenAddSheet(BuildContext context) async =>
     ) ??
     false;
 
-enum _AddMode { paste, login, third }
+enum _AddMode { paste, third }
 
 class _TokenAddSheet extends ConsumerStatefulWidget {
   const _TokenAddSheet();
@@ -49,12 +45,9 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
   NaiApiFormat _format = NaiApiFormat.nai;
 
   final _token = TextEditingController();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   final _url = TextEditingController();
   final _thirdKey = TextEditingController();
   bool _obscureToken = true;
-  bool _obscurePw = true;
   bool _obscureThird = true;
   bool _busy = false;
   String? _error;
@@ -69,8 +62,6 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
   void initState() {
     super.initState();
     _token.addListener(_onToken);
-    _email.addListener(_onEdit);
-    _password.addListener(_onEdit);
     _url.addListener(_onEdit);
     _thirdKey.addListener(_onEdit);
     _probe.addListener(_onProbe);
@@ -94,12 +85,6 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
       ..dispose();
     _token
       ..removeListener(_onToken)
-      ..dispose();
-    _email
-      ..removeListener(_onEdit)
-      ..dispose();
-    _password
-      ..removeListener(_onEdit)
       ..dispose();
     _url
       ..removeListener(_onEdit)
@@ -150,41 +135,6 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
     }
   }
 
-  /// 邮箱登录:密码只在本机派生 access key,换 30 天 JWT。
-  /// 凭证跟着这把 Key 一起存 —— 日后续期只会换它自己那把的令牌。
-  Future<void> _login() async {
-    if (!_canLogin) return;
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      // 邮箱登录是官方那条流程(中转站不发 NAI 账号),固定打官方(开了代理经代理)。
-      final (jwt, key) = await naiCredentialLoginFlow(
-        _email.text,
-        _password.text,
-        proxy: ref.read(naiProxyProvider),
-      );
-      await ref.read(tokenProvider.notifier).save(jwt, accessKey: key);
-      if (!mounted) return;
-      Haptics.selection();
-      Navigator.pop(context, true);
-    } on NaiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = e.message;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = context.l10n.loginFailed('$e');
-      });
-    }
-  }
-
   /// 第三方:地址 + key 绑成一把存下。
   ///
   /// 形态不对当场挡下(漏协议、把整条 `…/ai/generate-image` 贴进来带了参数);
@@ -203,14 +153,11 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
   }
 
   bool get _canAdd => _token.text.trim().isNotEmpty && !_busy;
-  bool get _canLogin =>
-      _email.text.trim().contains('@') && _password.text.isNotEmpty && !_busy;
   bool get _canAddThird =>
       _url.text.trim().isNotEmpty && _thirdKey.text.trim().isNotEmpty && !_busy;
 
   /// 切模式**不收键盘**:收了之后新表单的 autofocus 又会把它叫回来,
   /// 弹层就跟着「落下去再弹上来」—— 看着像整个弹窗重开了一次。
-  /// 三边首个输入框都带 autofocus,焦点直接过户,键盘全程不动。
   void _switchMode(_AddMode m) {
     if (m == _mode) return;
     setState(() {
@@ -268,10 +215,6 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
                     label: Text(context.l10n.pasteToken),
                   ),
                   ButtonSegment(
-                    value: _AddMode.login,
-                    label: Text(context.l10n.emailLogin),
-                  ),
-                  ButtonSegment(
                     value: _AddMode.third,
                     label: Text(context.l10n.thirdParty),
                   ),
@@ -282,14 +225,12 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            // 三种表单高矮不同,换 tab 时补成过渡,不然弹层会啪地跳一下。
             AnimatedSize(
               duration: Motion.fast,
               curve: Motion.standard,
               alignment: Alignment.topCenter,
               child: switch (_mode) {
                 _AddMode.paste => _pasteForm(scheme),
-                _AddMode.login => _loginForm(scheme),
                 _AddMode.third => _thirdForm(scheme),
               },
             ),
@@ -304,7 +245,6 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
             FilledButton(
               onPressed: switch (_mode) {
                 _AddMode.paste => _canAdd ? _add : null,
-                _AddMode.login => _canLogin ? _login : null,
                 _AddMode.third => _canAddThird ? _addThird : null,
               },
               style: FilledButton.styleFrom(
@@ -322,11 +262,7 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
                         color: scheme.onPrimary,
                       ),
                     )
-                  : Text(
-                      _mode == _AddMode.login
-                          ? context.l10n.loginAndAdd
-                          : context.l10n.add,
-                    ),
+                  : Text(context.l10n.add),
             ),
           ],
         ),
@@ -482,52 +418,6 @@ class _TokenAddSheetState extends ConsumerState<_TokenAddSheet> {
       Text(
         context.l10n.storedEncryptedLocal,
         style: context.texts.labelSmall!.copyWith(color: scheme.outline),
-      ),
-    ],
-  );
-
-  Widget _loginForm(ColorScheme scheme) => Column(
-    key: const ValueKey('login'),
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        context.l10n.passwordLocalHint,
-        style: context.texts.labelSmall!.copyWith(color: scheme.outline),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _email,
-        enabled: !_busy,
-        autofocus: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        keyboardType: TextInputType.emailAddress,
-        textInputAction: TextInputAction.next,
-        autofillHints: const [AutofillHints.email],
-        decoration: _dec(context.l10n.email),
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: _password,
-        enabled: !_busy,
-        obscureText: _obscurePw,
-        autocorrect: false,
-        enableSuggestions: false,
-        keyboardType: TextInputType.visiblePassword,
-        textInputAction: TextInputAction.done,
-        autofillHints: const [AutofillHints.password],
-        onSubmitted: (_) => _login(),
-        decoration: _dec(
-          context.l10n.password,
-          suffix: IconButton(
-            onPressed: () => setState(() => _obscurePw = !_obscurePw),
-            icon: Icon(
-              _obscurePw ? Icons.visibility : Icons.visibility_off,
-              size: 20,
-            ),
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
       ),
     ],
   );

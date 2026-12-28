@@ -433,6 +433,14 @@ void main() {
       await tap(find.text('高级设置'));
       await back();
       await open();
+      await service('Grok');
+      expect(
+        tester.widget<TextField>(url).controller!.text,
+        'https://api.grok.com/v1',
+      );
+      expect(find.text('出图模型'), findsWidgets);
+      await back();
+      await open();
       await service('Gemini');
       await service('OpenAI');
       await back();
@@ -684,6 +692,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      await choose('Grok');
+      await captureDesktop(tester, capture, 'desktop-grok');
       for (final provider in ['DeepSeek', 'Claude']) {
         await choose(provider);
         final chat = find.text('对话模型'), image = find.text('出图模型');

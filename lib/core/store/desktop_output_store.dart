@@ -15,6 +15,35 @@ import 'date_album.dart';
 import 'atomic_file.dart';
 import 'desktop_output_location.dart';
 
+/// Directory entries are hints only. A matching filename is never sufficient
+/// to show or delete a work. Index collision suffixes as well as exact names.
+class _OutputFolderIndex {
+  _OutputFolderIndex(this.modified, List<FileSystemEntity> entries) {
+    for (final entry in entries.whereType<File>()) {
+      if (!entry.path.endsWith('.json')) continue;
+      final name = p.basenameWithoutExtension(entry.path);
+      (files[name] ??= []).add(entry);
+      if (_possibleCollision.hasMatch(name)) {
+        final cut = name.lastIndexOf('_');
+        (files[name.substring(0, cut)] ??= []).add(entry);
+      }
+    }
+  }
+
+  static final _possibleCollision = RegExp(r'_\d+_\d+$');
+  final DateTime modified;
+  final files = <String, List<File>>{};
+
+  Iterable<File> matching(Set<String> stems) sync* {
+    final keys = stems.length < files.length
+        ? stems
+        : files.keys.where(stems.contains);
+    for (final key in keys) {
+      yield* files[key] ?? const <File>[];
+    }
+  }
+}
+
 class DesktopOutputMigrationReport {
   const DesktopOutputMigrationReport({
     this.migrated = 0,
@@ -49,13 +78,34 @@ class DesktopOutputStore {
   final List<String> locationIssues;
   Future<void> _tail = Future.value();
   final _deleted = <String>{};
+  final _folders = <String, _OutputFolderIndex>{};
   Future<DesktopOutputMigrationReport>? _migration;
+  Completer<bool>? _exitDecision;
   DesktopOutputMigrationReport? lastMigration;
   bool get migrating => _migration != null;
+
+  /// Saves, deletions and the one migration pair already in the queue. The
+  /// rest of the archive is still intact at the registered source location.
+  Future<void> get pendingWrites => _tail;
+
   Future<void> get idle async {
     await _migration;
-    await _tail;
+    await pendingWrites;
   }
+
+  /// Hold off the next pair while drafts are saved and exit dialogs are open.
+  /// On cancellation keep the current scan, including its position and errors.
+  void beginExit() => _exitDecision ??= Completer<bool>();
+
+  void finishExit({required bool exiting}) {
+    final decision = _exitDecision;
+    if (decision == null || decision.isCompleted) return;
+    if (!exiting) _exitDecision = null;
+    // Keep a confirmed decision for the delayed startup task.
+    decision.complete(exiting);
+  }
+
+  Future<bool> get willExit => _exitDecision?.future ?? Future.value(false);
 
   Future<T> _queue<T>(Future<T> Function() action) {
     final work = _tail.then((_) => action());
@@ -169,6 +219,7 @@ class DesktopOutputStore {
           sidecar,
           const JsonEncoder.withIndent('  ').convert(metadata),
         );
+        _folders.remove(outputPathKey(folder.path));
         return target;
       } catch (_) {
         if (await pending.exists()) await pending.delete();
@@ -193,25 +244,44 @@ class DesktopOutputStore {
 
   /// Enumerate only the date and album folders produced by this store. Avoid
   /// recursive walks into arbitrary user folders even inside the works leaf.
-  Stream<File> _sidecars(Directory outputRoot) async* {
+  Stream<File> _sidecars(Directory outputRoot, {Set<String>? stems}) async* {
     if (!isPlainOutputDirectory(outputRoot)) return;
     final folders = <Directory>[];
     for (final entry in await _listFolder(outputRoot)) {
-      if (entry is! Directory || !isPlainOutputDirectory(entry)) continue;
+      if (entry is! Directory) continue;
       final name = p.basename(entry.path);
       if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(name)) {
         folders.add(entry);
       } else if (name == '图库') {
+        if (!isPlainOutputDirectory(entry)) continue;
         for (final album in await _listFolder(entry)) {
           if (album is Directory &&
-              RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(p.basename(album.path)) &&
-              isPlainOutputDirectory(album)) {
+              RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(p.basename(album.path))) {
             folders.add(album);
           }
         }
       }
     }
     for (final folder in folders) {
+      // The ancestors were checked above and directory listings never follow
+      // links. Recheck the whole chain before touching any matching pair.
+      if (await FileSystemEntity.type(folder.path, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        continue;
+      }
+      if (stems != null) {
+        final key = outputPathKey(folder.path);
+        final modified = (await folder.stat()).modified;
+        var index = _folders[key];
+        if (index == null || index.modified != modified) {
+          index = _OutputFolderIndex(modified, await _listFolder(folder));
+          _folders[key] = index;
+        }
+        for (final entry in index.matching(stems)) {
+          yield entry;
+        }
+        continue;
+      }
       if (!isPlainOutputDirectory(folder)) continue;
       // Finish listing before a migrated/deleted pair removes its empty folder.
       final entries = await _listFolder(folder);
@@ -250,10 +320,17 @@ class DesktopOutputStore {
   Future<DesktopOutputMigrationReport> _migrateLegacy() async {
     var migrated = 0;
     final issues = [...locationIssues];
+    migration:
     for (final oldRoot in legacyRoots) {
+      if (await willExit) break;
       try {
         _checkFolder(oldRoot);
         await for (final source in _sidecars(oldRoot)) {
+          // Never interrupt the verified image/JSON copy or a foreground write.
+          // Recheck directly before enqueueing, including after a cancelled exit.
+          while (_exitDecision != null) {
+            if (await willExit) break migration;
+          }
           try {
             if (await _queue(() => _migratePair(oldRoot, source))) migrated++;
           } catch (error) {
@@ -298,6 +375,16 @@ class DesktopOutputStore {
       (filename.startsWith('${stem}_') &&
           RegExp(r'^\d+$').hasMatch(filename.substring(stem.length + 1)));
 
+  // Older releases did not stamp managedBy. Require their full identifying
+  // shape before treating any unmarked pair as a Plana work.
+  bool _managedMetadata(Map metadata) =>
+      metadata['managedBy'] == 'plana-gallery' ||
+      (metadata['managedBy'] == null &&
+          metadata['width'] is int &&
+          metadata['height'] is int &&
+          metadata.containsKey('prompt') &&
+          metadata.containsKey('negativePrompt'));
+
   Future<bool> _migratePair(Directory oldRoot, File sidecar) async {
     _checkFolder(sidecar.parent);
     if (!sidecar.existsSync()) return false; // A queued deletion won first.
@@ -316,16 +403,7 @@ class DesktopOutputStore {
         !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(metadata['id'] as String)) {
       return false;
     }
-    // Earlier releases did not stamp managedBy. Accept only their complete
-    // identifying metadata shape, never an arbitrary JSON next to a PNG.
-    if (metadata['managedBy'] != 'plana-gallery' &&
-        (metadata['managedBy'] != null ||
-            metadata['width'] is! int ||
-            metadata['height'] is! int ||
-            !metadata.containsKey('prompt') ||
-            !metadata.containsKey('negativePrompt'))) {
-      return false;
-    }
+    if (!_managedMetadata(metadata)) return false;
     final stem = '${metadata['id']}_${metadata['createdAt']}';
     if (!_matchesStem(sourceName, stem) || _deleted.contains(stem)) {
       return false;
@@ -410,6 +488,8 @@ class DesktopOutputStore {
         }
         sourcePng.deleteSync();
         sidecar.deleteSync();
+        _folders.remove(outputPathKey(sourcePng.parent.path));
+        _folders.remove(outputPathKey(folder.path));
         _removeEmptyFolder(sidecar.parent);
         if (p.basename(sidecar.parent.parent.path) == '图库') {
           _removeEmptyFolder(sidecar.parent.parent);
@@ -445,6 +525,56 @@ class DesktopOutputStore {
     }
   }
 
+  /// A file may have moved between galleries in the app without changing its
+  /// output folder. Use the original identity, including collision suffixes.
+  Future<File?> locateOriginal(ResultImage result) => _queue(() async {
+    final stem = _identity(result);
+    if (_deleted.contains(stem)) return null;
+    for (final outputRoot in [root, ...legacyRoots]) {
+      await for (final (_, entry, extension) in _ownedPairs(outputRoot, {
+        stem: result,
+      })) {
+        final file = File(p.setExtension(entry.path, extension));
+        if (await FileSystemEntity.type(file.path, followLinks: false) ==
+            FileSystemEntityType.file) {
+          return file;
+        }
+      }
+    }
+    return null;
+  });
+
+  Stream<(ResultImage, File, String)> _ownedPairs(
+    Directory outputRoot,
+    Map<String, ResultImage> byStem,
+  ) async* {
+    final stems = byStem.keys.toSet();
+    final seen = <String>{};
+    await for (final entry in _sidecars(outputRoot, stems: stems)) {
+      if (!seen.add(entry.path) ||
+          !isPlainOutputDirectory(entry.parent) ||
+          await FileSystemEntity.type(entry.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+        continue;
+      }
+      try {
+        final metadata = jsonDecode(await entry.readAsString());
+        if (metadata is! Map || !_managedMetadata(metadata)) continue;
+        final stem = '${metadata['id']}_${metadata['createdAt']}';
+        final result = byStem[stem];
+        if (result == null ||
+            metadata['id'] != result.id ||
+            metadata['createdAt'] != result.createdAt ||
+            !_matchesStem(p.basenameWithoutExtension(entry.path), stem)) {
+          continue;
+        }
+        yield (result, entry, metadata['format'] == 'webp' ? '.webp' : '.png');
+      } catch (_) {
+        throw StateError('作品参数文件无法读取，已保留图片：${p.basename(entry.path)}');
+      }
+    }
+  }
+
   /// Only remove exact app-generated PNG/JSON pairs in managed folders. User
   /// exports, unknown files, and links are never traversed or removed.
   Future<Set<String>> deleteResults(
@@ -453,36 +583,14 @@ class DesktopOutputStore {
   }) {
     return _queue(() async {
       final byStem = {for (final r in results) _identity(r): r};
+      if (byStem.isEmpty) return <String>{};
       final files = <String, List<(File, String)>>{};
       for (final outputRoot in [root, ...legacyRoots]) {
-        await for (final entry in _sidecars(outputRoot)) {
-          final name = p.basenameWithoutExtension(entry.path);
-          // A collision suffix is allowed, but a prefix match is not ownership.
-          final suffixAt = name.lastIndexOf('_');
-          final result =
-              byStem[name] ??
-              (suffixAt > 0 &&
-                      RegExp(r'^\d+$').hasMatch(name.substring(suffixAt + 1))
-                  ? byStem[name.substring(0, suffixAt)]
-                  : null);
-          if (result == null) continue;
-          try {
-            final metadata = jsonDecode(await entry.readAsString());
-            if (metadata is! Map ||
-                metadata['id'] != result.id ||
-                metadata['createdAt'] != result.createdAt ||
-                (metadata['managedBy'] != null &&
-                    metadata['managedBy'] != 'plana-gallery')) {
-              continue;
-            }
-            (files[result.id] ??= []).add((
-              entry,
-              metadata['format'] == 'webp' ? '.webp' : '.png',
-            ));
-          } catch (_) {
-            // Matching names with unreadable metadata cannot be safely owned.
-            throw StateError('作品参数文件无法读取，已保留图片：${p.basename(entry.path)}');
-          }
+        await for (final (result, entry, extension) in _ownedPairs(
+          outputRoot,
+          byStem,
+        )) {
+          (files[_identity(result)] ??= []).add((entry, extension));
         }
       }
       final deleted = <String>{};
@@ -490,7 +598,7 @@ class DesktopOutputStore {
         if (canDelete?.call(result.id) == false) continue;
         var success = true;
         for (final (sidecar, extension)
-            in files[result.id] ?? const <(File, String)>[]) {
+            in files[_identity(result)] ?? const <(File, String)>[]) {
           final png = File(p.setExtension(sidecar.path, extension));
           try {
             // Keep the final ownership guard and unlink in one event-loop turn.
@@ -499,6 +607,7 @@ class DesktopOutputStore {
               success = false;
               break;
             }
+            _folders.remove(outputPathKey(sidecar.parent.path));
             for (final file in [png, sidecar]) {
               final type = FileSystemEntity.typeSync(
                 file.path,

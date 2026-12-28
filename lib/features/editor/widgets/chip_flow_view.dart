@@ -14,10 +14,15 @@ import '../../../core/widgets/primary_mouse_drag.dart';
 import '../editor_models.dart';
 import '../chrome_scroll.dart';
 import 'rich_tag_controller.dart';
+import 'annotated_field.dart';
+import '../../../core/ui/desktop_text_selection.dart';
 import 'editor_body.dart';
 import 'immediate_fold_tap.dart';
 import '../../../core/util/haptics.dart';
 import '../../../l10n/l10n.dart';
+
+part 'chip_categories.dart';
+part 'text_categories.dart';
 
 /// 尾部输入框的定宽(有词条时)。约五个汉字宽,够看清正在打的词,
 /// 又不至于自己独占一行把芯片流顶开。
@@ -119,6 +124,7 @@ class ChipFlowView extends StatefulWidget {
     required this.inputFocus,
     required this.onInputChanged,
     required this.onInputSubmitted,
+    required this.onTextEdited,
     required this.translating,
     this.placing = false,
     this.showInput = true,
@@ -126,19 +132,25 @@ class ChipFlowView extends StatefulWidget {
     this.fontSize = 16,
     this.primaryFontScale = 1,
     this.scrollable = true,
+    this.scrollController,
     this.onChipTap,
     this.onFoldDoubleTap,
     this.desktopDrag = false,
+    this.categoryScope,
     this.onDragChanged,
     this.padding = const EdgeInsets.fromLTRB(16, 6, 16, 24),
   });
 
   final RichTagController controller;
   final bool scrollable;
+  final ScrollController? scrollController;
   final EdgeInsets padding;
   final ValueChanged<int>? onChipTap;
   final ValueChanged<int>? onFoldDoubleTap;
   final bool desktopDrag;
+
+  /// 同一个控制器切换画布、分区或正负栏时，类别的收起状态互不影响。
+  final Object? categoryScope;
   final ValueChanged<bool>? onDragChanged;
 
   /// 折叠表(名字 -> 折叠体):识别占位符 + 数成员。
@@ -166,7 +178,8 @@ class ChipFlowView extends StatefulWidget {
   final void Function(int index) onLongPressChip;
 
   /// 尾部输入框(页面持有:补全管线要读它的文本)。
-  final TextEditingController input;
+  final ChipInputController input;
+  final ValueChanged<String> onTextEdited;
   final FocusNode inputFocus;
 
   /// 每次输入:页面据此跑补全,并在遇到逗号时把前半截落成标签。
@@ -197,10 +210,19 @@ class ChipFlowViewState extends State<ChipFlowView>
   double get _primaryFontSize => widget.fontSize * widget.primaryFontScale;
 
   late TextEditingValue _lastInputValue;
+  final _collapsed = <(String, int)>{};
+  final _inputKey = GlobalKey();
+  final _nameController = TextEditingController();
+  final _nameFocus = FocusNode();
+  ({String source, int index, int start, int end, _ChipCategory? category})?
+  _rename;
+  final _hidden = <int>{};
+  Map<int, _ChipCategory> _categories = const {};
 
   @override
   void initState() {
     super.initState();
+    widget.input._view = this;
     _lastInputValue = widget.input.value;
     widget.input.addListener(_onInputValue);
   }
@@ -208,7 +230,16 @@ class ChipFlowViewState extends State<ChipFlowView>
   @override
   void didUpdateWidget(ChipFlowView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.categoryScope != widget.categoryScope) {
+      _collapsed.clear();
+      widget.input.resetTarget();
+      _rename = null;
+    }
     if (oldWidget.input != widget.input) {
+      if (oldWidget.input._view == this) oldWidget.input._view = null;
+      widget.input._view = this;
+      _rename = null;
       oldWidget.input.removeListener(_onInputValue);
       _lastInputValue = widget.input.value;
       widget.input.addListener(_onInputValue);
@@ -384,7 +415,12 @@ class ChipFlowViewState extends State<ChipFlowView>
       final distance = dx * dx + dy * dy * 4;
       if (distance < nearest) {
         nearest = distance;
-        gap = before ? i : i + 1;
+        final category = _categories[i];
+        gap = before
+            ? i
+            : category != null && _collapsed.contains(category.id)
+            ? category.end + 1
+            : i + 1;
       }
     }
     return gap;
@@ -395,7 +431,7 @@ class ChipFlowViewState extends State<ChipFlowView>
     final next = {
       ..._selectionBeforeDrag,
       for (var i = math.min(index, anchor); i <= math.max(index, anchor); i++)
-        i,
+        if (!_hidden.contains(i)) i,
     };
     if (!setEquals(next, _lastDragSelection)) {
       _lastDragSelection = next;
@@ -411,7 +447,7 @@ class ChipFlowViewState extends State<ChipFlowView>
       }
       _dragPoint = point;
       for (var i = 0; i < _chipKeys.length; i++) {
-        if (chipAnchor(i)?.contains(point) ?? false) {
+        if (!_hidden.contains(i) && (chipAnchor(i)?.contains(point) ?? false)) {
           _selectThrough(i);
           break;
         }
@@ -554,9 +590,13 @@ class ChipFlowViewState extends State<ChipFlowView>
   }
 
   Rect? chipRows() {
-    final first = chipAnchor(0);
-    final last = chipAnchor(_chipKeys.length - 1);
-    return first == null || last == null ? null : first.expandToInclude(last);
+    // 结束标记和收起的成员没有渲染框，末尾也可能留有已删除词条的 key。
+    final visible = _chipKeys.indexed.where((e) => e.$2.currentContext != null);
+    final first = visible.firstOrNull;
+    if (first == null) return null;
+    final a = chipAnchor(first.$1);
+    final b = chipAnchor(visible.last.$1);
+    return a == null || b == null ? null : a.expandToInclude(b);
   }
 
   Rect? chipAnchor(int index) {
@@ -591,6 +631,9 @@ class ChipFlowViewState extends State<ChipFlowView>
 
   @override
   void dispose() {
+    if (widget.input._view == this) widget.input._view = null;
+    _nameController.dispose();
+    _nameFocus.dispose();
     widget.input.removeListener(_onInputValue);
     _dragScroll?.cancel();
     _stopWatchingMouse();
@@ -819,6 +862,17 @@ class ChipFlowViewState extends State<ChipFlowView>
                 _chipKeys.add(GlobalKey());
               }
               final groups = unitGroups(text, units);
+              _categories = widget.desktopDrag
+                  ? _chipCategories(text, units, groups)
+                  : const {};
+              if (_rename?.source != text) _rename = null;
+              if (_collapsed.isNotEmpty || widget.input.inCategory) {
+                final current = _categories.values.map((c) => c.id).toSet();
+                _collapsed.retainAll(current);
+                if (!current.contains(widget.input._target)) {
+                  widget.input.resetTarget();
+                }
+              }
               _scheduleAnchors(units.length, groups);
               bool pendingOf(TopUnit u) =>
                   widget.showTrans &&
@@ -837,6 +891,7 @@ class ChipFlowViewState extends State<ChipFlowView>
                   // 一屏放得下也照样接拖动:编辑页滚动收起顶栏后,靠「顶上往下拽」
                   // 放出来(见 ChromeScrollTracker)
                   scrollable: widget.scrollable,
+                  controller: widget.scrollController,
                   padding: widget.padding,
                   child: Stack(
                     key: _stackKey,
@@ -849,11 +904,14 @@ class ChipFlowViewState extends State<ChipFlowView>
                           // 留白来断句。横向比纵向再紧一档 —— 一行里缝出现的次数
                           // 多得多,同样的数看着就更松。
                           spacing: 6,
-                          runSpacing: 8,
+                          runSpacing: widget.desktopDrag ? 6 : 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             ..._rows(text, units, groups, sel, pendingOf, t),
-                            if (widget.showInput) _inputBox(units.isEmpty),
+                            if (widget.showInput)
+                              widget.input.inCategory
+                                  ? _inputHere(null)
+                                  : _inputBox(units.isEmpty),
                           ],
                         ),
                       ),
@@ -895,6 +953,7 @@ class ChipFlowViewState extends State<ChipFlowView>
   Future<void> _pasteInput() async {
     final input = widget.input;
     final before = input.value;
+    final target = input._target;
     final promptBefore = widget.controller.value;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     // A tab/focus change while the clipboard is being read must not submit into
@@ -902,6 +961,7 @@ class ChipFlowViewState extends State<ChipFlowView>
     if (!mounted ||
         widget.input != input ||
         input.value != before ||
+        input._target != target ||
         widget.controller.value != promptBefore ||
         !widget.inputFocus.hasFocus ||
         data?.text == null ||
@@ -932,6 +992,7 @@ class ChipFlowViewState extends State<ChipFlowView>
     const pad = EdgeInsets.symmetric(vertical: 7);
     final hintStyle = TextStyle(fontSize: fs, color: scheme.outline);
     return SizedBox(
+      key: _inputKey,
       width: empty ? double.infinity : _kInputWidth,
       child: Stack(
         children: [
@@ -944,7 +1005,11 @@ class ChipFlowViewState extends State<ChipFlowView>
                 ? Padding(
                     padding: pad,
                     child: Text(
-                      empty ? context.l10n.chipInputHint : context.l10n.addMore,
+                      empty
+                          ? context.l10n.chipInputHint
+                          : widget.input.inCategory
+                          ? context.l10n.enterPromptHint
+                          : context.l10n.addMore,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: hintStyle,
@@ -1007,6 +1072,7 @@ class ChipFlowViewState extends State<ChipFlowView>
     Set<int> sel,
     bool translating,
     double band,
+    _ChipCategory? category,
   ) {
     final Key? chipKey = widget.desktopDrag ? null : _chipKeys[i];
     final VoidCallback? longPress = widget.desktopDrag
@@ -1036,9 +1102,17 @@ class ChipFlowViewState extends State<ChipFlowView>
       );
     } else {
       final tok = u.tok!;
+      if (_rename?.index == i && _rename?.category == null) {
+        return _renameBox(i);
+      }
       chip = _TagChip(
         key: chipKey,
+        onSecondaryTap: widget.desktopDrag
+            ? () => _beginRename(i, tok, category)
+            : null,
         tok: tok,
+        desktop: widget.desktopDrag,
+        label: category?.displayName(i, tok.name) ?? tok.name,
         sd: isSdWeightSeg(text.substring(tok.segStart, tok.segEnd)),
         showTrans: widget.showTrans,
         translating: translating,
@@ -1081,6 +1155,226 @@ class ChipFlowViewState extends State<ChipFlowView>
     );
   }
 
+  void _beginRename(int index, Tok tok, _ChipCategory? category) {
+    if (_dragIndices != null || widget.input.composing) return;
+    widget.onChipTap?.call(index);
+    if (_sel.isNotEmpty) widget.onSelectionChanged({});
+    final name = category?.displayName(index, tok.name) ?? tok.name;
+    // 只选中可见的词。保留同一逗号段内的类别标记、artist: 前缀和外层权重。
+    var end = tok.nameEnd;
+    if (category != null &&
+        index == category.end &&
+        tok.name.endsWith(category.marker)) {
+      end =
+          tok.nameStart +
+          tok.name
+              .substring(0, tok.name.length - category.marker.length)
+              .trimRight()
+              .length;
+    }
+    _startNameInput(index, name, end);
+  }
+
+  void _beginCategoryRename(_ChipCategory category) {
+    if (_dragIndices != null || widget.input.composing) return;
+    widget.onChipTap?.call(category.start);
+    if (_sel.isNotEmpty) widget.onSelectionChanged({});
+    final name = category.marker.substring(1, category.marker.length - 1);
+    _startNameInput(category.start, name, name.length, category: category);
+  }
+
+  void _startNameInput(
+    int index,
+    String name,
+    int end, {
+    _ChipCategory? category,
+  }) {
+    _nameController.value = TextEditingValue(
+      text: name,
+      selection: TextSelection(baseOffset: 0, extentOffset: name.length),
+    );
+    setState(
+      () => _rename = (
+        source: widget.controller.text,
+        index: index,
+        start: end - name.length,
+        end: end,
+        category: category,
+      ),
+    );
+    _nameFocus.requestFocus();
+  }
+
+  void _deleteEmpty(_ChipCategory category) {
+    if (!category.isEmpty || _dragIndices != null || widget.input.composing) {
+      return;
+    }
+    if (widget.input._target == category.id &&
+        chipInputBody(widget.input.text).trim().isNotEmpty) {
+      widget.inputFocus.requestFocus();
+      return;
+    }
+    final source = widget.controller.text;
+    final units = topLevelUnits(source, widget.foldBodies);
+    final current = _chipCategories(
+      source,
+      units,
+      unitGroups(source, units),
+    )[category.start];
+    if (current == null || !current.isEmpty || current.id != category.id) {
+      return;
+    }
+    final next = deleteUnits(source, widget.foldBodies, {
+      current.start,
+      current.end,
+    }).$1;
+    widget.onChipTap?.call(current.start);
+    if (_sel.isNotEmpty) widget.onSelectionChanged({});
+    _changeCategory(next, current, deleting: true);
+  }
+
+  // 改名、删除都会影响同名组序号。按原来的位置迁移折叠状态和组内输入目标。
+  void _changeCategory(
+    String next,
+    _ChipCategory edited, {
+    bool deleting = false,
+  }) {
+    final units = topLevelUnits(next, widget.foldBodies);
+    final groups = _chipCategories(next, units, unitGroups(next, units));
+    final collapsed = <(String, int)>{};
+    (String, int)? target;
+    for (final old in _categories.values) {
+      if (deleting && old.start == edited.start) continue;
+      final shift = deleting && old.start > edited.end
+          ? edited.end - edited.start + 1
+          : 0;
+      final group = groups[old.start - shift];
+      // 新名字与组内普通标记相撞时，不把原组截成两半。
+      if (group == null || group.end != old.end - shift) return;
+      if (_collapsed.contains(old.id)) collapsed.add(group.id);
+      if (widget.input._target == old.id) target = group.id;
+    }
+    _collapsed
+      ..clear()
+      ..addAll(collapsed);
+    widget.input._target = target;
+    widget.onTextEdited(next);
+  }
+
+  void _finishRename({bool cancel = false}) {
+    final edit = _rename;
+    if (edit == null) return;
+    setState(() => _rename = null);
+    var name = _nameController.text.trim();
+    if (cancel || name.isEmpty || edit.source != widget.controller.text) return;
+    if (edit.category case final category?) {
+      final next = _renameMarkers(
+        edit.source,
+        topLevelUnits(edit.source, widget.foldBodies),
+        category,
+        name,
+      );
+      if (next != null) _changeCategory(next, category);
+      return;
+    }
+    if (edit.source.substring(0, edit.start).trimRight().endsWith('artist:') &&
+        name.startsWith('artist:')) {
+      name = name.substring('artist:'.length).trimLeft();
+    }
+    if (name.isEmpty) return;
+    final next = edit.source.replaceRange(edit.start, edit.end, name);
+    if (next != edit.source) widget.onTextEdited(next);
+  }
+
+  Widget _renameBox(int i, {bool header = false}) => _nameBox(
+    context,
+    index: i,
+    keyLabel: header ? 'chip-category' : 'chip',
+    header: header,
+    controller: _nameController,
+    focusNode: _nameFocus,
+    fontSize: _primaryFontSize,
+    controlKey: header ? null : _chipKeys[i],
+    finish: ({bool cancel = false}) {
+      if (mounted && _rename?.index == i) _finishRename(cancel: cancel);
+    },
+  );
+
+  void _chooseTarget(_ChipCategory? group, {bool focus = true}) {
+    final input = widget.input;
+    if (input.composing) return;
+    if (input._target != group?.id &&
+        chipInputBody(input.text).trim().isNotEmpty) {
+      widget.onInputSubmitted(input.text);
+    }
+    if (_sel.isNotEmpty) widget.onSelectionChanged({});
+    setState(() {
+      input._target = group?.id;
+      if (group != null) _collapsed.remove(group.id);
+    });
+    if (!focus) {
+      widget.inputFocus.unfocus();
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || input != widget.input || input._target != group?.id) {
+        return;
+      }
+      widget.inputFocus.requestFocus();
+      final box = _inputKey.currentContext;
+      if (box != null) {
+        Scrollable.ensureVisible(
+          box,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
+  }
+
+  Widget _inputHere(_ChipCategory? group) {
+    final scheme = context.scheme;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: ValueKey(
+          group == null
+              ? 'chip-input-tail'
+              : 'chip-category-empty-${group.start}',
+        ),
+        onTap: () => _chooseTarget(group),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+          child: Text(
+            group == null ? context.l10n.addMore : context.l10n.enterPromptHint,
+            style: TextStyle(color: scheme.outline, fontSize: _primaryFontSize),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _toggleCategory(_ChipCategory category) {
+    if (_dragIndices != null || _selectionAnchor != null) return;
+    final closing = !_collapsed.contains(category.id);
+    if (closing && widget.input._target == category.id) {
+      if (widget.input.composing) return;
+      _chooseTarget(null, focus: false);
+    }
+    setState(() {
+      if (closing) {
+        _collapsed.add(category.id);
+      } else {
+        _collapsed.remove(category.id);
+      }
+    });
+    if (closing && _sel.isNotEmpty) {
+      final remaining = {..._sel}
+        ..removeWhere((i) => i >= category.start && i <= category.end);
+      if (remaining.length != _sel.length) widget.onSelectionChanged(remaining);
+    }
+  }
+
   /// 落位阶段里被选中的那几枚是**搬运物**:淡出读作「已拿起」,好让用户一眼
   /// 分清「要搬的」和「可以落在哪儿」。点击本身由 [_tapChip] 挡掉。
   /// 铺 Wrap 的孩子:被同一个权重罩着的连续几枚收进一只 [_GroupBand],
@@ -1094,19 +1388,28 @@ class ChipFlowViewState extends State<ChipFlowView>
     bool Function(TopUnit u) pendingOf,
     double t,
   ) {
+    final members = <int, _ChipCategory>{};
+    _hidden.clear();
+    for (final c in _categories.values) {
+      final collapsed = _collapsed.contains(c.id);
+      for (var k = c.start; k <= c.end; k++) {
+        if (collapsed || k < c.first || k > c.last) {
+          _hidden.add(k);
+        } else {
+          members[k] = c;
+        }
+      }
+    }
+    List<int>? order;
     if (_dragIndices != null && _dragText == text) {
       final moving = _dragIndices!.where((i) => i < units.length).toList();
-      final order = [
+      order = [
         for (var i = 0; i < units.length; i++)
           if (!moving.contains(i)) i,
       ];
       final gap = _dropGap ?? moving.first;
       final at = order.where((i) => i < gap).length;
       order.insertAll(at, moving);
-      return [
-        for (final i in order)
-          _chipFor(text, units[i], i, const {}, pendingOf(units[i]), 1),
-      ];
     }
     // own=false:这颗的选中态归外面那只框管,高亮和落位半透明都别再来一遍。
     Widget one(int i, double band, {bool own = true}) {
@@ -1117,21 +1420,93 @@ class ChipFlowViewState extends State<ChipFlowView>
         _place(
           i,
           mine,
-          _chipFor(text, units[i], i, mine, pendingOf(units[i]), band),
+          _chipFor(
+            text,
+            units[i],
+            i,
+            mine,
+            pendingOf(units[i]),
+            band,
+            members[i],
+          ),
         ),
       );
     }
 
     final out = <Widget>[];
-    for (var i = 0; i < units.length; i++) {
+    var categoryEnd = -2;
+    _ChipCategory? open;
+    void finishGroup() {
+      final group = open;
+      open = null;
+      if (group == null || !widget.showInput || _collapsed.contains(group.id)) {
+        return;
+      }
+      if (widget.input._target == group.id) {
+        out.add(_inputBox(false));
+      } else if (group.isEmpty) {
+        out.add(_inputHere(group));
+      }
+    }
+
+    for (var slot = 0; slot < units.length; slot++) {
+      final i = order?[slot] ?? slot;
+      final category = _categories[i];
+      if (category != null || i > categoryEnd && open != null) finishGroup();
+      if (category != null) {
+        open = category;
+        if (categoryEnd == i - 1) {
+          out.add(_categoryDivider(context, 'chip', i));
+        }
+        categoryEnd = category.end;
+        out.add(
+          _CategoryHeader(
+            key: _hidden.contains(i) ? _chipKeys[i] : null,
+            group: category,
+            translation: widget.showTrans && i < category.first
+                ? units[i].tok?.trans
+                : null,
+            fontSize: widget.fontSize,
+            collapsed: _collapsed.contains(category.id),
+            onTap: () => _toggleCategory(category),
+            onAdd: widget.showInput ? () => _chooseTarget(category) : null,
+            onRename: () => _beginCategoryRename(category),
+            onDelete: category.isEmpty && widget.showInput
+                ? () => _deleteEmpty(category)
+                : null,
+            editor: _rename?.category?.id == category.id
+                ? _renameBox(i, header: true)
+                : null,
+          ),
+        );
+      }
+      if (_hidden.contains(i)) continue;
+      if (order != null) {
+        out.add(
+          _chipFor(
+            text,
+            units[i],
+            i,
+            const {},
+            pendingOf(units[i]),
+            1,
+            members[i],
+          ),
+        );
+        continue;
+      }
       // 正文里的换行在这儿断行:芯片模式**不新增**排版能力,只是把注音模式
       // 已经存在的分段照着显示出来 —— 否则用户粘进来的多段提示词在这边糊成
       // 一片,一切回去又变回三段,同一份文本两种样子。
       //
       // 分隔符本来就一直留在原文里(topLevelUnits 只圈标签本身,不碰缝隙),
       // 所以这里只是读,不写。
-      final gap = _newlinesBefore(text, units, i);
-      if (gap > 0) out.add(_LineBreak(blank: gap > 1));
+      if (i == categoryEnd + 1) {
+        out.add(const _LineBreak());
+      } else if (i != members[i]?.first) {
+        final gap = _newlinesBefore(text, units, i);
+        if (gap > 0) out.add(_LineBreak(blank: gap > 1));
+      }
 
       final g = groups.where((r) => r.first == i).firstOrNull;
       if (g == null) {
@@ -1143,6 +1518,7 @@ class ChipFlowViewState extends State<ChipFlowView>
       final whole = g.coversExactly(sel.toList()..sort());
       final band = _GroupBand(
         mult: g.mult,
+        desktop: widget.desktopDrag,
         fontSize: widget.fontSize,
         selected: whole,
         children: [
@@ -1158,7 +1534,11 @@ class ChipFlowViewState extends State<ChipFlowView>
               : band,
         ),
       );
-      i = g.last;
+      slot = g.last;
+    }
+    finishGroup();
+    if (categoryEnd == units.length - 1 && widget.showInput) {
+      out.add(const _LineBreak());
     }
     return out;
   }
@@ -1262,14 +1642,51 @@ class _LineBreak extends StatelessWidget {
       SizedBox(width: double.infinity, height: blank ? 10 : 0.01);
 }
 
-/// 权重组的连体框:`1.3::empty eyes, panting::` 这种一个权重罩住好几枚词的
-/// 写法,过去在芯片模式下摊成「每颗各挂一个 ×1.3」—— 同一件事说 N 遍,还看不
-/// 出这几枚是**一起**被加权的。现在圈成一块,读数只在框头报一次。
-///
-/// 成员仍是各自独立的芯片(照常点选、长按、加减权重),框只是背景 —— 它不
-/// 拦手势,点框内空处和点别处一样落到底层那层空白手势上。
+/// 单词和共享权重的外框沿用同一条强度曲线，桌面端使用较浅的色带。
+Color _desktopChipFill(BuildContext context, Color? wash) {
+  final base = Theme.of(context).brightness == Brightness.dark
+      ? context.scheme.surfaceContainerHigh
+      : context.scheme.surfaceContainerLowest;
+  return wash == null
+      ? base
+      : Color.alphaBlend(wash.withValues(alpha: wash.a * .4), base);
+}
+
+Widget _desktopWeight(
+  BuildContext context,
+  double mult,
+  double fontSize, {
+  bool muted = false,
+}) {
+  final palette = context.editor;
+  final color = muted
+      ? context.scheme.onSurfaceVariant
+      : mult > 1
+      ? palette.weightUpWash
+      : palette.weightDown;
+  return Container(
+    padding: const EdgeInsets.only(right: 8),
+    margin: const EdgeInsets.only(right: 8),
+    decoration: BoxDecoration(
+      border: Border(right: BorderSide(color: color.withValues(alpha: .35))),
+    ),
+    child: Text(
+      '${fmtMult(mult)}×',
+      style: TextStyle(
+        fontWeight: FontWeight.w700,
+        fontSize: fontSize - _kTransDrop,
+        color: color,
+      ),
+    ),
+  );
+}
+
+/// 共享倍率只在框头显示一次。各成员仍可独立点选、拖动和调整权重。
 class _GroupBand extends StatelessWidget {
+  final bool desktop;
+
   const _GroupBand({
+    required this.desktop,
     required this.mult,
     required this.fontSize,
     required this.selected,
@@ -1294,12 +1711,14 @@ class _GroupBand extends StatelessWidget {
     final line = up ? pal.weightUpBorder : pal.weightDownBorder;
     // 组与单标签使用相同强度，不能把组额外淡化。
     final wash = pal.weightWash(mult);
-    final pad = fontSize * 0.3;
+    final pad = desktop ? 1.0 : fontSize * 0.3;
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: selected
             ? scheme.primaryContainer
+            : desktop
+            ? _desktopChipFill(context, wash)
             : wash == null
             ? null
             : Color.alphaBlend(wash, scheme.surfaceContainerHigh),
@@ -1314,24 +1733,30 @@ class _GroupBand extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(pad),
         child: Wrap(
-          spacing: 6,
-          runSpacing: 8,
+          spacing: desktop ? 0 : 6,
+          runSpacing: desktop ? 2 : 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Padding(
-              // 读数贴着左边那道框,和第一颗芯片之间留出与缝同宽的距离
-              padding: EdgeInsets.only(left: pad * 0.5),
-              child: Text(
-                '${fmtMult(mult)}×',
-                style: TextStyle(
-                  fontSize: fontSize - _kTransDrop,
-                  fontWeight: FontWeight.w700,
-                  color: selected
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSurface,
+            if (desktop)
+              Padding(
+                padding: const EdgeInsets.only(left: 7),
+                child: _desktopWeight(context, mult, fontSize, muted: selected),
+              )
+            else
+              Padding(
+                // 读数贴着左边那道框,和第一颗芯片之间留出与缝同宽的距离
+                padding: EdgeInsets.only(left: pad * 0.5),
+                child: Text(
+                  '${fmtMult(mult)}×',
+                  style: TextStyle(
+                    fontSize: fontSize - _kTransDrop,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurface,
+                  ),
                 ),
               ),
-            ),
             ...children,
           ],
         ),
@@ -1465,7 +1890,11 @@ class _FoldChipState extends State<_FoldChip> {
 }
 
 class _TagChip extends StatelessWidget {
+  final bool desktop;
+  final String label;
   const _TagChip({
+    required this.desktop,
+    required this.label,
     super.key,
     required this.tok,
     required this.showTrans,
@@ -1476,13 +1905,15 @@ class _TagChip extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onLongPress,
+    this.onSecondaryTap,
     this.band = 1,
     this.sd = false,
   });
 
   final Tok tok;
+  final VoidCallback? onSecondaryTap;
 
-  /// 译文行:开着就**恒占一行**(有没有译文都占)。
+  /// 桌面芯片只在已有译文或等待翻译时显示第二行。
   final bool showTrans;
 
   /// 译文还在路上:那一行画一条脉动占位条,而不是空着。
@@ -1518,7 +1949,9 @@ class _TagChip extends StatelessWidget {
     // 标签底色包含所在组的权重，角标仍只报告本标签独有的倍率。
     // 浮卡样式:芯片用卡片色(深色再提亮一档),禁用的沉到页面底色。
     final float = context.skin.float;
-    final base = !float
+    final base = desktop
+        ? _desktopChipFill(context, null)
+        : !float
         ? scheme.surfaceContainerHigh
         : Theme.of(context).brightness == Brightness.dark
         ? Color.alphaBlend(
@@ -1541,96 +1974,129 @@ class _TagChip extends StatelessWidget {
       // 与正文色带同源:EditorPalette.weightWash 统一色相与强度曲线
       final up = tok.effMult > 1;
       final i = pal.weightIntensity(tok.effMult);
-      chipBg = Color.alphaBlend(effectiveWash, base);
-      chipBorder = (up ? pal.weightUpBorder : pal.weightDownBorder).withValues(
-        alpha: .45 + i * .35,
-      );
+      chipBg = desktop
+          ? _desktopChipFill(context, effectiveWash)
+          : Color.alphaBlend(effectiveWash, base);
+      chipBorder = desktop
+          ? (up ? pal.weightUpWash : pal.weightDownWash).withValues(
+              alpha: .28 + i * .12,
+            )
+          : (up ? pal.weightUpBorder : pal.weightDownBorder).withValues(
+              alpha: .45 + i * .35,
+            );
     }
+    final blended =
+        desktop && band != 1 && !tok.disabled && !sd && weightColor == null;
+    if (desktop && effectiveWash == null && !tok.disabled && !sd) {
+      chipBorder = chipBorder.withValues(alpha: .65);
+    }
+    final word = Text(
+      label,
+      style: TextStyle(
+        fontSize: primaryFontSize,
+        fontWeight: FontWeight.w600,
+        color: tok.disabled ? scheme.outline : scheme.onSurface,
+        decoration: tok.disabled ? TextDecoration.lineThrough : null,
+        decorationColor: scheme.outline,
+        decorationThickness: 2,
+      ),
+    );
+    final translation =
+        showTrans &&
+            (!desktop || translating || (tok.trans?.trim().isNotEmpty ?? false))
+        ? SizedBox(
+            height: _transRowHeight(fontSize),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              // widthFactor 必须给。不给 = Align 撑满可用宽度,
+              // Column 跟着变满宽,整颗 chip 独占一整行(真机反馈修复)。
+              widthFactor: 1,
+              child: tok.trans != null
+                  ? Text(
+                      tok.trans!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: fontSize - _kTransDrop,
+                        height: _kTransLine,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    )
+                  : translating
+                  ? _TransPulse(pulse: pulse, fontSize: fontSize)
+                  : null,
+            ),
+          )
+        : null;
     return Material(
       color: selected ? scheme.primaryContainer : chipBg,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(desktop ? 7 : 9),
         side: BorderSide(
-          color: selected ? scheme.primary : chipBorder,
+          color: selected
+              ? scheme.primary
+              : blended
+              ? Colors.transparent
+              : chipBorder,
           width: selected ? 1.6 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onSecondaryTap: onSecondaryTap,
         onLongPress: onLongPress,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: fontSize * 0.7,
-            vertical: 6,
+            horizontal: desktop ? (blended ? 6 : 8) : fontSize * 0.7,
+            vertical: desktop ? 5 : 6,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 读数在名字**前**:和组框那只同一个位置、同一副写法,
-                  // 扫一眼就知道「这一份加权管到哪儿为止」。
-                  if (weightColor != null) ...[
-                    Text(
-                      '${fmtMult(mult)}×',
-                      // 读数只报数,不跟着权重变红蓝 —— 高低看 chip 底色与边框
-                      style: TextStyle(
-                        fontSize: fontSize - _kTransDrop,
-                        fontWeight: FontWeight.w700,
-                        color: tok.disabled ? scheme.outline : scheme.onSurface,
+          child: desktop
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (weightColor != null)
+                      _desktopWeight(
+                        context,
+                        mult,
+                        fontSize,
+                        muted: tok.disabled || selected,
+                      ),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [word, ?translation],
                       ),
                     ),
-                    const SizedBox(width: 5),
                   ],
-                  Flexible(
-                    child: Text(
-                      tok.name,
-                      style: TextStyle(
-                        fontSize: primaryFontSize,
-                        fontWeight: FontWeight.w600,
-                        color: tok.disabled ? scheme.outline : scheme.onSurface,
-                        decoration: tok.disabled
-                            ? TextDecoration.lineThrough
-                            : null,
-                        decorationColor: scheme.outline,
-                        decorationThickness: 2,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              // 译文行恒占位:译文是异步到货的,不预留高度的话每回一批就有
-              // 一片 chip 先矮后长,整屏跟着重排 —— 那一下比没有译文难受得多。
-              // 高度按字号算死(不靠内容撑),空着/加载中/有字三态严格等高。
-              if (showTrans)
-                SizedBox(
-                  height: _transRowHeight(fontSize),
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    // widthFactor 必须给。不给 = Align 撑满可用宽度,
-                    // Column 跟着变满宽,整颗 chip 独占一整行(真机反馈修复)。
-                    widthFactor: 1,
-                    child: tok.trans != null
-                        ? Text(
-                            tok.trans!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (weightColor != null) ...[
+                          Text(
+                            '${fmtMult(mult)}×',
                             style: TextStyle(
                               fontSize: fontSize - _kTransDrop,
-                              height: _kTransLine,
-                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                              color: tok.disabled
+                                  ? scheme.outline
+                                  : scheme.onSurface,
                             ),
-                          )
-                        : translating
-                        ? _TransPulse(pulse: pulse, fontSize: fontSize)
-                        : null,
-                  ),
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Flexible(child: word),
+                      ],
+                    ),
+                    ?translation,
+                  ],
                 ),
-            ],
-          ),
         ),
       ),
     );

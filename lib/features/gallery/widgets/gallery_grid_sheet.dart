@@ -1838,6 +1838,8 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
         await _importOne(id);
       case 'save':
         await _downloadPicked(only: {id});
+      case 'locate':
+        await locateGalleryOriginal(context, ref, r);
       case 'clipboard':
         final result = _resultOf(id);
         if (result != null && mounted) {
@@ -2834,7 +2836,7 @@ class _LiftedThumb extends ConsumerWidget {
   static const _menuW = 200.0;
   static const _itemH = 46.0;
   static const _dividerH = 9.0;
-  double get _menuH => _itemH * (desktop ? 7 : 5) + _dividerH + 16;
+  double get _menuH => _itemH * (desktop ? 8 : 5) + _dividerH + 16;
 
   /// 抬起的图占「可用框」(去掉边距与菜单之后那块)的面积比例。
   static const _fill = .42;
@@ -2860,7 +2862,11 @@ class _LiftedThumb extends ConsumerWidget {
         ? result.aspect
         : 1.0; // 老索引里 0 宽/0 高的条目,别把 NaN 送进布局
     final maxW = size.width - _margin * 2;
-    final maxH = math.max(80.0, bot0 - top0 - _menuH - _gap);
+    final menuHeight = math.min(
+      _menuH,
+      math.max(_itemH, bot0 - top0 - _gap - 80),
+    );
+    final maxH = math.max(80.0, bot0 - top0 - menuHeight - _gap);
     var pw = math.sqrt(maxW * maxH * _fill * aspect);
     var ph = pw / aspect;
     if (ph > maxH) {
@@ -2874,7 +2880,7 @@ class _LiftedThumb extends ConsumerWidget {
 
     // 尽量停在原位附近:抬起来的是「刚按的那一张」,不是从屏幕中央蹦出来的
     // 另一张。装不下(菜单要顶到屏幕外)才整体上移。
-    final groupH = ph + _gap + _menuH;
+    final groupH = ph + _gap + menuHeight;
     final left = (from.center.dx - pw / 2)
         .clamp(_margin, math.max(_margin, size.width - pw - _margin))
         .toDouble();
@@ -2952,7 +2958,10 @@ class _LiftedThumb extends ConsumerWidget {
                   child: Align(
                     alignment: Alignment.topCenter,
                     heightFactor: math.max(t, .01),
-                    child: _menu(context),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: menuHeight),
+                      child: SingleChildScrollView(child: _menu(context)),
+                    ),
                   ),
                 ),
               ),
@@ -2976,6 +2985,13 @@ class _LiftedThumb extends ConsumerWidget {
           const SizedBox(height: 8),
           _item(context, Icons.input, context.l10n.importLabel, 'import'),
           _item(context, Icons.download, context.l10n.save, 'save'),
+          if (desktop)
+            _item(
+              context,
+              Icons.folder_open_outlined,
+              context.l10n.galleryLocateFile,
+              'locate',
+            ),
           _item(
             context,
             result.favorite ? Icons.favorite : Icons.favorite_border,
@@ -3046,11 +3062,15 @@ class _LiftedThumb extends ConsumerWidget {
               color: danger ? scheme.error : scheme.onSurfaceVariant,
             ),
             const SizedBox(width: 12),
-            Text(
-              _liftLabel(context.l10n, label),
-              style: context.texts.bodyLarge!.copyWith(
-                color: danger ? scheme.error : scheme.onSurface,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                _liftLabel(context.l10n, label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.texts.bodyLarge!.copyWith(
+                  color: danger ? scheme.error : scheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

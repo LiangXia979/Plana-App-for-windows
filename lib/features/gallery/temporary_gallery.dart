@@ -289,13 +289,17 @@ class TemporaryGallery extends ChangeNotifier {
       final local = await b.files.imageFileForPreview(id).exists();
       if (await permanent.imageFileForPreview(id).exists()) {
         changed = b.promoted.add(id) || changed;
-        final merged = record == null
-            ? image
-            : record.withSaved(record.saved || image.saved);
+        final merged =
+            record?.markSaved(
+              collect: image.saved,
+              individual: image.savedIndividually,
+            ) ??
+            image;
         changed =
             changed ||
             image.favorite != merged.favorite ||
-            image.saved != merged.saved;
+            image.saved != merged.saved ||
+            image.savedIndividually != merged.savedIndividually;
         images.add(merged);
         if (record != null && local) duplicates.add(id);
       } else {
@@ -411,7 +415,7 @@ class TemporaryGallery extends ChangeNotifier {
     if (retain) {
       final retained = await commit(next);
       next = retained;
-      if (entry.saved || exported) next = next.markSaved();
+      if (entry.saved || exported) next = next.withSaved(true);
       b.promoted.add(id);
       if (filed) b.filed.add(id);
       await b.saveMetadata();

@@ -760,6 +760,42 @@ abstract class AppLocalizations {
   /// **'按日期自动'**
   String get autoByDate;
 
+  /// No description provided for @galleryDateLocationHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'「按日期自动」把新图存到 output/年-月-日，并归入当天的日期图库。\n「全部作品」也按日期存到磁盘，不创建或加入日期图库。'**
+  String get galleryDateLocationHint;
+
+  /// No description provided for @dailyGalleryLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期图库'**
+  String get dailyGalleryLabel;
+
+  /// No description provided for @galleryLocateFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位原文件'**
+  String get galleryLocateFile;
+
+  /// No description provided for @galleryLocateMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到这张作品的原文件。文件可能已被移动或删除，也可能尚未写入作品文件夹。'**
+  String get galleryLocateMissing;
+
+  /// No description provided for @galleryLocateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法定位原文件，请检查作品文件夹和访问权限后重试。'**
+  String get galleryLocateFailed;
+
+  /// No description provided for @galleryCapHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'超出上限的旧作品先移入回收站。收藏、已保存、已加入自建图库和从临时图库转入的作品会保留，实际数量可能超过上限。'**
+  String get galleryCapHint;
+
   /// No description provided for @viewEveryImage.
   ///
   /// In zh, this message translates to:
@@ -1455,6 +1491,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'图片 {n}'**
   String assistantImageNumber(int n);
+
+  /// No description provided for @assistantAnnotate.
+  ///
+  /// In zh, this message translates to:
+  /// **'标注'**
+  String get assistantAnnotate;
+
+  /// No description provided for @assistantMarkupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片标注'**
+  String get assistantMarkupTitle;
+
+  /// No description provided for @assistantMarkupCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'标注后作为新附件添加到草稿'**
+  String get assistantMarkupCopy;
+
+  /// No description provided for @assistantMarkupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'滚轮缩放 · 按住空格拖动画面'**
+  String get assistantMarkupHint;
+
+  /// No description provided for @assistantMarkupMove.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择或移动标注'**
+  String get assistantMarkupMove;
+
+  /// No description provided for @assistantMarkupText.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字'**
+  String get assistantMarkupText;
+
+  /// No description provided for @assistantMarkupNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加评论'**
+  String get assistantMarkupNote;
+
+  /// No description provided for @assistantMarkupShapes.
+  ///
+  /// In zh, this message translates to:
+  /// **'形状'**
+  String get assistantMarkupShapes;
+
+  /// No description provided for @assistantMarkupArrow.
+  ///
+  /// In zh, this message translates to:
+  /// **'箭头'**
+  String get assistantMarkupArrow;
+
+  /// No description provided for @assistantMarkupRectangle.
+  ///
+  /// In zh, this message translates to:
+  /// **'矩形'**
+  String get assistantMarkupRectangle;
+
+  /// No description provided for @assistantMarkupOval.
+  ///
+  /// In zh, this message translates to:
+  /// **'椭圆'**
+  String get assistantMarkupOval;
+
+  /// No description provided for @assistantMarkupLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'直线'**
+  String get assistantMarkupLine;
+
+  /// No description provided for @assistantMarkupErase.
+  ///
+  /// In zh, this message translates to:
+  /// **'擦除整条标注'**
+  String get assistantMarkupErase;
+
+  /// No description provided for @assistantMarkupReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除标注，恢复原图'**
+  String get assistantMarkupReset;
+
+  /// No description provided for @assistantMarkupGrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动工具栏'**
+  String get assistantMarkupGrip;
+
+  /// No description provided for @assistantMarkupSaveError.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能保存标注，请重试。'**
+  String get assistantMarkupSaveError;
+
+  /// No description provided for @assistantMarkupClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出前保存标注吗？'**
+  String get assistantMarkupClose;
+
+  /// No description provided for @assistantMarkupZoomIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'放大'**
+  String get assistantMarkupZoomIn;
+
+  /// No description provided for @assistantMarkupZoomOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'缩小'**
+  String get assistantMarkupZoomOut;
+
+  /// No description provided for @assistantMarkupEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑文字'**
+  String get assistantMarkupEdit;
+
+  /// No description provided for @assistantMarkupNewCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到草稿'**
+  String get assistantMarkupNewCopy;
+
+  /// No description provided for @assistantMarkupNoSpace.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片附件已满，请先移除一张图片。'**
+  String get assistantMarkupNoSpace;
 
   /// No description provided for @assistantAttachedCount.
   ///
@@ -2613,6 +2781,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在使用上次拉取的模型列表'**
   String get planCachedModels;
+
+  /// No description provided for @agyBeta.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试版'**
+  String get agyBeta;
+
+  /// No description provided for @agyLogin.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Google 登录'**
+  String get agyLogin;
+
+  /// No description provided for @agyInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装官方 CLI'**
+  String get agyInstall;
+
+  /// No description provided for @agyAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'Google 个人账号'**
+  String get agyAccount;
+
+  /// No description provided for @agyInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过本机 agy 使用个人套餐额度，可对话、附图和整理提示词。请先安装官方 CLI，重启 Plana 后登录。'**
+  String get agyInfo;
+
+  /// No description provided for @agyDisclosure.
+  ///
+  /// In zh, this message translates to:
+  /// **'请仅使用个人账号和个人套餐。官方 agy 可能沿用 Windows 中的登录，若在外部切换账号，请在 Plana 中重新连接。Plana 使用专用配置关闭超额扣点。实际计费以 Google 为准。'**
+  String get agyDisclosure;
+
+  /// No description provided for @agyPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方 CLI 管理登录，可能在本机保留会话。发送时会按助手设置带上对话上下文、附图和绘图参考。临时聊天、工坊和直接出图不使用此订阅。'**
+  String get agyPrivacy;
+
+  /// No description provided for @agyStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 agy · 关闭开关仅停用 Plana 内的订阅'**
+  String get agyStatus;
+
+  /// No description provided for @agyWait.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在连接 agy，请按需在浏览器中登录'**
+  String get agyWait;
+
+  /// No description provided for @agyQuota.
+  ///
+  /// In zh, this message translates to:
+  /// **'套餐与用量'**
+  String get agyQuota;
+
+  /// No description provided for @agyEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'未连接'**
+  String get agyEmpty;
+
+  /// No description provided for @agySignOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开 Plana 连接'**
+  String get agySignOut;
+
+  /// No description provided for @agySignOutConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除 Plana 中的模型选择并停用这份连接？保留聊天记录和官方 CLI 登录。'**
+  String get agySignOutConfirm;
+
+  /// No description provided for @agyCredits.
+  ///
+  /// In zh, this message translates to:
+  /// **'Plana 的专用配置要求关闭超额扣点，实际额度以 Google 为准。'**
+  String get agyCredits;
 
   /// No description provided for @planSection.
   ///
@@ -10120,6 +10372,12 @@ abstract class AppLocalizations {
   /// **'已保存'**
   String get savedLabel;
 
+  /// No description provided for @historySaveAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存，点击可再次保存。右键或长按打开保存设置'**
+  String get historySaveAgain;
+
   /// No description provided for @compare.
   ///
   /// In zh, this message translates to:
@@ -13615,7 +13873,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopSearchGalleries.
   ///
   /// In zh, this message translates to:
-  /// **'搜索图库名称…'**
+  /// **'搜索图库名称或分组…'**
   String get desktopSearchGalleries;
 
   /// No description provided for @desktopSearchTags.
@@ -17476,6 +17734,186 @@ abstract class AppLocalizations {
   /// **'提示词补全位置'**
   String get completionPlacement;
 
+  /// No description provided for @studioOpenMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'大屏提示词打开方式'**
+  String get studioOpenMode;
+
+  /// No description provided for @studioOpenModeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立窗口可拖到副屏，始终编辑打开时的画布。按 F11 切换全屏。'**
+  String get studioOpenModeHint;
+
+  /// No description provided for @studioPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'页面'**
+  String get studioPage;
+
+  /// No description provided for @studioWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立窗口'**
+  String get studioWindow;
+
+  /// No description provided for @studioPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'实际生成词预览'**
+  String get studioPreview;
+
+  /// No description provided for @studioFinal.
+  ///
+  /// In zh, this message translates to:
+  /// **'实际发送'**
+  String get studioFinal;
+
+  /// No description provided for @studioSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'分区与预设'**
+  String get studioSources;
+
+  /// No description provided for @studioSourceOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'按画布顺序显示参与生成的分区。角色提示词单独发送。'**
+  String get studioSourceOrder;
+
+  /// No description provided for @studioNotSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'未参与生成'**
+  String get studioNotSent;
+
+  /// No description provided for @studioFixedNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'Medium 使用固定负面词，忽略画布、角色和预设的负面词。'**
+  String get studioFixedNegative;
+
+  /// No description provided for @studioPresetHead.
+  ///
+  /// In zh, this message translates to:
+  /// **'正面前缀'**
+  String get studioPresetHead;
+
+  /// No description provided for @studioPresetTail.
+  ///
+  /// In zh, this message translates to:
+  /// **'正面后缀'**
+  String get studioPresetTail;
+
+  /// No description provided for @studioPresetNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'负面前缀'**
+  String get studioPresetNegative;
+
+  /// No description provided for @studioAutoText.
+  ///
+  /// In zh, this message translates to:
+  /// **'已根据引号内容补充 text: 文字块'**
+  String get studioAutoText;
+
+  /// No description provided for @studioAutoBackground.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在正面开头加入 transparent background'**
+  String get studioAutoBackground;
+
+  /// No description provided for @studioPreviewError.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法读取生成设置，请重试。'**
+  String get studioPreviewError;
+
+  /// No description provided for @studioPageReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'页面生成后返回创作'**
+  String get studioPageReturn;
+
+  /// No description provided for @studioPageReturnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交成功后回到创作页，再打开可继续编辑。关闭后留在大屏页面。'**
+  String get studioPageReturnHint;
+
+  /// No description provided for @studioWindowReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立窗口生成后返回主窗'**
+  String get studioWindowReturn;
+
+  /// No description provided for @studioWindowReturnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交成功后将主窗切到前台，保留编辑窗口。关闭后可在副屏继续编辑。'**
+  String get studioWindowReturnHint;
+
+  /// No description provided for @studioReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成后返回'**
+  String get studioReturn;
+
+  /// No description provided for @studioStay.
+  ///
+  /// In zh, this message translates to:
+  /// **'留在当前页'**
+  String get studioStay;
+
+  /// No description provided for @studioSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务已提交，可继续编辑'**
+  String get studioSubmitted;
+
+  /// No description provided for @studioFinished.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成完成'**
+  String get studioFinished;
+
+  /// No description provided for @studioBilling.
+  ///
+  /// In zh, this message translates to:
+  /// **'按服务端计费'**
+  String get studioBilling;
+
+  /// No description provided for @studioAwaitInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先完成输入法选词'**
+  String get studioAwaitInput;
+
+  /// No description provided for @studioSwitchReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换生成后的行为'**
+  String get studioSwitchReturn;
+
+  /// No description provided for @studioToggleFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换全屏 (F11)'**
+  String get studioToggleFullscreen;
+
+  /// No description provided for @studioCloseWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭编辑窗口'**
+  String get studioCloseWindow;
+
+  /// No description provided for @studioWindowUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开独立窗口，已在当前页面打开编辑器。'**
+  String get studioWindowUnavailable;
+
   /// No description provided for @studioCompletionPlacement.
   ///
   /// In zh, this message translates to:
@@ -17647,8 +18085,20 @@ abstract class AppLocalizations {
   /// No description provided for @foldLibraryImports.
   ///
   /// In zh, this message translates to:
-  /// **'导入时自动成块'**
+  /// **'库词导入时自动成块'**
   String get foldLibraryImports;
+
+  /// No description provided for @foldImageImports.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片导入时自动成块'**
+  String get foldImageImports;
+
+  /// No description provided for @foldImageImportsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'三种导入方式都按分区和角色名称成块。关闭后可逐词编辑，替换主体时各分区之间空两行。'**
+  String get foldImageImportsHint;
 
   /// No description provided for @foldLibraryImportsHint.
   ///
@@ -17667,6 +18117,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'把选中的提示词存入灵感库后，在原位置合并为一个命名块。'**
   String get foldAfterInspirationSaveHint;
+
+  /// No description provided for @promptSections.
+  ///
+  /// In zh, this message translates to:
+  /// **'分区提示词'**
+  String get promptSections;
+
+  /// No description provided for @promptSectionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后，正负提示词集中在主体卡片中编辑，角色不受影响。'**
+  String get promptSectionsHint;
+
+  /// No description provided for @disablePromptSectionsQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭分区提示词？'**
+  String get disablePromptSectionsQ;
+
+  /// No description provided for @disablePromptSectionsBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有画布的分区将按顺序合入各自主体。停用的词仍会停用，停用块会展开。重新开启不会恢复原分区。'**
+  String get disablePromptSectionsBody;
+
+  /// No description provided for @turnOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认关闭'**
+  String get turnOff;
+
+  /// No description provided for @importAppendEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'追加到末尾'**
+  String get importAppendEnd;
+
+  /// No description provided for @singlePromptReplaceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用勾选的内容替换主体，未勾选的一侧保持不变。'**
+  String get singlePromptReplaceHint;
+
+  /// No description provided for @singlePromptAppendHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将勾选的内容按原顺序追加到主体末尾。'**
+  String get singlePromptAppendHint;
 
   /// No description provided for @savedWithoutFolding.
   ///
@@ -19861,19 +20359,19 @@ abstract class AppLocalizations {
   /// No description provided for @imageImportReplaceAllHint.
   ///
   /// In zh, this message translates to:
-  /// **'清空全部分区，将勾选的提示词写入主体。'**
+  /// **'清空已有分区，按原分区还原勾选的内容。没有分区时写入主体。'**
   String get imageImportReplaceAllHint;
 
   /// No description provided for @imageImportAddSectionHint.
   ///
   /// In zh, this message translates to:
-  /// **'保留主体和已有分区，新建「图片导入1、2……」分区。'**
+  /// **'保留现有内容，按原分区追加。没有分区时新建「图片导入1、2……」。'**
   String get imageImportAddSectionHint;
 
   /// No description provided for @imageImportReplaceMainHint.
   ///
   /// In zh, this message translates to:
-  /// **'只替换主体中勾选的提示词，保留全部分区。'**
+  /// **'将勾选的内容按原顺序合入主体。保留已有分区和未勾选的一侧。'**
   String get imageImportReplaceMainHint;
 
   /// No description provided for @imageImportSectionName.
@@ -19941,6 +20439,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正向 {n} 分区'**
   String imageImportPositiveSections(int n);
+
+  /// No description provided for @imageImportNegativeSections.
+  ///
+  /// In zh, this message translates to:
+  /// **'负向 {n} 分区'**
+  String imageImportNegativeSections(int n);
 
   /// No description provided for @imageImportParameterCount.
   ///
@@ -21939,6 +22443,384 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'分组排序'**
   String get sortAlbumGroups;
+
+  /// No description provided for @albumGroupLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库分组布局'**
+  String get albumGroupLayout;
+
+  /// No description provided for @albumGroupLayoutHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在顶部横向浏览分组，或在左侧目录中搜索和切换。拖动图库卡片即可移组。'**
+  String get albumGroupLayoutHint;
+
+  /// No description provided for @albumGroupSidebar.
+  ///
+  /// In zh, this message translates to:
+  /// **'左侧分组栏'**
+  String get albumGroupSidebar;
+
+  /// No description provided for @albumGroupToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开或收起分组栏'**
+  String get albumGroupToggle;
+
+  /// No description provided for @albumGroupFilter.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索分组…'**
+  String get albumGroupFilter;
+
+  /// No description provided for @albumGroupPinned.
+  ///
+  /// In zh, this message translates to:
+  /// **'常用置顶'**
+  String get albumGroupPinned;
+
+  /// No description provided for @albumGroupAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部分组'**
+  String get albumGroupAll;
+
+  /// No description provided for @albumGroupOverview.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部 {count} 组'**
+  String albumGroupOverview(int count);
+
+  /// No description provided for @albumGroupTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个分组'**
+  String albumGroupTotal(int count);
+
+  /// No description provided for @albumGroupBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'向前浏览分组'**
+  String get albumGroupBack;
+
+  /// No description provided for @albumGroupForward.
+  ///
+  /// In zh, this message translates to:
+  /// **'向后浏览分组'**
+  String get albumGroupForward;
+
+  /// No description provided for @albumGroupNoMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的分组'**
+  String get albumGroupNoMatch;
+
+  /// No description provided for @albumGroupEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个分组还没有图库'**
+  String get albumGroupEmpty;
+
+  /// No description provided for @albumGroupBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'归组'**
+  String get albumGroupBadge;
+
+  /// No description provided for @albumGroupMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理成员'**
+  String get albumGroupMembers;
+
+  /// No description provided for @albumGroupMemberHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'勾选图库加入本组，取消勾选移出本组。'**
+  String get albumGroupMemberHint;
+
+  /// No description provided for @albumGroupQuick.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近与常用'**
+  String get albumGroupQuick;
+
+  /// No description provided for @albumGroupCreateMove.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建并移入'**
+  String get albumGroupCreateMove;
+
+  /// No description provided for @albumGroupMoveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索分组，按回车选择首项'**
+  String get albumGroupMoveHint;
+
+  /// No description provided for @albumGroupMoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将「{album}」移入「{group}」'**
+  String albumGroupMoved(String album, String group);
+
+  /// No description provided for @albumGroupRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将「{album}」移出分组'**
+  String albumGroupRemoved(String album);
+
+  /// No description provided for @albumGroupColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组颜色'**
+  String get albumGroupColor;
+
+  /// No description provided for @albumGroupDropHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将图库拖到分组上即可移入，点击星标可置顶。'**
+  String get albumGroupDropHint;
+
+  /// No description provided for @profileGallerySave.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库与保存'**
+  String get profileGallerySave;
+
+  /// No description provided for @profileSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索设置'**
+  String get profileSearch;
+
+  /// No description provided for @profileSearchEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的设置'**
+  String get profileSearchEmpty;
+
+  /// No description provided for @profileEditorLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑器布局'**
+  String get profileEditorLayout;
+
+  /// No description provided for @textCategories.
+  ///
+  /// In zh, this message translates to:
+  /// **'文本分类'**
+  String get textCategories;
+
+  /// No description provided for @textCategoriesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'创作页和大屏编辑器将成对的 <名称> 显示为可折叠分类。输入开始标记后按 Tab 补齐，关闭后显示原文。'**
+  String get textCategoriesHint;
+
+  /// No description provided for @newTextCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建分类'**
+  String get newTextCategory;
+
+  /// No description provided for @expandTextCategories.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部展开'**
+  String get expandTextCategories;
+
+  /// No description provided for @copyTextSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制原文'**
+  String get copyTextSource;
+
+  /// No description provided for @wrapTextCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'包裹为分类'**
+  String get wrapTextCategory;
+
+  /// No description provided for @invalidTextCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入不含空格且与现有标记不冲突的分类名。'**
+  String get invalidTextCategory;
+
+  /// No description provided for @profileGenerationBasics.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础生成行为'**
+  String get profileGenerationBasics;
+
+  /// No description provided for @profilePromptRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词与导入规则'**
+  String get profilePromptRules;
+
+  /// No description provided for @profileGalleryExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出格式与回收站'**
+  String get profileGalleryExport;
+
+  /// No description provided for @profileGalleryTemporary.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时图库与保存策略'**
+  String get profileGalleryTemporary;
+
+  /// No description provided for @profileGalleryLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'图库布局与交互'**
+  String get profileGalleryLayout;
+
+  /// No description provided for @profileInspirationWorkshop.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵感与工坊体验'**
+  String get profileInspirationWorkshop;
+
+  /// No description provided for @profileSaveFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认保存格式'**
+  String get profileSaveFormat;
+
+  /// No description provided for @profileSaveMetadata.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出元数据'**
+  String get profileSaveMetadata;
+
+  /// No description provided for @profileSaveMetadataHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择保留原始生成信息、清除元数据或自定义内容。'**
+  String get profileSaveMetadataHint;
+
+  /// No description provided for @profileStreamHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成过程中逐步显示图片预览。'**
+  String get profileStreamHint;
+
+  /// No description provided for @profileAlphaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留透明图像边缘的原始颜色。'**
+  String get profileAlphaHint;
+
+  /// No description provided for @profileRetryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'遇到 429 限流时，按设定的间隔和次数重新尝试。'**
+  String get profileRetryHint;
+
+  /// No description provided for @desktopShortcuts.
+  ///
+  /// In zh, this message translates to:
+  /// **'快捷键'**
+  String get desktopShortcuts;
+
+  /// No description provided for @shortcutFixed.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定快捷操作'**
+  String get shortcutFixed;
+
+  /// No description provided for @shortcutFixedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按使用场景查找，这些按键不能修改'**
+  String get shortcutFixedHint;
+
+  /// No description provided for @shortcutAllScopes.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部场景'**
+  String get shortcutAllScopes;
+
+  /// No description provided for @shortcutFind.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索按键、页面或操作'**
+  String get shortcutFind;
+
+  /// No description provided for @shortcutNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到匹配的快捷操作'**
+  String get shortcutNotFound;
+
+  /// No description provided for @shortcutUnbound.
+  ///
+  /// In zh, this message translates to:
+  /// **'未绑定'**
+  String get shortcutUnbound;
+
+  /// No description provided for @shortcutUnbind.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除绑定'**
+  String get shortcutUnbind;
+
+  /// No description provided for @shortcutRestoreAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部恢复默认'**
+  String get shortcutRestoreAll;
+
+  /// No description provided for @shortcutRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'按下 Ctrl 或 Alt 加字母、数字，或使用 F1–F12。可加 Shift。Esc 取消。'**
+  String get shortcutRecord;
+
+  /// No description provided for @shortcutInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'该组合不可用，请避开系统和常用编辑快捷键。'**
+  String get shortcutInvalid;
+
+  /// No description provided for @shortcutConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{name}」已占用这个快捷键。'**
+  String shortcutConflict(String name);
+
+  /// No description provided for @proxyAddressMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理地址'**
+  String get proxyAddressMode;
+
+  /// No description provided for @proxyAutoSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动（系统）'**
+  String get proxyAutoSystem;
+
+  /// No description provided for @proxySystemHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取 Windows 中启用的 HTTP / Mixed 代理地址。启动或返回 Plana 时重新检测。仅支持固定地址，不执行 PAC 脚本。'**
+  String get proxySystemHint;
+
+  /// No description provided for @proxySystemMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到可用的系统代理地址。请检查 Windows 代理设置或切换为手动。启用自动代理后，检测失败不会转为直连。'**
+  String get proxySystemMissing;
+
+  /// No description provided for @proxyAutoApplyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并应用会更新代理模式，保留原手动地址。上方开关仍控制是否启用。'**
+  String get proxyAutoApplyHint;
 }
 
 class _AppLocalizationsDelegate

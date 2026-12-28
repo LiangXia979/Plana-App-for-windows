@@ -95,6 +95,8 @@ enum EndpointRoute {
 // Only old, untyped saved lists used naming rules. New discovery uses remote data.
 EndpointModelKind _legacyModelKind(String id) {
   final name = id.toLowerCase().split('/').last;
+  if (name.startsWith('grok-imagine-image')) return EndpointModelKind.image;
+  if (name.startsWith('grok-imagine-video')) return EndpointModelKind.other;
   if (RegExp(
     r'^(gpt-image|chatgpt-image|dall-e|imagen[-0-9]|flux[-.0-9]|stable-(diffusion|image)|seedream|qwen-image|nano-banana)|^gemini-.*(?:-image(?:-|$)|-banana)',
   ).hasMatch(name)) {
@@ -122,7 +124,10 @@ class EndpointPreset {
   final String base;
 
   bool get offersImages =>
-      label == 'OpenAI' || label == 'Gemini' || label == 'OpenRouter';
+      label == 'OpenAI' ||
+      label == 'Gemini' ||
+      label == 'Grok' ||
+      label == 'OpenRouter';
 
   /// 创建 API Key 的页面。
   final String keyUrl;
@@ -151,6 +156,12 @@ const kEndpointPresets = [
     'https://console.anthropic.com/settings/keys',
   ),
   EndpointPreset(
+    'Grok',
+    AgentApiFormat.openai,
+    'https://api.grok.com/v1',
+    'https://console.x.ai/team/default/api-keys',
+  ),
+  EndpointPreset(
     'DeepSeek',
     AgentApiFormat.openai,
     'https://api.deepseek.com/v1',
@@ -170,7 +181,11 @@ EndpointPreset? endpointPresetOf(AgentApiFormat format, String baseUrl) {
       u.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
   final b = norm(baseUrl.isEmpty ? agentApiDefaultBase(format) : baseUrl);
   for (final p in kEndpointPresets) {
-    if (p.format == format && norm(p.base) == b) return p;
+    if (p.format != format) continue;
+    if (norm(p.base) == b ||
+        (p.label == 'Grok' && b == 'https://api.x.ai/v1')) {
+      return p;
+    }
   }
   return null;
 }

@@ -43,9 +43,10 @@ const _maxH = 340.0;
 const _radius = 14.0;
 
 class InlineImages extends ConsumerWidget {
-  const InlineImages({super.key, required this.msg});
+  const InlineImages({super.key, required this.msg, this.onAnnotate});
 
   final AssistantMsg msg;
+  final Future<bool> Function(Uint8List)? onAnnotate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,6 +83,7 @@ class InlineImages extends ConsumerWidget {
                   child: _Done(
                     key: ValueKey(id),
                     msgId: msg.id,
+                    onAnnotate: onAnnotate,
                     result: result,
                     maxW: box.maxWidth,
                   ),
@@ -121,6 +123,7 @@ class InlineImages extends ConsumerWidget {
                       : _Done(
                           key: ValueKey(latest!.id),
                           msgId: msg.id,
+                          onAnnotate: onAnnotate,
                           result: latest,
                           maxW: box.maxWidth,
                         ),
@@ -167,12 +170,14 @@ Uint8List? _bytesOf(WidgetRef ref, ResultImage r) =>
 class _Done extends ConsumerStatefulWidget {
   const _Done({
     super.key,
+    required this.onAnnotate,
     required this.msgId,
     required this.result,
     required this.maxW,
   });
 
   final String msgId;
+  final Future<bool> Function(Uint8List)? onAnnotate;
   final ResultImage result;
   final double maxW;
 
@@ -231,10 +236,13 @@ class _DoneState extends ConsumerState<_Done> {
         );
         return;
       }
+      final annotate = widget.onAnnotate;
       await showReferenceImagePreview(
         context,
         image: image,
         title: l10nNow.desktopAIAssistantImage,
+        dismissOnMarginTap: true,
+        onAnnotate: annotate == null ? null : () => annotate(image),
       );
     } catch (_) {
       if (mounted && ref.read(shellIndexProvider) == page) {

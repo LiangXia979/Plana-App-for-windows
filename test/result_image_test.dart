@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -36,6 +37,39 @@ void main() {
       return reply(request);
     }),
   );
+
+  test('首包或正文无响应时，空闲超时独立于请求的总时限', () async {
+    for (final waitHeaders in [false, true]) {
+      final response = Completer<http.StreamedResponse>();
+      final stream = StreamController<List<int>>();
+      if (!waitHeaders) {
+        response.complete(http.StreamedResponse(stream.stream, 200));
+        stream.add([137, 80]);
+      }
+      await expectLater(
+        http.runWithClient(
+          () => BackendClient(_origin)
+              .fetchResultImage(
+                _path,
+                idleTimeout: const Duration(milliseconds: 40),
+              )
+              .timeout(const Duration(seconds: 2)),
+          () => MockClient.streaming((request, _) => response.future),
+        ),
+        throwsA(
+          isA<BackendException>().having(
+            (e) => e.message,
+            'message',
+            contains('超时'),
+          ),
+        ),
+      );
+      if (waitHeaders) {
+        response.complete(http.StreamedResponse(stream.stream, 200));
+      }
+      await stream.close();
+    }
+  });
 
   test('签名地址和首跳的 fmt 参数各自保留，跳转只发匿名 GET，日志不含地址', () async {
     final dir = Directory.systemTemp.createTempSync('plana-result-trace-');

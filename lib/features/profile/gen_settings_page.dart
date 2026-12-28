@@ -1,18 +1,17 @@
-import '../assistant/widgets/desktop_settings_dropdown.dart';
-import '../../core/ui/settings_scaffold.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/store/ui_prefs.dart';
-import '../../core/platform/desktop.dart';
 
+import '../../core/platform/desktop.dart';
 import '../../core/store/gen_settings.dart';
+import '../../core/store/ui_prefs.dart';
 import '../../core/theme/app_theme.dart';
-import '../gallery/save_settings.dart';
-import '../generate/gen_modules.dart';
-import '../tools/metadata_tool_link.dart';
-import 'widgets/settings_ui.dart';
+import '../../core/ui/settings_scaffold.dart';
 import '../../l10n/l10n.dart';
+import '../generate/gen_modules.dart';
+import 'gallery_save_page.dart';
+import 'widgets/prompt_rule_settings.dart';
+import 'widgets/settings_anchor.dart';
+import 'widgets/settings_ui.dart';
 
 class GenSettingsPage extends ConsumerWidget {
   const GenSettingsPage({super.key});
@@ -23,92 +22,134 @@ class GenSettingsPage extends ConsumerWidget {
     void patch(GenSettings Function(GenSettings) change) =>
         ref.read(genSettingsProvider.notifier).patch(change);
 
+    final desktop = ref.watch(desktopModeProvider);
+    final l = context.l10n;
+    Widget mobileToggle(
+      String label,
+      bool value,
+      ValueChanged<bool> onChanged,
+    ) {
+      return SwitchListTile(
+        value: value,
+        onChanged: onChanged,
+        title: Text(
+          label,
+          style: context.texts.bodyMedium!.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(16, 2, 10, 2),
+      );
+    }
+
+    Widget toggle(
+      SettingId id,
+      IconData icon,
+      String label,
+      String hint,
+      bool value,
+      ValueChanged<bool> onChanged,
+    ) {
+      if (!desktop) return mobileToggle(label, value, onChanged);
+      return SettingAnchor(
+        id,
+        child: SettingsSwitchRow(
+          icon: icon,
+          title: label,
+          subtitle: hint,
+          value: value,
+          onChanged: onChanged,
+        ),
+      );
+    }
+
     return SettingsScaffold(
-      appBar: AppBar(title: Text(l10nNow.generationSettings)),
-      body: ListView(
+      appBar: AppBar(title: Text(l.generationSettings)),
+      body: SettingsList(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
         children: [
           const SettingsPageHeader(),
+
+          if (desktop) SettingsLabel(l.profileGenerationBasics),
           SettingsCard(
             children: [
-              SwitchListTile(
-                value: s.genNotify,
-                onChanged: (v) => patch((x) => x.copyWith(genNotify: v)),
-                title: Text(
-                  context.l10n.genNotify,
-                  style: context.texts.bodyMedium!.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              if (!desktop)
+                mobileToggle(
+                  l.genNotify,
+                  s.genNotify,
+                  (v) => patch((x) => x.copyWith(genNotify: v)),
                 ),
-                contentPadding: const EdgeInsets.fromLTRB(16, 2, 10, 2),
+              toggle(
+                SettingId.streamGen,
+                Icons.photo_outlined,
+                l.streamingGen,
+                l.profileStreamHint,
+                s.streamGen,
+                (v) => patch((x) => x.copyWith(streamGen: v)),
               ),
-              SwitchListTile(
-                value: s.streamGen,
-                onChanged: (v) => patch((x) => x.copyWith(streamGen: v)),
-                title: Text(
-                  context.l10n.streamingGen,
-                  style: context.texts.bodyMedium!.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                contentPadding: const EdgeInsets.fromLTRB(16, 2, 10, 2),
+              toggle(
+                SettingId.straightAlpha,
+                Icons.opacity_outlined,
+                l.straightAlpha,
+                l.profileAlphaHint,
+                s.straightAlpha,
+                (v) => patch((x) => x.copyWith(straightAlpha: v)),
               ),
-              SwitchListTile(
-                value: s.straightAlpha,
-                onChanged: (v) => patch((x) => x.copyWith(straightAlpha: v)),
-                title: Text(
-                  context.l10n.straightAlpha,
-                  style: context.texts.bodyMedium!.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                contentPadding: const EdgeInsets.fromLTRB(16, 2, 10, 2),
-              ),
-              SwitchListTile(
-                value: s.retryOn429,
-                onChanged: (v) => patch((x) => x.copyWith(retryOn429: v)),
-                title: Text(
-                  context.l10n.autoRetry,
-                  style: context.texts.bodyMedium!.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                contentPadding: const EdgeInsets.fromLTRB(16, 2, 10, 2),
+              toggle(
+                SettingId.retryOn429,
+                Icons.replay_outlined,
+                l.autoRetry,
+                l.profileRetryHint,
+                s.retryOn429,
+                (v) => patch((x) => x.copyWith(retryOn429: v)),
               ),
               if (s.retryOn429) ...[
-                _ValueRow(
-                  label: context.l10n.retryDelay,
-                  value: s.retryDelaySecs > 0
-                      ? context.l10n.secondsN(s.retryDelaySecs)
-                      : context.l10n.immediately,
-                  dialogTitle: context.l10n.retryDelay,
-                  unit: context.l10n.unitSeconds,
-                  current: s.retryDelaySecs,
-                  zeroLabel: context.l10n.immediately,
-                  min: 0,
-                  max: 600,
-                  onChanged: (v) => patch((x) => x.copyWith(retryDelaySecs: v)),
+                SettingAnchor(
+                  SettingId.retryDelay,
+                  child: SettingsValueRow(
+                    label: context.l10n.retryDelay,
+                    value: s.retryDelaySecs > 0
+                        ? context.l10n.secondsN(s.retryDelaySecs)
+                        : context.l10n.immediately,
+                    dialogTitle: context.l10n.retryDelay,
+                    unit: context.l10n.unitSeconds,
+                    current: s.retryDelaySecs,
+                    zeroLabel: context.l10n.immediately,
+                    min: 0,
+                    max: 600,
+                    onChanged: (v) =>
+                        patch((x) => x.copyWith(retryDelaySecs: v)),
+                  ),
                 ),
-                _ValueRow(
-                  label: context.l10n.retryCount,
-                  value: context.l10n.timesN(s.retryCount),
-                  dialogTitle: context.l10n.retryCount,
-                  unit: context.l10n.unitTimes,
-                  current: s.retryCount,
-                  min: 1,
-                  max: 99,
-                  onChanged: (v) => patch((x) => x.copyWith(retryCount: v)),
+                SettingAnchor(
+                  SettingId.retryCount,
+                  child: SettingsValueRow(
+                    label: context.l10n.retryCount,
+                    value: context.l10n.timesN(s.retryCount),
+                    dialogTitle: context.l10n.retryCount,
+                    unit: context.l10n.unitTimes,
+                    current: s.retryCount,
+                    min: 1,
+                    max: 99,
+                    onChanged: (v) => patch((x) => x.copyWith(retryCount: v)),
+                  ),
                 ),
               ],
             ],
           ),
           const SizedBox(height: 16),
-          const _ModulesSection(),
-          const SizedBox(height: 16),
-          SettingsLabel(context.l10n.galleryDefaultSave),
-          const _SaveDefaultsCard(),
-          const SizedBox(height: 16),
-          const SettingsCard(children: [_TrashRetention()]),
+          if (desktop) ...[
+            SettingsLabel(l.profilePromptRules),
+            SettingsCard(
+              children: promptRuleSettings(context, ref, desktop: true),
+            ),
+            const SizedBox(height: 16),
+          ],
+          const SettingAnchor(SettingId.modules, child: _ModulesSection()),
+          if (!desktop) ...[
+            const SizedBox(height: 16),
+            const GalleryExportSettings(),
+          ],
         ],
       ),
     );
@@ -288,330 +329,6 @@ class _ModuleRow extends StatelessWidget {
             Switch(value: enabled, onChanged: (v) => onChanged(module, v)),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// 图库的默认保存方式(与长按保存的保存面板共用同一份设置)。
-class _SaveDefaultsCard extends ConsumerWidget {
-  const _SaveDefaultsCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(saveSettingsProvider).value ?? const SaveSettings();
-    void patch(SaveSettings Function(SaveSettings) change) =>
-        ref.read(saveSettingsProvider.notifier).patch(change);
-
-    return SettingsCard(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SegmentedButton<SaveFormat>(
-                expandedInsets: EdgeInsets.zero,
-                segments: [
-                  ButtonSegment(
-                    value: SaveFormat.png,
-                    label: Text(context.l10n.pngLossless),
-                  ),
-                  ButtonSegment(
-                    value: SaveFormat.jpg,
-                    label: Text(context.l10n.jpgLossy),
-                  ),
-                  const ButtonSegment(
-                    value: SaveFormat.webp,
-                    label: Text('WebP'),
-                  ),
-                ],
-                selected: {s.format},
-                onSelectionChanged: (v) =>
-                    patch((x) => x.copyWith(format: v.first)),
-                showSelectedIcon: false,
-              ),
-              if (s.format != SaveFormat.jpg) ...[
-                const SizedBox(height: 8),
-                SegmentedButton<SaveMeta>(
-                  segments: [
-                    ButtonSegment(
-                      value: SaveMeta.original,
-                      label: Text(context.l10n.rawMetadata),
-                    ),
-                    ButtonSegment(
-                      value: SaveMeta.clean,
-                      label: Text(context.l10n.clearMeta),
-                    ),
-                    ButtonSegment(
-                      value: SaveMeta.custom,
-                      label: Text(context.l10n.sizeCustom),
-                    ),
-                  ],
-                  expandedInsets: EdgeInsets.zero,
-                  selected: {s.meta},
-                  onSelectionChanged: (v) =>
-                      patch((x) => x.copyWith(meta: v.first)),
-                  showSelectedIcon: false,
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              Text(
-                l10nNow.desktopSavingCopyingAndDraggingImagesToOtherApps,
-                style: context.texts.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        if (s.format == SaveFormat.jpg)
-          _ValueRow(
-            label: context.l10n.compressQuality,
-            value: '${(s.quality * 100).round()}',
-            dialogTitle: context.l10n.compressQualityDialog,
-            unit: '',
-            current: (s.quality * 100).round(),
-            min: 10,
-            max: 100,
-            onChanged: (v) => patch((x) => x.copyWith(quality: v / 100)),
-          ),
-        if (s.format != SaveFormat.jpg && s.meta == SaveMeta.custom)
-          if (ref.watch(desktopModeProvider))
-            const SettingsRowTextTheme(child: MetadataToolLink())
-          else
-            _PromptRow(
-              prompt: s.customPrompt,
-              onChanged: (v) => patch((x) => x.copyWith(customPrompt: v)),
-            ),
-      ],
-    );
-  }
-}
-
-/// 自定义提示词行:点按弹多行输入。
-class _PromptRow extends StatelessWidget {
-  const _PromptRow({required this.prompt, required this.onChanged});
-
-  final String prompt;
-  final ValueChanged<String> onChanged;
-
-  Future<void> _edit(BuildContext context) async {
-    final ctl = TextEditingController(text: prompt);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.customPrompt),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 6,
-          decoration: InputDecoration(hintText: context.l10n.customPromptHint),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(ctl.text),
-            child: Text(context.l10n.ok),
-          ),
-        ],
-      ),
-    );
-    if (result != null) onChanged(result.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    final excerpt = prompt.trim().replaceAll('\n', ' ');
-    return InkWell(
-      onTap: () => _edit(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Text(
-              context.l10n.customPrompt,
-              style: context.texts.bodyMedium!.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                excerpt.isEmpty ? context.l10n.notSet : excerpt,
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.texts.bodySmall!.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: 5),
-            Icon(Icons.edit_outlined, size: 15, color: scheme.outline),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 数值设置行:点按弹输入框;[zeroLabel] 非空时提供「0 = 该档」快捷键。
-class _ValueRow extends StatelessWidget {
-  const _ValueRow({
-    required this.label,
-    required this.value,
-    required this.dialogTitle,
-    required this.unit,
-    required this.current,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-    this.zeroLabel,
-  });
-
-  final String label;
-  final String value;
-  final String dialogTitle;
-  final String unit;
-  final int current;
-  final int min;
-  final int max;
-  final String? zeroLabel;
-  final ValueChanged<int> onChanged;
-
-  Future<void> _edit(BuildContext context) async {
-    final ctl = TextEditingController(text: current > 0 ? '$current' : '');
-    final result = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(dialogTitle),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(suffixText: unit),
-          onSubmitted: (v) =>
-              Navigator.of(ctx).pop(int.tryParse(v.trim()) ?? min),
-        ),
-        actions: [
-          if (zeroLabel != null)
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(0),
-              child: Text(zeroLabel!),
-            ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(ctx).pop(int.tryParse(ctl.text.trim()) ?? min),
-            child: Text(context.l10n.ok),
-          ),
-        ],
-      ),
-    );
-    if (result != null) onChanged(result.clamp(min, max));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.scheme;
-    return InkWell(
-      onTap: () => _edit(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: context.texts.bodyMedium!.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Text(
-              value,
-              style: mono(context, size: 13, color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(width: 5),
-            Icon(Icons.edit_outlined, size: 15, color: scheme.outline),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TrashRetention extends ConsumerWidget {
-  const _TrashRetention();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = context.l10n;
-    final days = ref.watch(
-      uiPrefsProvider.select((p) => p.galleryTrashKeepDays),
-    );
-    final picker = DesktopSettingsDropdown<int>(
-      id: 'gallery-trash-retention',
-      preferAbove: true,
-      label: l.trashRetention,
-      value: days,
-      options: const [1, 3, 7, 14, 30, 60, 90, 180, 365, 0],
-      labelOf: (n) => n == 0 ? l.neverAutoClean : l.daysN(n),
-      onChanged: (n) => ref
-          .read(uiPrefsProvider.notifier)
-          .patch((p) => p.copyWith(galleryTrashKeepDays: n)),
-    );
-    final text = Row(
-      children: [
-        const Icon(Icons.delete_outline_rounded, size: 22),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l.trashRetention,
-                style: SettingsRowTextTheme.titleStyle(context),
-              ),
-              Text(
-                l.trashRetentionHint,
-                style: SettingsRowTextTheme.subtitleStyle(context),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final button = SizedBox(width: 176, child: picker);
-          if (constraints.maxWidth < 380) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [text, const SizedBox(height: 8), button],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: text),
-              const SizedBox(width: 12),
-              button,
-            ],
-          );
-        },
       ),
     );
   }

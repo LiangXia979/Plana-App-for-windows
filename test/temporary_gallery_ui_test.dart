@@ -21,7 +21,7 @@ import 'package:plana_app/features/gallery/desktop_image_save.dart';
 import 'package:plana_app/features/gallery/temporary_gallery_actions.dart';
 import 'package:plana_app/features/gallery/temporary_gallery_exit_dialog.dart';
 import 'package:plana_app/features/gallery/temporary_gallery_state.dart';
-import 'package:plana_app/features/profile/appearance_page.dart';
+import 'package:plana_app/features/profile/gallery_save_page.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
@@ -109,6 +109,123 @@ void main() {
             height: 8,
             bytes: png,
           ),
+    );
+  }
+
+  for (final temporary in [false, true]) {
+    testWidgets(
+      'history marks only the saved image and keeps save available (temporary: $temporary)',
+      (t) async {
+        final options = c.read(temporaryOptionsProvider.notifier);
+        options.update(collectSaved: temporary);
+        if (temporary) options.choose('canvas1', true);
+        await mount(
+          t,
+          const GalleryPage(
+            desktop: true,
+            libraryControl: DesktopLibraryButton(),
+          ),
+        );
+        t.view.physicalSize = const Size(930, 440);
+        final target = c.read(gallerySaveTargetProvider);
+        expect(target.canvasId != null, temporary);
+        final gallery = c.read(galleryProvider.notifier);
+        Future<String> add(int seed) async {
+          final image = await pumpUntilComplete(
+            t,
+            gallery.addResultToGallery(
+              bytes: png,
+              seed: seed,
+              width: 8,
+              height: 8,
+              target: target,
+            ),
+          );
+          return image.id;
+        }
+
+        final otherId = await add(110);
+        final savedId = await add(111);
+        Finder key(String s) => find.byKey(ValueKey(s));
+        final save = key('canvas-save');
+        final badge = key('history-saved-$savedId');
+        final savedLabel = find.descendant(
+          of: save,
+          matching: find.text('已保存'),
+        );
+        await pumpUntil(
+          t,
+          () => key('history-thumb-$savedId').evaluate().isNotEmpty,
+        );
+        await t.pumpAndSettle();
+        final folder = await t.runAsync(
+          () => stores.prefs.supportDirectory.createTemp('single-'),
+        );
+        final directory = c.read(desktopSaveDirectoryProvider.notifier);
+        await pumpUntilComplete(t, directory.select('${folder!.path}/missing'));
+        bool ready() => t.widget<OutlinedButton>(save).onPressed != null;
+        expect(badge, findsNothing);
+        expect(savedLabel, findsNothing);
+        await t.tap(save);
+        await pumpUntil(t, ready);
+        expect(badge, findsNothing);
+        expect(savedLabel, findsNothing);
+        await pumpUntilComplete(t, directory.select(folder.path));
+        final rect = t.getRect(save);
+        for (var i = 1; i <= 2; ++i) {
+          await t.tap(save);
+          await pumpUntil(
+            t,
+            () =>
+                ready() &&
+                folder
+                        .listSync()
+                        .where((f) => f.path.endsWith('.png'))
+                        .length ==
+                    i,
+          );
+          await t.pumpAndSettle();
+          expect(badge, findsOneWidget);
+          expect(key('history-saved-$otherId'), findsNothing);
+          expect(savedLabel, findsOneWidget);
+          expect(t.getRect(save), rect);
+          expect(
+            find.descendant(
+              of: save,
+              matching: find.byIcon(Icons.download_done),
+            ),
+            findsOneWidget,
+          );
+          expect(find.byTooltip('已保存，点击可再次保存。右键或长按打开保存设置'), findsOneWidget);
+        }
+        expect(
+          c.read(galleryProvider).results.where((r) => r.saved),
+          hasLength(temporary ? 1 : 0),
+        );
+        await t.pump(const Duration(seconds: 10));
+        await t.pumpAndSettle();
+        await captureDesktop(
+          t,
+          capture,
+          'history-single-save-${temporary ? 'temporary' : 'standard'}',
+        );
+        await t.tap(key('history-thumb-$otherId'));
+        await t.pumpAndSettle();
+        expect(savedLabel, findsNothing);
+        expect(badge, findsOneWidget);
+        await t.tap(key('history-thumb-$savedId'));
+        await t.pumpAndSettle();
+        expect(savedLabel, findsOneWidget);
+        t.view.physicalSize = const Size(580, 500);
+        await t.pumpAndSettle();
+        expect(
+          find.descendant(of: save, matching: find.byIcon(Icons.download_done)),
+          findsOneWidget,
+        );
+        expect(ready(), isTrue);
+        expect(t.takeException(), isNull);
+        await finish(t);
+      },
     );
   }
 
@@ -528,7 +645,7 @@ void main() {
       c.read(temporaryOptionsProvider.notifier).update(initialHistory: 30);
       await t.pump(const Duration(seconds: 6));
       await t.pumpAndSettle();
-      await mount(t, const AppearancePage());
+      await mount(t, const GallerySavePage());
       final saved = find.byKey(const ValueKey('appearance-saved-gallery'));
       await t.scrollUntilVisible(
         saved,
@@ -544,9 +661,13 @@ void main() {
       final curve = find.byKey(const ValueKey('gallery-drag-feel'));
       await t.ensureVisible(curve);
       final curveButton = t.widget<SegmentedButton<GalleryDragFeel>>(curve);
+      final historyCustom = find.descendant(
+        of: key('gallery-initial-history'),
+        matching: find.text('自定义'),
+      );
       for (final label in ['保留最近', '每次询问', '自定义']) {
         final options = find.ancestor(
-          of: find.text(label),
+          of: label == '自定义' ? historyCustom : find.text(label),
           matching: find.byWidgetPredicate((w) => w is SegmentedButton),
         );
         final group = t.widget<SegmentedButton>(options.first);
@@ -617,7 +738,7 @@ void main() {
       await t.pump();
       final modes = find
           .ancestor(
-            of: find.text('自定义'),
+            of: historyCustom,
             matching: find.byType(SegmentedButton<bool>),
           )
           .first;
@@ -625,7 +746,7 @@ void main() {
       await t.pump();
       expect(c.read(temporaryOptionsProvider).initialHistory, 0);
       expect(history, findsNothing);
-      await t.tap(find.text('自定义'));
+      await t.tap(historyCustom);
       await t.pump();
       expect(c.read(temporaryOptionsProvider).initialHistory, 123);
       await t.tap(find.text('打包后清理'));

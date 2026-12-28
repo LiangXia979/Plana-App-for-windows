@@ -17,6 +17,50 @@ import 'package:plana_app/core/store/prefs_store.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('Windows static proxy supports mixed and per-protocol ports safely', () {
+    final pair = parseSystemProxy(
+      'http=127.0.0.1:7890; https=[::1]:7897;socks=localhost:9999',
+    );
+    final settings = const NetworkProxySettings(
+      enabled: true,
+      automatic: true,
+    ).withSystem(pair);
+    expect(
+      settings.findProxy(Uri.parse('https://example.org')),
+      'PROXY [::1]:7897',
+    );
+    expect(
+      settings.findProxy(Uri.parse('http://example.org')),
+      'PROXY 127.0.0.1:7890',
+    );
+    expect(settings.findProxy(Uri.parse('http://localhost')), 'DIRECT');
+    expect(settings.encode(), isNot(contains('7897')));
+    expect(
+      parseSystemProxy('proxy.example:8080')!.https,
+      'http://proxy.example:8080',
+    );
+    expect(
+      parseSystemProxy('http://localhost:80')!.https,
+      'http://localhost:80',
+    );
+    for (final raw in [
+      '',
+      'socks=localhost:7890',
+      'http://a:b@host:1234',
+      'http://host:1234/pac',
+      'https://localhost:6000',
+      'http=localhost:0',
+      'localhost:1234;DIRECT',
+      'socks5://host:7897',
+    ]) {
+      expect(parseSystemProxy(raw), isNull, reason: raw);
+    }
+    expect(
+      () => settings.withSystem(null).findProxy(Uri.https('example.org')),
+      throwsA(isA<SocketException>()),
+    );
+  });
+
   test(
     'accept HTTP/mixed addresses including IPv6 and reject wrong proxy inputs',
     () {
@@ -213,6 +257,60 @@ void main() {
       expect(container.read(networkProxyProvider).enabled, isFalse);
     },
   );
+
+  for (final manual in [false, true]) {
+    test(
+      'a late proxy lookup cannot undo ${manual ? "manual mode" : "disable"}',
+      () async {
+        final root = await Directory.systemTemp.createTemp('plana_proxy_late_');
+        addTearDown(() => root.delete(recursive: true));
+        final prefs = PrefsStore.emptyForTest(root);
+        final pending = Completer<SystemProxy?>();
+        final container = ProviderContainer(
+          overrides: [
+            prefsStoreProvider.overrideWithValue(prefs),
+            systemProxyReaderProvider.overrideWithValue(() => pending.future),
+          ],
+        );
+        addTearDown(container.dispose);
+        final notifier = container.read(networkProxyProvider.notifier);
+        await notifier.save(
+          NetworkProxySettings(
+            automatic: true,
+            system: parseSystemProxy('localhost:7890'),
+          ),
+        );
+        final enable = notifier.setEnabled(true);
+        if (!manual) {
+          await notifier.setEnabled(false);
+        } else {
+          await notifier.saveConfiguration(
+            automatic: false,
+            address: 'http://localhost:7898',
+            bypassLocal: true,
+            software: ProxySoftware.auto,
+          );
+        }
+        pending.complete(parseSystemProxy('localhost:7897'));
+        await enable;
+        final current = container.read(networkProxyProvider);
+        expect(current.enabled, isFalse);
+        expect(current.automatic, !manual);
+        expect(
+          current.effectiveAddress,
+          manual ? 'http://localhost:7898' : 'http://localhost:7890',
+        );
+        expect(
+          container.read(networkProxyRuntimeProvider).settings,
+          same(current),
+        );
+        expect(
+          NetworkProxySettings.decode(prefs.get(kNetworkProxyKey)).enabled,
+          isFalse,
+        );
+      },
+    );
+  }
 
   test(
     'disk failure is reported, runtime stays usable and same settings can retry',

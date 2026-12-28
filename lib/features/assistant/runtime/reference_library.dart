@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import '../../../core/net/gen_abort.dart';
 import '../../inspiration/public_tag_blocks.dart';
+import '../../inspiration/external/oc_catalog.dart';
 import '../../inspiration/external/oc_sources.dart';
 import '../../inspiration/external/oc_blocks.dart';
 import '../../inspiration/tag_models.dart';
@@ -96,6 +100,92 @@ class AssistantReferences {
   ];
 }
 
+/// One waiting budget per source and assistant turn. Time spent generating a
+/// reply doesn't count. An unavailable source stays skipped for tool lookups
+/// and the legacy backend snapshot, without changing the user's selection.
+class ExternalOcTurn {
+  ExternalOcTurn({
+    this.limit = const Duration(seconds: 5),
+    GenAbort? abort,
+    this.onSkip,
+  }) {
+    abort?.whenAbort(() => _stopped.complete());
+  }
+
+  final Duration limit;
+  final void Function(String id, String reason, int kept)? onSkip;
+  final _stopped = Completer<void>();
+  final _sources = <String, _SourceReads>{};
+
+  Future<List<TagEntry>> _read(
+    OcRepository repository,
+    OcSource source,
+    bool Function(OcCharacter) matches,
+  ) async {
+    if (_stopped.isCompleted) return const [];
+    final reads = _sources.putIfAbsent(source.id, () => _SourceReads(limit));
+    if (reads.skipped) {
+      // Reapply the current query and block rules, even for a partial result.
+      return [
+        for (final entry in reads.available.values)
+          if (source.characterForEntry(entry.id) case final character?)
+            if (matches(character)) entry,
+      ];
+    }
+
+    // The repository shares in-flight reads with the library UI. Stop
+    // scheduling work for this consumer, never close the shared HTTP client.
+    var closed = false;
+    bool cancelled() => closed || _stopped.isCompleted;
+    Iterable<TagEntry> ready = const [];
+    String? failure;
+    final elapsed = Stopwatch()..start();
+    try {
+      final pending = repository.referenceEntries(
+        source,
+        matches: matches,
+        cancelled: cancelled,
+        onProgress: (entries) {
+          if (!cancelled()) ready = entries;
+        },
+        onIncomplete: () {
+          if (!cancelled()) failure = 'incomplete';
+        },
+      );
+      ready = await Future.any([
+        pending,
+        _stopped.future.then((_) => const <TagEntry>[]),
+      ]).timeout(reads.remaining);
+    } on TimeoutException {
+      failure = 'timeout';
+    } catch (_) {
+      failure = 'unavailable';
+    } finally {
+      closed = true;
+      reads.remaining -= elapsed.elapsed;
+    }
+    if (_stopped.isCompleted) return const [];
+    // onProgress exposes a lazy view in catalog order. Freeze it once, so
+    // late responses can warm the shared cache but cannot change this turn.
+    final result = ready.toList(growable: false);
+    for (final entry in result) {
+      reads.available[entry.id] = entry;
+    }
+    if (failure != null) {
+      reads.skipped = true;
+      onSkip?.call(source.id, failure!, reads.available.length);
+    }
+    return result;
+  }
+}
+
+class _SourceReads {
+  _SourceReads(this.remaining);
+  Duration remaining;
+  bool skipped = false;
+  final available = <String, TagEntry>{};
+}
+
 /// A null query requests the full text snapshot for older backends that run
 /// their own lookup. On-device tools resolve only the matching characters.
 Future<Map<String, List<TagEntry>>> externalOcReferences(
@@ -104,30 +194,28 @@ Future<Map<String, List<TagEntry>>> externalOcReferences(
   String? query,
   bool search = false,
   Map<String, OcBlockRule> blocks = const {},
+  ExternalOcTurn? turn,
 }) async {
   final text = query == null ? null : NameQuery(query);
-  final result = <String, List<TagEntry>>{};
-  for (final source in sources) {
-    try {
+  final lookup = turn ?? ExternalOcTurn();
+  // Future.wait preserves input order, regardless of which library wins.
+  final results = await Future.wait(
+    sources.map((source) async {
       final rule = blocks[source.id];
-      result[source.id] = await repository.referenceEntries(
-        source,
-        matches: (c) {
-          if (rule != null && rule.hides(c)) return false;
-          if (text == null) return true;
-          if (text.words.isEmpty) return false;
-          if (query!.contains(c.entryPrefix(source.id))) return true;
-          return c.forms.any((f) {
-            final names = c.formNames(f);
-            return search
-                ? text.score(names) > 0
-                : names.any((name) => text.mentionLength(name) > 0);
-          });
-        },
-      );
-    } catch (_) {
-      throw OcAccessError('无法读取资料库「${source.label}」，请检查连接或在助手设置中取消勾选。');
-    }
-  }
-  return result;
+      final entries = await lookup._read(repository, source, (c) {
+        if (rule != null && rule.hides(c)) return false;
+        if (text == null) return true;
+        if (text.words.isEmpty) return false;
+        if (query!.contains(c.entryPrefix(source.id))) return true;
+        return c.forms.any((f) {
+          final names = c.formNames(f);
+          return search
+              ? text.score(names) > 0
+              : names.any((name) => text.mentionLength(name) > 0);
+        });
+      });
+      return MapEntry(source.id, entries);
+    }),
+  );
+  return Map.fromEntries(results);
 }

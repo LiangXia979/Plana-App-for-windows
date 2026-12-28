@@ -31,6 +31,10 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
   late final TextEditingController _address;
   late bool _bypassLocal;
   late ProxySoftware _software;
+  late bool _automatic;
+  SystemProxy? _preview;
+  bool _detecting = false;
+  bool _missing = false;
   late bool _expanded = widget.initiallyExpanded;
   bool _toggling = false;
   bool _toggleSaveFailed = false;
@@ -50,6 +54,9 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     _address = TextEditingController(text: saved.address);
     _bypassLocal = saved.bypassLocal;
     _software = saved.software;
+    _automatic = saved.automatic;
+    _preview = saved.system;
+    if (_automatic) unawaited(_detect());
   }
 
   @override
@@ -60,12 +67,17 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
 
   NetworkProxySettings get _draft => NetworkProxySettings(
     enabled: ref.read(networkProxyProvider).enabled,
-    address: _address.text,
+    address: _automatic
+        ? ref.read(networkProxyProvider).address
+        : _address.text,
+    automatic: _automatic,
+    system: _automatic ? _preview : null,
     bypassLocal: _bypassLocal,
     software: _software,
   );
 
   void _changed() {
+    _missing = false;
     _importGeneration++;
     _importMessage = null;
     _probeGeneration++;
@@ -73,14 +85,42 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     _saveMessage = null;
   }
 
+  Future<void> _detect() async {
+    if (_detecting) return;
+    setState(() {
+      _detecting = true;
+      _changed();
+    });
+    final result = await ref
+        .read(networkProxyProvider.notifier)
+        .refreshSystem();
+    if (!mounted) return;
+    setState(() {
+      _preview = result;
+      _detecting = false;
+    });
+  }
+
+  void _changeMode(bool automatic) {
+    setState(() {
+      _automatic = automatic;
+      _expanded = true;
+      _changed();
+    });
+    if (automatic) unawaited(_detect());
+  }
+
   Future<void> _setEnabled(bool enabled) async {
     if (_toggling || _saving) return;
     setState(() {
       _toggling = true;
+      _missing = false;
       _toggleSaveFailed = false;
     });
     try {
       await ref.read(networkProxyProvider.notifier).setEnabled(enabled);
+    } on FormatException {
+      if (mounted) setState(() => _missing = true);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -94,6 +134,10 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    if (_automatic) {
+      await _detect();
+      if (!mounted || _preview == null) return;
+    }
     final next = _draft;
     setState(() {
       _saving = true;
@@ -104,13 +148,17 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
           .read(networkProxyProvider.notifier)
           .saveConfiguration(
             address: next.address,
+            automatic: next.automatic,
+            system: next.system,
             bypassLocal: next.bypassLocal,
             software: next.software,
           );
-      ref.invalidate(detectedProxySoftwareProvider(next.address));
+      if (next.effectiveAddress case final address?) {
+        ref.invalidate(detectedProxySoftwareProvider(address));
+      }
       if (!mounted) return;
       setState(() {
-        _address.text = ref.read(networkProxyProvider).address;
+        if (!_automatic) _address.text = ref.read(networkProxyProvider).address;
         _toggleSaveFailed = false;
         _saveMessage = (l) => l.proxyOptionsSaved;
       });
@@ -132,7 +180,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
   Future<void> _import(
     Future<List<ProxyAddressCandidate>?> Function() read,
   ) async {
-    if (_importing || _saving) return;
+    if (_automatic || _importing || _saving) return;
     final generation = ++_importGeneration;
     setState(() {
       _expanded = true;
@@ -216,6 +264,10 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
 
   Future<void> _test() async {
     if (!_form.currentState!.validate()) return;
+    if (_automatic) {
+      await _detect();
+      if (!mounted || _preview == null) return;
+    }
     final generation = ++_probeGeneration;
     final draft = _draft;
     setState(() {
@@ -240,9 +292,17 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     // Desktop settings retain nested pages. Follow changes from another entry
     // only while this form is untouched; never replace an unsaved draft.
     ref.listen(networkProxyProvider, (previous, next) {
+      if (next.automatic && next.system != previous?.system && _automatic) {
+        setState(() {
+          _preview = next.system;
+          _changed();
+        });
+      }
       if (!_saving &&
           previous != null &&
-          (previous.address != next.address ||
+          previous.automatic == _automatic &&
+          (previous.automatic != next.automatic ||
+              previous.address != next.address ||
               previous.bypassLocal != next.bypassLocal ||
               previous.software != next.software) &&
           _address.text == previous.address &&
@@ -252,14 +312,20 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
           _address.text = next.address;
           _bypassLocal = next.bypassLocal;
           _software = next.software;
+          _automatic = next.automatic;
+          _preview = next.system;
           _changed();
         });
       }
     });
     final saved = ref.watch(networkProxyProvider);
     final relay = ref.watch(naiProxyProvider);
-    final detected = saved.enabled && saved.software == ProxySoftware.auto
-        ? ref.watch(detectedProxySoftwareProvider(saved.address)).value ??
+    final active = saved.effectiveAddress;
+    final missing = _automatic && _preview == null;
+    final busy = _saving || _detecting || _toggling || _importing;
+    final detected =
+        saved.enabled && active != null && saved.software == ProxySoftware.auto
+        ? ref.watch(detectedProxySoftwareProvider(active)).value ??
               ProxySoftware.auto
         : saved.software;
     final environmentProxy =
@@ -269,7 +335,8 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
             ) !=
             'DIRECT';
     final dirty =
-        saved.address != _address.text ||
+        saved.automatic != _automatic ||
+        (!_automatic && saved.address != _address.text) ||
         saved.bypassLocal != _bypassLocal ||
         saved.software != _software;
     final small = context.texts.bodySmall!.copyWith(
@@ -350,8 +417,12 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                             .desktopTakesEffectImmediatelyUsingTheSavedAddress,
                       ),
                       value: saved.enabled,
-                      onChanged: _saving || _toggling ? null : _setEnabled,
+                      onChanged: _saving || _toggling || _detecting
+                          ? null
+                          : _setEnabled,
                     ),
+                    if (_missing && !missing)
+                      Text(context.l10n.proxySystemMissing, style: small),
                     if (_toggleSaveFailed) ...[
                       Text(context.l10n.proxyToggleUnsaved, style: small),
                       TextButton(
@@ -363,36 +434,99 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         child: Text(context.l10n.desktopRetrySavingProxyToggle),
                       ),
                     ],
-                    TextFormField(
-                      key: const ValueKey('network-proxy-address'),
-                      controller: _address,
-                      enabled: !_saving,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.desktopHTTPOrMixedProxyAddress,
-                        hintText: kDefaultNetworkProxyAddress,
-                        border: OutlineInputBorder(),
-                        errorMaxLines: 3,
+                    if (Platform.isWindows) ...[
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            context.l10n.proxyAddressMode,
+                            style: context.texts.labelMedium,
+                          ),
+                          SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(
+                                value: false,
+                                label: Text(context.l10n.studioManual),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Text(context.l10n.proxyAutoSystem),
+                              ),
+                            ],
+                            selected: {_automatic},
+                            onSelectionChanged: busy
+                                ? null
+                                : (values) => _changeMode(values.single),
+                          ),
+                        ],
                       ),
-                      validator: (value) {
-                        try {
-                          NetworkProxySettings.normalizeAddress(value ?? '');
-                          return null;
-                        } on FormatException catch (e) {
-                          return e.message;
-                        }
-                      },
-                      onChanged: (_) => setState(() {
-                        _expanded = true;
-                        _changed();
-                      }),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      context.l10n.desktop7890IsAnExampleUseYourProxyApp,
-                      style: small,
-                    ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (_automatic) ...[
+                      Wrap(
+                        spacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (_detecting)
+                            Text(context.l10n.detecting)
+                          else if (_preview case final proxy?)
+                            SelectableText(
+                              proxy.http == proxy.https
+                                  ? proxy.https
+                                  : 'HTTP  ${proxy.http}\nHTTPS  ${proxy.https}',
+                            ),
+                          TextButton.icon(
+                            key: const ValueKey('proxy-system-refresh'),
+                            onPressed: busy ? null : _detect,
+                            icon: const Icon(Icons.refresh, size: 18),
+                            label: Text(context.l10n.desktopDetectAgain),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        missing && !_detecting
+                            ? context.l10n.proxySystemMissing
+                            : context.l10n.proxySystemHint,
+                        style: missing && !_detecting
+                            ? small.copyWith(color: context.scheme.error)
+                            : small,
+                      ),
+                    ] else ...[
+                      TextFormField(
+                        key: const ValueKey('network-proxy-address'),
+                        controller: _address,
+                        enabled: !_saving,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: InputDecoration(
+                          labelText:
+                              context.l10n.desktopHTTPOrMixedProxyAddress,
+                          hintText: kDefaultNetworkProxyAddress,
+                          border: OutlineInputBorder(),
+                          errorMaxLines: 3,
+                        ),
+                        validator: (value) {
+                          try {
+                            NetworkProxySettings.normalizeAddress(value ?? '');
+                            return null;
+                          } on FormatException catch (e) {
+                            return e.message;
+                          }
+                        },
+                        onChanged: (_) => setState(() {
+                          _expanded = true;
+                          _changed();
+                        }),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        context.l10n.desktop7890IsAnExampleUseYourProxyApp,
+                        style: small,
+                      ),
+                    ],
                     if (!_expanded && dirty)
                       TextButton(
                         onPressed: () => setState(() => _expanded = true),
@@ -401,41 +535,43 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         ),
                       ),
                     if (_expanded) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: _saving || _importing ? null : _paste,
-                            icon: const Icon(Icons.content_paste, size: 18),
-                            label: Text(
-                              _importing
-                                  ? context.l10n.detecting
-                                  : context.l10n.proxyPasteLabel,
+                      if (!_automatic) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _saving || _importing ? null : _paste,
+                              icon: const Icon(Icons.content_paste, size: 18),
+                              label: Text(
+                                _importing
+                                    ? context.l10n.detecting
+                                    : context.l10n.proxyPasteLabel,
+                              ),
                             ),
-                          ),
-                          TextButton.icon(
-                            onPressed: _saving || _importing
-                                ? null
-                                : _pickScreenshot,
-                            icon: const Icon(Icons.image_search, size: 18),
-                            label: Text(context.l10n.desktopSelectScreenshot),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        context
-                            .l10n
-                            .desktopCopyAScreenshotOrAddressThenChoosePaste,
-                        style: small,
-                      ),
-                      if (_importMessage != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(_importMessage!(context.l10n)),
+                            TextButton.icon(
+                              onPressed: _saving || _importing
+                                  ? null
+                                  : _pickScreenshot,
+                              icon: const Icon(Icons.image_search, size: 18),
+                              label: Text(context.l10n.desktopSelectScreenshot),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 6),
+                        Text(
+                          context
+                              .l10n
+                              .desktopCopyAScreenshotOrAddressThenChoosePaste,
+                          style: small,
+                        ),
+                        if (_importMessage != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(_importMessage!(context.l10n)),
+                          ),
+                      ],
                       const SizedBox(height: 12),
                       Text(
                         context.l10n.desktopAppNameForTheConnectionPath,
@@ -487,9 +623,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           FilledButton.icon(
-                            onPressed: _saving || _importing || _toggling
-                                ? null
-                                : _save,
+                            onPressed: busy || missing ? null : _save,
                             icon: const Icon(Icons.check, size: 18),
                             label: Text(
                               _saving
@@ -498,7 +632,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                             ),
                           ),
                           OutlinedButton.icon(
-                            onPressed: _saving || _testing || _importing
+                            onPressed: busy || missing || _testing
                                 ? null
                                 : _test,
                             icon: const Icon(Icons.network_check, size: 18),
@@ -517,9 +651,11 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        context
-                            .l10n
-                            .desktopSaveAndApplyUpdatesTheAddressAppName,
+                        _automatic
+                            ? context.l10n.proxyAutoApplyHint
+                            : context
+                                  .l10n
+                                  .desktopSaveAndApplyUpdatesTheAddressAppName,
                         style: small,
                       ),
                       const SizedBox(height: 6),
@@ -557,26 +693,29 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    appliedProxyRoute(
-                      saved,
-                      labels: context.l10n,
-                      relay: relay,
-                      detected: detected,
-                      environmentProxy: environmentProxy,
-                    ),
+                    saved.enabled && active == null
+                        ? context.l10n.proxySystemMissing
+                        : appliedProxyRoute(
+                            saved,
+                            labels: context.l10n,
+                            relay: relay,
+                            detected: detected,
+                            environmentProxy: environmentProxy,
+                          ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    saved.enabled
-                        ? context.l10n.localProxyAddress(saved.address)
-                        : relay
-                        ? context.l10n.relayActiveUi
-                        : environmentProxy
-                        ? context.l10n.systemProxyUi
-                        : context.l10n.directActiveUi,
-                    style: small,
-                  ),
-                  if (saved.enabled)
+                  if (!saved.enabled || active != null)
+                    Text(
+                      saved.enabled
+                          ? context.l10n.localProxyAddress(active!)
+                          : relay
+                          ? context.l10n.relayActiveUi
+                          : environmentProxy
+                          ? context.l10n.systemProxyUi
+                          : context.l10n.directActiveUi,
+                      style: small,
+                    ),
+                  if (saved.enabled && active != null)
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
@@ -596,7 +735,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         if (saved.software == ProxySoftware.auto)
                           TextButton(
                             onPressed: () => ref.invalidate(
-                              detectedProxySoftwareProvider(saved.address),
+                              detectedProxySoftwareProvider(active),
                             ),
                             child: Text(context.l10n.desktopDetectAgain),
                           ),

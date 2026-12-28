@@ -1,6 +1,7 @@
 import '../../gallery/temporary_gallery_actions.dart';
 import '../../../core/platform/desktop.dart' show desktopModeProvider;
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -127,6 +128,7 @@ class _CanvasNameDialogState extends State<_CanvasNameDialog> {
   }
 
   void _submit() {
+    if (_controller.value.choosingCandidate) return;
     if (_controller.text.trim().isNotEmpty) {
       Navigator.pop(context, _controller.text);
     }
@@ -135,13 +137,14 @@ class _CanvasNameDialogState extends State<_CanvasNameDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(context.l10n.renameCanvas),
-    content: TextField(
+    content: ImeNameField(
       controller: _controller,
       autofocus: true,
-      maxLength: kCanvasNameMax,
+      maxCharacters: kCanvasNameMax,
+      showCounter: true,
       decoration: InputDecoration(labelText: context.l10n.canvasName),
       onChanged: (_) => setState(() {}),
-      onSubmitted: (_) => _submit(),
+      onSubmit: _submit,
     ),
     actions: [
       TextButton(

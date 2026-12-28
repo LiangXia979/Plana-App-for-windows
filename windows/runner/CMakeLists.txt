@@ -8,7 +8,10 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "clipboard_channel.cpp"
+  "explorer_channel.cpp"
+  "explorer_reveal.cpp"
   "flutter_window.cpp"
+  "studio_window.cpp"
   "manual_view.cpp"
   "image_drop_target.cpp"
   "image_clipboard.cpp"
@@ -47,7 +50,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib" "shell32.lib" "uuid.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "comctl32.lib")
-target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib" "iphlpapi.lib" "ws2_32.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib" "iphlpapi.lib" "ws2_32.lib" "winhttp.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Official WebView2 SDK 1.0.2903.40, bundled for offline builds.

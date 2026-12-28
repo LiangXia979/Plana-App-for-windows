@@ -118,6 +118,12 @@
   "groupUi": "分组",
   "backToGalleryList": "返回图库列表",
   "autoByDate": "按日期自动",
+  "galleryDateLocationHint": "「按日期自动」把新图存到 output/年-月-日，并归入当天的日期图库。\n「全部作品」也按日期存到磁盘，不创建或加入日期图库。",
+  "dailyGalleryLabel": "日期图库",
+  "galleryLocateFile": "定位原文件",
+  "galleryLocateMissing": "未找到这张作品的原文件。文件可能已被移动或删除，也可能尚未写入作品文件夹。",
+  "galleryLocateFailed": "无法定位原文件，请检查作品文件夹和访问权限后重试。",
+  "galleryCapHint": "超出上限的旧作品先移入回收站。收藏、已保存、已加入自建图库和从临时图库转入的作品会保留，实际数量可能超过上限。",
   "viewEveryImage": "查看所有图片",
   "browseSaveHere": "浏览并保存到这里",
   "selectedDateUi": "已选日期",
@@ -436,6 +442,28 @@
       }
     }
   },
+  "assistantAnnotate": "标注",
+  "assistantMarkupTitle": "图片标注",
+  "assistantMarkupCopy": "标注后作为新附件添加到草稿",
+  "assistantMarkupHint": "滚轮缩放 · 按住空格拖动画面",
+  "assistantMarkupMove": "选择或移动标注",
+  "assistantMarkupText": "文字",
+  "assistantMarkupNote": "添加评论",
+  "assistantMarkupShapes": "形状",
+  "assistantMarkupArrow": "箭头",
+  "assistantMarkupRectangle": "矩形",
+  "assistantMarkupOval": "椭圆",
+  "assistantMarkupLine": "直线",
+  "assistantMarkupErase": "擦除整条标注",
+  "assistantMarkupReset": "清除标注，恢复原图",
+  "assistantMarkupGrip": "拖动工具栏",
+  "assistantMarkupSaveError": "未能保存标注，请重试。",
+  "assistantMarkupClose": "退出前保存标注吗？",
+  "assistantMarkupZoomIn": "放大",
+  "assistantMarkupZoomOut": "缩小",
+  "assistantMarkupEdit": "编辑文字",
+  "assistantMarkupNewCopy": "添加到草稿",
+  "assistantMarkupNoSpace": "图片附件已满，请先移除一张图片。",
   "assistantAttachedCount": "已添加 {n} 张图片",
   "@assistantAttachedCount": {
     "placeholders": {
@@ -856,6 +884,20 @@
   "planNoSelected": "点击「重新拉取模型」选择要使用的模型。",
   "planNoAccounts": "尚未登录订阅账户",
   "planCachedModels": "正在使用上次拉取的模型列表",
+  "agyBeta": "测试版",
+  "agyLogin": "使用 Google 登录",
+  "agyInstall": "安装官方 CLI",
+  "agyAccount": "Google 个人账号",
+  "agyInfo": "通过本机 agy 使用个人套餐额度，可对话、附图和整理提示词。请先安装官方 CLI，重启 Plana 后登录。",
+  "agyDisclosure": "请仅使用个人账号和个人套餐。官方 agy 可能沿用 Windows 中的登录，若在外部切换账号，请在 Plana 中重新连接。Plana 使用专用配置关闭超额扣点。实际计费以 Google 为准。",
+  "agyPrivacy": "官方 CLI 管理登录，可能在本机保留会话。发送时会按助手设置带上对话上下文、附图和绘图参考。临时聊天、工坊和直接出图不使用此订阅。",
+  "agyStatus": "本机 agy · 关闭开关仅停用 Plana 内的订阅",
+  "agyWait": "正在连接 agy，请按需在浏览器中登录",
+  "agyQuota": "套餐与用量",
+  "agyEmpty": "未连接",
+  "agySignOut": "断开 Plana 连接",
+  "agySignOutConfirm": "清除 Plana 中的模型选择并停用这份连接？保留聊天记录和官方 CLI 登录。",
+  "agyCredits": "Plana 的专用配置要求关闭超额扣点，实际额度以 Google 为准。",
   "planSection": "ChatGPT 订阅",
   "planLogin": "使用 ChatGPT 登录",
   "planManage": "管理账户与工作区",
@@ -3929,6 +3971,7 @@
   "preparing": "准备中",
   "upscale": "放大",
   "savedLabel": "已保存",
+  "historySaveAgain": "已保存，点击可再次保存。右键或长按打开保存设置",
   "compare": "对比",
   "regenerate": "重新生成",
   "inpaintInProgress": "重绘进行中,请稍候",
@@ -5365,7 +5408,7 @@
   "desktopExtensions": "扩展功能",
   "desktopBatchProcessing": "批量处理",
   "desktopFilterByTag": "按标签筛选",
-  "desktopSearchGalleries": "搜索图库名称…",
+  "desktopSearchGalleries": "搜索图库名称或分组…",
   "desktopSearchTags": "搜索标签…",
   "desktopNewGallery": "新建图库",
   "desktopNewCanvasCtrlShiftN": "新建画布 (Ctrl+Shift+N)",
@@ -6149,6 +6192,36 @@
   "blockEditorPlacement": "块编辑面板位置",
   "blockEditorPlacementHint": "点击命名块时，在词块附近或提示词侧边栏旁打开编辑面板。",
   "completionPlacement": "提示词补全位置",
+  "studioOpenMode": "大屏提示词打开方式",
+  "studioOpenModeHint": "独立窗口可拖到副屏，始终编辑打开时的画布。按 F11 切换全屏。",
+  "studioPage": "页面",
+  "studioWindow": "独立窗口",
+  "studioPreview": "实际生成词预览",
+  "studioFinal": "实际发送",
+  "studioSources": "分区与预设",
+  "studioSourceOrder": "按画布顺序显示参与生成的分区。角色提示词单独发送。",
+  "studioNotSent": "未参与生成",
+  "studioFixedNegative": "Medium 使用固定负面词，忽略画布、角色和预设的负面词。",
+  "studioPresetHead": "正面前缀",
+  "studioPresetTail": "正面后缀",
+  "studioPresetNegative": "负面前缀",
+  "studioAutoText": "已根据引号内容补充 text: 文字块",
+  "studioAutoBackground": "已在正面开头加入 transparent background",
+  "studioPreviewError": "暂时无法读取生成设置，请重试。",
+  "studioPageReturn": "页面生成后返回创作",
+  "studioPageReturnHint": "提交成功后回到创作页，再打开可继续编辑。关闭后留在大屏页面。",
+  "studioWindowReturn": "独立窗口生成后返回主窗",
+  "studioWindowReturnHint": "提交成功后将主窗切到前台，保留编辑窗口。关闭后可在副屏继续编辑。",
+  "studioReturn": "生成后返回",
+  "studioStay": "留在当前页",
+  "studioSubmitted": "任务已提交，可继续编辑",
+  "studioFinished": "生成完成",
+  "studioBilling": "按服务端计费",
+  "studioAwaitInput": "请先完成输入法选词",
+  "studioSwitchReturn": "切换生成后的行为",
+  "studioToggleFullscreen": "切换全屏 (F11)",
+  "studioCloseWindow": "关闭编辑窗口",
+  "studioWindowUnavailable": "无法打开独立窗口，已在当前页面打开编辑器。",
   "studioCompletionPlacement": "大屏编辑提示词补全位置",
   "studioCompletionPlacementHint": "在光标附近或大屏编辑器右侧检视器下方显示补全建议",
   "completionPlacementHint": "在光标附近或提示词卡片侧面显示补全建议",
@@ -6177,10 +6250,20 @@
   "publicVibeSearchHint": "搜索公共库名称…",
   "publicVibeSelectHint": "点选公共 Vibe，确认后下载并加入创作",
   "libraryCollectLocally": "收藏到本地",
-  "foldLibraryImports": "导入时自动成块",
+  "foldLibraryImports": "库词导入时自动成块",
+  "foldImageImports": "图片导入时自动成块",
+  "foldImageImportsHint": "三种导入方式都按分区和角色名称成块。关闭后可逐词编辑，替换主体时各分区之间空两行。",
   "foldLibraryImportsHint": "控制灵感库、外部库、法典和 AI 助手基础预设导入的库词。关闭后可逐词编辑，语义分块预设仍会生成命名块。",
   "foldAfterInspirationSave": "保存后自动合并成块",
   "foldAfterInspirationSaveHint": "把选中的提示词存入灵感库后，在原位置合并为一个命名块。",
+  "promptSections": "分区提示词",
+  "promptSectionsHint": "关闭后，正负提示词集中在主体卡片中编辑，角色不受影响。",
+  "disablePromptSectionsQ": "关闭分区提示词？",
+  "disablePromptSectionsBody": "所有画布的分区将按顺序合入各自主体。停用的词仍会停用，停用块会展开。重新开启不会恢复原分区。",
+  "turnOff": "确认关闭",
+  "importAppendEnd": "追加到末尾",
+  "singlePromptReplaceHint": "用勾选的内容替换主体，未勾选的一侧保持不变。",
+  "singlePromptAppendHint": "将勾选的内容按原顺序追加到主体末尾。",
   "savedWithoutFolding": "已存入灵感库。当前选区已变化或与其他块共用权重，保留原文。",
   "sidebarLocalEntries": "{n} 个本地条目",
   "@sidebarLocalEntries": {"placeholders": {"n": {"type": "int"}}},
@@ -6793,9 +6876,9 @@
   "imageImportWithCharacters": "词 + 角色",
   "imageImportFullSetup": "完整复现",
   "imageImportReplaceAll": "完全覆盖",
-  "imageImportReplaceAllHint": "清空全部分区，将勾选的提示词写入主体。",
-  "imageImportAddSectionHint": "保留主体和已有分区，新建「图片导入1、2……」分区。",
-  "imageImportReplaceMainHint": "只替换主体中勾选的提示词，保留全部分区。",
+  "imageImportReplaceAllHint": "清空已有分区，按原分区还原勾选的内容。没有分区时写入主体。",
+  "imageImportAddSectionHint": "保留现有内容，按原分区追加。没有分区时新建「图片导入1、2……」。",
+  "imageImportReplaceMainHint": "将勾选的内容按原顺序合入主体。保留已有分区和未勾选的一侧。",
   "imageImportSectionName": "图片导入{n}",
   "@imageImportSectionName": {
     "placeholders": {
@@ -6821,6 +6904,14 @@
   "imageImportUseAsReference": "直接用作图像参考",
   "imageImportCopyMetadata": "复制完整元数据",
   "imageImportPositiveSections": "正向 {n} 分区",
+  "imageImportNegativeSections": "负向 {n} 分区",
+  "@imageImportNegativeSections": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "@imageImportPositiveSections": {
     "placeholders": {
       "n": {
@@ -7991,5 +8082,106 @@
   "savePublicWithTag": "收藏并打标签",
   "showTagWiki": "示例图与 Wiki",
   "randomWorkCharacter": "随机角色",
-  "sortAlbumGroups": "分组排序"
+  "sortAlbumGroups": "分组排序",
+  "albumGroupLayout": "图库分组布局",
+  "albumGroupLayoutHint": "在顶部横向浏览分组，或在左侧目录中搜索和切换。拖动图库卡片即可移组。",
+  "albumGroupSidebar": "左侧分组栏",
+  "albumGroupToggle": "展开或收起分组栏",
+  "albumGroupFilter": "搜索分组…",
+  "albumGroupPinned": "常用置顶",
+  "albumGroupAll": "全部分组",
+  "albumGroupOverview": "全部 {count} 组",
+  "@albumGroupOverview": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "albumGroupTotal": "{count} 个分组",
+  "@albumGroupTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "albumGroupBack": "向前浏览分组",
+  "albumGroupForward": "向后浏览分组",
+  "albumGroupNoMatch": "没有匹配的分组",
+  "albumGroupEmpty": "这个分组还没有图库",
+  "albumGroupBadge": "归组",
+  "albumGroupMembers": "管理成员",
+  "albumGroupMemberHint": "勾选图库加入本组，取消勾选移出本组。",
+  "albumGroupQuick": "最近与常用",
+  "albumGroupCreateMove": "新建并移入",
+  "albumGroupMoveHint": "搜索分组，按回车选择首项",
+  "albumGroupMoved": "已将「{album}」移入「{group}」",
+  "@albumGroupMoved": {
+    "placeholders": {
+      "album": {
+        "type": "String"
+      },
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "albumGroupRemoved": "已将「{album}」移出分组",
+  "@albumGroupRemoved": {
+    "placeholders": {
+      "album": {
+        "type": "String"
+      }
+    }
+  },
+  "albumGroupColor": "分组颜色",
+  "albumGroupDropHint": "将图库拖到分组上即可移入，点击星标可置顶。",
+  "profileGallerySave": "图库与保存",
+  "profileSearch": "搜索设置",
+  "profileSearchEmpty": "没有匹配的设置",
+  "profileEditorLayout": "编辑器布局",
+  "textCategories": "文本分类",
+  "textCategoriesHint": "创作页和大屏编辑器将成对的 <名称> 显示为可折叠分类。输入开始标记后按 Tab 补齐，关闭后显示原文。",
+  "newTextCategory": "新建分类",
+  "expandTextCategories": "全部展开",
+  "copyTextSource": "复制原文",
+  "wrapTextCategory": "包裹为分类",
+  "invalidTextCategory": "请输入不含空格且与现有标记不冲突的分类名。",
+  "profileGenerationBasics": "基础生成行为",
+  "profilePromptRules": "提示词与导入规则",
+  "profileGalleryExport": "导出格式与回收站",
+  "profileGalleryTemporary": "临时图库与保存策略",
+  "profileGalleryLayout": "图库布局与交互",
+  "profileInspirationWorkshop": "灵感与工坊体验",
+  "profileSaveFormat": "默认保存格式",
+  "profileSaveMetadata": "导出元数据",
+  "profileSaveMetadataHint": "选择保留原始生成信息、清除元数据或自定义内容。",
+  "profileStreamHint": "生成过程中逐步显示图片预览。",
+  "profileAlphaHint": "保留透明图像边缘的原始颜色。",
+  "profileRetryHint": "遇到 429 限流时，按设定的间隔和次数重新尝试。",
+  "desktopShortcuts": "快捷键",
+  "shortcutFixed": "固定快捷操作",
+  "shortcutFixedHint": "按使用场景查找，这些按键不能修改",
+  "shortcutAllScopes": "全部场景",
+  "shortcutFind": "搜索按键、页面或操作",
+  "shortcutNotFound": "未找到匹配的快捷操作",
+  "shortcutUnbound": "未绑定",
+  "shortcutUnbind": "解除绑定",
+  "shortcutRestoreAll": "全部恢复默认",
+  "shortcutRecord": "按下 Ctrl 或 Alt 加字母、数字，或使用 F1–F12。可加 Shift。Esc 取消。",
+  "shortcutInvalid": "该组合不可用，请避开系统和常用编辑快捷键。",
+  "shortcutConflict": "「{name}」已占用这个快捷键。",
+  "proxyAddressMode": "代理地址",
+  "proxyAutoSystem": "自动（系统）",
+  "proxySystemHint": "读取 Windows 中启用的 HTTP / Mixed 代理地址。启动或返回 Plana 时重新检测。仅支持固定地址，不执行 PAC 脚本。",
+  "proxySystemMissing": "未检测到可用的系统代理地址。请检查 Windows 代理设置或切换为手动。启用自动代理后，检测失败不会转为直连。",
+  "proxyAutoApplyHint": "保存并应用会更新代理模式，保留原手动地址。上方开关仍控制是否启用。",
+  "@shortcutConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

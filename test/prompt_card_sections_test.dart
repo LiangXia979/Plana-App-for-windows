@@ -9,7 +9,8 @@ import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:plana_app/features/generate/canvas_state.dart';
+import 'package:plana_app/core/store/gen_settings.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/editor/editor_page.dart';
@@ -120,6 +121,26 @@ Future<void> _settleTimers(WidgetTester tester) =>
     tester.pump(const Duration(seconds: 5));
 
 void main() {
+  testWidgets('关闭分区后保留正负面提示词和清空按钮', (tester) async {
+    await _pumpCard(tester);
+    expect(find.byTooltip('添加分区'), findsOneWidget);
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(PromptCard)),
+      listen: false,
+    );
+    c.read(canvasWorkspaceProvider.notifier).flattenAllSections();
+    unawaited(
+      c
+          .read(genSettingsProvider.notifier)
+          .patch((s) => s.copyWith(promptSections: false)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('添加分区'), findsNothing);
+    expect(find.byIcon(Icons.delete_sweep_outlined), findsOneWidget);
+    expect(c.read(generateProvider).prompt, contains('silver hair'));
+    expect(c.read(generateProvider).negativePrompt, contains('lowres'));
+    await _settleTimers(tester);
+  });
   testWidgets('窄屏一格一行不溢出;画风条目自成一格,主体也有开关和删除', (tester) async {
     await _pumpCard(tester);
     expect(tester.takeException(), isNull);
@@ -337,7 +358,29 @@ void main() {
     await _settleTimers(tester);
   });
 
-  testWidgets('多选:批量停用 / 删除连主体一起;删了主体,撤销连正向放回', (tester) async {
+  testWidgets('单删主体和撤销同时处理正负面与草稿', (tester) async {
+    final gen = await _pumpCard(tester);
+    gen.setPrompts(
+      positive: 'cat',
+      negative: 'fog',
+      positiveRaw: '<#正: cat#>',
+      negativeRaw: '<#负: fog#>',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(_inRow('main', Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(gen.state.prompt, isEmpty);
+    expect(gen.state.negativePrompt, isEmpty);
+    expect(gen.state.negativePromptRaw, isEmpty);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(gen.state.promptRaw, '<#正: cat#>');
+    expect(gen.state.negativePromptRaw, '<#负: fog#>');
+    expect(gen.state.negativePrompt, 'fog');
+    await _settleTimers(tester);
+  });
+
+  testWidgets('多选停用、删除和撤销同时处理主体正负面', (tester) async {
     final gen = await _pumpCard(tester);
     await hold(tester, find.text('主体'));
     await tester.tap(_sectionTitle('画风'));
@@ -353,12 +396,14 @@ void main() {
     await tester.pumpAndSettle();
     expect([for (final s in gen.state.sections) s.name], ['分区 1']);
     expect(gen.state.prompt, isEmpty);
-    expect(gen.state.negativePrompt, 'lowres, bad anatomy');
+    expect(gen.state.negativePrompt, isEmpty);
     expect(find.text('已删除 2 个分区'), findsOneWidget);
     await tester.tap(find.text('撤销'));
     await tester.pumpAndSettle();
     expect([for (final s in gen.state.sections) s.name], ['主体', '画风', '分区 1']);
     expect(gen.state.prompt, prompt);
+    expect(gen.state.negativePrompt, 'lowres, bad anatomy');
+    expect(gen.state.sections.first.enabled, isFalse);
     await _settleTimers(tester);
   });
 

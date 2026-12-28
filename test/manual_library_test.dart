@@ -64,17 +64,57 @@ void main() {
       await source.writeAsBytes([1, 2, 3]);
       final imported = await library.stage(source);
       final blocks = article['blocks'] as List;
-      for (final name in [
-        'guide-assistant-edit.png',
-        'guide-inpaint-mask.gif',
-        'guide-metadata-export.png',
-      ]) {
-        expect(
-          File(p.join('assets', 'user_manual', 'assets', name)).existsSync(),
-          isTrue,
-        );
-        blocks.add({'type': 'image', 'file': name, 'caption': '操作示意'});
+      final root = Directory(p.join('assets', 'user_manual'));
+      final docs = File(p.join(root.path, 'docs-data.js')).readAsStringSync();
+      final sections =
+          jsonDecode(
+                docs.substring(docs.indexOf('['), docs.lastIndexOf('];') + 1),
+              )
+              as List;
+      final illustrations = <String>{};
+      for (final section in sections) {
+        for (final entry in section['pages']) {
+          final figures = (entry['blocks'] as List).where(
+            (b) => b['type'] == 'image',
+          );
+          expect(figures, isNotEmpty, reason: entry['id']);
+          for (final figure in figures) {
+            illustrations.add(figure['file']);
+            final caption = figure['caption'] as String;
+            expect(caption.trim(), isNotEmpty, reason: figure['file']);
+            final marks = figure['marks'] as List?;
+            if (marks != null) {
+              expect(
+                marks,
+                hasLength(RegExp('[①-⑳]').allMatches(caption).length),
+              );
+              for (final rect in marks) {
+                final [x, y, w, h] = (rect as List).cast<num>();
+                expect(
+                  x >= 0 &&
+                      y >= 0 &&
+                      w > 0 &&
+                      h > 0 &&
+                      x + w <= 100 &&
+                      y + h <= 100,
+                  isTrue,
+                  reason: figure['file'],
+                );
+              }
+            }
+            blocks.add(figure);
+          }
+        }
       }
+      expect(illustrations, contains('guide-chip-empty.png'));
+      final assets = Directory(p.join(root.path, 'assets'));
+      expect(
+        assets
+            .listSync()
+            .map((f) => p.basename(f.path))
+            .where((name) => name.startsWith('guide-')),
+        unorderedEquals(illustrations),
+      );
       blocks.add(imported);
       final saved = await library.save(article);
       expect((await library.load())['pages'], [saved]);

@@ -29,6 +29,7 @@ void main() {
   late Future<String> Function(Uint8List) recognize;
   var clipboardReads = 0;
   var fallbackDrops = 0;
+  SystemProxy? detected;
   final tested = <NetworkProxySettings>[];
   final capture = GlobalKey();
   final softwareSelector = find.byKey(const ValueKey('network-proxy-software'));
@@ -49,6 +50,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         prefsStoreProvider.overrideWithValue(prefs),
+        systemProxyReaderProvider.overrideWithValue(() async => detected),
         desktopModeProvider.overrideWithValue(true),
         proxyClipboardReaderProvider.overrideWithValue(() async {
           clipboardReads++;
@@ -141,6 +143,44 @@ void main() {
     });
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Windows automatic preview is independent from saved manual address and toggle',
+    (tester) async {
+      detected = parseSystemProxy('localhost:7654');
+      await mount(tester, expanded: false);
+      await tester.tap(find.text('自动（系统）'));
+      await tester.pumpAndSettle();
+      expect(find.text('http://localhost:7654'), findsOneWidget);
+      await captureDesktop(tester, capture, 'desktop-system-proxy');
+      expect(container.read(networkProxyProvider).automatic, isFalse);
+      await save(tester);
+      expect(container.read(networkProxyProvider).automatic, isTrue);
+      expect(container.read(networkProxyProvider).enabled, isFalse);
+      expect(prefs.get(kNetworkProxyKey), isNot(contains('7654')));
+      detected = parseSystemProxy('localhost:7655');
+      await toggle(tester);
+      expect(
+        container.read(networkProxyRuntimeProvider).settings.directive,
+        'PROXY localhost:7655',
+      );
+      detected = null;
+      await tester.tap(find.byKey(const ValueKey('proxy-system-refresh')));
+      await tester.pumpAndSettle();
+      expect(container.read(networkProxyProvider).effectiveAddress, isNull);
+      expect(find.textContaining('未检测到可用的系统代理地址'), findsWidgets);
+      await tester.tap(find.text('手动'));
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect(container.read(networkProxyProvider).enabled, isTrue);
+      expect(
+        container.read(networkProxyProvider).effectiveAddress,
+        kDefaultNetworkProxyAddress,
+      );
+      expect(tester.takeException(), isNull);
+    },
+    skip: !Platform.isWindows,
+  );
 
   testWidgets(
     'switch applies immediately while saving edits leaves enable state and relay untouched',

@@ -76,16 +76,22 @@ class ThemeSettings {
     this.textScale = 1.0,
     this.compactCharCards = false,
     this.collapsiblePromptCards = true,
+    this.textCategories = false,
     this.compactSizePresets = false,
     this.foldAfterInspirationSave = true,
     this.showQuickInspiration = true,
     this.foldLibraryImports = true,
+    this.foldImageImports = true,
     this.workshopDrawAnimation = true,
     this.blockEditorFixedToSide = false,
     this.completionFixedToSide = false,
     this.studioCompletionFixedToSide = true,
+    this.studioSeparateWindow = false,
+    this.studioPageReturn = true,
+    this.studioWindowReturn = false,
     this.codexHoverPreview = true,
     this.galleryDragFeel = GalleryDragFeel.smooth,
+    this.galleryGroupSidebar = false,
     this.inspirationCategoryBar = InspirationCategoryBarMode.more,
     this.inspirationMatchAnyTag = false,
     this.language = 'zh',
@@ -123,16 +129,29 @@ class ThemeSettings {
 
   /// 桌面主体、分区和角色提示词卡允许手动折叠，默认开启。
   final bool collapsiblePromptCards;
+  final bool textCategories;
   final bool compactSizePresets;
   final bool foldAfterInspirationSave;
   final bool showQuickInspiration;
   final bool foldLibraryImports;
+  final bool foldImageImports;
   final bool workshopDrawAnimation;
   final bool blockEditorFixedToSide;
   final bool completionFixedToSide;
   final bool studioCompletionFixedToSide;
+  final bool studioSeparateWindow;
+  final bool studioPageReturn;
+  final bool studioWindowReturn;
+
+  bool studioReturns(bool window) =>
+      window ? studioWindowReturn : studioPageReturn;
+
+  ThemeSettings withStudioReturn(bool window, bool value) => window
+      ? copyWith(studioWindowReturn: value)
+      : copyWith(studioPageReturn: value);
   final bool codexHoverPreview;
   final GalleryDragFeel galleryDragFeel;
+  final bool galleryGroupSidebar;
   final InspirationCategoryBarMode inspirationCategoryBar;
   final bool inspirationMatchAnyTag;
 
@@ -151,16 +170,22 @@ class ThemeSettings {
     double? textScale,
     bool? compactCharCards,
     bool? collapsiblePromptCards,
+    bool? textCategories,
     bool? compactSizePresets,
     bool? foldAfterInspirationSave,
     bool? showQuickInspiration,
     bool? foldLibraryImports,
+    bool? foldImageImports,
     bool? workshopDrawAnimation,
     bool? blockEditorFixedToSide,
     bool? completionFixedToSide,
     bool? studioCompletionFixedToSide,
+    bool? studioSeparateWindow,
+    bool? studioPageReturn,
+    bool? studioWindowReturn,
     bool? codexHoverPreview,
     GalleryDragFeel? galleryDragFeel,
+    bool? galleryGroupSidebar,
     InspirationCategoryBarMode? inspirationCategoryBar,
     bool? inspirationMatchAnyTag,
     String? language,
@@ -176,19 +201,25 @@ class ThemeSettings {
     compactCharCards: compactCharCards ?? this.compactCharCards,
     collapsiblePromptCards:
         collapsiblePromptCards ?? this.collapsiblePromptCards,
+    textCategories: textCategories ?? this.textCategories,
     compactSizePresets: compactSizePresets ?? this.compactSizePresets,
     foldAfterInspirationSave:
         foldAfterInspirationSave ?? this.foldAfterInspirationSave,
     showQuickInspiration: showQuickInspiration ?? this.showQuickInspiration,
     foldLibraryImports: foldLibraryImports ?? this.foldLibraryImports,
+    foldImageImports: foldImageImports ?? this.foldImageImports,
     workshopDrawAnimation: workshopDrawAnimation ?? this.workshopDrawAnimation,
     blockEditorFixedToSide:
         blockEditorFixedToSide ?? this.blockEditorFixedToSide,
     completionFixedToSide: completionFixedToSide ?? this.completionFixedToSide,
     studioCompletionFixedToSide:
         studioCompletionFixedToSide ?? this.studioCompletionFixedToSide,
+    studioSeparateWindow: studioSeparateWindow ?? this.studioSeparateWindow,
+    studioPageReturn: studioPageReturn ?? this.studioPageReturn,
+    studioWindowReturn: studioWindowReturn ?? this.studioWindowReturn,
     codexHoverPreview: codexHoverPreview ?? this.codexHoverPreview,
     galleryDragFeel: galleryDragFeel ?? this.galleryDragFeel,
+    galleryGroupSidebar: galleryGroupSidebar ?? this.galleryGroupSidebar,
     inspirationCategoryBar:
         inspirationCategoryBar ?? this.inspirationCategoryBar,
     inspirationMatchAnyTag:
@@ -209,18 +240,26 @@ class ThemeSettings {
     textScale: _textScale(j['textScale']),
     compactCharCards: j['compactCharCards'] == true,
     collapsiblePromptCards: j['collapsiblePromptCards'] != false,
+    textCategories: j['textCategories'] == true,
     compactSizePresets: j['compactSizePresets'] == true,
     foldAfterInspirationSave: j['foldAfterInspirationSave'] != false,
     showQuickInspiration: j['showQuickInspiration'] != false,
     foldLibraryImports: j['foldLibraryImports'] != false,
+    // 旧设置只迁移一次，之后库词和图片可以分别开关。
+    foldImageImports:
+        (j['foldImageImports'] ?? j['foldLibraryImports']) != false,
     workshopDrawAnimation: j['workshopDrawAnimation'] != false,
     blockEditorFixedToSide: j['blockEditorFixedToSide'] == true,
     completionFixedToSide: j['completionFixedToSide'] == true,
     studioCompletionFixedToSide: j['studioCompletionFixedToSide'] != false,
+    studioSeparateWindow: j['studioSeparateWindow'] == true,
+    studioPageReturn: j['studioPageReturn'] != false,
+    studioWindowReturn: j['studioWindowReturn'] == true,
     codexHoverPreview: j['codexHoverPreview'] != false,
     galleryDragFeel:
         GalleryDragFeel.values.asNameMap()[j['galleryDragFeel']] ??
         GalleryDragFeel.smooth,
+    galleryGroupSidebar: j['galleryGroupSidebar'] == true,
     inspirationCategoryBar:
         InspirationCategoryBarMode.values
             .asNameMap()[j['inspirationCategoryBar']] ??
@@ -241,16 +280,22 @@ class ThemeSettings {
     'textScale': textScale,
     'compactCharCards': compactCharCards,
     'collapsiblePromptCards': collapsiblePromptCards,
+    'textCategories': textCategories,
     'compactSizePresets': compactSizePresets,
     'foldAfterInspirationSave': foldAfterInspirationSave,
     'showQuickInspiration': showQuickInspiration,
     'foldLibraryImports': foldLibraryImports,
+    'foldImageImports': foldImageImports,
     'workshopDrawAnimation': workshopDrawAnimation,
     'blockEditorFixedToSide': blockEditorFixedToSide,
     'completionFixedToSide': completionFixedToSide,
     'studioCompletionFixedToSide': studioCompletionFixedToSide,
+    'studioSeparateWindow': studioSeparateWindow,
+    'studioPageReturn': studioPageReturn,
+    'studioWindowReturn': studioWindowReturn,
     'codexHoverPreview': codexHoverPreview,
     'galleryDragFeel': galleryDragFeel.name,
+    'galleryGroupSidebar': galleryGroupSidebar,
     'inspirationCategoryBar': inspirationCategoryBar.name,
     'inspirationMatchAnyTag': inspirationMatchAnyTag,
   };
@@ -268,16 +313,22 @@ class ThemeSettings {
       other.textScale == textScale &&
       other.compactCharCards == compactCharCards &&
       other.collapsiblePromptCards == collapsiblePromptCards &&
+      other.textCategories == textCategories &&
       other.compactSizePresets == compactSizePresets &&
       other.foldAfterInspirationSave == foldAfterInspirationSave &&
       other.showQuickInspiration == showQuickInspiration &&
       other.foldLibraryImports == foldLibraryImports &&
+      other.foldImageImports == foldImageImports &&
       other.workshopDrawAnimation == workshopDrawAnimation &&
       other.blockEditorFixedToSide == blockEditorFixedToSide &&
       other.completionFixedToSide == completionFixedToSide &&
       other.studioCompletionFixedToSide == studioCompletionFixedToSide &&
+      other.studioSeparateWindow == studioSeparateWindow &&
+      other.studioPageReturn == studioPageReturn &&
+      other.studioWindowReturn == studioWindowReturn &&
       other.codexHoverPreview == codexHoverPreview &&
       other.galleryDragFeel == galleryDragFeel &&
+      other.galleryGroupSidebar == galleryGroupSidebar &&
       other.inspirationCategoryBar == inspirationCategoryBar &&
       other.inspirationMatchAnyTag == inspirationMatchAnyTag;
 
@@ -293,16 +344,22 @@ class ThemeSettings {
     textScale,
     compactCharCards,
     collapsiblePromptCards,
+    textCategories,
     compactSizePresets,
     foldAfterInspirationSave,
     showQuickInspiration,
     foldLibraryImports,
+    foldImageImports,
     workshopDrawAnimation,
     blockEditorFixedToSide,
     completionFixedToSide,
     studioCompletionFixedToSide,
+    studioSeparateWindow,
+    studioPageReturn,
+    studioWindowReturn,
     codexHoverPreview,
     galleryDragFeel,
+    galleryGroupSidebar,
     inspirationCategoryBar,
     inspirationMatchAnyTag,
   ]);

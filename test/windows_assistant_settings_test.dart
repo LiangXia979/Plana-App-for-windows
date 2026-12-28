@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/store/gen_settings.dart';
 import 'package:plana_app/core/store/prefs_store.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/ui/setting_row.dart';
@@ -745,6 +747,55 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets('单卡片模式隐藏分区导入选择，预览、应用和撤销不生成分区', (tester) async {
+    stores.assistant.initialCurrent = const [
+      AssistantMsg(
+        id: 'single-card',
+        role: MsgRole.ai,
+        text: '',
+        at: 1,
+        draw: DrawProposal(positive: 'new scene', negative: 'new negative'),
+      ),
+    ];
+    final gen = c.read(generateProvider.notifier);
+    gen.setPrompts(positive: 'old scene', negative: 'old negative');
+    final assistant = c.read(assistantProvider.notifier);
+    unawaited(
+      c
+          .read(genSettingsProvider.notifier)
+          .patch((s) => s.copyWith(promptSections: false)),
+    );
+    await mount(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => showAssistantSettings(context),
+            child: const Text('助手设置'),
+          ),
+        ),
+      ),
+      1,
+    );
+    await tester.tap(find.text('助手设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('生成'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('assistant-import-dropdown')),
+      findsNothing,
+    );
+    expect(assistant.previewSendState('single-card')!.prompt, 'new scene');
+    expect(assistant.applyProposal('single-card'), isTrue);
+    expect(c.read(generateProvider).sections, isEmpty);
+    expect(c.read(generateProvider).prompt, 'new scene');
+    expect(c.read(generateProvider).negativePrompt, 'old negative');
+    expect(assistant.undo('single-card'), isTrue);
+    expect(c.read(generateProvider).prompt, 'old scene');
+    expect(c.read(generateProvider).sections, isEmpty);
+    await finish(tester);
+  });
 
   for (final (name, scale, size, dark) in [
     ('normal', 1.0, const Size(1000, 780), false),

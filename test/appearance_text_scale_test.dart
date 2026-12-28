@@ -8,6 +8,10 @@ import 'package:plana_app/core/store/prefs_store.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/core/ui/theme_swatches.dart';
 import 'package:plana_app/features/profile/appearance_page.dart';
+import 'package:plana_app/features/profile/gen_settings_page.dart';
+import 'package:plana_app/features/profile/gallery_save_page.dart';
+import 'package:plana_app/features/profile/widgets/settings_anchor.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/main.dart';
 
 import 'support/desktop_capture.dart';
@@ -103,7 +107,7 @@ void main() {
   Future<void> revealFromTop(WidgetTester tester, Finder target) async {
     final list = find
         .descendant(
-          of: find.byType(AppearancePage),
+          of: find.byType(SettingsList),
           matching: find.byType(Scrollable),
         )
         .first;
@@ -144,7 +148,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<GlobalKey> mountAppearance(WidgetTester tester) async {
+  Future<GlobalKey> mountSettings(
+    WidgetTester tester, {
+    Widget page = const AppearancePage(),
+  }) async {
     final capture = GlobalKey();
     await mount(
       tester,
@@ -157,7 +164,7 @@ void main() {
               data: theme.copyWith(
                 textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
               ),
-              child: const AppearancePage(),
+              child: page,
             );
           },
         ),
@@ -169,7 +176,7 @@ void main() {
   testWidgets(
     'compact saved size layout is optional and remembers its appearance switch',
     (tester) async {
-      await mountAppearance(tester);
+      await mountSettings(tester);
       final toggle = key('appearance-compact-size-presets');
       await revealFromTop(tester, toggle);
       await tester.pumpAndSettle();
@@ -253,7 +260,7 @@ void main() {
   testWidgets(
     'floating and Material pastel swatches choose different saved themes',
     (tester) async {
-      final capture = await mountAppearance(tester);
+      final capture = await mountSettings(tester);
       tester.view.physicalSize = const Size(1240, 940);
       await tester.pumpAndSettle();
       final floatPink = find.byTooltip('浮卡 樱浅粉');
@@ -338,7 +345,7 @@ void main() {
   testWidgets('star orbit is below inspiration and survives restart', (
     tester,
   ) async {
-    final capture = await mountAppearance(tester);
+    final capture = await mountSettings(tester);
     final row = key('appearance-workshop-draw-animation');
     await revealFromTop(tester, row);
     await tester.pumpAndSettle();
@@ -358,10 +365,108 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'image imports inherit the old switch once and then persist independently',
+    (tester) async {
+      final old = ThemeSettings.fromJson({'foldLibraryImports': false});
+      expect(old.foldImageImports, isFalse);
+      expect(old.copyWith(foldLibraryImports: true).foldImageImports, isFalse);
+      expect(ThemeSettings.fromJson({}).foldImageImports, isTrue);
+      final capture = await mountSettings(
+        tester,
+        page: const GenSettingsPage(),
+      );
+      final row = key('appearance-fold-image-imports');
+      await revealFromTop(tester, row);
+      await Scrollable.ensureVisible(tester.element(row), alignment: .38);
+      await tester.pumpAndSettle();
+      expect(find.text('图片导入时自动成块'), findsOneWidget);
+      await captureDesktop(tester, capture, 'image-import-setting');
+      final toggle = find.descendant(of: row, matching: find.byType(Switch));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final updated = await reloadTheme(tester);
+      expect(updated.foldImageImports, isFalse);
+      expect(updated.foldLibraryImports, isTrue);
+      expect(ThemeSettings.fromJson(updated.toJson()), updated);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('large prompt editor window is opt-in and persists separately', (
+    tester,
+  ) async {
+    final capture = await mountSettings(tester);
+    final mode = key('appearance-studio-open-mode');
+    final completion = key('appearance-studio-completion-placement');
+    await Scrollable.ensureVisible(tester.element(mode), alignment: .35);
+    await tester.pumpAndSettle();
+    expect(find.text('页面生成后返回创作'), findsNothing);
+    expect(find.text('独立窗口生成后返回主窗'), findsNothing);
+    final modeY = tester.getCenter(mode).dy;
+    expect(tester.getCenter(completion).dy, lessThan(modeY));
+    expect(ThemeSettings.fromJson({}).studioSeparateWindow, isFalse);
+    expect(tester.widget<SegmentedButton<bool>>(mode).selected, {false});
+    await tester.tap(find.descendant(of: mode, matching: find.text('独立窗口')));
+    await tester.pumpAndSettle();
+    final saved = await reloadTheme(tester);
+    expect(saved.studioSeparateWindow, isTrue);
+    expect(saved.studioPageReturn, isTrue);
+    expect(saved.studioWindowReturn, isFalse);
+    expect(find.text('页面生成后返回创作'), findsNothing);
+    expect(find.text('独立窗口生成后返回主窗'), findsNothing);
+    expect(ThemeSettings.fromJson(saved.toJson()), saved);
+    await captureDesktop(tester, capture, 'studio-window-setting');
+
+    // Switching the opening mode must preserve both editor toolbar choices.
+    container
+        .read(themeSettingsProvider.notifier)
+        .patch(
+          (s) => s.withStudioReturn(false, false).withStudioReturn(true, true),
+        );
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: mode, matching: find.text('页面')));
+    await tester.pumpAndSettle();
+    final restored = await reloadTheme(tester);
+    expect(restored.studioSeparateWindow, isFalse);
+    expect(restored.studioPageReturn, isFalse);
+    expect(restored.studioWindowReturn, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'gallery group navigation persists independently of inspiration',
+    (tester) async {
+      final capture = await mountSettings(
+        tester,
+        page: const GallerySavePage(),
+      );
+      final row = key('appearance-gallery-group-layout');
+      await revealFromTop(tester, row);
+      await Scrollable.ensureVisible(tester.element(row), alignment: .72);
+      await tester.pumpAndSettle();
+      await captureDesktop(tester, capture, 'z11-settings');
+      expect((await reloadTheme(tester)).galleryGroupSidebar, isFalse);
+      for (final sidebar in [true, false]) {
+        final button = find.descendant(
+          of: row,
+          matching: find.text(sidebar ? '左侧分组栏' : '横向滚动'),
+        );
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        final saved = await reloadTheme(tester);
+        expect(saved.galleryGroupSidebar, sidebar);
+        expect(saved.inspirationCategoryBar, InspirationCategoryBarMode.more);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('manual library imports have their own persistent switch', (
     tester,
   ) async {
-    final capture = await mountAppearance(tester);
+    final capture = await mountSettings(tester, page: const GenSettingsPage());
     final row = key('appearance-fold-library-imports');
     await revealFromTop(tester, row);
     await tester.pumpAndSettle();
@@ -383,7 +488,7 @@ void main() {
   testWidgets(
     'prompt completion placement uses a two-way control and survives restart',
     (tester) async {
-      final capture = await mountAppearance(tester);
+      final capture = await mountSettings(tester);
       final block = key('appearance-block-editor-placement');
       final setting = key('appearance-completion-placement');
       await tester.scrollUntilVisible(
@@ -403,9 +508,7 @@ void main() {
       );
       expect(
         tester.getCenter(block).dy,
-        greaterThan(
-          tester.getCenter(key('appearance-fold-after-inspiration-save')).dy,
-        ),
+        greaterThan(tester.getCenter(find.text('编辑器布局')).dy),
       );
       expect(tester.widget<SegmentedButton<bool>>(block).selected, {false});
       await tester.ensureVisible(block);
@@ -433,6 +536,8 @@ void main() {
       await tester.tap(find.descendant(of: studio, matching: find.text('跟随')));
       await tester.pumpAndSettle();
       expect((await reloadTheme(tester)).studioCompletionFixedToSide, isFalse);
+      await tester.ensureVisible(setting);
+      await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(of: setting, matching: find.text('固定侧面')),
       );
@@ -449,14 +554,14 @@ void main() {
   testWidgets(
     'auto-fold after saving an inspiration persists from the creation settings',
     (tester) async {
-      await mount(tester);
+      await mount(tester, home: const GenSettingsPage());
       final setting = key('appearance-fold-after-inspiration-save');
       await tester.scrollUntilVisible(
         setting,
         300,
         scrollable: find
             .descendant(
-              of: find.byType(AppearancePage),
+              of: find.byType(GenSettingsPage),
               matching: find.byType(Scrollable),
             )
             .first,
@@ -480,7 +585,10 @@ void main() {
   testWidgets(
     'album drag settings align with adjacent rows and keep their control usable when narrow',
     (tester) async {
-      final capture = await mountAppearance(tester);
+      final capture = await mountSettings(
+        tester,
+        page: const GallerySavePage(),
+      );
       final controls = key('gallery-drag-feel');
       Future<void> revealControl() async {
         await tester.scrollUntilVisible(
@@ -488,7 +596,7 @@ void main() {
           250,
           scrollable: find
               .descendant(
-                of: find.byType(AppearancePage),
+                of: find.byType(GallerySavePage),
                 matching: find.byType(Scrollable),
               )
               .first,
@@ -499,11 +607,11 @@ void main() {
       await revealControl();
       final title = find.text('拖动跟手曲线');
       final hint = find.text('调整拖动图库卡片时相邻卡片让位、松手后卡片归位的动画。');
-      final otherTitle = find.text('保存后自动合并成块');
-      final otherHint = find.text('把选中的提示词存入灵感库后，在原位置合并为一个命名块。');
+      final otherTitle = find.text(l10nNow.temporaryCollectSaved);
+      final otherHint = find.text(l10nNow.temporaryCollectHint);
       final otherIcon = find
           .descendant(
-            of: key('appearance-fold-after-inspiration-save'),
+            of: key('appearance-saved-gallery'),
             matching: find.byType(Icon),
           )
           .first;

@@ -1,5 +1,6 @@
 import 'desktop_album_groups.dart';
-import '../../core/store/ui_prefs.dart';
+import '../../core/store/app_stores.dart';
+import 'desktop_album_drop.dart';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../../l10n/l10n.dart';
 import 'dart:math' as math;
@@ -53,6 +54,8 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
   final _dateAnchor = GlobalKey();
   var _date = const GalleryDateFilter.all();
   final _albumMenu = DesktopAlbumMenuController();
+  String? _group;
+  bool _sidebarCollapsed = false;
   @override
   bool get wantKeepAlive => true;
   @override
@@ -104,7 +107,8 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
   }
 
   Future<void> _createAlbum() async {
-    final id = await showAlbumName(context);
+    final target = ref.read(albumsProvider).group(_group);
+    final id = await showAlbumName(context, groupId: target?.id);
     if (id == null || !mounted) return;
     // Returning to the overview must also reveal the newly created library,
     // even if its name or creation date does not match the previous filters.
@@ -220,13 +224,33 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
           createdAt: byAlbumId[id]?.createdAt ?? 0,
         ),
     ];
-    final collapsed = ref.watch(
-      uiPrefsProvider.select((p) => p.collapsedAlbumGroups),
+    final activeGroup = albums.group(_group);
+    final active =
+        _group == AlbumGroupDrag.ungrouped && albums.groups.isNotEmpty
+        ? AlbumGroupDrag.ungrouped
+        : activeGroup?.id;
+    final sidebarPreference = themeSettingsProvider.select(
+      (s) => s.galleryGroupSidebar,
     );
+    ref.listen(sidebarPreference, (_, _) => _sidebarCollapsed = false);
+    final size = MediaQuery.sizeOf(context);
+    final sidebar =
+        ref.watch(sidebarPreference) &&
+        size.width >= 700 &&
+        size.height >=
+            340 + 240 * MediaQuery.textScalerOf(context).scale(14) / 14;
+    final feel = ref.watch(
+      themeSettingsProvider.select((s) => s.galleryDragFeel),
+    );
+    final readOnly = ref.read(appStoresProvider).albums.readOnly;
     final libraries = entries.where((entry) {
+      final album = byAlbumId[entry.id];
+      final groupId = album?.groupId;
+      if (active != null &&
+          (album == null || (groupId ?? AlbumGroupDrag.ungrouped) != active)) {
+        return false;
+      }
       if (isFixedGallery(entry.id)) return true;
-      final groupId = byAlbumId[entry.id]?.groupId;
-      if (terms.isEmpty && collapsed.contains(groupId)) return false;
       final timeMatch =
           _date.kind == GalleryDateKind.all ||
           dateHits.contains(entry.id) ||
@@ -244,6 +268,64 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
           );
     }).toList();
     final byId = {for (final entry in libraries) entry.id: entry};
+    final l = context.l10n;
+    void manageGroup() =>
+        manageAlbumGroupMembers(context, activeGroup!, albums);
+    Widget grid(AlbumGroupDrag? drag) {
+      if (libraries.isEmpty) {
+        final emptyGroup =
+            activeGroup != null &&
+            (albums.groupCounts[activeGroup.id] ?? 0) == 0;
+        return Center(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  emptyGroup ? l.albumGroupEmpty : l.desktopNoMatchingGalleries,
+                  style: TextStyle(color: context.scheme.outline),
+                ),
+                if (emptyGroup && !readOnly) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: manageGroup,
+                    icon: const Icon(Icons.playlist_add),
+                    label: Text(l.albumGroupMembers),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
+      return DesktopAlbumReorderGrid(
+        key: ValueKey(active),
+        ids: [for (final e in libraries) e.id],
+        feel: feel,
+        onReorder: _reorder,
+        groupDrag: drag,
+        tile: (id) {
+          final album = byAlbumId[id];
+          return _GalleryTile(
+            key: ValueKey('desktop-library-card-${id ?? 'all'}'),
+            albumId: id,
+            title: byId[id]!.name,
+            detail: l.desktopImageCount(summaries[id]!.count),
+            badge: album == null
+                ? null
+                : AlbumGroupBadge(
+                    album: album,
+                    group: albums.group(album.groupId),
+                    readOnly: readOnly,
+                    onTap: () => chooseAlbumGroup(context, album.id),
+                  ),
+            onTap: () => _open(id),
+            onSecondaryTapDown: (details) =>
+                _albumMenu.show(context, id, details.globalPosition),
+          );
+        },
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
@@ -258,23 +340,64 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
             children: [
               Row(
                 children: [
+                  if (sidebar && albums.groups.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('album-group-sidebar-toggle'),
+                      tooltip: l.albumGroupToggle,
+                      onPressed: () => setState(
+                        () => _sidebarCollapsed = !_sidebarCollapsed,
+                      ),
+                      icon: Icon(
+                        _sidebarCollapsed
+                            ? Icons.view_sidebar_outlined
+                            : Icons.view_sidebar,
+                        size: 20,
+                      ),
+                    ),
                   Text(
-                    context.l10n.gallery,
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    context.l10n.desktopGalleryCount(libraries.length),
-                    style: TextStyle(
-                      color: context.scheme.outline,
-                      fontSize: 12,
+                    l.gallery,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      [
+                        if (active != null)
+                          activeGroup?.name ?? l.ungroupedAlbums,
+                        l.desktopGalleryCount(libraries.length),
+                        if (albums.groups.isNotEmpty)
+                          l.albumGroupTotal(albums.groups.length),
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  if (activeGroup != null && !readOnly)
+                    TextButton.icon(
+                      key: const ValueKey('album-group-members'),
+                      onPressed: manageGroup,
+                      icon: const Icon(Icons.playlist_add, size: 18),
+                      label: Text(l.albumGroupMembers),
+                    ),
+                  if (active != null)
+                    IconButton(
+                      tooltip: l.all,
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() => _group = null),
+                    ),
                 ],
               ),
               const SizedBox(height: 18),
               LayoutBuilder(
                 builder: (context, constraints) => Wrap(
+                  alignment: WrapAlignment.spaceBetween,
                   spacing: 12,
                   runSpacing: 10,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -285,8 +408,7 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                         key: const ValueKey('desktop-gallery-search'),
                         controller: _search,
                         onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          isDense: true,
+                        decoration: galleryFieldDecoration(context).copyWith(
                           prefixIcon: const Icon(Icons.search, size: 20),
                           hintText: context.l10n.desktopSearchGalleries,
                           suffixIcon: _search.text.isEmpty
@@ -320,7 +442,9 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                         const GalleryOutputFolderButton(),
                         GalleryToolbarButton(
                           key: const ValueKey('desktop-gallery-create-group'),
-                          onPressed: () => editAlbumGroup(context),
+                          onPressed: readOnly
+                              ? null
+                              : () => editAlbumGroup(context),
                           icon: Icons.create_new_folder_outlined,
                           label: context.l10n.newAlbumGroup,
                         ),
@@ -335,44 +459,16 @@ class _DesktopGalleryBrowserState extends ConsumerState<DesktopGalleryBrowser>
                   ],
                 ),
               ),
-              if (albums.groups.isNotEmpty)
-                DesktopAlbumGroups(data: albums)
-              else
-                const SizedBox(height: 22),
+              if (albums.groups.isEmpty) const SizedBox(height: 22),
               Expanded(
-                child: libraries.isEmpty
-                    ? Center(
-                        child: Text(
-                          context.l10n.desktopNoMatchingGalleries,
-                          style: TextStyle(color: context.scheme.outline),
-                        ),
-                      )
-                    : DesktopAlbumReorderGrid(
-                        ids: [for (final e in libraries) e.id],
-                        feel: ref.watch(
-                          themeSettingsProvider.select(
-                            (s) => s.galleryDragFeel,
-                          ),
-                        ),
-                        onReorder: _reorder,
-                        tile: (id) => _GalleryTile(
-                          key: ValueKey('desktop-library-card-${id ?? 'all'}'),
-                          albumId: id,
-                          title: byId[id]!.name,
-                          detail: [
-                            context.l10n.desktopImageCount(
-                              summaries[id]!.count,
-                            ),
-                            if (byAlbumId[id]?.groupId case final group?)
-                              albums.groupName(group),
-                          ].join(' · '),
-                          onTap: () => _open(id),
-                          onSecondaryTapDown: (details) => _albumMenu.show(
-                            context,
-                            id,
-                            details.globalPosition,
-                          ),
-                        ),
+                child: albums.groups.isEmpty
+                    ? grid(null)
+                    : DesktopAlbumGroups(
+                        data: albums,
+                        active: active,
+                        sidebar: sidebar && !_sidebarCollapsed,
+                        select: (id) => setState(() => _group = id),
+                        grid: grid,
                       ),
               ),
             ],
@@ -389,11 +485,13 @@ class _GalleryTile extends StatelessWidget {
     this.albumId,
     required this.title,
     required this.detail,
+    this.badge,
     required this.onTap,
     required this.onSecondaryTapDown,
   });
   final String? albumId;
   final String title, detail;
+  final Widget? badge;
   final VoidCallback onTap;
   final GestureTapDownCallback onSecondaryTapDown;
   @override
@@ -449,9 +547,28 @@ class _GalleryTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text(
-              detail,
-              style: TextStyle(fontSize: 11, color: context.scheme.outline),
+            SizedBox(
+              height: math.max(
+                24.0,
+                MediaQuery.textScalerOf(context).scale(11) * 1.5 + 6,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.scheme.outline,
+                      ),
+                    ),
+                  ),
+                  if (badge != null) Flexible(flex: 2, child: badge!),
+                ],
+              ),
             ),
             const SizedBox(height: 4),
           ],

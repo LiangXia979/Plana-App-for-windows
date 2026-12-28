@@ -87,13 +87,21 @@ import 'semantic_blocks.dart';
 import 'assistant_images.dart';
 import 'assistant_models.dart';
 import 'assistant_settings.dart';
+import '../../core/platform/desktop.dart';
+import 'app_help.dart';
+import 'app_help_trace.dart';
+import 'app_preferences.dart';
 import 'custom_endpoint.dart' show CustomEndpoint, customEndpointsProvider;
 import 'preset_rules.dart';
+import 'subscription/agy_account.dart';
+import 'subscription/agy_runtime.dart';
 import 'subscription/plan_accounts.dart';
 import 'subscription/plan_runtime.dart';
 import 'protocol/reply_parser.dart' show parseReply, OutputFailure;
 import 'runtime/prompt_assets.dart' show PromptTexts;
 import 'session_store.dart';
+
+part 'turn_preparation.dart';
 
 /// 正在跑时发的那几句:排着,上一轮跑完依次发出去。不落盘。
 ///
@@ -646,8 +654,12 @@ String withArtistNegatives(DrawProposal r, Iterable<TagEntry> artists) =>
 /// 角色要连正向词一起看:一个刚加出来、名字都还没填的空角色带过去等于噪音。
 String canvasPositive(GenerateState g) =>
     joinSections(g.sections, g.prompt, positive: true);
-String canvasNegative(GenerateState g) =>
-    joinSections(g.sections, g.negativePrompt, positive: false);
+String canvasNegative(GenerateState g) => joinSections(
+  g.sections,
+  g.negativePrompt,
+  positive: false,
+  mainPositive: g.prompt,
+);
 
 String assistantCanvasBlockSummary(
   GenerateState canvas,
@@ -834,6 +846,36 @@ class AssistantNotifier extends Notifier<AssistantState> {
       state.msgs.where((m) => m.id == id).firstOrNull;
 
   int get _now => DateTime.now().millisecondsSinceEpoch;
+  final _editingPreferences = <String>{};
+  Future<void> resolvePreference(String id, {bool cancel = false}) async {
+    final before = _msg(id);
+    final help = before?.appHelp;
+    final offer = help?.change;
+    if (before == null ||
+        help == null ||
+        offer == null ||
+        !_editingPreferences.add(id)) {
+      return;
+    }
+    try {
+      final outcome = cancel
+          ? (message: '已取消，未修改设置。', change: null)
+          : await executePreferenceChange(ref, offer);
+      if (!ref.mounted || !identical(_msg(id)?.appHelp, help)) return;
+      final path = before.text.split('\n').last;
+      final next = before.copyWith(
+        text: '${outcome.message}\n$path',
+        appHelp: help.withChange(outcome.change),
+      );
+      _set(
+        state.copyWith(
+          msgs: [for (final m in state.msgs) m.id == id ? next : m],
+        ),
+      );
+    } finally {
+      _editingPreferences.remove(id);
+    }
+  }
 
   /// 先改状态(立即生效),再尽力落盘。[persist] = false 用于纯运行态
   /// (工具轨迹、阶段文案)的改动,不值得为它写盘。
@@ -903,7 +945,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
   String? _selectedPlan() {
     final key = ref.read(effectiveAssistantModelKeyProvider);
-    return planChoiceOf(key) == null ? null : key;
+    return planChoiceOf(key) == null && agyChoiceOf(key) == null ? null : key;
   }
 
   void unqueue(String id) {
@@ -969,6 +1011,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     final out = <Map<String, String>>[];
     String? pendingUser;
     for (final m in msgs) {
+      if (m.appHelp != null) continue;
       switch (m.role) {
         case MsgRole.user:
           pendingUser = m.text;
@@ -1009,13 +1052,14 @@ class AssistantNotifier extends Notifier<AssistantState> {
   Future<List<TagEntry>> _turnCatalog(
     TagCategory category,
     LibraryScope scope,
+    _TurnPreparation preparation,
   ) async {
     if (scope != LibraryScope.all) return const [];
-    try {
-      return await ref.read(publicTagsProvider(category).future);
-    } catch (_) {
-      return const [];
-    }
+    return preparation.catalog(
+      category.name,
+      ref.read(publicTagsProvider(category).future),
+      const <TagEntry>[],
+    );
   }
 
   /// 发一轮。[images] 是用户带的全部原图，按顺序存进 blob。
@@ -1076,6 +1120,140 @@ class AssistantNotifier extends Notifier<AssistantState> {
         !state.running &&
         (queued == null || state.queue.any((q) => q.id == queued.id));
     try {
+      // Check the actual manual and preferences first. A clean miss may
+      // let the model request a read-only lookup outside the drawing agent.
+      if (ref.read(desktopModeProvider) && trimmed.isNotEmpty) {
+        HelpAnswer? answer;
+        HelpMiss? miss;
+        final trace = ref.read(helpTraceProvider.notifier).start();
+        try {
+          answer = await answerAppQuestion(
+            ref,
+            trimmed,
+            // Only the immediately preceding assistant turn can provide a
+            // target. A new topic, a failed request or another chat clears it.
+            context: replaceAt > 0 && original[replaceAt - 1].role == MsgRole.ai
+                ? original[replaceAt - 1].appHelp
+                : null,
+            hasImages: images.isNotEmpty,
+            singleImage: images.length == 1 ? images.single : null,
+            allowDirect:
+                queued == null && replacing == null && onAccepted != null,
+            withCanvas: withCanvas,
+            stillCurrent: valid,
+            onMiss: (scope) => miss = scope,
+            trace: trace,
+          );
+        } catch (_) {
+          miss = null;
+          answer = (text: helpUnavailable, help: const AppHelp());
+        }
+        if (!valid()) return;
+        if (answer == null && trace != null && trace.screenStatus != null) {
+          ref.read(helpTraceProvider.notifier).record(trace, '转普通识图');
+        }
+        if (answer != null) {
+          if (images.length > kAssistantMaxAttachments ||
+              images.any((i) => i.isEmpty)) {
+            throw StateError('图片附件无效或超过 $kAssistantMaxAttachments 张，本轮未发送。');
+          }
+          final hashes = images.isEmpty
+              ? const <String>[]
+              : replacing?.imageHashes ??
+                    await _store.putImages(images, temporary: temporary);
+          if (!valid()) return;
+          final mode = queued?.mode ?? state.mode;
+          final askId = queued?.id ?? _newId();
+          final pending =
+              queued != null &&
+                  miss != null &&
+                  queued.planSelection != _selectedPlan()
+              ? null
+              : miss;
+          AssistantMsg response(HelpAnswer result) {
+            if (trace != null) {
+              final h = result.help;
+              final target = h.featureId ?? h.setting?.name ?? h.area?.name ??
+                  h.articles.firstOrNull?.id ?? (h.choices.isNotEmpty ? '待选择' : '未确认');
+              ref.read(helpTraceProvider.notifier).record(trace, target);
+            }
+            return AssistantMsg(
+              id: _newId(),
+              role: MsgRole.ai,
+              text: result.text,
+              at: _now,
+              mode: mode,
+              appHelp: result.help,
+            );
+          }
+          final abort = pending == null ? null : GenAbort();
+          if (abort != null) {
+            _turnAbort = abort;
+            _runningAsk =
+                queued ??
+                QueuedAsk(
+                  id: askId,
+                  text: trimmed,
+                  at: _now,
+                  mode: mode,
+                  sourceCanvasId: sourceCanvasId,
+                  sourceState: sourceState,
+                  withCanvas: withCanvas,
+                );
+          }
+          _set(
+            state.copyWith(
+              currentMeta: _acceptedTurnMeta(),
+              msgs: [
+                ...original.take(replaceAt),
+                AssistantMsg(
+                  id: askId,
+                  role: MsgRole.user,
+                  text: trimmed,
+                  at: _now,
+                  mode: mode,
+                  imageHashes: hashes,
+                  appHelp: const AppHelp(),
+                ),
+                if (pending == null) response(answer),
+              ],
+              running: pending != null,
+              liveTools: const [],
+              liveText: '',
+              liveReasoning: '',
+              stage: pending == null ? '' : '正在查询 Plana 功能',
+              queue: [
+                for (final q in state.queue)
+                  if (q.id != queued?.id) q,
+              ],
+            ),
+          );
+          _preparing = false;
+          _preparingQueueId = null;
+          onAccepted?.call();
+          if (pending != null && abort != null) {
+            final result = await matchAppQuestion(
+              ref,
+              trimmed,
+              pending,
+              answer,
+              abort,
+            );
+            if (!ref.mounted || seq != _seq || !state.running) return;
+            _turnAbort = null;
+            _runningAsk = null;
+            _set(
+              state.copyWith(
+                msgs: [...state.msgs, response(result)],
+                running: false,
+                stage: '',
+              ),
+            );
+          }
+          unawaited(_drain());
+          return;
+        }
+      }
       if (images.length > kAssistantMaxAttachments) {
         throw StateError('一条消息最多添加 $kAssistantMaxAttachments 张图片');
       }
@@ -1097,22 +1275,35 @@ class AssistantNotifier extends Notifier<AssistantState> {
         return;
       }
 
-      if (_selectedPlan() != null) {
-        await ref.read(planAccountsProvider.future);
+      final subscription = _selectedPlan();
+      if (subscription != null) {
+        if (agyChoiceOf(subscription) != null) {
+          await ref.read(agyAccountProvider.future);
+        } else {
+          await ref.read(planAccountsProvider.future);
+        }
         if (!valid()) return;
+        if (subscription != _selectedPlan()) {
+          _pushError('订阅账户或模型已变化，请确认后重新发送。', AssistErrorKind.auth);
+          return;
+        }
       }
       final endpoint = ref.read(assistantEndpointProvider);
-      final plan = endpoint is PlanEndpoint;
+      if (endpoint is AgyEndpoint && (temporary || !endpoint.allowed())) {
+        _pushError(
+          temporary ? 'Antigravity CLI 可能保留会话，请使用普通聊天或切换模型。' : agyUnavailable,
+          AssistErrorKind.auth,
+        );
+        return;
+      }
+      final plan = endpoint is SubscriptionEndpoint;
       final modelKey = ref.read(effectiveAssistantModelKeyProvider);
       final acceptsApiSupplement =
           endpoint != null &&
           !plan &&
           customEndpointIdOf(modelKey) == endpoint.id;
       if (queued != null && queued.planSelection != _selectedPlan()) {
-        _pushError(
-          '排队时选择的 ChatGPT 账户或模型已有变化，请移除这条消息后重新发送。',
-          AssistErrorKind.auth,
-        );
+        _pushError('排队时选择的订阅账户或模型已有变化，请移除这条消息后重新发送。', AssistErrorKind.auth);
         return;
       }
       final base = plan ? '' : ref.read(backendBaseProvider).value ?? '';
@@ -1201,14 +1392,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
           liveTools: const [],
           liveText: '',
           liveReasoning: '',
-          // 一开始是模型在想,不是在查资料:大多数轮次根本不调工具,开场就报「查资料」
-          // 是在说一件还没发生、多半也不会发生的事。真调了工具再切过去(见下面的事件)。
-          stage: imageKey == null ? l10nNow.thinking : l10nNow.drawingImage,
+          stage: imageKey == null ? '准备对话' : l10nNow.drawingImage,
         ),
       );
       _preparing = false;
       _preparingQueueId = null;
       onAccepted?.call();
+      if (!ref.mounted || seq != _seq || !state.running) return;
       if (imageKey != null) {
         await _imageTurn(imageKey, trimmed, images, seq);
         return;
@@ -1217,7 +1407,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
       // 设置快照等那些取齐了再补上。
       final trace = AgentTrace(
         startedAt: _now,
-        route: plan
+        route: endpoint is AgyEndpoint
+            ? AgentTrace.routeAgy
+            : plan
             ? AgentTrace.routePlan
             : endpoint != null
             ? AgentTrace.routeCustom
@@ -1227,17 +1419,47 @@ class AssistantNotifier extends Notifier<AssistantState> {
       );
       _liveTrace = trace;
 
-      final preferences = await ref.read(assistantSettingsProvider.future);
-      final selection = preferences.libraries;
+      _cancelTurn();
+      final turnAbort = GenAbort();
+      _turnAbort = turnAbort;
+      void stage(String label) {
+        if (!ref.mounted ||
+            seq != _seq ||
+            !state.running ||
+            state.stage == label) {
+          return;
+        }
+        _set(state.copyWith(stage: label), persist: false);
+      }
+
+      final preparation = _TurnPreparation(
+        ref.read(assistantPreparationLimitsProvider),
+        trace,
+        stage,
+        turnAbort,
+      );
+      final preferences = await preparation.read(
+        '读取助手设置',
+        ref.read(assistantSettingsProvider.future),
+      );
+      if (!ref.mounted || seq != _seq) return;
+      final visualQuestion =
+          images.isNotEmpty &&
+          !withCanvas &&
+          ref.read(desktopModeProvider) &&
+          isAttachmentExplanation(trimmed);
+      final selection = visualQuestion
+          ? preferences.libraries.withPause(true)
+          : preferences.libraries;
       var libraryAuthorized = sid.isNotEmpty;
       if (plan &&
           !selection.paused &&
           selection.enabled.contains(LibrarySelection.public)) {
-        try {
-          libraryAuthorized = await ref.read(botSessionProvider.future) != null;
-        } catch (_) {
-          libraryAuthorized = false;
-        }
+        libraryAuthorized = await preparation.catalog(
+          'authorization',
+          ref.read(botSessionProvider.future).then((s) => s != null),
+          false,
+        );
       }
       if (!ref.mounted || seq != _seq) return;
       final usesExternal =
@@ -1246,9 +1468,19 @@ class AssistantNotifier extends Notifier<AssistantState> {
             (id) =>
                 id != LibrarySelection.local && id != LibrarySelection.public,
           );
-      final sources = usesExternal
-          ? await ref.read(ocSourcesProvider.future)
-          : const <OcSource>[];
+      var sources = const <OcSource>[];
+      if (usesExternal) {
+        final index = ref.read(ocSourcesProvider);
+        if (index.hasError && !index.isLoading) {
+          ref.invalidate(ocSourcesProvider);
+        }
+        sources = await preparation.catalog(
+          'external_index',
+          ref.read(ocSourcesProvider.future),
+          const <OcSource>[],
+          step: '读取外部库目录',
+        );
+      }
       if (!ref.mounted || seq != _seq) return;
       final active = selection.active(
         sources.map((s) => s.id),
@@ -1263,15 +1495,17 @@ class AssistantNotifier extends Notifier<AssistantState> {
           preferences.sourceSelection != null || scope == LibraryScope.none;
       var local = const <TagEntry>[];
       if (active.contains(LibrarySelection.local)) {
-        try {
-          local = (await ref.read(tagLibraryProvider.future)).entries;
-        } catch (_) {}
+        local = await preparation.read(
+          '读取本地灵感库',
+          ref.read(tagLibraryProvider.future).then((s) => s.entries),
+          fallback: () => const <TagEntry>[],
+        );
       }
       if (!ref.mounted || seq != _seq) return;
-      final (publicArtists, publicOcs) = await (
-        _turnCatalog(TagCategory.artist, scope),
-        _turnCatalog(TagCategory.character, scope),
-      ).wait;
+      final [publicArtists, publicOcs] = await Future.wait([
+        _turnCatalog(TagCategory.artist, scope, preparation),
+        _turnCatalog(TagCategory.character, scope, preparation),
+      ]);
       if (!ref.mounted || seq != _seq) return;
       final blocks = ref.read(publicTagBlocksProvider);
       final artists = AssistantReferences(
@@ -1288,6 +1522,17 @@ class AssistantNotifier extends Notifier<AssistantState> {
       final repository = externalSources.isEmpty
           ? null
           : ref.read(ocRepositoryProvider);
+      final externalTurn = repository == null
+          ? null
+          : ExternalOcTurn(
+              limit: preparation.catalogWindow,
+              abort: turnAbort,
+              onSkip: (id, reason, kept) => trace.event('skip_external_oc', {
+                'source': id,
+                'reason': reason,
+                'kept': kept,
+              }),
+            );
       final turnOcs = <String, TagEntry>{};
       Future<AssistantReferences> ocReferences(
         String? query, {
@@ -1310,6 +1555,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
               : await externalOcReferences(
                   repository,
                   externalSources,
+                  turn: externalTurn,
                   query: query,
                   search: search,
                   blocks: externalBlocks,
@@ -1325,7 +1571,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
           .map((m) => m.draw)
           .nonNulls
           .firstOrNull;
-      final ocs = await ocReferences(
+      final initialOcs = ocReferences(
         [
           trimmed,
           if (canvas) ...[
@@ -1343,6 +1589,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
             if (!b.negative && b.kind == PromptBlockKind.character) b.name,
         ].join('\n'),
       );
+      final ocs = repository == null
+          ? await initialOcs
+          : await preparation.read('读取外部角色库', initialOcs);
       if (!ref.mounted || seq != _seq) return;
       bool allowed(String kind, String name, String value) => switch (kind) {
         'artist' || 'artists' => artists.allowsResource(name, value),
@@ -1415,27 +1664,33 @@ class AssistantNotifier extends Notifier<AssistantState> {
       List<PresetRule> supplement = const [];
       String? presetName;
       try {
-        final library = await ref.read(rulesLibraryProvider.future);
+        final library = await preparation.read(
+          '读取规则预设',
+          ref.read(rulesLibraryProvider.future),
+        );
         custom = library.customRulesFor(family);
         if (acceptsApiSupplement) {
           supplement = library.supplementFor(family)?.rules ?? const [];
         }
         presetName = library.activeFor(family)?.name;
+      } on _PreparationTimeout {
+        rethrow;
       } catch (_) {
         custom = null;
       }
+      if (!ref.mounted || seq != _seq) return;
       // 模式靠预设里那一段:在用的预设没写就什么都不加 —— 比如 NAI5 的对话里选了漫画,
       // 创作页又换成了 4.5,而 4.5 的预设里没有漫画段。消息上照旧记着用户选的那个。
       // 「无」不用查:走服务端又没自定义规则时,这一查就是白取一份默认规则。
       // 认的是和界面同一份([assistantModesProvider]):按钮上显示成「无」,就什么都不加。
       var effective = picked;
       if (modeNeedsPresetSection(picked)) {
-        Set<AssistantMode> supported;
-        try {
-          supported = await ref.read(assistantModesProvider(family).future);
-        } catch (_) {
-          supported = const {AssistantMode.normal};
-        }
+        final supported = await preparation.read(
+          '读取预设模式',
+          ref.read(assistantModesProvider(family).future),
+          fallback: () => const {AssistantMode.normal},
+        );
+        if (!ref.mounted || seq != _seq) return;
         if (!supported.contains(picked)) effective = AssistantMode.normal;
       }
       final modeKeys = assistantModeKeys(effective);
@@ -1489,6 +1744,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
               ),
       );
       final note = [
+        if (ref.read(desktopModeProvider)) ?factualAnswerNote(trimmed),
         if (settings.allowEditNegative)
           '画师库负面是初始参考。续改时以当前提议或引用画布的负面为准，保留未改动的权重与分块。删除时返回修改后的完整 negative，清空时返回空字符串。',
         if (settings.allowEditNegative && useBlocks)
@@ -1568,7 +1824,10 @@ class AssistantNotifier extends Notifier<AssistantState> {
         // Legacy servers can expand "all" on their side. With an active
         // blocklist, give them the already filtered snapshot as a local library.
         final snapshotOnly =
-            strictScope || blocks.isNotEmpty || toolsConfig.ocPlaceholders;
+            strictScope ||
+            preparation.partialCatalog ||
+            blocks.isNotEmpty ||
+            toolsConfig.ocPlaceholders;
         final wireArtists = artists.wire(includePublic: snapshotOnly);
         final legacyOcs = repository == null ? ocs : await ocReferences(null);
         if (!ref.mounted || seq != _seq) return;
@@ -1676,7 +1935,6 @@ class AssistantNotifier extends Notifier<AssistantState> {
         );
       }
 
-      final turnAbort = GenAbort();
       Stream<AgentEvent> backendStream() async* {
         if (!_legacyAgentServers.contains(base)) {
           var received = false;
@@ -1704,11 +1962,14 @@ class AssistantNotifier extends Notifier<AssistantState> {
       // 上面几处 await(读规则、灵感库,慢的时候十几秒)期间可能已经点了停止,
       // 或者又发了一条:这一轮作废。两个流都是 listen 才发请求,在这儿拦住就不花钱,
       // 也不会把新一轮刚挂上的订阅掐掉。
-      if (seq != _seq) return;
-      _cancelTurn();
-      await _sub?.cancel();
-      if (seq != _seq) return;
-      _turnAbort = turnAbort;
+      if (!ref.mounted || seq != _seq) return;
+      final previous = _sub;
+      if (previous != null) {
+        await preparation.read('结束上一轮对话', previous.cancel());
+      }
+      if (!ref.mounted || seq != _seq || turnAbort.aborted) return;
+      stage(visualQuestion ? '正在识图' : l10nNow.thinking);
+      if (!ref.mounted || seq != _seq || turnAbort.aborted) return;
       _sub = stream.listen(
         (ev) {
           if (seq != _seq) return;
@@ -1917,6 +2178,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
   }
 
   AssistErrorKind _kindOf(Object e) {
+    if (e is _PreparationTimeout) return AssistErrorKind.network;
     if (e is AgentFailure) {
       if (e.status == 401 || e.status == 403) return AssistErrorKind.auth;
       if (e.message.contains('拒绝') || e.message.contains('declined')) {

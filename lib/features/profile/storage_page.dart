@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/remote_image.dart';
+import '../../core/platform/desktop.dart';
 import '../../core/platform/windows_diagnostics.dart';
 import '../../core/store/app_stores.dart';
 import '../../core/store/cache_sweep.dart';
@@ -484,6 +485,14 @@ class _CapsCard extends ConsumerWidget {
           value: s.galleryCap,
           onChanged: (v) => onPatch((x) => x.copyWith(galleryCap: v)),
         ),
+        if (ref.watch(desktopModeProvider))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              context.l10n.galleryCapHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         _CapRow(
           label: context.l10n.vibeLibrary,
           unit: context.l10n.unitItems,

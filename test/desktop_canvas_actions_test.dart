@@ -327,6 +327,10 @@ void main() {
       expect(container.read(desktopSaveDirectoryProvider), isNull);
       expect(temp.listSync(), isEmpty);
       expect(container.read(galleryProvider).results.single.saved, isFalse);
+      expect(
+        container.read(galleryProvider).results.single.savedIndividually,
+        isFalse,
+      );
       await mount(tester, empty: true);
       expect(
         tester.widget<TextButton>(key('canvas-inpaint')).onPressed,

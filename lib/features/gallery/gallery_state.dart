@@ -129,6 +129,9 @@ class GalleryNotifier extends Notifier<GalleryState> {
   int _clearRevision = 0;
   int get selectionRevision => _selectionRevision;
   final _writes = <String, Future<void>>{};
+  // A parallel result can push an older save past the cap before its album
+  // membership has been committed.
+  final _assigning = <String>{};
   Future<void> _changes = Future.value();
 
   Future<T> _serializeChange<T>(Future<T> Function() action) {
@@ -148,11 +151,17 @@ class GalleryNotifier extends Notifier<GalleryState> {
     final store = ref.watch(appStoresProvider).gallery;
     _seq = store.seq;
     // 上限设置就绪/变更时裁剪(冷启动水合的超长历史也在这里收口)
-    ref.listen(storageSettingsProvider, (_, next) {
-      if (next.hasValue) unawaited(enforceCap());
+    ref.listen(storageSettingsProvider, (previous, next) {
+      if (next.hasValue &&
+          previous?.value?.galleryCap != next.value?.galleryCap) {
+        unawaited(enforceCap());
+      }
     });
     Future.microtask(() {
-      if (ref.mounted) unawaited(purgeExpiredTrash());
+      if (!ref.mounted) return;
+      unawaited(purgeExpiredTrash());
+      // The preference may already be loaded when this provider is first read.
+      if (ref.read(desktopModeProvider)) unawaited(enforceCap());
     });
     return GalleryState(
       results: store.initialResults,
@@ -161,10 +170,21 @@ class GalleryNotifier extends Notifier<GalleryState> {
     );
   }
 
-  /// 上限以外的旧作品只清理未经用户保存的图片。
+  /// Windows keeps protected items in addition to the most recent works.
+  /// Re-read both flags and memberships immediately before changing the index.
   Future<void> enforceCap() async {
+    if (!ref.mounted) return;
     final cap = ref.read(storageSettingsProvider).value?.galleryCap ?? 0;
     if (cap <= 0 || state.results.length <= cap) return;
+    if (ref.read(desktopModeProvider)) {
+      final albums = ref.read(appStoresProvider).albums;
+      if (albums.readOnly) return;
+      final candidates = _capCandidates(cap, albums.data);
+      if (candidates.isNotEmpty) {
+        await _moveToTrash(candidates, automatic: true);
+      }
+      return;
+    }
     final results = state.results;
     final drop = [
       for (final r in results.skip(cap))
@@ -186,6 +206,17 @@ class GalleryNotifier extends Notifier<GalleryState> {
     );
   }
 
+  Set<String> _capCandidates(int cap, AlbumsData albums) => {
+    for (final r in state.results.skip(cap))
+      if (!r.saved &&
+          !r.savedIndividually &&
+          !r.favorite &&
+          !r.fromTemporaryGallery &&
+          !_assigning.contains(r.id) &&
+          !albums.ofImage(r.id).any((id) => !isDailyAlbum(id)))
+        r.id,
+  };
+
   void _persistIndex() {
     ref
         .read(appStoresProvider)
@@ -206,24 +237,33 @@ class GalleryNotifier extends Notifier<GalleryState> {
     ref.read(appStoresProvider).gallery.scheduleSelection(id);
   }
 
-  Future<void> markSaved(Iterable<String> ids) async {
+  Future<void> markSaved(Iterable<String> ids, {bool individual = true}) async {
     if (!ref.mounted) return;
     final wanted = ids.toSet();
     if (wanted.isEmpty) return;
-    if (ref.read(desktopModeProvider)) {
-      final collect = ref.read(temporaryOptionsProvider).collectSaved;
+    final desktop = ref.read(desktopModeProvider);
+    final collect = !desktop || ref.read(temporaryOptionsProvider).collectSaved;
+    if (!collect && !individual) return;
+    if (desktop) {
       final temp = ref.read(appStoresProvider).temporaryGallery;
       for (final id in wanted.where(temp.contains).toList()) {
-        await retainTemporary(id, exported: true, collect: collect);
-        wanted.remove(id);
+        await retainTemporary(id, exported: individual, collect: collect);
+        // 关闭收录时，已收藏或已转入标准图库的临时图仍需同步单张保存标记。
+        if (collect || !temp.isPromoted(id)) wanted.remove(id);
       }
-      if (!collect || wanted.isEmpty) return;
+      if (!ref.mounted || wanted.isEmpty) return;
     }
-    if (state.results.any((r) => !r.saved && wanted.contains(r.id))) {
+    if (state.results.any(
+      (r) =>
+          wanted.contains(r.id) &&
+          ((collect && !r.saved) || (individual && !r.savedIndividually)),
+    )) {
       state = state.copyWith(
         results: [
           for (final r in state.results)
-            wanted.contains(r.id) ? r.markSaved() : r,
+            wanted.contains(r.id)
+                ? r.markSaved(collect: collect, individual: individual)
+                : r,
         ],
       );
       _persistIndex();
@@ -279,8 +319,10 @@ class GalleryNotifier extends Notifier<GalleryState> {
         final existing =
             state.results.where((r) => r.id == id).firstOrNull ??
             trashed?.image;
-        var permanent = existing ?? entry.withSaved(false);
-        if (collect) permanent = permanent.markSaved();
+        var permanent = (existing ?? entry.withSaved(false)).markSaved(
+          collect: collect,
+          individual: entry.savedIndividually,
+        );
         if (favorite != null) permanent = permanent.withFavorite(favorite);
         final input = existing == null
             ? await stores.gallery.readInput(id)
@@ -483,33 +525,40 @@ class GalleryNotifier extends Notifier<GalleryState> {
     if (retryResult != null) {
       _writes[r.id] = store.persistResult(r);
     }
-    try {
-      await _writes[r.id];
-      await store.flushIndex();
-    } catch (_) {
-      unawaited(_writes.remove(r.id)?.catchError((Object _) {}));
-      rethrow;
-    }
-    if (!ref.mounted || !state.results.any((e) => e.id == r.id)) return r;
+    final albumId = target.albumId;
+    if (albumId != null) _assigning.add(r.id);
     var actual = target;
-    if (target.albumId != null) {
+    try {
       try {
-        if (ref.read(desktopModeProvider) && isDailyAlbum(target.albumId)) {
-          await ref
-              .read(albumsProvider.notifier)
-              .ensureDailyAlbum(target.albumId!);
-        }
-        await ref
-            .read(albumsProvider.notifier)
-            .organize({r.id}, {target.albumId!});
+        await _writes[r.id];
+        await store.flushIndex();
       } catch (_) {
-        GenerationTrace.current?.mark('storage-warning', {
-          'reason': 'album-assignment',
-          'inGallery': true,
-        });
-        actual = const GallerySaveTarget.all();
-        ref.read(genNoticeProvider.notifier).show(l10nNow.savedAllAlbumFailed);
+        unawaited(_writes.remove(r.id)?.catchError((Object _) {}));
+        rethrow;
       }
+      if (!ref.mounted || !state.results.any((e) => e.id == r.id)) return r;
+      if (albumId != null) {
+        try {
+          final albums = ref.read(albumsProvider.notifier);
+          if (ref.read(desktopModeProvider) && isDailyAlbum(albumId)) {
+            await albums.ensureDailyAlbum(albumId);
+          }
+          await albums.organize({r.id}, {albumId});
+        } catch (_) {
+          GenerationTrace.current?.mark('storage-warning', {
+            'reason': 'album-assignment',
+            'inGallery': true,
+          });
+          actual = const GallerySaveTarget.all();
+          if (ref.mounted) {
+            ref
+                .read(genNoticeProvider.notifier)
+                .show(l10nNow.savedAllAlbumFailed);
+          }
+        }
+      }
+    } finally {
+      _assigning.remove(r.id);
     }
     if (!ref.mounted || !state.results.any((e) => e.id == r.id)) return r;
     final inScope = ref
@@ -543,6 +592,12 @@ class GalleryNotifier extends Notifier<GalleryState> {
               .show(l10nNow.galleryAutoExportFailed);
         }
       }
+    }
+    if (ref.mounted &&
+        albumId != null &&
+        ref.read(desktopModeProvider) &&
+        state.results.firstOrNull?.id != r.id) {
+      unawaited(enforceCap());
     }
     return r;
   }
@@ -610,6 +665,7 @@ class GalleryNotifier extends Notifier<GalleryState> {
         }
       }
       if (!stillValid()) throw StateError(l10nNow.galleryCopyChanged);
+      _assigning.addAll(destinations.keys);
       state = state.copyWith(results: [...copies.reversed, ...state.results]);
       _persistIndex();
       await stores.gallery.flushIndex();
@@ -635,6 +691,8 @@ class GalleryNotifier extends Notifier<GalleryState> {
         await stores.gallery.flushIndex();
       }
       rethrow;
+    } finally {
+      _assigning.removeAll(destinations.keys);
     }
     for (final copy in copies) {
       if (copy.input != null) {
@@ -675,10 +733,17 @@ class GalleryNotifier extends Notifier<GalleryState> {
   Future<Set<String>> deleteResults(List<String> ids, {DateTime? now}) async {
     // Reserve the user's selection intent before awaiting pending saves.
     if (ref.mounted && ids.contains(state.selectedId)) _selectionRevision++;
+    return _moveToTrash(ids.toSet(), now: now);
+  }
+
+  Future<Set<String>> _moveToTrash(
+    Set<String> want, {
+    DateTime? now,
+    bool automatic = false,
+  }) async {
     try {
       return await _serializeChange(() async {
         if (!ref.mounted) return <String>{};
-        final want = ids.toSet();
         final pending = [
           for (final id in want)
             if (_writes[id] != null) _writes[id]!,
@@ -697,6 +762,19 @@ class GalleryNotifier extends Notifier<GalleryState> {
           }
         }
         if (!ref.mounted) return <String>{};
+        if (automatic) {
+          final albums = ref.read(appStoresProvider).albums;
+          while (true) {
+            final revision = albums.editRevision;
+            await albums.idle;
+            if (!ref.mounted || albums.readOnly) return <String>{};
+            if (albums.editRevision == revision) break;
+          }
+          final cap = ref.read(storageSettingsProvider).value?.galleryCap ?? 0;
+          if (cap <= 0) return <String>{};
+          want.retainAll(_capCandidates(cap, albums.data));
+          if (want.isEmpty) return <String>{};
+        }
         final moved = state.results
             .where((r) => want.contains(r.id))
             .map((r) => r.id)
@@ -994,8 +1072,10 @@ class GalleryNotifier extends Notifier<GalleryState> {
     if (!ref.mounted || state.results.isNotEmpty || state.trash.isNotEmpty) {
       throw StateError(l10nNow.galleryDeleteFilesRemain);
     }
-    ref.read(gallerySearchProvider.notifier).clear();
-    await albums.clearAll();
-    await store.flushIndex();
+    // 清空完成时，检索日志和图库主索引都应已落盘。
+    await Future.wait<void>([
+      ref.read(gallerySearchProvider.notifier).clear(),
+      albums.clearAll().then((_) => store.flushIndex()),
+    ]);
   }
 }

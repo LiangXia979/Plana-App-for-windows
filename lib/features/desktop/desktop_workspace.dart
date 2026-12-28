@@ -33,6 +33,7 @@ import '../import/desktop_image_drop.dart';
 import '../shell/shell_state.dart';
 import 'desktop_gallery_page.dart';
 import 'desktop_canvas_state.dart';
+import 'desktop_shortcuts.dart';
 import 'desktop_pane_divider.dart';
 
 part 'desktop_controls.dart';
@@ -449,36 +450,23 @@ class DesktopWorkspaceState extends ConsumerState<DesktopWorkspace>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final keys = ref.watch(desktopShortcutsProvider);
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(
-          LogicalKeyboardKey.f2,
-          includeRepeats: false,
-        ): () =>
+      bindings: keys.bindings({
+        DesktopCommand.rename: () =>
             _canvasCommand((tabs) => tabs.renameActiveCanvas()),
-        const SingleActivator(
-          LogicalKeyboardKey.keyN,
-          control: true,
-          shift: true,
-          includeRepeats: false,
-        ): () =>
+        DesktopCommand.create: () =>
             _canvasCommand((tabs) => tabs.createCanvas()),
-        const SingleActivator(
-          LogicalKeyboardKey.keyD,
-          control: true,
-          includeRepeats: false,
-        ): () =>
+        DesktopCommand.delete: () =>
             _canvasCommand((tabs) => tabs.deleteActiveCanvas()),
-        const SingleActivator(LogicalKeyboardKey.keyA, alt: true): () =>
-            _tool(0),
-        const SingleActivator(LogicalKeyboardKey.keyI, alt: true): () =>
-            _tool(1),
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+        DesktopCommand.assistant: () => _tool(0),
+        DesktopCommand.inspiration: () => _tool(1),
+        DesktopCommand.generate: () {
           if (ref.read(shellIndexProvider) == kTabCreate) {
             ref.read(generationProvider.notifier).generate();
           }
         },
-      },
+      }),
       child: Focus(
         focusNode: shortcutFocus,
         autofocus: true,

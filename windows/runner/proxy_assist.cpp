@@ -3,6 +3,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <winhttp.h>
 #include <iphlpapi.h>
 #include <tlhelp32.h>
 #include <winrt/Windows.Foundation.h>
@@ -14,8 +15,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwchar>
 #include <cwctype>
 #include <set>
+
+std::string ReadSystemProxy() {
+  struct Config : WINHTTP_CURRENT_USER_IE_PROXY_CONFIG {
+    ~Config() {
+      if (lpszProxy) GlobalFree(lpszProxy);
+      if (lpszProxyBypass) GlobalFree(lpszProxyBypass);
+      if (lpszAutoConfigUrl) GlobalFree(lpszAutoConfigUrl);
+    }
+  } config{};
+  if (!WinHttpGetIEProxyConfigForCurrentUser(&config) || !config.lpszProxy ||
+      std::wcschr(config.lpszProxy, L'@')) return {};
+  return winrt::to_string(config.lpszProxy);
+}
 
 namespace {
 struct Apartment {
@@ -67,7 +82,8 @@ std::string Classify(DWORD pid) {
 }
 }  // namespace
 
-std::string RecognizeProxyImage(const std::vector<uint8_t>& bytes) {
+std::string RecognizeProxyImage(const std::vector<uint8_t>& bytes,
+                                bool small_controls) {
   if (bytes.empty() || bytes.size() > 32 * 1024 * 1024) {
     throw ProxyAssistError("image_size", "Choose one screenshot smaller than 32 MB.");
   }
@@ -91,10 +107,16 @@ std::string RecognizeProxyImage(const std::vector<uint8_t>& bytes) {
     throw ProxyAssistError("image_size", "Screenshot dimensions are too large.");
   }
   const auto limit = Media::Ocr::OcrEngine::MaxImageDimension();
-  const double scale = std::min(1.0, static_cast<double>(limit) / std::max(width, height));
+  // Small desktop labels often lose strokes at 100% display scaling. Upscale
+  // only for UI identification, within the OCR engine's dimension limit.
+  const double scale = std::min(small_controls ? 2.0 : 1.0,
+                                static_cast<double>(limit) / std::max(width, height));
   std::string text;
   auto recognizeAtScale = [&](double factor) {
     Graphics::Imaging::BitmapTransform transform;
+    if (small_controls) {
+      transform.InterpolationMode(Graphics::Imaging::BitmapInterpolationMode::Cubic);
+    }
     transform.ScaledWidth(std::max(1u, static_cast<uint32_t>(std::floor(width * factor))));
     transform.ScaledHeight(std::max(1u, static_cast<uint32_t>(std::floor(height * factor))));
     auto bitmap = decoder.GetSoftwareBitmapAsync(
@@ -116,7 +138,8 @@ std::string RecognizeProxyImage(const std::vector<uint8_t>& bytes) {
   };
   // Windows OCR can drop Chinese labels in enlarged screenshots. Preserve both
   // readings; Dart deduplicates identical addresses and asks about disagreements.
-  if (recognizeAtScale(scale) && std::max(width, height) * scale >= 600) {
+  const bool large_text = recognizeAtScale(scale);
+  if (!small_controls && large_text && std::max(width, height) * scale >= 600) {
     recognizeAtScale(scale * 0.5);
   }
   return text;

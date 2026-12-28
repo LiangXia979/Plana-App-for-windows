@@ -24,14 +24,14 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
   final _controller = RichTagController();
   final _focus = FocusNode();
   final _scroll = ScrollController(keepScrollOffset: false);
-  final _chipInput = TextEditingController(text: kChipInputPad);
+  final _chipInput = ChipInputController();
   final _chipFocus = FocusNode();
-  final _field = GlobalKey<AnnotatedFieldState>();
+  final _field = GlobalKey<PromptTextFieldState>();
   TextSelection? _completionSelection;
   Rect? _followCaret;
   bool _anchorScheduled = false;
   TextEditingValue get _inputValue =>
-      widget.settings.chipMode ? _chipInput.value : _controller.value;
+      widget.settings.chipMode ? _chipInput.editingValue : _controller.value;
   late String _previous;
   bool _syncing = false;
   TextRange _lastComposing = TextRange.empty;
@@ -100,17 +100,20 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
   }
 
   void _commitChips([String? submitted]) {
+    _chipInput.finishRename();
     final draft = chipInputBody(_chipInput.text);
     if (draft.isEmpty) return;
     _clearChips();
     final raw = (submitted ?? draft).trim();
     if (raw.isEmpty) return;
-    studio._write(
-      side,
-      appendUnit(studio._text(studio._state, side), raw),
-      structural: true,
-    );
+    studio._write(side, _insertChip(raw), structural: true);
   }
+
+  String _insertChip(String word) => _chipInput.insertTag(
+    studio._text(studio._state, side),
+    studio._bodies(studio._state),
+    word,
+  );
 
   void _clearChips() {
     _chipInput.value = const TextEditingValue(
@@ -139,11 +142,7 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
     if (widget.settings.chipMode) {
       _clearChips();
       final insertion = studio._insertion(text, suggestion, plainSlot: true);
-      studio._write(
-        side,
-        appendUnit(studio._text(studio._state, side), insertion),
-        structural: true,
-      );
+      studio._write(side, _insertChip(insertion), structural: true);
       _chipFocus.requestFocus();
       return;
     }
@@ -170,6 +169,7 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
             caret,
             (plain) => studio._insertion(text, suggestion, plainSlot: plain),
             autoComma: widget.settings.autoComma,
+            bounds: _field.currentState?.completionBounds,
           );
     _syncing = true;
     _previous = next;
@@ -185,6 +185,20 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
     _selectionChanged();
   }
 
+  void _editCategory(String text, int cursor) {
+    _syncing = true;
+    _previous = text;
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: cursor),
+    );
+    _syncing = false;
+    studio._closeCompletion();
+    studio._write(side, text, structural: true);
+    studio._select(side, {});
+    _translate(text);
+  }
+
   void _translate(String text) {
     if (widget.settings.showTranslation) {
       ref
@@ -196,6 +210,9 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
   @override
   void didUpdateWidget(_StudioPane old) {
     super.didUpdateWidget(old);
+    if (old.settings.chipMode != widget.settings.chipMode) {
+      _chipInput.resetTarget();
+    }
     final value = studio._text(widget.state, side);
     if (_controller.text != value) {
       _syncing = true;
@@ -283,7 +300,11 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
               !inBlock &&
               _controller.selection.isValid &&
               _controller.selection.isCollapsed
-          ? completionWordAt(next, at)
+          ? completionWordAt(
+              next,
+              at,
+              bounds: _field.currentState?.completionBounds,
+            )
           : '';
       studio._search(this, query);
     } else if (studio._source == this && moved) {
@@ -332,11 +353,21 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
       if (index >= 0) studio._select(side, {index});
     }
 
+    final textGroups = ref.watch(
+      themeSettingsProvider.select((s) => s.textCategories),
+    );
     final editor = ListenableBuilder(
       listenable: trans,
       builder: (_, _) => settings.chipMode
           ? ChipFlowView(
               key: ValueKey('studio-chips-$side'),
+              categoryScope: (
+                studio._canvasId,
+                studio._target,
+                studio._block,
+                side,
+              ),
+              scrollController: _scroll,
               controller: _controller,
               foldBodies: bodies,
               selection: selection,
@@ -358,6 +389,10 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
               input: _chipInput,
               inputFocus: _chipFocus,
               onInputChanged: _chipChanged,
+              onTextEdited: (next) {
+                studio._write(side, next, structural: true);
+                studio._select(side, {});
+              },
               onInputSubmitted: (_) {
                 _commitChips();
                 studio._closeCompletion();
@@ -371,7 +406,12 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
             )
           : KeyedSubtree(
               key: ValueKey('studio-text-$side'),
-              child: AnnotatedField(
+              child: PromptTextField(
+                categoryScope: textGroups
+                    ? (studio._canvasId, studio._target, studio._block, side)
+                    : null,
+                headerSize: settings.chipFontSize,
+                onEdit: _editCategory,
                 key: _field,
                 controller: _controller,
                 focusNode: _focus,
@@ -430,6 +470,8 @@ class _StudioPaneState extends ConsumerState<_StudioPane> {
                   ],
                 ),
               ),
+              if (textGroups && !settings.chipMode)
+                TextCategoryMenu(field: _field),
               if (widget.split) ...[
                 const SizedBox(width: 6),
                 if (wide)

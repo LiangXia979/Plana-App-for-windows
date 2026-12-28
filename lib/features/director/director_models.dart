@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 enum DirectorTool {
   removeBackground('bg-removal', '去背景', '移除背景，保留透明结果；服务可能返回多种版本。'),
   lineart('lineart', '提取线稿', '提取图片的轮廓与线条。'),
@@ -67,7 +69,7 @@ class DirectorOptions {
         !directorEmotions.containsKey(emotion) ||
         colors < 2 ||
         colors > 256 ||
-        prompt.length > 10000) {
+        prompt.characters.length > 10000) {
       throw const FormatException('导演工具参数超出范围');
     }
   }

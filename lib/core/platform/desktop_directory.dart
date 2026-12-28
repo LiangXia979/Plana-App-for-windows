@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
@@ -16,6 +17,8 @@ final desktopDirectoryLauncherProvider = Provider<DesktopDirectoryLauncher>(
 );
 
 class DesktopDirectoryLauncher {
+  static const _explorer = MethodChannel('plana/explorer');
+
   DesktopDirectoryLauncher({DirectoryProcessStarter? startProcess})
     : _startProcess = startProcess ?? Process.start;
 
@@ -32,6 +35,43 @@ class DesktopDirectoryLauncher {
     await root.create(recursive: true);
     await _checkDirectory(root);
     if (!isCurrent()) return;
+    await _explore(root);
+  }
+
+  /// Unlike opening an album folder, locating a work must create nothing.
+  Future<void> reveal(File file, {required bool Function() isCurrent}) async {
+    final original = File(p.normalize(p.absolute(file.path)));
+    await _checkOriginal(original);
+    if (!isCurrent()) return;
+    if (Platform.isWindows) {
+      // /select alone can leave the selection outside the viewport after
+      // Explorer finishes sorting a large folder. The runner also checks the
+      // active view after opening. Only fall back if no window was opened.
+      try {
+        final opened = await _explorer.invokeMethod<bool>(
+          'revealFile',
+          original.path,
+        );
+        if (opened == true) return;
+      } on MissingPluginException {
+        // Older Windows runners still support the command-line operation.
+      }
+      if (!isCurrent()) return;
+      await _checkOriginal(original);
+    }
+    if (!isCurrent()) return;
+    await _explore(original.parent, select: original);
+  }
+
+  Future<void> _checkOriginal(File file) async {
+    await _checkDirectory(file.parent);
+    if (await FileSystemEntity.type(file.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw FileSystemException('作品原文件不可用', file.path);
+    }
+  }
+
+  Future<void> _explore(Directory root, {File? select}) async {
     if (Platform.isWindows) {
       final windows =
           Platform.environment['SystemRoot'] ?? Platform.environment['WINDIR'];
@@ -43,7 +83,8 @@ class DesktopDirectoryLauncher {
       // Launch the system executable directly, without a shell command or an
       // exitCode wait; an Explorer window may stay open indefinitely.
       await _startProcess(p.join(windows, 'explorer.exe'), [
-        root.path,
+        if (select != null) '/select,',
+        select?.path ?? root.path,
       ], mode: ProcessStartMode.detached);
     } else {
       final opened = await launchUrl(

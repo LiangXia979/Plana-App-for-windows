@@ -13,6 +13,7 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
+import 'package:plana_app/features/desktop/desktop_shortcuts.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/widgets/desktop_canvas_tabs.dart';
@@ -445,6 +446,43 @@ void main() {
   );
 
   testWidgets(
+    'rebinding canvas rename changes the menu and keyboard immediately',
+    (tester) async {
+      await mount(tester, width: 1200);
+      await tester.tap(label('画布 1'));
+      await pumpUntilComplete(
+        tester,
+        container
+            .read(desktopShortcutsProvider.notifier)
+            .save(
+              const DesktopShortcuts().replace(
+                DesktopCommand.rename,
+                const SingleActivator(
+                  LogicalKeyboardKey.f8,
+                  includeRepeats: false,
+                ),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      await shortcut(tester, LogicalKeyboardKey.f2);
+      expect(editor, findsNothing);
+      await rightClick(tester, ids[1]);
+      final item = tester.widget<MenuItemButton>(
+        find.widgetWithText(MenuItemButton, '重命名'),
+      );
+      expect(
+        (item.shortcut! as SingleActivator).trigger,
+        LogicalKeyboardKey.f8,
+      );
+      await shortcut(tester, LogicalKeyboardKey.f8);
+      expect(editor, findsOneWidget);
+      await shortcut(tester, LogicalKeyboardKey.escape);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'right click selects its canvas; menu F2 renames inline with all text selected',
     (tester) async {
       await mount(tester, width: 1200);
@@ -512,6 +550,34 @@ void main() {
       expect(tester.getRect(close), closeRect);
       await screenshot(tester, 'polish-canvas-rename');
       await shortcut(tester, LogicalKeyboardKey.escape);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'inline rename keeps IME candidates and saves 32 complete graphemes',
+    (tester) async {
+      await mount(tester, width: 1200);
+      await tester.tap(label('画布 1'));
+      await shortcut(tester, LogicalKeyboardKey.f2);
+      await tester.showKeyboard(editor);
+      final prefix = '春' * 31;
+      final draft = "${prefix}tian'kong";
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: draft,
+          selection: TextSelection.collapsed(offset: draft.length),
+          composing: TextRange(start: prefix.length, end: draft.length),
+        ),
+      );
+      await tester.pump();
+      expect(tester.widget<TextField>(editor).controller!.text, draft);
+      await tester.enterText(editor, '$prefix🐈‍⬛多余');
+      await submitName(tester);
+      expect(
+        container.read(canvasWorkspaceProvider).find(ids[1])!.name,
+        '$prefix🐈‍⬛',
+      );
       await finish(tester);
     },
   );

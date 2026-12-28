@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
@@ -13,17 +15,81 @@ const kDefaultNetworkProxyAddress = 'http://127.0.0.1:7890';
 
 enum ProxySoftware { auto, clash, other }
 
+/// WinHTTP returns either a single proxy or a semicolon-separated protocol map.
+/// No PAC, credential-bearing URLs, SOCKS or DIRECT fallback chains.
+typedef SystemProxy = ({String http, String https});
+
+SystemProxy? parseSystemProxy(String raw) {
+  if (raw.isEmpty || raw.contains('@')) return null;
+  final entries = <String, String>{};
+  try {
+    for (final part in raw.split(';')) {
+      if (part.trim().isEmpty) continue;
+      final fields = part.trim().split('=');
+      if (fields.length > 2) return null;
+      final key = fields.length == 1 ? '*' : fields.first.trim().toLowerCase();
+      if (!const {'*', 'http', 'https'}.contains(key)) continue;
+      if (entries.containsKey(key)) return null;
+      final value = fields.last.trim();
+      entries[key] = NetworkProxySettings.normalizeAddress(
+        value.contains('://') ? value : 'http://$value',
+      );
+    }
+    final common = entries['*'];
+    final http = entries['http'] ?? common;
+    final https = entries['https'] ?? common;
+    if (http == null && https == null) return null;
+    return (http: http ?? https!, https: https ?? http!);
+  } on FormatException {
+    return null;
+  }
+}
+
+Future<SystemProxy?> readSystemProxy() async {
+  if (!Platform.isWindows) return null;
+  try {
+    final raw = await const MethodChannel('plana/proxy_assist')
+        .invokeMethod<String>('readSystemProxy', const <String, Object>{})
+        .timeout(const Duration(seconds: 2));
+    return parseSystemProxy(raw ?? '');
+  } on Exception {
+    return null;
+  }
+}
+
+final systemProxyReaderProvider = Provider<Future<SystemProxy?> Function()>(
+  (ref) => readSystemProxy,
+);
+
+final systemProxyLifecycleProvider = Provider<void>((ref) {
+  final listener = AppLifecycleListener(
+    onResume: () {
+      final settings = ref.read(networkProxyProvider);
+      if (settings.enabled && settings.automatic) {
+        unawaited(ref.read(networkProxyProvider.notifier).refreshSystem());
+      }
+    },
+  );
+  ref.onDispose(listener.dispose);
+});
+
 /// Transport settings are independent of NAI endpoint selection and credentials.
 class NetworkProxySettings {
   const NetworkProxySettings({
     this.enabled = false,
     this.address = kDefaultNetworkProxyAddress,
+    this.automatic = false,
+    this.system,
     this.bypassLocal = true,
     this.software = ProxySoftware.auto,
   });
 
   final bool enabled;
   final String address;
+  final bool automatic;
+  // Resolved addresses belong to this Windows session only.
+  final SystemProxy? system;
+  String? get effectiveAddress => automatic ? system?.https : address;
   final bool bypassLocal;
   final ProxySoftware software;
 
@@ -53,6 +119,8 @@ class NetworkProxySettings {
   NetworkProxySettings validated() => NetworkProxySettings(
     enabled: enabled,
     address: normalizeAddress(address),
+    automatic: automatic,
+    system: automatic ? system : null,
     bypassLocal: bypassLocal,
     software: software,
   );
@@ -64,6 +132,7 @@ class NetworkProxySettings {
       return NetworkProxySettings(
         enabled: json['enabled'] == true,
         address: json['address'] as String,
+        automatic: json['automatic'] == true && Platform.isWindows,
         bypassLocal: json['bypassLocal'] != false,
         software:
             ProxySoftware.values
@@ -79,12 +148,26 @@ class NetworkProxySettings {
   String encode() => jsonEncode({
     'enabled': enabled,
     'address': address,
+    if (automatic) 'automatic': true,
     'bypassLocal': bypassLocal,
     'software': software.name,
   });
 
-  String get directive {
-    return 'PROXY ${normalizeAddress(address).substring(7)}';
+  NetworkProxySettings withSystem(SystemProxy? resolved) =>
+      NetworkProxySettings(
+        enabled: enabled,
+        address: address,
+        automatic: automatic,
+        system: resolved,
+        bypassLocal: bypassLocal,
+        software: software,
+      );
+
+  String get directive => _directive(effectiveAddress);
+
+  String _directive(String? selected) {
+    if (selected == null) throw SocketException(l10nNow.proxySystemMissing);
+    return 'PROXY ${normalizeAddress(selected).substring(7)}';
   }
 
   String findProxy(Uri uri) {
@@ -92,6 +175,9 @@ class NetworkProxySettings {
     if (!enabled) return HttpClient.findProxyFromEnvironment(uri);
     if (bypassLocal && isLocalProxyDestination(uri.host)) return 'DIRECT';
     // Never silently bypass a selected proxy on connection failure.
+    if (automatic && (uri.scheme == 'http' || uri.scheme == 'ws')) {
+      return _directive(system?.http);
+    }
     return directive;
   }
 }
@@ -179,29 +265,61 @@ final networkProxyProvider =
     );
 
 class NetworkProxyNotifier extends Notifier<NetworkProxySettings> {
+  int _readId = 0;
+
   @override
   NetworkProxySettings build() =>
       ref.read(networkProxyRuntimeProvider).settings;
 
+  /// Refresh in memory only. A late lookup must not undo a switch to manual.
+  Future<SystemProxy?> refreshSystem() => _refreshSystem(++_readId);
+
+  Future<SystemProxy?> _refreshSystem(int id) async {
+    final resolved = await ref.read(systemProxyReaderProvider)();
+    if (ref.mounted &&
+        id == _readId &&
+        state.automatic &&
+        resolved != state.system) {
+      final next = state.withSystem(resolved);
+      ref.read(networkProxyRuntimeProvider).settings = next;
+      state = next;
+    }
+    return resolved;
+  }
+
   /// Toggle the applied connection, without committing a page's draft fields.
-  Future<void> setEnabled(bool enabled) => save(
-    NetworkProxySettings(
-      enabled: enabled,
-      address: state.address,
-      bypassLocal: state.bypassLocal,
-      software: state.software,
-    ),
-  );
+  Future<void> setEnabled(bool enabled) async {
+    if (enabled && state.automatic) {
+      final id = ++_readId;
+      await _refreshSystem(id);
+      // A newer toggle or configuration save also supersedes this enable.
+      if (!ref.mounted || id != _readId) return;
+    }
+    await save(
+      NetworkProxySettings(
+        enabled: enabled,
+        address: state.address,
+        automatic: state.automatic,
+        system: state.system,
+        bypassLocal: state.bypassLocal,
+        software: state.software,
+      ),
+    );
+  }
 
   /// Saving connection details never changes whether the proxy is enabled.
   Future<void> saveConfiguration({
     required String address,
     required bool bypassLocal,
     required ProxySoftware software,
+    bool? automatic,
+    SystemProxy? system,
   }) => save(
     NetworkProxySettings(
       enabled: state.enabled,
       address: address,
+      automatic: automatic ?? state.automatic,
+      system: automatic == null ? state.system : system,
       bypassLocal: bypassLocal,
       software: software,
     ),
@@ -209,6 +327,10 @@ class NetworkProxyNotifier extends Notifier<NetworkProxySettings> {
 
   Future<void> save(NetworkProxySettings next) async {
     next = next.validated();
+    if (next.enabled && next.effectiveAddress == null) {
+      throw FormatException(l10nNow.proxySystemMissing);
+    }
+    _readId++;
     ref.read(networkProxyRuntimeProvider).settings = next;
     state = next;
     final prefs = ref.read(prefsStoreProvider);
@@ -238,7 +360,11 @@ Future<String> testNetworkProxy(
   )..start(DiagnosticPhase.request);
   final client =
       NetworkProxyOverrides(validated).createHttpClient(securityContext)
-        ..findProxy = ((_) => validated.directive)
+        ..findProxy = ((uri) => validated._directive(
+          validated.automatic && uri.scheme == 'http'
+              ? validated.system?.http
+              : validated.effectiveAddress,
+        ))
         ..connectionTimeout = timeout;
   try {
     return await (() async {

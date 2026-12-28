@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ class GenSettings {
     this.straightAlpha = true,
     this.streamGen = true,
     this.keepWebp = false,
+    this.promptSections = true,
   });
 
   final bool retryOn429;
@@ -48,6 +50,7 @@ class GenSettings {
   /// 直连按它填 `image_format`;bot 线后端始终发 WebP,false 时在本地还原成 PNG
   /// (见 bot_stream)。像素、alpha 隐写和参数两种格式一样;保存 / 分享时按「保存格式」出。
   final bool keepWebp;
+  final bool promptSections;
 
   GenSettings copyWith({
     bool? retryOn429,
@@ -58,6 +61,7 @@ class GenSettings {
     bool? straightAlpha,
     bool? streamGen,
     bool? keepWebp,
+    bool? promptSections,
   }) => GenSettings(
     retryOn429: retryOn429 ?? this.retryOn429,
     retryDelaySecs: retryDelaySecs ?? this.retryDelaySecs,
@@ -67,6 +71,7 @@ class GenSettings {
     straightAlpha: straightAlpha ?? this.straightAlpha,
     streamGen: streamGen ?? this.streamGen,
     keepWebp: keepWebp ?? this.keepWebp,
+    promptSections: promptSections ?? this.promptSections,
   );
 
   static int _intIn(Object? v, int fallback, int min, int max) {
@@ -85,6 +90,7 @@ class GenSettings {
         : true,
     streamGen: j['streamGen'] is bool ? j['streamGen'] as bool : true,
     keepWebp: j['keepWebp'] == true,
+    promptSections: j['promptSections'] != false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -96,6 +102,7 @@ class GenSettings {
     'straightAlpha': straightAlpha,
     'streamGen': streamGen,
     'keepWebp': keepWebp,
+    'promptSections': promptSections,
   };
 
   @override
@@ -108,7 +115,8 @@ class GenSettings {
       other.notifyPrimed == notifyPrimed &&
       other.straightAlpha == straightAlpha &&
       other.streamGen == streamGen &&
-      other.keepWebp == keepWebp;
+      other.keepWebp == keepWebp &&
+      other.promptSections == promptSections;
 
   @override
   int get hashCode => Object.hash(
@@ -120,6 +128,7 @@ class GenSettings {
     straightAlpha,
     streamGen,
     keepWebp,
+    promptSections,
   );
 }
 
@@ -129,12 +138,18 @@ final genSettingsProvider =
     AsyncNotifierProvider<GenSettingsNotifier, GenSettings>(
       GenSettingsNotifier.new,
     );
+final promptSectionsEnabledProvider = Provider<bool>(
+  (ref) => ref.watch(
+    genSettingsProvider.select((a) => a.value?.promptSections ?? true),
+  ),
+);
 
 class GenSettingsNotifier extends AsyncNotifier<GenSettings> {
   @override
-  Future<GenSettings> build() async {
+  FutureOr<GenSettings> build() {
     try {
-      final raw = await ref.read(prefsStoreProvider).read(key: _key);
+      // 桌面端首帧就会恢复画布，直接使用启动时已读入内存的设置。
+      final raw = ref.read(prefsStoreProvider).get(_key);
       if (raw == null || raw.isEmpty) return const GenSettings();
       return GenSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {

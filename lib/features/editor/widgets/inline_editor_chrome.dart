@@ -7,7 +7,8 @@ import '../../../core/util/nai_tokenizer.dart';
 import '../../generate/generate_state.dart';
 import '../../generate/models.dart' show tokenLimitOf;
 import '../../generate/prompt_presets.dart';
-import '../../generate/prompt_sections.dart' show mainEnabled, sectionTexts;
+import '../../generate/prompt_sections.dart'
+    show mainEnabled, mainNegativeForOutput, sectionTexts;
 import '../../generate/widgets/prompt_token_counts.dart';
 import '../editor_state.dart';
 
@@ -18,11 +19,13 @@ class InlineEditorChrome extends ConsumerWidget {
     required this.child,
     required this.onToggleMode,
     required this.chipMode,
+    this.categoryMenu,
     this.charId,
     this.sectionId,
   });
 
   final Widget child;
+  final Widget? categoryMenu;
   final VoidCallback onToggleMode;
   final bool chipMode;
   final String? charId;
@@ -44,15 +47,20 @@ class InlineEditorChrome extends ConsumerWidget {
         : 'desktop-prompt';
     final generated = ref.watch(generateProvider);
     final preset = character ? null : ref.watch(activePromptPresetProvider);
-    final mainOn =
-        character || !state.activePositive || mainEnabled(generated.sections);
+    final mainOn = character || mainEnabled(generated.sections);
     final tokens = totalPromptTokens(
       ref.watch(naiTokenizerProvider).value,
       main: sectionId == null && !mainOn ? '' : state.activeOutput,
       parts: [
         if (!character) ...[
           if (sectionId != null && mainOn)
-            state.activePositive ? generated.prompt : generated.negativePrompt,
+            state.activePositive
+                ? generated.prompt
+                : mainNegativeForOutput(
+                    generated.sections,
+                    generated.prompt,
+                    generated.negativePrompt,
+                  ),
           ...sectionTexts(
             generated.sections,
             positive: state.activePositive,
@@ -131,6 +139,7 @@ class InlineEditorChrome extends ConsumerWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  ?categoryMenu,
                   IconButton(
                     tooltip: chipMode
                         ? context.l10n.editAsText

@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -40,11 +42,6 @@ class _Session extends BotSessionNotifier {
   @override
   Future<BotSession?> build() async =>
       const BotSession(sessionId: 's', botUserId: 'me');
-}
-
-class _Library extends TagLibrary {
-  @override
-  Future<TagLibraryState> build() async => const TagLibraryState();
 }
 
 http.Response _json(Object body) => http.Response(
@@ -168,9 +165,18 @@ void main() {
   });
 
   test('收藏公共画风：适用模型和推荐参数一起拷进本地副本', () async {
-    final container = ProviderContainer(
-      overrides: [tagLibraryProvider.overrideWith(_Library.new)],
-    );
+    // Keep TagLibrary.build intact so collecting really persists the recipe.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final temp = await Directory.systemTemp.createTemp('plana_recipe_');
+    messenger.setMockMethodCallHandler(paths, (_) async => temp.path);
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(paths, null);
+      await temp.delete(recursive: true);
+    });
+    final container = ProviderContainer();
     addTearDown(container.dispose);
     await container.read(tagLibraryProvider.future);
     final pub = _artist(
@@ -183,7 +189,11 @@ void main() {
       await container.read(tagLibraryProvider.notifier).collect(pub),
       isTrue,
     );
-    final fav = container.read(tagLibraryProvider).requireValue.entries.single;
+    await container.read(tagLibraryProvider.notifier).settled;
+    expect(await File('${temp.path}/tag_library.json').exists(), isTrue);
+    final reopened = ProviderContainer();
+    addTearDown(reopened.dispose);
+    final fav = (await reopened.read(tagLibraryProvider.future)).entries.single;
     expect(fav.origin, TagOrigin.favorited);
     expect(fav.models, ['v4.5-full']);
     expect(fav.recipe!.toJson(), _nai.toJson());

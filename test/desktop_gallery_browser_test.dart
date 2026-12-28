@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/desktop/desktop_gallery_browser.dart';
 import 'package:plana_app/features/desktop/desktop_gallery_page.dart';
 import 'package:plana_app/features/desktop/desktop_library_state.dart';
@@ -21,6 +22,7 @@ import 'package:plana_app/features/gallery/gallery_search.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/widgets/gallery_image_tile.dart';
+import 'support/desktop_capture.dart';
 
 class _Gallery extends GalleryNotifier {
   _Gallery(this.images);
@@ -488,6 +490,648 @@ void main() {
     },
   );
 
+  Future<({String album, List<String> ids})> makeGroupSet(
+    WidgetTester t,
+  ) async {
+    final a = container.read(albumsProvider.notifier);
+    final names = [
+      '角色立绘',
+      '灵感收集',
+      'OC 设定集',
+      '画风实验',
+      '背景与风景',
+      '生日贺图',
+      '双人互动',
+      '服装草稿',
+      '水彩习作',
+      '壁纸横图',
+      '头像裁剪',
+      '节日限定',
+      '漫画分镜',
+      '旅行记录',
+      '示例组',
+    ];
+    await t.runAsync(() async {
+      for (final name in names.reversed) {
+        await a.createGroup(name);
+      }
+      final groups = container.read(albumsProvider).groups;
+      await a.setGroupPinned(groups.first.id, true);
+      await a.setGroupPinned(groups[1].id, true);
+      for (final (i, name) in [
+        '光影练习',
+        '小镇的傍晚',
+        '凉夏日常',
+        '雨后场景设定',
+        '构图测试',
+        '季节贺图',
+        '待整理散图',
+      ].indexed) {
+        await a.create(name, groupId: i == 6 ? null : groups[i].id);
+      }
+    });
+    final data = container.read(albumsProvider);
+    return (
+      album: data.albums.first.id,
+      ids: data.groups.map((g) => g.id).toList(),
+    );
+  }
+
+  Future<TestGesture> dragAlbum(
+    WidgetTester t,
+    String id,
+    Finder target,
+  ) async {
+    final start = t.getCenter(key('desktop-library-card-$id'));
+    final position = t.getCenter(target);
+    final gesture = await t.startGesture(start, kind: PointerDeviceKind.mouse);
+    await gesture.moveBy(const Offset(25, 0));
+    await t.pump();
+    await gesture.moveTo(position);
+    await t.pump();
+    return gesture;
+  }
+
+  testWidgets(
+    'Z11 new albums inherit the filter and only the badge opens the move dialog',
+    (t) async {
+      final store = container.read(albumsProvider.notifier);
+      final group = (await t.runAsync(() => store.createGroup('水彩')))!;
+      await mount(t);
+      await t.tap(key('album-group-$group'));
+      await t.pumpAndSettle();
+      await t.tap(key('desktop-gallery-create'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        '春日',
+      );
+      await t.tap(find.text('保存'));
+      await waitForIo(
+        t,
+        () =>
+            container.read(albumsProvider).albums.isNotEmpty &&
+            !container.read(desktopGalleryLocationProvider).overview,
+        'album is created in the selected group',
+      );
+      final first = container.read(albumsProvider).albums.single;
+      expect(first.groupId, group);
+      container
+          .read(desktopGalleryLocationProvider.notifier)
+          .open(null, overview: true);
+      await t.pumpAndSettle();
+      await t.tap(
+        key('desktop-library-card-${first.id}'),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await t.pumpAndSettle();
+      expect(key('desktop-library-group'), findsNothing);
+      expect(key('desktop-library-rename'), findsOneWidget);
+      expect(key('desktop-library-cover'), findsOneWidget);
+      expect(key('desktop-library-delete'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      await t.tap(key('album-badge-${first.id}'));
+      await t.pumpAndSettle();
+      expect(key('album-move-dialog'), findsOneWidget);
+      await t.tap(key('move-option-$group'));
+      await t.pumpAndSettle();
+      expect(container.read(albumsProvider).album(first.id)!.groupId, group);
+      await finish(t);
+    },
+  );
+
+  testWidgets('create and rename albums only truncate committed graphemes', (
+    t,
+  ) async {
+    await mount(t);
+    final dialog = find.byType(AlertDialog);
+    final field = find.descendant(of: dialog, matching: find.byType(TextField));
+    final prefix = '春' * 39;
+    Future<void> typeName(String last) async {
+      await t.pumpAndSettle();
+      await t.showKeyboard(field);
+      final c = t.widget<TextField>(field).controller!;
+      void update(String tail, {bool composing = false}) {
+        final text = '$prefix$tail';
+        t.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+            composing: composing
+                ? TextRange(start: prefix.length, end: text.length)
+                : TextRange.empty,
+          ),
+        );
+      }
+
+      const spelling = "tian'kong'wan'xia";
+      update(spelling, composing: true);
+      await t.pump();
+      expect(c.value.composing.textInside(c.text), spelling);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      update('$last晚霞', composing: true);
+      await t.pump();
+      expect(c.text, '$prefix$last晚霞');
+      update('$last晚霞');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      expect(dialog, findsOneWidget);
+      expect(c.text, '$prefix$last');
+      expect(c.selection.baseOffset, c.text.length);
+      update('${last}pinyin', composing: true);
+      await t.pump();
+      expect(c.text, '$prefix${last}pinyin');
+      update('$last多余');
+      await t.pump();
+      expect(c.text, '$prefix$last');
+      await t.tap(find.text('保存'));
+    }
+
+    await t.tap(key('desktop-gallery-create'));
+    await typeName('天');
+    await waitForIo(
+      t,
+      () =>
+          container.read(albumsProvider).albums.isNotEmpty &&
+          !container.read(desktopGalleryLocationProvider).overview,
+      'album saved',
+    );
+    final album = container.read(albumsProvider).albums.single;
+    expect(album.name, '$prefix天');
+    container
+        .read(desktopGalleryLocationProvider.notifier)
+        .open(null, overview: true);
+    await t.pumpAndSettle();
+    await t.tap(
+      key('desktop-library-card-${album.id}'),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await t.pumpAndSettle();
+    await t.tap(key('desktop-library-rename'));
+    await typeName('🐈‍⬛');
+    await waitForIo(
+      t,
+      () =>
+          container.read(albumsProvider).album(album.id)?.name == '$prefix🐈‍⬛',
+      'renamed album keeps the final emoji',
+    );
+    await finish(t);
+  });
+
+  testWidgets('Z11 responsive layout and gallery screenshots', (t) async {
+    final (:album, :ids) = await makeGroupSet(t);
+    final capture = GlobalKey();
+    final data = container.read(albumsProvider);
+    final a = container.read(albumsProvider.notifier);
+    final galleryScreens = Platform.environment['PLANA_DESKTOP_CAPTURE'] == '1';
+    if (galleryScreens) {
+      await t.runAsync(() async {
+        await loadDesktopCaptureFonts();
+        for (final (i, id) in <String?>[
+          null,
+          ...data.albums.map((a) => a.id),
+        ].indexed) {
+          await a.setCover(
+            id,
+            await File('assets/workshop/covers/${i + 1}.webp').readAsBytes(),
+          );
+          if (id != null) await a.organize({'sample${i % 3}'}, {id});
+        }
+      });
+    }
+    final theme = AppTheme.light(const Color(0xffac4066));
+    final scaled = ValueNotifier<double>(1);
+    addTearDown(scaled.dispose);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1380, 910);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: RepaintBoundary(
+          key: capture,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: theme.copyWith(
+              textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
+            ),
+            builder: (ctx, child) => ValueListenableBuilder<double>(
+              valueListenable: scaled,
+              builder: (ctx, v, _) => MediaQuery(
+                data: MediaQuery.of(
+                  ctx,
+                ).copyWith(textScaler: TextScaler.linear(v)),
+                child: child!,
+              ),
+            ),
+            home: const Scaffold(body: DesktopGalleryBrowser()),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    if (galleryScreens) await settleIo(t);
+    void expectOutlined(String name) {
+      final field = t.widget<TextField>(
+        find.descendant(
+          of: key(name),
+          matching: find.byType(TextField),
+          matchRoot: true,
+        ),
+      );
+      expect(field.decoration!.enabledBorder, isA<OutlineInputBorder>());
+      expect(field.decoration!.focusedBorder, isA<OutlineInputBorder>());
+    }
+
+    expectOutlined('desktop-gallery-search');
+    final firstCard = key('desktop-library-card-all');
+    final before = t.getRect(firstCard);
+    await captureDesktop(t, capture, 'z11-rail');
+    await t.tap(key('album-groups-overview'));
+    await t.pumpAndSettle();
+    expectOutlined('gallery-filter-groups');
+    expect(t.getRect(firstCard), before);
+    expect(t.getRect(key('album-overview-panel')).overlaps(before), isTrue);
+    await captureDesktop(t, capture, 'z11-panel');
+    await t.tap(key('album-groups-overview'));
+    await t.pumpAndSettle();
+    await t.tap(key('album-badge-$album'));
+    await t.pumpAndSettle();
+    expectOutlined('move-group-search');
+    expectOutlined('move-group-new');
+    await captureDesktop(t, capture, 'z11-move');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    container
+        .read(themeSettingsProvider.notifier)
+        .patch((s) => s.copyWith(galleryGroupSidebar: true));
+    await t.pumpAndSettle();
+    expect(key('sidebar-group-${ids.first}'), findsOneWidget);
+    expect(key('sidebar-create-group'), findsNothing);
+    expect(key('desktop-gallery-create-group'), findsOneWidget);
+    expectOutlined('gallery-filter-groups');
+    await captureDesktop(t, capture, 'z11-sidebar');
+    await t.tap(key('desktop-gallery-create-group'));
+    await t.pumpAndSettle();
+    expectOutlined('album-group-name');
+    expect(
+      t.getTopLeft(key('group-swatch-0')).dy,
+      t.getTopLeft(key('group-swatch-7')).dy,
+    );
+    await t.enterText(key('album-group-name'), '春日旅行');
+    await t.pumpAndSettle();
+    await captureDesktop(t, capture, 'z11-create');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    for (final size in [
+      const Size(1024, 740),
+      const Size(700, 680),
+      const Size(610, 620),
+    ]) {
+      scaled.value = 1.35;
+      t.view.physicalSize = size;
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }
+    expect(key('album-groups-overview'), findsOneWidget);
+    await t.tap(key('album-groups-overview'));
+    await t.pumpAndSettle();
+    expect(key('album-overview-panel'), findsOneWidget);
+    final secondRow = key('overview-group-${ids[2]}');
+    expect(secondRow.hitTestable(), findsOneWidget);
+    expect(
+      t.getBottomLeft(secondRow).dy,
+      lessThan(t.getBottomLeft(key('album-overview-panel')).dy),
+    );
+    await captureDesktop(t, capture, 'z11-narrow-panel');
+    await t.tap(key('gallery-filter-groups'));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(key('album-overview-panel'), findsNothing);
+    final badge = key('album-badge-$album');
+    await t.ensureVisible(badge);
+    await t.pumpAndSettle();
+    await t.tap(badge);
+    await t.pumpAndSettle();
+    expect(key('album-move-dialog'), findsOneWidget);
+    await captureDesktop(t, capture, 'z11-narrow-move');
+    await finish(t);
+  });
+
+  testWidgets(
+    'Z11 floating panel protects covered slots and allows drags from visible rows',
+    (t) async {
+      final (:album, :ids) = await makeGroupSet(t);
+      await mount(t);
+      final data = container.read(albumsProvider);
+      final toggle = key('album-groups-overview');
+      final panel = key('album-overview-panel');
+      final pointer = await dragAlbum(t, album, toggle);
+      await t.pump(const Duration(milliseconds: 500));
+      await pointer.moveTo(t.getCenter(key('gallery-filter-groups')));
+      await t.pump();
+      await pointer.up();
+      await settleIo(t);
+      expect(container.read(albumsProvider).overviewOrder, data.overviewOrder);
+      expect(
+        container.read(albumsProvider).album(album)!.groupId,
+        data.album(album)!.groupId,
+      );
+      expect(panel, findsOneWidget);
+      await t.tap(key('desktop-gallery-search'));
+      await t.pumpAndSettle();
+      expect(panel, findsNothing);
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      final lower = data.albums.last.id;
+      final card = key('desktop-library-card-$lower');
+      expect(t.getCenter(card).dy, greaterThan(t.getBottomLeft(panel).dy));
+      final into = await dragAlbum(t, lower, key('overview-group-${ids.last}'));
+      await into.up();
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(lower)!.groupId == ids.last,
+        'a card below the panel can be dragged directly into a group',
+      );
+      expect(panel, findsNothing);
+      expect(container.read(albumsProvider).overviewOrder, data.overviewOrder);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'Z11 overview opens on drag, assigns without reordering and supports pinning',
+    (t) async {
+      final (:album, :ids) = await makeGroupSet(t);
+      await mount(t);
+      final initial = container.read(albumsProvider).overviewOrder;
+      final overview = key('album-groups-overview');
+      expect(key('album-group-forward'), findsOneWidget);
+      await t.tap(key('album-group-forward'));
+      await t.pumpAndSettle();
+      expect(key('album-group-back'), findsOneWidget);
+      await t.tap(overview);
+      await t.pumpAndSettle();
+      await t.tap(key('overview-group-${ids.last}'));
+      await t.pumpAndSettle();
+      expect(key('album-group-${ids.last}').hitTestable(), findsOneWidget);
+      await t.tap(key('album-filter-all'));
+      await t.pumpAndSettle();
+      final pointer = await dragAlbum(t, album, overview);
+      await t.pump(const Duration(milliseconds: 500));
+      final last = ids.last;
+      final target = key('overview-group-$last');
+      expect(target, findsOneWidget);
+      await pointer.moveTo(t.getCenter(target));
+      await t.pump();
+      await pointer.up();
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(album)?.groupId == last,
+        'drop should change group',
+      );
+      expect(container.read(albumsProvider).overviewOrder, initial);
+      expect(key('album-overview-panel'), findsNothing);
+      await t.tap(overview);
+      await t.pumpAndSettle();
+      await t.enterText(key('gallery-filter-groups'), '示例');
+      await t.pumpAndSettle();
+      expect(key('overview-group-${ids.first}'), findsNothing);
+      await t.tap(key('overview-pin-$last'));
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).group(last)!.pinned,
+        'star must pin a group',
+      );
+      final data = container.read(albumsProvider);
+      expect(data.displayGroups[2].id, last);
+      expect(data.groups.last.id, last);
+      final restored = AlbumsData.fromJson(data.toJson());
+      expect(restored.displayGroups[2].id, last);
+      expect(restored.group(last)!.pinned, isTrue);
+      await t.tap(target);
+      await t.pumpAndSettle();
+      expect(key('desktop-library-card-$album'), findsOneWidget);
+      expect(key('desktop-library-card-all'), findsNothing);
+      expect(key('album-overview-panel'), findsNothing);
+      await t.tap(key('album-group-members'));
+      await t.pumpAndSettle();
+      final other = data.albums[1];
+      await t.tap(key('group-member-$album'));
+      await t.tap(key('group-member-${other.id}'));
+      await t.tap(key('group-members-save'));
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(other.id)?.groupId == last,
+        'batch membership should be saved',
+      );
+      expect(container.read(albumsProvider).album(album)!.groupId, isNull);
+      expect(
+        container.read(albumsProvider).album(data.albums.last.id)!.groupId,
+        ids.first,
+      );
+      await t.pump(const Duration(seconds: 5));
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'Z11 directory filter, drag, ungroup, collapse and fixed gallery safety',
+    (t) async {
+      final (:album, :ids) = await makeGroupSet(t);
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(galleryGroupSidebar: true));
+      await mount(t);
+      expect(key('album-group-sidebar'), findsOneWidget);
+      await t.enterText(key('gallery-filter-groups'), '示例');
+      await t.pumpAndSettle();
+      final last = key('sidebar-group-${ids.last}');
+      expect(last, findsOneWidget);
+      expect(key('sidebar-group-${ids.first}'), findsNothing);
+      final before = container.read(albumsProvider).overviewOrder;
+      final fixed = await dragAlbum(t, favoritesId, last);
+      await fixed.up();
+      await t.pumpAndSettle();
+      expect(container.read(albumsProvider).overviewOrder, before);
+      expect(container.read(albumsProvider).groupCounts[ids.last], isNull);
+      final into = await dragAlbum(t, album, last);
+      await into.up();
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(album)?.groupId == ids.last,
+        'sidebar target accepts card',
+      );
+      await t.tap(last);
+      await t.pumpAndSettle();
+      expect(key('desktop-library-card-$album'), findsOneWidget);
+      expect(key('desktop-library-card-all'), findsNothing);
+      final out = await dragAlbum(t, album, key('album-filter-ungrouped'));
+      await out.up();
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(album)!.groupId == null,
+        'drop on ungrouped removes group',
+      );
+      expect(find.text('这个分组还没有图库'), findsOneWidget);
+      await t.tap(key('album-filter-ungrouped'));
+      await t.pumpAndSettle();
+      expect(key('desktop-library-card-$album'), findsOneWidget);
+      await t.tap(key('album-group-sidebar-toggle'));
+      await t.pumpAndSettle();
+      expect(key('album-group-sidebar'), findsNothing);
+      expect(key('album-groups-overview'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'Z11 group names keep IME candidates until commit in both creation dialogs',
+    (t) async {
+      final (:album, :ids) = await makeGroupSet(t);
+      await mount(t);
+      final prefix = '春' * 39;
+      const spelling = "tian'kong'wan'xia";
+      void update(String text, {bool composing = false}) {
+        t.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+            composing: composing
+                ? TextRange(start: prefix.length, end: text.length)
+                : TextRange.empty,
+          ),
+        );
+      }
+
+      Future<TextEditingController> edit(String name) async {
+        final field = find.descendant(
+          of: key(name),
+          matching: find.byType(TextField),
+        );
+        await t.showKeyboard(field);
+        final controller = t.widget<TextField>(field).controller!;
+        update('$prefix$spelling', composing: true);
+        await t.pump();
+        expect(
+          controller.value.composing.textInside(controller.text),
+          spelling,
+        );
+        return controller;
+      }
+
+      await t.tap(key('desktop-gallery-create-group'));
+      await t.pumpAndSettle();
+      final name = await edit('album-group-name');
+      final save = find.widgetWithText(FilledButton, '保存');
+      expect(find.text('39 / 40'), findsOneWidget);
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      update('$prefix天空晚霞', composing: true);
+      await t.pump();
+      expect(name.text, '$prefix天空晚霞');
+      // Windows can end composition without changing the candidate's text.
+      update('$prefix天空晚霞');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      expect(key('album-group-name'), findsOneWidget);
+      expect(name.text, '$prefix天');
+      expect(name.selection.baseOffset, name.text.length);
+      expect(find.text('40 / 40'), findsOneWidget);
+      await t.tap(save);
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).groups.length == ids.length + 1,
+        'confirmed group is saved',
+      );
+      expect(container.read(albumsProvider).groups.first.name, '$prefix天');
+
+      await t.tap(key('album-badge-$album'));
+      await t.pumpAndSettle();
+      final quick = await edit('move-group-new');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      expect(key('album-move-dialog'), findsOneWidget);
+      expect(quick.text, '$prefix$spelling');
+      // One extended grapheme cluster must occupy a single character slot.
+      const emoji = '👩‍🎨';
+      update('$prefix$emoji晚霞');
+      await t.pump();
+      expect(quick.text, '$prefix$emoji');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).groups.length == ids.length + 2,
+        'quick create saves trimmed group',
+      );
+      final updated = container.read(albumsProvider);
+      expect(updated.groups.first.name, '$prefix$emoji');
+      expect(updated.album(album)!.groupId, updated.groups.first.id);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'Z11 two-column move dialog filters, creates and removes the group',
+    (t) async {
+      final (:album, :ids) = await makeGroupSet(t);
+      await mount(t);
+      Future<void> dialog() async {
+        await t.tap(key('album-badge-$album'));
+        await t.pumpAndSettle();
+        expect(key('album-move-dialog'), findsOneWidget);
+      }
+
+      await dialog();
+      final a = t.getRect(key('move-option-${ids.first}'));
+      final b = t.getRect(key('move-option-${ids[1]}'));
+      expect(b.top, a.top);
+      expect(b.left, greaterThan(a.right));
+      await t.enterText(key('move-group-search'), '示例');
+      await t.pumpAndSettle();
+      expect(key('move-option-${ids.first}'), findsNothing);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(album)?.groupId == ids.last,
+        'Enter selects first match',
+      );
+      await dialog();
+      expect(key('move-recent-${ids.last}'), findsOneWidget);
+      await t.tap(key('move-group-remove'));
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).album(album)!.groupId == null,
+        'move out',
+      );
+      await dialog();
+      await t.enterText(key('move-group-new'), '角色立绘');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(find.text('这个分组名称已存在'), findsOneWidget);
+      await t.enterText(key('move-group-new'), '新分组');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await waitForIo(
+        t,
+        () => container.read(albumsProvider).groups.length == 16,
+        'new group must be created',
+      );
+      final updated = container.read(albumsProvider);
+      expect(updated.album(album)!.groupId, updated.groups.first.id);
+      expect(updated.groups.first.name, '新分组');
+      await t.pump(const Duration(seconds: 5));
+      await finish(t);
+    },
+  );
+
   testWidgets(
     'album tabs drag in both directions and right click at the pointer',
     (tester) async {
@@ -554,6 +1198,7 @@ void main() {
       await tester.tap(find.text('重命名分组'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'edited');
+      await tester.tap(key('group-swatch-3'));
       await tester.tap(find.text('保存'));
       await waitForIo(
         tester,
@@ -561,12 +1206,16 @@ void main() {
         'right-click menu must edit this group',
       );
       expect(find.text('edited · 0'), findsOneWidget);
+      final restored = AlbumsData.fromJson(
+        container.read(albumsProvider).toJson(),
+      );
+      expect(restored.group(ids[1])!.colorIndex, 3);
       expect(order(), ids);
       await finish(tester);
     },
   );
 
-  testWidgets('collapsed groups hide only their albums and keep contents', (
+  testWidgets('group filters show only members and keep image contents', (
     tester,
   ) async {
     final albums = container.read(albumsProvider.notifier);
@@ -580,8 +1229,11 @@ void main() {
     expect(tile, findsOneWidget);
     await tester.tap(filter);
     await tester.pumpAndSettle();
+    expect(tile, findsOneWidget);
+    expect(key('desktop-library-card-all'), findsNothing);
+    await tester.tap(key('album-filter-ungrouped'));
+    await tester.pumpAndSettle();
     expect(tile, findsNothing);
-    expect(key('desktop-library-card-all'), findsOneWidget);
     await tester.tap(filter);
     await tester.pumpAndSettle();
     expect(tile, findsOneWidget);

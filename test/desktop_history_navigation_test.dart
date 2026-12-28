@@ -116,6 +116,26 @@ void main() {
   }
 
   testWidgets(
+    'right click offers the original file without changing the selected image',
+    (tester) async {
+      await mount(tester);
+      final before = selected();
+      final click = await tester.startGesture(
+        tester.getCenter(key('history-thumb-image-0')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await click.up();
+      await tester.pumpAndSettle();
+      expect(find.text('定位原文件'), findsOneWidget);
+      expect(selected(), before);
+      await tester.tapAt(const Offset(6, 6));
+      await tester.pumpAndSettle();
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'collapsed history expands from label and blank space but preserves picker',
     (tester) async {
       await mount(tester);
@@ -132,6 +152,7 @@ void main() {
       await tester.tap(key('desktop-library-picker'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
+      expect(find.textContaining('不创建或加入日期图库'), findsOneWidget);
       expect(key('history-thumb-image-0'), findsNothing);
       Navigator.of(tester.element(find.byType(Dialog))).pop();
       await tester.pumpAndSettle();

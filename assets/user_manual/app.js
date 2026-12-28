@@ -928,10 +928,11 @@
     if (index >= 0) section.pages[index] = visible;
     else section.pages.push(visible);
   }
+  // A link from the assistant can point to a page authored on this device.
+  // Resolve it against the finished index, including the current access mode.
+  let initialPage, initialHeading;
   ManualAuthor.init({
-    openOnLoad(pageId) {
-      if (pageById.has(pageId)) window.history.replaceState(null, '', pageHash(pageId));
-    },
+    openOnLoad(pageId, headingId) { initialPage = pageId; initialHeading = headingId; },
     current: () => ({ page: pageById.get(state.currentPageId), section: sectionByPageId.get(state.currentPageId) }),
     pages: () => flatPages.map((item) => item.page),
     cardDestination,
@@ -950,6 +951,11 @@
   }).then((local) => {
     local.forEach(applyLocalPage);
     indexPages();
+    const page = pageById.get(initialPage);
+    if (page) {
+      const heading = page.blocks.find((b) => (b.type === 'h2' || b.type === 'h3') && b.id === initialHeading);
+      window.history.replaceState(null, '', pageHash(initialPage, heading?.id));
+    }
     initFromHash();
     window.addEventListener('hashchange', initFromHash);
   });

@@ -5,10 +5,12 @@ class _StudioOutline extends StatelessWidget {
     required this.studio,
     required this.gen,
     required this.state,
+    required this.sectionsEnabled,
   });
   final _PromptStudioState studio;
   final GenerateState gen;
   final EditorState state;
+  final bool sectionsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -262,12 +264,13 @@ class _StudioOutline extends StatelessWidget {
           Expanded(
             child: CustomScrollView(
               primary: false,
+              controller: studio._outlineScroll,
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
                   sliver: SliverToBoxAdapter(
                     child: heading(
-                      l.studioSections,
+                      sectionsEnabled ? l.studioSections : l.prompt,
                       '${sections.length + (extraMain ? 1 : 0)}',
                     ),
                   ),
@@ -368,15 +371,21 @@ class _StudioOutline extends StatelessWidget {
             child: Wrap(
               alignment: WrapAlignment.center,
               children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.add, size: 16),
-                  label: Text(context.l10n.importNewSection),
-                  onPressed: () {
-                    library.addSection();
-                    final section = ref.read(generateProvider).sections.last;
-                    studio._open((charId: null, sectionId: section.id));
-                  },
-                ),
+                if (sectionsEnabled)
+                  TextButton.icon(
+                    icon: const Icon(Icons.add, size: 16),
+                    label: Text(context.l10n.importNewSection),
+                    onPressed: () {
+                      library.addSection();
+                      final section = ref
+                          .read(generateProvider)
+                          .sections
+                          .lastOrNull;
+                      if (section != null) {
+                        studio._open((charId: null, sectionId: section.id));
+                      }
+                    },
+                  ),
                 TextButton.icon(
                   icon: const Icon(Icons.person_add_alt, size: 16),
                   label: Text(context.l10n.addCharacter),

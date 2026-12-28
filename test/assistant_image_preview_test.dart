@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'support/automation_notice.dart';
+import 'support/pump_until.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
 import 'package:plana_app/features/assistant/assistant_page.dart';
@@ -227,6 +229,116 @@ void main() {
       },
     );
   }
+
+  previewTest(
+    'generated image margins follow zoom and pan without dismissing on drag',
+    (tester) async {
+      await mount(tester);
+      final gallery = container.read(galleryProvider);
+      await tester.tap(inlineImage());
+      await tester.pumpAndSettle();
+      final frame = find.descendant(
+        of: previewPixels,
+        matching: find.byType(RawImage),
+      );
+      await pumpUntil(tester, () => frame.evaluate().isNotEmpty);
+      final viewer = find.byType(InteractiveViewer);
+      final view = tester.getRect(viewer);
+      final point = view.centerLeft + Offset(view.width * .2, 0);
+      await tester.dragFrom(
+        point,
+        const Offset(80, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(preview, findsOneWidget);
+
+      await tester.tapAt(view.center, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(view.center, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      final transform = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      expect(transform.value.getMaxScaleOnAxis(), greaterThan(1));
+      // Zoom fills the old margin with image pixels. Panning exposes it again.
+      await tester.tapAt(point, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(preview, findsOneWidget);
+      await tester.dragFrom(
+        view.center,
+        const Offset(360, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(preview, findsOneWidget);
+      await tester.tapAt(point, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      expect(container.read(galleryProvider), same(gallery));
+      expect(container.read(shellIndexProvider), kTabAssistant);
+    },
+  );
+
+  previewTest(
+    'closing an unchanged annotation returns to the generated image before closing the preview',
+    (tester) async {
+      await mount(tester, embedded: true);
+      await tester.tap(inlineImage());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('assistant-annotate-copy')));
+      final image = find.byKey(const ValueKey('annotation-image'));
+      await pumpUntil(tester, () => image.evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(90, 250), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(image, findsNothing);
+      expect(preview, findsOneWidget);
+      final view = tester.getRect(find.byType(InteractiveViewer));
+      await tester.tapAt(
+        view.centerRight - const Offset(20, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      expect(find.text('生成结果'), findsOneWidget);
+      expect(container.read(shellIndexProvider), kTabCreate);
+    },
+  );
+
+  previewTest(
+    'annotate a result as a new attachment without changing gallery selection',
+    (tester) async {
+      await mount(tester, embedded: true);
+      final conversation = container.read(assistantProvider);
+      final gallery = container.read(galleryProvider);
+      final canvas = container.read(generateProvider);
+      await tester.tap(inlineImage());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('assistant-annotate-copy')));
+      final image = find.byKey(const ValueKey('annotation-image'));
+      await pumpUntil(tester, () => image.evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(tester.getCenter(image), const Offset(66, 0));
+      await tester.pump();
+      await tester.tapAt(const Offset(90, 250));
+      await tester.pumpAndSettle();
+      final saveCopy = find.byKey(const ValueKey('annotation-exit-save'));
+      expect(
+        find.descendant(of: saveCopy, matching: find.text('添加到草稿')),
+        findsOneWidget,
+      );
+      await tester.tap(saveCopy);
+      await pumpUntil(tester, () => preview.evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('已添加 1 张图片'), findsOneWidget);
+      expect(container.read(assistantProvider), same(conversation));
+      expect(container.read(galleryProvider), same(gallery));
+      expect(container.read(generateProvider), same(canvas));
+      expect(container.read(shellIndexProvider), kTabCreate);
+    },
+  );
 
   previewTest('repeated clicks while loading open only one original preview', (
     tester,

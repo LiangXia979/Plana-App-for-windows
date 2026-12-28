@@ -263,6 +263,7 @@ class GenNoticeNotifier extends Notifier<String?> {
 /// 一条任务的运行时句柄(不进 UI 状态:中止令牌和 Key 槽位对渲染没意义)。
 class _JobRun {
   CanvasOrigin? origin;
+  String? followCanvas;
   _JobRun(this.abort, this.presets);
 
   final GenAbort abort;
@@ -613,37 +614,6 @@ class GenerationNotifier extends Notifier<GenPool> {
     return GenOutcome.cancelled;
   }
 
-  /// 激活的提示词预设拼进正/负提示词(web buildParamsFromState 同款)。
-  /// 只用于构造请求;入库仍存原始提示词,避免「重新生成」时二次拼接。
-  ///
-  /// 正面拼前还是拼后由预设自己说了算(V5 档是后缀,见 [PromptPreset.suffixPositive])。
-  /// 当前模型看不到的档(切了模型但档没跟着换)先映射到同强度的那一档 ——
-  /// 否则 4.5 的质量词会被拼进 V5 的请求里。
-  ({GenerateState state, String presetId, bool qualityToggle}) _applyPreset(
-    GenerateState s,
-    PromptPresetsState ps,
-  ) {
-    final p = resolvePromptPreset(
-      selectedPromptPresetId(s, ps),
-      ps.presets,
-      s.params.model,
-    );
-    final id = p?.id ?? 'none';
-    final qt = p != null && p.positive.isNotEmpty;
-    if (p == null || (p.positive.isEmpty && p.negative.isEmpty)) {
-      return (state: s, presetId: id, qualityToggle: qt);
-    }
-    final merged = applyPromptPreset(p, s.prompt, s.negativePrompt);
-    return (
-      state: s.copyWith(
-        prompt: merged.positive,
-        negativePrompt: merged.negative,
-      ),
-      presetId: id,
-      qualityToggle: qt,
-    );
-  }
-
   /// [using] 非空时用该快照跑(图库「重新生成」按本图参数复现),不动用户当前编辑器状态。
   /// 返回本张的结局:循环据此决定续跑/中止,队列据此决定能不能安全重试。
   /// [onJob] 在占位卡挂上去那一刻同步回调,给调用方一个跟住这一单的把手 ——
@@ -754,12 +724,18 @@ class GenerationNotifier extends Notifier<GenPool> {
     );
     final run = _JobRun(GenAbort(), ref.read(promptPresetsProvider.future))
       ..origin = origin ?? (using == null ? currentCanvasOrigin() : null)
+      ..followCanvas = stay ? origin?.canvasId : null
       ..onResults = onResults;
-    _focusRevision++;
+    // A background submission from another canvas must not replace the
+    // picture (or the running task) the user is watching on the main canvas.
+    final follow =
+        run.followCanvas == null ||
+        run.followCanvas == ref.read(canvasWorkspaceProvider).activeId;
+    if (follow) _focusRevision++;
     _runs[job.id] = run;
     state = state.copyWith(
       jobs: [...state.jobs, job],
-      selectedId: job.id, // 新提交的这条接管画布(与并行前「点了就看着它」一致)
+      selectedId: follow ? job.id : state.selectedId,
       clearError: true,
     );
     onJob?.call(job.id);
@@ -941,7 +917,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         // 3. 按当前模型准备精确参考图。
         final charRefs = await _processCharRefs(s);
         // 4. 拼载荷 + 流式生成
-        final preset = _applyPreset(s, await run.presets);
+        final preset = prepareGenerationPreset(s, await run.presets);
         built = buildNaiPayload(
           focusedRequestState(preset.state),
           presetId: preset.presetId,
@@ -1410,7 +1386,7 @@ class GenerationNotifier extends Notifier<GenPool> {
         final charRefs = await _processCharRefs(s, serverFit: caps.charRefFit);
         final prepared = await _prepareVibes(s, useBot: true);
         final styleRefs = await _processKreaStyleRefs(s);
-        final preset = _applyPreset(s, await run.presets);
+        final preset = prepareGenerationPreset(s, await run.presets);
         final params = buildBotParams(
           focusedRequestState(preset.state),
           seed: seed,
@@ -1742,7 +1718,11 @@ class GenerationNotifier extends Notifier<GenPool> {
     // 比不显示还糟。
     //
     // 先记住跟随意图；异步保存期间用户切图或跟随其他任务时不再抢回画布。
-    final followed = state.selectedId == jobId;
+    final followCanvas = _runs[jobId]?.followCanvas;
+    bool stillOnCanvas() =>
+        followCanvas == null ||
+        ref.read(canvasWorkspaceProvider).activeId == followCanvas;
+    final followed = state.selectedId == jobId && stillOnCanvas();
     final focusRevision = _focusRevision;
     final galleryTarget =
         _job(jobId)?.galleryTarget ?? const GallerySaveTarget.all();
@@ -1778,7 +1758,7 @@ class GenerationNotifier extends Notifier<GenPool> {
             batchIndex: batch.length > 1 ? i : -1,
             select: followed && i == 0,
             galleryTarget: galleryTarget,
-            canSelect: () => _focusRevision == focusRevision,
+            canSelect: () => _focusRevision == focusRevision && stillOnCanvas(),
             focusedOutput: i == 0 ? firstFocused : null,
           ),
         );

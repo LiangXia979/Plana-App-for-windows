@@ -28,7 +28,6 @@ import '../../core/store/gen_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/theme_swatches.dart';
 import '../../core/theme/theme_settings.dart';
-import '../profile/widgets/credential_login_sheet.dart';
 import '../profile/widgets/token_status.dart';
 import 'bot_auth_panel.dart';
 import 'desktop_welcome_layout.dart';
@@ -666,7 +665,7 @@ class _AppearanceStep extends ConsumerWidget {
 
 // ── 3 接入(就地配完,不跳页) ────────────────
 
-enum _ConnectionPage { token, email, relay, bot }
+enum _ConnectionPage { token, relay, bot }
 
 class _AccessStep extends ConsumerStatefulWidget {
   const _AccessStep({required this.active});
@@ -688,7 +687,6 @@ class _AccessStepState extends ConsumerState<_AccessStep>
   /// 它不是第三种**接入方式** —— 接入方式仍是直连,只是不打官方那台机器,
   /// 所以做成卡内的分段而不是第三张卡。
   bool _third = false;
-  bool _email = false;
   bool _edited = false;
   String _officialDraft = '', _relayDraft = '';
 
@@ -861,18 +859,6 @@ class _AccessStepState extends ConsumerState<_AccessStep>
     }
   }
 
-  /// 邮箱密码登录:sheet 里已换 JWT 并落盘,这里回填输入框(触发档位
-  /// 查询)+ 把接入方式定为直连,与手动保存令牌走完同样的收尾。
-  ///
-  /// 只在官方那一路露出:登录走的是 NAI 官方账号体系,中转站不发这种账号。
-  Future<void> _credentialLogin() async {
-    final jwt = await showCredentialLoginSheet(context);
-    if (jwt == null || !mounted) return;
-    _tokenCtrl.text = jwt;
-    _tokenCtrl.selection = TextSelection.collapsed(offset: jwt.length);
-    await ref.read(authModeProvider.notifier).set(AuthMode.token);
-  }
-
   @override
   Widget build(BuildContext context) {
     final mode = ref.watch(authModeProvider).value;
@@ -903,8 +889,6 @@ class _AccessStepState extends ConsumerState<_AccessStep>
           ? _ConnectionPage.bot
           : _third
           ? _ConnectionPage.relay
-          : _email
-          ? _ConnectionPage.email
           : _ConnectionPage.token;
       return _Step(
         active: widget.active,
@@ -922,12 +906,6 @@ class _AccessStepState extends ConsumerState<_AccessStep>
                     Icons.key_outlined,
                     l.guideOfficial,
                     l.guideOfficialHint,
-                  ),
-                  (
-                    _ConnectionPage.email,
-                    Icons.mail_outline,
-                    l.emailLogin,
-                    l.guideEmailHint,
                   ),
                   (
                     _ConnectionPage.relay,
@@ -954,9 +932,6 @@ class _AccessStepState extends ConsumerState<_AccessStep>
                             _edited = true;
                             if (item.$1 != _ConnectionPage.bot) {
                               _switchThird(item.$1 == _ConnectionPage.relay);
-                              setState(
-                                () => _email = item.$1 == _ConnectionPage.email,
-                              );
                             }
                             ref
                                 .read(authModeProvider.notifier)
@@ -973,19 +948,9 @@ class _AccessStepState extends ConsumerState<_AccessStep>
             if (route == _ConnectionPage.token ||
                 route == _ConnectionPage.relay)
               _tokenForm(context, desktop: true),
-            if (route == _ConnectionPage.email)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FilledButton.tonalIcon(
-                  onPressed: _credentialLogin,
-                  icon: const Icon(Icons.login),
-                  label: Text(l.noTokenUseLogin),
-                ),
-              ),
             if (route == _ConnectionPage.bot)
               Text(hasBot ? l.guideBotReady : l.guideNeedBot),
-            if (route == _ConnectionPage.token ||
-                route == _ConnectionPage.email)
+            if (route == _ConnectionPage.token)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
@@ -1245,21 +1210,6 @@ class _AccessStepState extends ConsumerState<_AccessStep>
             ),
           ],
         ),
-        // 邮箱登录只在官方那一路露出:中转站不发 NAI 账号,
-        // 摆在第三方下面等于给一条走不通的路。
-        if (!_third && !desktop)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _credentialLogin,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
-              icon: const Icon(Icons.mail_outline, size: 15),
-              label: Text(context.l10n.noTokenUseLogin),
-            ),
-          ),
       ],
     );
   }

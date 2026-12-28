@@ -10,11 +10,15 @@ Future<void> showReferenceImagePreview(
   BuildContext context, {
   required Uint8List image,
   required String title,
+  bool dismissOnMarginTap = false,
+  Future<bool> Function()? onAnnotate,
 }) => showImageProviderPreview(
   context,
   image: MemoryImage(image),
   title: title,
   errorMessage: context.l10n.createRefReadError,
+  dismissOnMarginTap: dismissOnMarginTap,
+  onAnnotate: onAnnotate,
 );
 
 /// Uses the original image provider, independently of any thumbnail decode size.
@@ -23,12 +27,16 @@ Future<void> showImageProviderPreview(
   required ImageProvider image,
   required String title,
   String? errorMessage,
+  bool dismissOnMarginTap = false,
+  Future<bool> Function()? onAnnotate,
 }) => showDialog<void>(
   context: context,
   requestFocus: true,
   builder: (_) => _ReferenceImagePreview(
     image: image,
     title: title,
+    dismissOnMarginTap: dismissOnMarginTap,
+    onAnnotate: onAnnotate,
     errorMessage:
         errorMessage ?? context.l10n.desktopThisImageIsTemporarilyUnavailable,
   ),
@@ -39,11 +47,15 @@ class _ReferenceImagePreview extends StatefulWidget {
     required this.image,
     required this.title,
     required this.errorMessage,
+    required this.dismissOnMarginTap,
+    this.onAnnotate,
   });
 
   final ImageProvider image;
   final String title;
   final String errorMessage;
+  final bool dismissOnMarginTap;
+  final Future<bool> Function()? onAnnotate;
 
   @override
   State<_ReferenceImagePreview> createState() => _ReferenceImagePreviewState();
@@ -69,6 +81,57 @@ class _ReferenceImagePreviewState extends State<_ReferenceImagePreview> {
         1,
       )
       ..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  Widget _zoomOnDoubleTap(Widget child) => GestureDetector(
+    onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
+    onDoubleTap: _doubleTap,
+    child: child,
+  );
+
+  Widget _withDismissibleMargin(Widget child) {
+    if (!widget.dismissOnMarginTap) return child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: () {
+            if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
+          },
+        ),
+        child,
+      ],
+    );
+  }
+
+  Widget _viewer() {
+    final viewer = InteractiveViewer(
+      transformationController: _transform,
+      maxScale: 8,
+      child: SizedBox.expand(
+        child: Image(
+          image: widget.image,
+          key: const ValueKey('reference-preview-image'),
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          frameBuilder: (_, child, frame, synchronous) {
+            if (!synchronous && frame == null) {
+              return Center(child: Text(l10nNow.desktopLoadingImage));
+            }
+            if (!widget.dismissOnMarginTap) return child;
+            // Fit the decoded frame itself so only the painted image intercepts
+            // taps. Both the image and its margins pan and zoom together.
+            return _withDismissibleMargin(
+              _zoomOnDoubleTap(FittedBox(fit: BoxFit.contain, child: child)),
+            );
+          },
+          errorBuilder: (_, _, _) => Center(child: Text(widget.errorMessage)),
+        ),
+      ),
+    );
+    return widget.dismissOnMarginTap ? viewer : _zoomOnDoubleTap(viewer);
   }
 
   @override
@@ -100,6 +163,19 @@ class _ReferenceImagePreviewState extends State<_ReferenceImagePreview> {
                     style: context.texts.titleMedium,
                   ),
                 ),
+                if (widget.onAnnotate case final annotate?)
+                  IconButton(
+                    key: const ValueKey('assistant-annotate-copy'),
+                    tooltip: context.l10n.assistantMarkupCopy,
+                    onPressed: () async {
+                      if (await annotate() &&
+                          context.mounted &&
+                          ModalRoute.isCurrentOf(context) == true) {
+                        Navigator.pop(context);
+                      }
+                    },
+                    icon: const Icon(Icons.draw_outlined),
+                  ),
                 IconButton(
                   tooltip: l10nNow.desktopFitToWindow,
                   onPressed: _reset,
@@ -119,34 +195,14 @@ class _ReferenceImagePreviewState extends State<_ReferenceImagePreview> {
             ),
           ),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: ColoredBox(
-                  color: context.scheme.surfaceContainerLowest,
-                  child: GestureDetector(
-                    onDoubleTapDown: (details) =>
-                        _doubleTapPosition = details.localPosition,
-                    onDoubleTap: _doubleTap,
-                    child: InteractiveViewer(
-                      transformationController: _transform,
-                      maxScale: 8,
-                      child: SizedBox.expand(
-                        child: Image(
-                          image: widget.image,
-                          key: const ValueKey('reference-preview-image'),
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.medium,
-                          frameBuilder: (_, child, frame, synchronous) =>
-                              synchronous || frame != null
-                              ? child
-                              : Center(child: Text(l10nNow.desktopLoadingImage)),
-                          errorBuilder: (_, _, _) =>
-                              Center(child: Text(widget.errorMessage)),
-                        ),
-                      ),
-                    ),
+            child: _withDismissibleMargin(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
+                    color: context.scheme.surfaceContainerLowest,
+                    child: _viewer(),
                   ),
                 ),
               ),

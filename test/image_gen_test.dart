@@ -345,6 +345,61 @@ void main() {
       await expectLater(c.generate(_input(), client: err), _fails('今日额度已用完'));
     });
 
+    test(
+      'Grok uses JSON for generation, edits and multiple references',
+      () async {
+        final endpoint = _openai.copyWith(baseUrl: 'https://api.grok.com/v1');
+        final grok = OpenAiImageClient(endpoint, 'grok-imagine-image');
+        var calls = 0;
+        final mock = MockClient((r) async {
+          final n = calls++;
+          expect(
+            r.url.path,
+            n == 0 ? '/v1/images/generations' : '/v1/images/edits',
+          );
+          expect(r.headers['Authorization'], 'Bearer k');
+          final data = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
+          final src = {
+            'type': 'image_url',
+            'url': 'data:image/png;base64,$_png',
+          };
+          expect(data, {
+            'model': 'grok-imagine-image',
+            'prompt': '画猫',
+            'n': 1,
+            'response_format': 'b64_json',
+            'aspect_ratio': '16:9',
+            if (n == 1) 'image': src,
+            if (n == 2) 'images': [src, src],
+          });
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'b64_json': _png},
+              ],
+            }),
+            200,
+            headers: _json,
+          );
+        });
+        ImageGenInput refs(int n) => _input(
+          aspect: '16:9',
+          images: List.filled(n, (mime: 'image/png', data: _png)),
+        );
+        for (final n in [0, 1, 2]) {
+          expect(
+            await grok.generate(refs(n), client: mock),
+            base64Decode(_png),
+          );
+        }
+        await expectLater(
+          grok.generate(refs(6), client: mock),
+          throwsA(isA<AgentFailure>()),
+        );
+        expect(calls, 3);
+      },
+    );
+
     test('OpenAI:没参考图走 generations', () async {
       late http.Request seen;
       final mock = MockClient((r) async {

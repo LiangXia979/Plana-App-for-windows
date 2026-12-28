@@ -15,6 +15,7 @@ import '../../core/auth/bot_session_store.dart';
 import '../../core/net/backend_client.dart';
 import '../../core/net/remote_image.dart';
 import '../../core/platform/desktop.dart';
+import '../../core/store/gen_settings.dart' show promptSectionsEnabledProvider;
 import '../../core/store/ui_prefs.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_settings.dart';
@@ -710,8 +711,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
     );
   }
 
-  /// 角色「主提示词」/ 画风/场景/其他「确认选择」:先为每个条目新建命名分区,
-  /// 再完整写入正负向。
+  /// 按分区偏好将条目的正负面写入命名分区或直接追加到主体。
   Future<void> _confirmToPrompt(
     TagLibraryState lib, [
     List<TagEntry>? external,
@@ -741,7 +741,10 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
       return;
     }
     final message = [
-      if (result.sections > 0) '已加入 ${result.sections} 个提示词分区',
+      if (result.sections > 0)
+        ref.read(promptSectionsEnabledProvider)
+            ? '已加入 ${result.sections} 个提示词分区'
+            : context.l10n.addedToPrompt,
       if (result.characters.isNotEmpty)
         context.l10n.addedChars(result.characters.length),
     ].join(' · ');

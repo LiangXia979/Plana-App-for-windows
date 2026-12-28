@@ -4,10 +4,24 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/semantics.dart' show SemanticsNode, SemanticsOwner;
-import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, WidgetsFlutterBinding;
 
 class PlanaWindowsBinding extends WidgetsFlutterBinding
-    with WindowsSemanticsBinding {}
+    with WindowsSemanticsBinding, WindowsViewFocusBinding {}
+
+/// Windows can report the selected view and app activation in one turn.
+/// Commit the view's pending focus first. Otherwise FocusManager may restore
+/// the field suspended in a different window and bring that window forward.
+mixin WindowsViewFocusBinding on WidgetsBinding {
+  @override
+  void handleAppLifecycleStateChanged(AppLifecycleState state) {
+    if (renderViews.length > 1 && state == AppLifecycleState.resumed) {
+      focusManager.applyFocusChangesIfNeeded();
+    }
+    super.handleAppLifecycleStateChanged(state);
+  }
+}
 
 /// Flutter's Windows accessibility bridge assumes every submitted node belongs
 /// to the root's traversal tree. Portals can emit detached nodes in the same
@@ -18,12 +32,15 @@ mixin WindowsSemanticsBinding on RendererBinding {
   @override
   SemanticsUpdateBuilder createSemanticsUpdateBuilder() {
     final delegate = super.createSemanticsUpdateBuilder();
-    // The desktop app has one view. A new owner (e.g. after accessibility is
-    // enabled again) needs a fresh copy of the tree that Windows has seen.
-    final owner = renderViews.singleOrNull?.owner?.semanticsOwner;
-    if (owner == null) return delegate;
-    final tree = _trees[owner] ??= WindowsSemanticsTree();
-    return _WindowsUpdate(delegate, tree, owner);
+    // Each window and each new accessibility session has its own tree.
+    final owners = <SemanticsOwner, WindowsSemanticsTree>{};
+    for (final view in renderViews) {
+      final owner = view.owner?.semanticsOwner;
+      if (owner == null) continue;
+      owners[owner] = _trees[owner] ??= WindowsSemanticsTree();
+    }
+    if (owners.isEmpty) return delegate;
+    return _WindowsUpdate(delegate, owners);
   }
 }
 
@@ -82,6 +99,36 @@ class WindowsSemanticsTree {
 
   static Int32List _filterIds(Int32List ids, bool Function(int) keep) =>
       ids.every(keep) ? ids : Int32List.fromList(ids.where(keep).toList());
+
+  /// Flutter 3.44 gives each view its own root numbered zero. Other node IDs
+  /// are allocated across views. Use a changed node or a child of the root
+  /// to identify the view before merging this frame into its cached tree.
+  void commitForViews(
+    SemanticsUpdateBuilder delegate,
+    Map<WindowsSemanticsTree, Set<int>> views,
+  ) {
+    final root = _nodes[0];
+    final id =
+        _nodes.keys.where((id) => id != 0).firstOrNull ??
+        root?.hitTest.firstOrNull ??
+        root?.traversal.firstOrNull;
+    if (id == null) {
+      // A root with no children is self-contained. Never replace a different
+      // view's root or replay its descendants in an empty update.
+      if (root != null) commit(delegate, (id) => id == 0);
+      return;
+    }
+    for (final entry in views.entries) {
+      if (!entry.value.contains(id)) continue;
+      final target = entry.key;
+      target._nodes.addAll(_nodes);
+      target._changed.addAll(_changed);
+      target._actions.addAll(_actions);
+      target._changedActions.addAll(_changedActions);
+      target.commit(delegate, entry.value.contains);
+      return;
+    }
+  }
 
   void commit(SemanticsUpdateBuilder delegate, bool Function(int) attached) {
     _nodes.removeWhere((id, _) => !attached(id));
@@ -149,18 +196,19 @@ class WindowsSemanticsTree {
 }
 
 class _WindowsUpdate implements SemanticsUpdateBuilder {
-  _WindowsUpdate(this.delegate, this.tree, this.owner);
+  _WindowsUpdate(this.delegate, this.owners)
+    : tree = owners.values.singleOrNull ?? WindowsSemanticsTree();
 
   final SemanticsUpdateBuilder delegate;
   final WindowsSemanticsTree tree;
-  final SemanticsOwner owner;
+  final Map<SemanticsOwner, WindowsSemanticsTree> owners;
 
   @override
   SemanticsUpdate build() {
     // 3.44 exposes the physical tree through visitChildren. A portal can
     // remain attached here while temporarily absent from traversal order.
-    final root = owner.rootSemanticsNode;
-    if (root != null) {
+    Set<int> collectAttached(SemanticsOwner owner) {
+      final root = owner.rootSemanticsNode;
       final attached = <int>{};
       bool collect(SemanticsNode node) {
         attached.add(node.id);
@@ -168,8 +216,17 @@ class _WindowsUpdate implements SemanticsUpdateBuilder {
         return true;
       }
 
-      collect(root);
-      tree.commit(delegate, attached.contains);
+      if (root != null) collect(root);
+      return attached;
+    }
+
+    if (owners.length == 1) {
+      tree.commit(delegate, collectAttached(owners.keys.single).contains);
+    } else {
+      tree.commitForViews(delegate, {
+        for (final entry in owners.entries)
+          entry.value: collectAttached(entry.key),
+      });
     }
     return delegate.build();
   }

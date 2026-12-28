@@ -273,6 +273,7 @@ void main() {
     await tap(tester, key('step-4'));
     expect(find.text('第 1 步，共 6 步 · 欢迎'), findsOneWidget);
     await access(tester);
+    expect(find.textContaining('邮箱'), findsNothing);
     expect(tester.widget<FilledButton>(key('next')).onPressed, isNull);
     expect(tester.widget<ListTile>(key('step-3')).enabled, isFalse);
     await tap(tester, key('step-3'));

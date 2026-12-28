@@ -27,6 +27,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/setting_row.dart';
 import '../../generate/widgets/common.dart' show dropFocusSoon;
 import '../agent_model.dart';
+import '../subscription/agy_account.dart';
 import '../subscription/plan_accounts.dart';
 import 'plan_accounts_dialog.dart';
 import '../custom_endpoint.dart';
@@ -65,6 +66,7 @@ class _AssistantModelDropdownState
     final models = ref.watch(agentModelsProvider);
     final current = ref.watch(assistantModelProvider);
     final plans = ref.watch(planAccountsProvider).value;
+    final agy = ref.watch(agyAccountProvider).value;
     final login = widget.onManage == null && plans?.profiles.isEmpty == true;
     final endpointState = ref.watch(customEndpointsProvider);
     final endpoints = (endpointState.value ?? const <CustomEndpoint>[]).where(
@@ -249,6 +251,11 @@ class _AssistantModelDropdownState
           for (final m in p.selectedModels.entries)
             choice(planModelKey(p.id, m.key), m.value, subtitle: p.label),
         ],
+        if (agy != null && agy.enabled && agy.selectedModels.isNotEmpty) ...[
+          settingSection(context, agyTitle),
+          for (final m in agy.selectedModels.entries)
+            choice(agy.key(m.key), m.value, subtitle: agyTitle),
+        ],
         MenuItemButton(
           onPressed: () => manage(planHubId),
           autofocus: current == null,
@@ -368,6 +375,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
     // 重取失败时列表照旧显示,近况不再可信,颜色撤掉
     final live = !async.hasError;
     final currentKey = ref.watch(assistantModelProvider)?.key ?? '';
+    final agy = ref.watch(agyAccountProvider).value;
     final plans = ref.watch(planAccountsProvider).value;
     final endpointState = ref.watch(customEndpointsProvider);
     final endpoints = (endpointState.value ?? const <CustomEndpoint>[]).where(
@@ -495,6 +503,19 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
               subtitle: p.label,
               selected: planModelKey(p.id, m.key) == currentKey,
               onTap: () => _pick(context, ref, planModelKey(p.id, m.key)),
+            ),
+        ],
+        if (agy != null && agy.enabled && agy.selectedModels.isNotEmpty) ...[
+          settingSection(context, agyTitle),
+          for (final m in agy.selectedModels.entries)
+            _row(
+              context,
+              icon: Icons.chat_outlined,
+              title: m.value,
+              subtitle: agyTitle,
+              selected: agy.key(m.key) == currentKey,
+              onTap: () => _pick(context, ref, agy.key(m.key)),
+              onEdit: () => openEndpointsPage(context, editId: agyHubId),
             ),
         ],
         _row(

@@ -49,6 +49,7 @@ import 'assistant_settings.dart';
 import 'assistant_state.dart';
 import 'preset_rules.dart' show RulesFamily, rulesFamilyOf;
 import 'widgets/history_sheet.dart';
+import 'widgets/image_annotation.dart';
 import 'widgets/conversation_navigation.dart';
 import 'widgets/inline_images.dart';
 import 'widgets/intro_dialog.dart';
@@ -56,6 +57,7 @@ import 'widgets/message_image.dart';
 import 'widgets/mode_sheet.dart';
 import 'widgets/model_sheet.dart';
 import 'widgets/proposal_actions.dart';
+import 'widgets/app_help_card.dart';
 import 'widgets/reply_body.dart';
 import 'widgets/result_strip.dart';
 import 'widgets/settings_sheet.dart';
@@ -96,6 +98,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
   bool _sending = false;
   bool _choosingFiles = false;
   bool _choosingHistory = false;
+  bool _annotating = false;
 
   /// 这一条要不要把创作页的提示词带上。**纯一次性:每发一次回到关**,和带图一样。
   ///
@@ -158,9 +161,14 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
   /// [canvas] 给开场白用:那几句自带「要不要引用创作页」的答案,不必先让用户
   /// 去按一下按钮。其余情况一律看用户勾没勾。
   Future<void> _send({String? preset, bool? canvas}) async {
-    if (_sending) return;
+    if (_sending || _annotating) return;
     // The desktop can start with the assistant pane already expanded.
-    if (!await confirmAiAutomation(context) || !mounted || _sending) return;
+    if (!await confirmAiAutomation(context) ||
+        !mounted ||
+        _sending ||
+        _annotating) {
+      return;
+    }
     final text = preset ?? _input.text;
     if (text.trim().isEmpty && _pending.isEmpty) {
       _toBottom();
@@ -342,6 +350,54 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     if (ref.read(desktopModeProvider)) _inputFocus.requestFocus();
   }
 
+  Future<bool> _annotateCopy(Uint8List bytes) async {
+    if (!mounted) return false;
+    return _annotate(
+      PickedImage('${context.l10n.desktopAIAssistantImage}.png', bytes),
+      asCopy: true,
+    );
+  }
+
+  Future<bool> _annotate(PickedImage image, {bool asCopy = false}) async {
+    if (_annotating || _sending || !mounted) return false;
+    _annotating = true;
+    try {
+      if (asCopy && _pending.length >= kAssistantMaxAttachments) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            content: Text(context.l10n.assistantMarkupNoSpace),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(context.l10n.ok),
+              ),
+            ],
+          ),
+        );
+        return false;
+      }
+      final edited = await showAssistantImageAnnotation(
+        context,
+        image,
+        asCopy: asCopy,
+      );
+      if (!mounted || edited == null) return false;
+      if (asCopy) {
+        _addImages([edited]);
+      } else {
+        // A paste or picker may finish while the editor is open. Keep the
+        // attachment's own slot, even when two copies have identical bytes.
+        final index = _pending.indexOf(image);
+        if (index < 0) return false;
+        setState(() => _pending[index] = edited);
+      }
+      return true;
+    } finally {
+      _annotating = false;
+    }
+  }
+
   /// 「新对话」。**不弹回执** —— 这个动作本来就没有后果:上一段原样躺在
   /// 「历史会话」里,顶栏那颗按钮点开就能找回来。为它挡一条顶部提示,
   /// 等于每开一次新对话都要看一句废话。
@@ -444,6 +500,9 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
       key: widget.imageDropKey ?? const ValueKey('assistant-image-drop'),
       label: context.l10n.desktopAddImagesToChat,
       multiple: true,
+      // Reuse sent images, but never append the draft's own drag back to it.
+      accept: (payload) =>
+          payload.source != AssistantAttachmentDrag.draftSource,
       pasteDefault: !widget.embedded,
       enabled:
           ref.watch(desktopModeProvider) && usable && supported && !_sending,
@@ -831,6 +890,9 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
             m.id,
             _MsgTile(
               msg: m,
+              onAnnotate: ref.watch(desktopModeProvider) && !_sending
+                  ? _annotateCopy
+                  : null,
               prev: m.draw == null ? null : prevProposal(st.msgs, m.id),
               live: m.id == liveId,
               inlineDetails: ref.watch(desktopModeProvider) && !widget.embedded,
@@ -1522,6 +1584,10 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
                         return _Thumb(
                           key: ObjectKey(image),
                           bytes: image.bytes,
+                          onAnnotate: desktop && !running
+                              ? () => _annotate(image)
+                              : null,
+                          annotated: image is AnnotatedAssistantImage,
                           label: context.l10n.assistantImageName(
                             index + 1,
                             image.name,
@@ -1847,6 +1913,7 @@ class _MessageEditDialogState extends State<_MessageEditDialog> {
 class _MsgTile extends ConsumerWidget {
   const _MsgTile({
     required this.msg,
+    this.onAnnotate,
     required this.onMenu,
     required this.fontSize,
     this.prev,
@@ -1859,6 +1926,7 @@ class _MsgTile extends ConsumerWidget {
   });
 
   final AssistantMsg msg;
+  final Future<bool> Function(Uint8List)? onAnnotate;
   final bool queued;
   final List<Uint8List> queuedImages;
 
@@ -1991,6 +2059,7 @@ class _MsgTile extends ConsumerWidget {
                     AssistantMessageImage(
                       key: ValueKey('assistant-message-image-${msg.id}-$index'),
                       imageHash: msg.imageHashes[index],
+                      onAnnotate: onAnnotate,
                       title: context.l10n.assistantAttachmentTitle(
                         index + 1,
                         msg.imageHashes.length,
@@ -2104,7 +2173,14 @@ class _MsgTile extends ConsumerWidget {
                         ),
                       ),
                     ),
-                  ReplyBody(msg.text, fontSize: fontSize),
+                  if (msg.appHelp != null)
+                    AppHelpCard(
+                      key: ValueKey('app-help-${msg.id}'),
+                      msg: msg,
+                      fontSize: fontSize,
+                    )
+                  else
+                    ReplyBody(msg.text, fontSize: fontSize),
                   if (asText) ...[
                     const SizedBox(height: 10),
                     PromptTextBlocks(msg.draw!, fontSize: fontSize),
@@ -2146,7 +2222,7 @@ class _MsgTile extends ConsumerWidget {
             ),
           ),
         ),
-        InlineImages(msg: msg),
+        InlineImages(msg: msg, onAnnotate: onAnnotate),
       ],
     );
   }
@@ -2588,11 +2664,15 @@ class _Thumb extends StatelessWidget {
     super.key,
     required this.bytes,
     required this.onRemove,
+    required this.onAnnotate,
+    required this.annotated,
     required this.label,
   });
 
   final Uint8List bytes;
   final VoidCallback? onRemove;
+  final VoidCallback? onAnnotate;
+  final bool annotated;
   final String label;
 
   @override
@@ -2602,15 +2682,54 @@ class _Thumb extends StatelessWidget {
     child: Stack(
       clipBehavior: Clip.none,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.memory(
-            bytes,
-            width: 64,
-            height: 64,
-            cacheWidth: 128,
-            fit: BoxFit.cover,
-            semanticLabel: label,
+        AssistantAttachmentDrag(
+          isDraft: true,
+          bytes: bytes,
+          child: Tooltip(
+            message: onAnnotate == null ? '' : context.l10n.assistantAnnotate,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Image.memory(
+                    bytes,
+                    width: 64,
+                    height: 64,
+                    cacheWidth: 128,
+                    fit: BoxFit.cover,
+                    semanticLabel: label,
+                  ),
+                  if (annotated)
+                    Positioned(
+                      left: 4,
+                      bottom: 4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: context.scheme.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            Icons.draw_outlined,
+                            size: 13,
+                            color: context.scheme.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (onAnnotate != null)
+                    Positioned.fill(
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(onTap: onAnnotate),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
         Positioned(

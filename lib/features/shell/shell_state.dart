@@ -19,11 +19,17 @@ final shellIndexProvider = NotifierProvider<ShellIndexNotifier, int>(
 );
 
 class ShellIndexNotifier extends Notifier<int> {
+  // A full-page chat can still answer questions about the tab just left.
+  // Not persisted. The docked assistant uses the currently selected tab.
+  int? _beforeAssistant;
+  int? get workspaceTab => state == kTabAssistant ? _beforeAssistant : state;
+
   @override
   int build() => 0;
 
   void select(int i) {
     if (i == state) return;
+    _beforeAssistant = i == kTabAssistant ? state : null;
     final tab = shellTabName(i);
     RuntimeDiagnostics.current?.event('tab-selected', tab);
     SessionHistory.current?.requestTab(tab, from: shellTabName(state));

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
+import '../../core/store/gen_settings.dart' show promptSectionsEnabledProvider;
 import '../../core/platform/desktop.dart';
 import '../../core/store/storage_lifecycle.dart';
 import '../../core/theme/app_theme.dart';
@@ -24,7 +25,6 @@ import 'editor_models.dart';
 import 'editor_settings.dart';
 import 'editor_state.dart';
 import 'inspiration_shortcuts.dart';
-import 'widgets/annotated_field.dart';
 import 'widgets/chip_flow_view.dart';
 import 'widgets/completion_bar.dart';
 import 'widgets/completion_panel.dart';
@@ -92,7 +92,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _loaded = false;
   String? _loadedCanvasId;
   final ScrollController _scroll = ScrollController();
-  var _inlineTextKey = GlobalKey<AnnotatedFieldState>();
+  var _inlineTextKey = GlobalKey<PromptTextFieldState>();
   final _inlineChipKey = GlobalKey<ChipFlowViewState>();
   int? _chipAnchor;
   int _panelAnchorRevision = 0;
@@ -108,7 +108,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   Rect? _foldAnchor;
 
   /// 芯片模式的尾部输入框(唯一打字入口)。控制器提在页面上:补全管线要读它。
-  final TextEditingController _input = TextEditingController();
+  final _input = ChipInputController();
 
   final FocusNode _inputFocus = FocusNode();
 
@@ -214,7 +214,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
         ? char?.name
         : sectionId != null
         ? section?.name
-        : gen0.sections.where((s) => s.isMain).firstOrNull?.name;
+        : ref.read(promptSectionsEnabledProvider)
+        ? gen0.sections.where((s) => s.isMain).firstOrNull?.name
+        : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // 角色会话即使没命中(角色已被删)也**不**退回主提示词:那正是
@@ -239,7 +241,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       // An import or canvas change starts a new editing session. The previous
       // field's click count, drag anchor and pinned ranges refer to the old text.
       _inlineTextKey.currentState?.cancelMouseGesture();
-      _inlineTextKey = GlobalKey<AnnotatedFieldState>();
+      _inlineTextKey = GlobalKey<PromptTextFieldState>();
       _dismissDesktopPanel();
       _muting = true;
       _textRanges.replace(const []);
@@ -261,9 +263,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   }
 
   void _prepareInputForSwitch() {
-    if (mounted && _loaded && _chipMode && _inputText.trim().isNotEmpty) {
-      _commitInput(restoreFocus: false);
-    }
+    if (!mounted || !_loaded || !_chipMode) return;
+    _input.finishRename();
+    if (_inputText.trim().isNotEmpty) _commitInput(restoreFocus: false);
   }
 
   /// 离开编辑器时把输入法按下去。
@@ -787,8 +789,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
   /// 补全查询词 = 光标**左侧**的名字部分。在两 tag 间插入时后一个 tag
   /// 会与新输入并成一个 token(`tag1, bl|tag2` → `bltag2`),只取左侧
   /// (`bl`)才不会把后面的英文混进查询、搜个空。
-  String _currentWord() =>
-      completionWordAt(_controller.text, _controller.selection.baseOffset);
+  String _currentWord() => completionWordAt(
+    _controller.text,
+    _controller.selection.baseOffset,
+    bounds: _inlineTextKey.currentState?.completionBounds,
+  );
 
   void _clearSuggest() {
     _continuousCompletion = false;
@@ -967,6 +972,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       off,
       (plain) => _insertTextOf(s, plainSlot: plain),
       autoComma: _settings.autoComma,
+      bounds: _inlineTextKey.currentState?.completionBounds,
     );
     _applyText(next, cursor);
     _focus.requestFocus();
@@ -1032,6 +1038,16 @@ class _EditorPageState extends ConsumerState<EditorPage>
   void _toggleChipMode() {
     Haptics.selection();
     final to = !_chipMode;
+    if (!to && (widget.embedded || widget.floatingPanels)) {
+      final value = _input.editingValue;
+      if (!value.composing.isCollapsed) {
+        hintSnack(context, context.l10n.studioAwaitInput);
+        return;
+      }
+      _prepareInputForSwitch();
+      final text = formatChipCategoryText(_controller.text, _foldBodies);
+      if (text != _controller.text) _applyText(text, text.length);
+    }
     ref
         .read(editorSettingsProvider.notifier)
         .patch((s) => s.copyWith(chipMode: to));
@@ -1061,6 +1077,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   /// 形态切换后的收尾:清掉另一头才有意义的状态。设置载回(冷启动时持久化的
   /// chipMode 到货)也走这里,所以这里只做清理,不碰焦点。
   void _onModeChanged(bool chip) {
+    _input.resetTarget();
     _clearSuggest();
     if (chip) {
       _focus.unfocus();
@@ -1181,6 +1198,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
   ///
   /// 连着按就连着删,一次一枚 —— 删过头有撤销兜底([_applyText] 每次都进撤销栈)。
   void _chipBackspace() {
+    // 组内空输入框不能误删结束标记或别组的最后一个词。
+    if (_input.inCategory && _chipSel.isEmpty) return;
     if (_chipSel.isNotEmpty) {
       _chipDelete();
       return;
@@ -1208,7 +1227,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   /// 末尾追加一枚标签。[quiet] = 不重算 dock(补全弹层里连续插入时用:
   /// 列表得冻在原地,不能因为插了一枚就整块塌下去)。
   void _appendTag(String tag, {bool quiet = false}) {
-    final next = appendUnit(_controller.text, tag);
+    final next = _input.insertTag(_controller.text, _foldBodies, tag);
     if (next == _controller.text) return;
     if (quiet) {
       _muting = true;
@@ -1308,6 +1327,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   /// 不建格。这一步进撤销档时记着建出的那一格,撤回正文时一并拿掉。
   /// 整组选中时组权重跟着走,只取一部分不带(见 [extractUnitsDraft])。
   void _extractUnits(Set<int> sel, (String, int) Function() remove) {
+    if (!ref.read(promptSectionsEnabledProvider)) return;
     final text = _controller.text;
     final draft = expandFolds(
       extractUnitsDraft(text, _foldBodies, sel),
@@ -1867,6 +1887,17 @@ class _EditorPageState extends ConsumerState<EditorPage>
     // 折叠表灌进控制器(着色/热区/药丸判占位符用);registerFold/load 改表
     // 即触发本 build 重灌 + 重绘。
     final foldBodies = ref.watch(editorProvider.select((s) => s.foldBodies));
+    final textGroups =
+        ref.watch(desktopModeProvider) &&
+        ref.watch(themeSettingsProvider.select((s) => s.textCategories));
+    final categoryScope = settings.chipMode || textGroups
+        ? (
+            _loadedCanvasId,
+            widget.sectionId,
+            widget.charId,
+            ref.watch(editorProvider.select((s) => s.activePositive)),
+          )
+        : null;
     _controller.foldBodies = foldBodies;
     _controller.foldIcons = foldIconsOf(
       ref.watch(editorProvider.select((s) => s.foldLinks)),
@@ -1912,7 +1943,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
         child: Focus(
           focusNode: _inlineFocus,
           onKeyEvent: (_, event) {
-            final value = _chipMode ? _input.value : _controller.value;
+            final value = _chipMode ? _input.editingValue : _controller.value;
             if (value.composing.isValid && !value.composing.isCollapsed) {
               return KeyEventResult.ignored;
             }
@@ -1931,6 +1962,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                 (HardwareKeyboard.instance.isControlPressed ||
                     HardwareKeyboard.instance.isMetaPressed) &&
                 !_chipDragging &&
+                !_input.renaming &&
                 (!_inputFocus.hasFocus || chipInputBody(_input.text).isEmpty)) {
               final count = topLevelUnits(_controller.text, _foldBodies).length;
               if (count > 0) {
@@ -2011,6 +2043,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
                   : dock,
               onDismiss: _dismissDesktopPanel,
               child: InlineEditorChrome(
+                categoryMenu: textGroups && !settings.chipMode
+                    ? TextCategoryMenu(field: _inlineTextKey)
+                    : null,
                 charId: widget.charId,
                 sectionId: widget.sectionId,
                 chipMode: settings.chipMode,
@@ -2024,6 +2059,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                         key: ValueKey('$prefix-tags'),
                         child: ChipFlowView(
                           key: _inlineChipKey,
+                          categoryScope: categoryScope,
                           onFoldDoubleTap: _doubleClickFoldChip,
                           desktopDrag: true,
                           onDragChanged: (dragging) =>
@@ -2042,6 +2078,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                           inputFocus: _inputFocus,
                           onInputChanged: _onInputChanged,
                           onInputSubmitted: (_) => _commitInput(),
+                          onTextEdited: (next) => _applyText(next, next.length),
                           placing: _chipPlacing,
                           translating: _transSvc.isPending,
                           showTrans: settings.showTranslation,
@@ -2054,7 +2091,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
                     else
                       KeyedSubtree(
                         key: ValueKey('$prefix-text'),
-                        child: AnnotatedField(
+                        child: PromptTextField(
+                          categoryScope: textGroups ? categoryScope : null,
+                          headerSize: settings.chipFontSize,
+                          onEdit: (source, cursor) =>
+                              _applyText(source, cursor),
                           key: _inlineTextKey,
                           controller: _controller,
                           focusNode: _focus,
@@ -2163,6 +2204,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                             ? ChipFlowView(
                                 onFoldDoubleTap: _doubleClickFoldChip,
                                 key: _inlineChipKey,
+                                categoryScope: categoryScope,
                                 desktopDrag: widget.floatingPanels,
                                 onDragChanged: (dragging) =>
                                     setState(() => _chipDragging = dragging),
@@ -2180,6 +2222,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
                                 inputFocus: _inputFocus,
                                 onInputChanged: _onInputChanged,
                                 onInputSubmitted: (_) => _commitInput(),
+                                onTextEdited: (next) =>
+                                    _applyText(next, next.length),
                                 placing: _chipPlacing,
                                 translating: _transSvc.isPending,
                                 showTrans: settings.showTranslation,
@@ -2195,7 +2239,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
                                     opacity: _tabAnim.drive(
                                       Tween(begin: .25, end: 1.0),
                                     ),
-                                    child: AnnotatedField(
+                                    child: PromptTextField(
+                                      categoryScope: textGroups
+                                          ? categoryScope
+                                          : null,
+                                      headerSize: settings.chipFontSize,
+                                      onEdit: (source, cursor) =>
+                                          _applyText(source, cursor),
                                       key: widget.floatingPanels
                                           ? _inlineTextKey
                                           : null,
@@ -2327,7 +2377,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
             )
           : null,
       // 分区只属于主提示词:角色会话不给
-      onExtract: widget.charId == null ? onExtract : null,
+      onExtract:
+          widget.charId == null && ref.watch(promptSectionsEnabledProvider)
+          ? onExtract
+          : null,
       onWrap: onWrap,
       onStepMult: onStepMult,
       onClearWeight: onClearWeight,

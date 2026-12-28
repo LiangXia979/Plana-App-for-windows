@@ -16,6 +16,7 @@ import 'runtime/refusal.dart' show kRefusalKeywords;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
+import '../../core/store/gen_settings.dart' show promptSectionsEnabledProvider;
 import '../generate/prompt_sections.dart' show SectionImport;
 
 const _key = 'assistant_settings';
@@ -189,9 +190,22 @@ String sectionImportLabel(SectionImport m) => switch (m) {
 /// 首次引导的版本。引导内容改版时加一:走过旧版的人进 AI 页会再看到一次。
 const kAssistantIntroVersion = 2;
 
+enum AppEditAccess {
+  confirm('每次确认'),
+  allow('允许'),
+  deny('禁止');
+
+  const AppEditAccess(this.label);
+  final String label;
+}
+
 class AssistantSettings {
   const AssistantSettings({
     this.autoGenerate = false,
+    this.helpManual = true,
+    this.helpRead = true,
+    this.helpMatch = true,
+    this.helpEdit = AppEditAccess.confirm,
     this.inlineImage = false,
     this.autoImport = false,
     this.allowEditNegative = false,
@@ -248,6 +262,10 @@ class AssistantSettings {
   ///
   /// 花的是真点数,所以默认关。开着的时候「生成」按钮照常在,重复按就是再出一张。
   final bool autoGenerate;
+  final bool helpManual;
+  final bool helpRead;
+  final bool helpMatch;
+  final AppEditAccess helpEdit;
 
   /// 出的图显示在对话里,并且**不再把页面拽去图库**。
   ///
@@ -346,6 +364,10 @@ class AssistantSettings {
 
   AssistantSettings copyWith({
     bool? autoGenerate,
+    bool? helpManual,
+    bool? helpRead,
+    bool? helpMatch,
+    AppEditAccess? helpEdit,
     bool? inlineImage,
     bool? autoImport,
     bool? allowEditNegative,
@@ -372,6 +394,10 @@ class AssistantSettings {
     bool? showSidebarClipboardButton,
   }) => AssistantSettings(
     autoGenerate: autoGenerate ?? this.autoGenerate,
+    helpManual: helpManual ?? this.helpManual,
+    helpRead: helpRead ?? this.helpRead,
+    helpMatch: helpMatch ?? this.helpMatch,
+    helpEdit: helpEdit ?? this.helpEdit,
     inlineImage: inlineImage ?? this.inlineImage,
     autoImport: autoImport ?? this.autoImport,
     allowEditNegative: allowEditNegative ?? this.allowEditNegative,
@@ -406,6 +432,10 @@ class AssistantSettings {
 
   Map<String, dynamic> toJson() => {
     'autoGenerate': autoGenerate,
+    'helpManual': helpManual,
+    'helpRead': helpRead,
+    'helpMatch': helpMatch,
+    'helpEdit': helpEdit.name,
     'inlineImage': inlineImage,
     'autoImport': autoImport,
     'allowEditNegative': allowEditNegative,
@@ -435,6 +465,12 @@ class AssistantSettings {
   factory AssistantSettings.fromJson(Map<String, dynamic> j) =>
       AssistantSettings(
         autoGenerate: j['autoGenerate'] == true,
+        helpManual: j['helpManual'] != false,
+        helpRead: j['helpRead'] != false,
+        helpMatch: j['helpMatch'] != false,
+        helpEdit:
+            AppEditAccess.values.asNameMap()[j['helpEdit']] ??
+            AppEditAccess.confirm,
         inlineImage: j['inlineImage'] == true,
         // alwaysCanvas 是它的旧名(那会儿还连着读画布)。老存档里开着的,
         // 保留它「自动导入」那一半 —— 读那一半已经不存在了。
@@ -548,4 +584,16 @@ class AssistantSettingsNotifier extends AsyncNotifier<AssistantSettings> {
 /// 同步读一份。三项都在「发消息 / 出词回来」这种时刻用,那时候偏好早读完了;
 /// 万一还没到货就按全关走 —— 全关 = 现在这套手动流程,不会替用户做任何事。
 AssistantSettings assistantSettingsOf(Ref ref) =>
-    ref.read(assistantSettingsProvider).value ?? const AssistantSettings();
+    ref.read(effectiveAssistantSettingsProvider);
+
+// 单卡片模式只调整实际写入策略，保留用户在分区模式下选择的导入方式。
+final effectiveAssistantSettingsProvider = Provider<AssistantSettings>((ref) {
+  final saved =
+      ref.watch(assistantSettingsProvider).value ?? const AssistantSettings();
+  return ref.watch(promptSectionsEnabledProvider)
+      ? saved
+      : saved.copyWith(
+          importTo: SectionImport.clear,
+          disablePreviousSection: false,
+        );
+});

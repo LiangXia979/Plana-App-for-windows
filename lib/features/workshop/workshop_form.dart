@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/ime_name_field.dart';
 
 import '../assistant/widgets/desktop_settings_dropdown.dart'
     show DesktopSettingsMenuBounds;
@@ -259,7 +260,9 @@ class WorkshopInput extends StatelessWidget {
         autofocus: autofocus,
         minLines: minLines,
         maxLines: maxLines,
-        maxLength: maxLength,
+        inputFormatters: [
+          if (maxLength case final limit?) CommittedLengthFormatter(limit),
+        ],
         style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.45),
         decoration: InputDecoration(
           isDense: true,
@@ -298,7 +301,7 @@ class WorkshopInput extends StatelessWidget {
           : ValueListenableBuilder<TextEditingValue>(
               valueListenable: controller,
               builder: (_, value, _) {
-                final n = value.text.characters.length;
+                final n = value.confirmedText.characters.length;
                 return Text(maxLength == null ? '$n 字' : '$n/$maxLength');
               },
             ),

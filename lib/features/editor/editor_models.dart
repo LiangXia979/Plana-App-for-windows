@@ -1207,7 +1207,13 @@ int tokIndexAt(String text, int offset, [List<Tok>? toks]) {
 }
 
 /// Name prefix to the left of the caret, excluding weight/disable markers.
-String completionWordAt(String text, int caret) {
+String completionWordAt(String text, int caret, {(int, int)? bounds}) {
+  if (bounds != null && bounds.$1 <= caret && caret <= bounds.$2) {
+    return completionWordAt(
+      text.substring(bounds.$1, bounds.$2),
+      caret - bounds.$1,
+    );
+  }
   final tokens = parseToks(text);
   final i = tokIndexAt(text, caret, tokens);
   if (i < 0) return '';
@@ -1215,18 +1221,56 @@ String completionWordAt(String text, int caret) {
   return text.substring(t.nameStart, caret.clamp(t.nameStart, t.nameEnd));
 }
 
+bool _endsInDigit(String text, int end) =>
+    end > 0 && text.codeUnitAt(end - 1) >= 48 && text.codeUnitAt(end - 1) <= 57;
+
 (String, int) withPromptTrailingComma(
   String text,
   int at, {
   required bool autoComma,
+  bool insideCategory = false,
 }) {
   if (!autoComma) return (text, at);
+  // A token's segment can include its own ::, but a shared group's close
+  // lives outside the last segment. Only step over a real closing marker.
+  if (text.contains('::')) {
+    for (final group in _numGroupsOf(text)) {
+      if (group.contentStart > at) break;
+      var boundary = group.end;
+      // A numeric group can be the last member of an outer bracket group.
+      // Keep its closing brackets with it before appending a new separator.
+      while (group.closed &&
+          boundary < text.length &&
+          (text[boundary] == '}' || text[boundary] == ']')) {
+        boundary++;
+      }
+      if (boundary < at) continue;
+      if (!group.closed) {
+        // The next thing typed may be the closing ::. Leave the choice
+        // between closing and adding another member to the author.
+        if (at == text.length && _endsInDigit(text, at)) {
+          return ('$text ', at + 1);
+        }
+        return (text, at);
+      }
+      final close = group.end - 2;
+      if (at < close && text.substring(at, close).trim().isNotEmpty) break;
+      at = boundary;
+      if (_endsInDigit(text, close)) {
+        text = text.replaceRange(close, close, ' ');
+        at++;
+      }
+      break;
+    }
+  }
+  if (insideCategory && at >= text.length) return (text, at);
   var k = at;
   while (k < text.length && (text[k] == ' ' || text[k] == '\t')) {
     k++;
   }
   final sep =
-      k < text.length && (text[k] == ',' || text[k] == '，' || text[k] == '\n');
+      k < text.length &&
+      (text[k] == ',' || text[k] == '，' || text[k] == '\n' || text[k] == '\r');
   if (sep) return (text, at);
   return (text.replaceRange(at, at, ', '), at + 2);
 }
@@ -1237,7 +1281,26 @@ String completionWordAt(String text, int caret) {
   int caret,
   String Function(bool plainSlot) insert, {
   required bool autoComma,
+  (int, int)? bounds,
 }) {
+  if (bounds != null && bounds.$1 <= caret && caret <= bounds.$2) {
+    final (start, end) = bounds;
+    final (body, at) = completePromptAt(
+      text.substring(start, end),
+      caret - start,
+      insert,
+      autoComma: false,
+    );
+    // Parse only the category body. Its closing tag is not part of a
+    // number-ending token and already separates it from the next category.
+    final (updated, cursor) = withPromptTrailingComma(
+      body,
+      at,
+      autoComma: autoComma,
+      insideCategory: true,
+    );
+    return (text.replaceRange(start, end, updated), start + cursor);
+  }
   final off = caret.clamp(0, text.length);
   final toks = parseToks(text);
   final i = tokIndexAt(text, off, toks);
@@ -1325,11 +1388,7 @@ String wrapBracket(String text, Tok tok, {required bool up}) {
   }
   // 收口紧挨着数字(`year 2025::`)时顺手补上空格,同 [naiNumWeight]
   final k = g.end - 3;
-  final pad =
-      g.closed &&
-      k >= g.contentStart &&
-      src.codeUnitAt(k) >= 0x30 &&
-      src.codeUnitAt(k) <= 0x39;
+  final pad = g.closed && k >= g.contentStart && _endsInDigit(src, k + 1);
   return _applyEdits(src, t.innerStart, [
     if (pad) (g.end - 2, g.end - 2, ' '),
     (g.start, g.contentStart, '${fmtMult(m)}::'),
@@ -1866,30 +1925,49 @@ String reorderToks(String text, int from, int to) {
 
 // ---- 折叠的增删改 ----
 
-/// 区间 [a,b) 连一侧分隔一起吞(同 deleteTok:优先右侧逗号,否则左侧)。
-(int, int) _withSeparator(String text, int a, int b) {
+/// 图片替换主体和关闭分区共用，普通段落之间空两行。
+const kPlainSectionSeparator = ',\n\n\n';
+
+bool _endsWithSectionSeparator(List<int> units, int end) {
+  final start = end - kPlainSectionSeparator.length;
+  if (start < 0) return false;
+  for (var i = 0; i < kPlainSectionSeparator.length; i++) {
+    if (units[start + i] != kPlainSectionSeparator.codeUnitAt(i)) return false;
+  }
+  return true;
+}
+
+/// 删除时优先带走右边的普通逗号。若右边是段落间隔，优先删左边的
+/// 分隔，让段内末词停用后仍保留段落。批量删除时 [a] 相对于已保留的 [prefix]。
+(int, int) _withSeparator(String text, int a, int b, {List<int>? prefix}) {
   var e = b;
   while (e < text.length && (text[e] == ' ' || text[e] == '\t')) {
     e++;
   }
-  if (e < text.length && (text[e] == ',' || text[e] == '，')) {
+  final rightGap = text.startsWith(kPlainSectionSeparator, e);
+  if (!rightGap && e < text.length && (text[e] == ',' || text[e] == '，')) {
     e++;
     while (e < text.length && text[e] == ' ') {
       e++;
     }
     return (a, e);
   }
+  final left = prefix ?? text.codeUnits;
   var st = a;
-  while (st > 0 && text[st - 1] == ' ') {
+  while (st > 0 && left[st - 1] == 0x20) {
     st--;
   }
-  if (st > 0 && (text[st - 1] == ',' || text[st - 1] == '，')) {
+  if (_endsWithSectionSeparator(left, st)) {
+    return (st - kPlainSectionSeparator.length, b);
+  }
+  if (st > 0 && (left[st - 1] == 0x2c || left[st - 1] == 0xff0c)) {
     st--;
-    while (st > 0 && text[st - 1] == ' ') {
+    while (st > 0 && left[st - 1] == 0x20) {
       st--;
     }
     return (st, b);
   }
+  if (rightGap) return (a, e + kPlainSectionSeparator.length);
   return (a, b);
 }
 
@@ -2954,29 +3032,14 @@ String _removeDisabledSegments(String text, List<Tok> tokens) {
     for (; cursor < t.segStart; cursor++) {
       kept.add(units[cursor]);
     }
-    var right = t.segEnd;
-    while (right < text.length && (text[right] == ' ' || text[right] == '\t')) {
-      right++;
-    }
-    if (right < text.length && (text[right] == ',' || text[right] == '，')) {
-      cursor = right + 1;
-      while (cursor < text.length && text[cursor] == ' ') {
-        cursor++;
-      }
-    } else {
-      var left = kept.length;
-      while (left > 0 && kept[left - 1] == 0x20) {
-        left--;
-      }
-      if (left > 0 && (kept[left - 1] == 0x2c || kept[left - 1] == 0xff0c)) {
-        left--;
-        while (left > 0 && kept[left - 1] == 0x20) {
-          left--;
-        }
-        kept.length = left;
-      }
-      cursor = t.segEnd;
-    }
+    final (start, end) = _withSeparator(
+      text,
+      kept.length,
+      t.segEnd,
+      prefix: kept,
+    );
+    kept.length = start;
+    cursor = end;
   }
   return String.fromCharCodes(kept) + text.substring(cursor);
 }

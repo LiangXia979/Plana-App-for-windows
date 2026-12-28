@@ -6,6 +6,7 @@ import 'dart:ui' show SemanticsRole;
 
 import '../../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/desktop.dart';
@@ -411,6 +412,7 @@ class _RenameConversationState extends State<_RenameConversation> {
   }
 
   void _save() {
+    if (_name.value.choosingCandidate) return;
     if (_name.text.trim().isNotEmpty) Navigator.pop(context, _name.text.trim());
   }
 
@@ -419,16 +421,17 @@ class _RenameConversationState extends State<_RenameConversation> {
     title: Text(context.l10n.desktopRenameConversation),
     content: SizedBox(
       width: 360,
-      child: TextField(
+      child: ImeNameField(
         key: const ValueKey('assistant-session-name'),
         controller: _name,
         autofocus: true,
-        maxLength: 100,
+        maxCharacters: 100,
+        showCounter: true,
         decoration: InputDecoration(
           labelText: context.l10n.desktopConversationName,
         ),
         onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => _save(),
+        onSubmit: _save,
       ),
     ),
     actions: [

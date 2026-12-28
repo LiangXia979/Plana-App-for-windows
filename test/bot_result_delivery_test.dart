@@ -144,7 +144,8 @@ void main() {
             [wireModel, if (limit == _RateLimit.submission) wireModel],
             reason: '$outcome ${container.read(generationProvider).error}',
           );
-          expect(downloads, limitDownload ? 2 : 1);
+          // 取图 429 时只重试下载两次，不能重新提交已计费的生成任务。
+          expect(downloads, limitDownload ? 3 : 1);
           final images = container.read(galleryProvider).results;
           if (limitDownload) {
             expect(outcome, GenOutcome.maybeCharged);

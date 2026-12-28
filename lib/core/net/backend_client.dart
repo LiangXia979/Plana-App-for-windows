@@ -2250,32 +2250,64 @@ class BackendClient {
   ///
   /// 不需要鉴权:哈希本身就是凭证(128 位,猜不出来)。服务端只在内存里留
   /// 10 分钟,过期即 404 —— 那是预期行为,拿到就该立刻落库。
-  Future<Uint8List> fetchResultImage(String url) async {
+  Future<Uint8List> fetchResultImage(
+    String url, {
+    GenAbort? abort,
+    Duration timeout = const Duration(seconds: 60),
+    Duration idleTimeout = const Duration(seconds: 20),
+  }) async {
     if (baseUrl.isEmpty) throw BackendException('未配置后端地址');
+    if (abort?.aborted ?? false) throw BackendException('已取消生成');
     final stop = Completer<void>();
+    void cancel() {
+      if (!stop.isCompleted) stop.complete();
+    }
+
+    abort?.whenAbort(cancel);
+    final deadline = Timer(timeout, cancel);
+    Timer? idle;
+    void progress() {
+      idle?.cancel();
+      if (!stop.isCompleted) idle = Timer(idleTimeout, cancel);
+    }
+
+    progress();
     try {
-      return await _downloadResultImage(
-        url,
-        stop.future,
-      ).timeout(const Duration(seconds: 60));
+      // Race the stop signal as well as aborting the transport, so even a
+      // stalled proxy that ignores the request cancellation cannot hang us.
+      return await Future.any([
+        _downloadResultImage(url, stop.future, progress),
+        stop.future.then<Uint8List>(
+          (_) => throw TimeoutException('fetchResultImage'),
+        ),
+      ]);
     } on BackendException {
       rethrow;
     } on TimeoutException {
+      if (abort?.aborted ?? false) throw BackendException('已取消生成');
       GenerationTrace.current?.mark('result-download', {'reason': 'timeout'});
       throw BackendException('取结果图超时,请检查网络');
     } catch (_) {
+      if (abort?.aborted ?? false) throw BackendException('已取消生成');
+      if (stop.isCompleted) throw BackendException('取结果图超时,请检查网络');
       GenerationTrace.current?.mark('result-download', {
         'reason': 'connection',
       });
       throw BackendException('取结果图失败,请检查网络');
     } finally {
-      stop.complete();
+      deadline.cancel();
+      idle?.cancel();
+      cancel();
     }
   }
 
   // 仅对无鉴权的结果图跟随跳转。首跳仍走后端连接池，之后使用独立客户端，
   // 即使存储服务的路径也以 /api/ 开头，也不附加版本头或复用原始请求头。
-  Future<Uint8List> _downloadResultImage(String url, Future<void> stop) async {
+  Future<Uint8List> _downloadResultImage(
+    String url,
+    Future<void> stop,
+    void Function() progress,
+  ) async {
     final base = Uri.parse(baseUrl);
     if (!url.startsWith('/') ||
         url.startsWith('//') ||
@@ -2292,6 +2324,7 @@ class BackendClient {
         final request = http.AbortableRequest('GET', uri, abortTrigger: stop)
           ..followRedirects = false;
         final response = await (anonymous ?? _http).send(request);
+        progress();
         final status = response.statusCode;
         if (const {301, 302, 303, 307, 308}.contains(status)) {
           await response.stream.listen(null).cancel();
@@ -2320,11 +2353,15 @@ class BackendClient {
         if (status < 200 || status >= 300) {
           await response.stream.listen(null).cancel();
           if (status == 404) {
-            throw BackendException('结果已过期(服务端只保留 10 分钟)');
+            throw BackendException('结果已过期(服务端只保留 10 分钟)', status: 404);
           }
           throw BackendException('取结果图失败($status)', status: status);
         }
-        return await _readResultImage(response, redirected: hop > 0);
+        return await _readResultImage(
+          response,
+          redirected: hop > 0,
+          progress: progress,
+        );
       }
     } finally {
       anonymous?.close();
@@ -2359,6 +2396,7 @@ class BackendClient {
   static Future<Uint8List> _readResultImage(
     http.StreamedResponse response, {
     required bool redirected,
+    required void Function() progress,
   }) async {
     final type = response.headers['content-type']
         ?.split(';')
@@ -2380,10 +2418,17 @@ class BackendClient {
     const maxRedirectBytes = 64 * 1024 * 1024;
     final data = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
+      if (chunk.isNotEmpty) progress();
       if (redirected && data.length + chunk.length > maxRedirectBytes) {
         throw BackendException('取结果图失败，图片超过 64 MB');
       }
       data.add(chunk);
+    }
+    final expected = response.contentLength;
+    if (expected != null &&
+        !response.headers.containsKey('content-encoding') &&
+        data.length < expected) {
+      throw BackendException('取结果图不完整,请检查网络');
     }
     final bytes = data.takeBytes();
     final jpeg =

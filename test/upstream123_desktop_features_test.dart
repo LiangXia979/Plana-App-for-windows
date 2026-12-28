@@ -192,8 +192,11 @@ void main() {
       );
       expect(option.left, greaterThan(row.center.dx));
       expect(option.right, closeTo(row.right, 1));
-      await tester.tap(find.text('English').last);
+      await tester.tap(
+        find.widgetWithText(CheckedPopupMenuItem<String>, 'English'),
+      );
       await tester.pumpAndSettle();
+      expect(c.read(themeSettingsProvider).language, 'en');
       await finish(tester);
     },
   );
@@ -276,6 +279,13 @@ void main() {
       );
       await tester.tap(find.text('Add fixture'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('邮箱'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.keyboardType == TextInputType.emailAddress,
+        ),
+        findsNothing,
+      );
       await tester.tap(find.text('第三方'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OpenAI 格式'));

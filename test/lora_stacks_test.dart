@@ -36,6 +36,11 @@ LoraStack _stack(List<LoraStackEntry> loras) => LoraStack(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('组合名缩略不切断组合表情', () {
+    final base = '画' * 38;
+    expect(defaultLoraStackName([_lr('$base🐈‍⬛')]), '$base🐈‍⬛…');
+  });
+
   test('已挂列表转堆条目:占位条不进堆,参数原样带上', () {
     final entries = stackEntriesFromActive([
       _lr('LR1', weight: 1.2, clipWeight: 0.5),

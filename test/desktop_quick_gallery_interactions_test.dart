@@ -516,6 +516,7 @@ void main() {
       );
       expect(find.text('导入'), findsOneWidget);
       expect(find.text('保存'), findsOneWidget);
+      expect(find.text('定位原文件'), findsOneWidget);
       expect(find.text('分享'), findsNothing);
       expect(find.text('移动'), findsOneWidget);
       expect(find.text('复制'), findsOneWidget);

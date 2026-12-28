@@ -45,6 +45,29 @@ void main() {
   setUpAll(loadDesktopCaptureFonts);
   final deep = official('DeepSeek'), router = official('OpenRouter');
 
+  test('Grok uses the official developer console, no balance request', () {
+    final g = official('Grok');
+    final names = kEndpointPresets.map((p) => p.label).toList();
+    final i = names.indexOf('Grok');
+    expect(names.sublist(i - 1, i + 2), ['Claude', 'Grok', 'DeepSeek']);
+    expect(g.preset!.keyUrl, 'https://console.x.ai/team/default/api-keys');
+    expect(g.offersImages, isTrue);
+    expect(
+      EndpointBilling.of(g)!.page,
+      'https://console.x.ai/team/default/billing',
+    );
+    expect(EndpointBilling.of(g)!.supportsBalance, isFalse);
+    expect(
+      EndpointBilling.of(g.copyWith(baseUrl: 'https://api.x.ai/v1/')),
+      EndpointBilling.grok,
+    );
+    expect(
+      EndpointBilling.of(g.copyWith(baseUrl: 'https://api.x.ai.other/v1')),
+      isNull,
+    );
+    expect(EndpointBilling.of(g.copyWith(customService: true)), isNull);
+  });
+
   test(
     'uses the official balance address only, with no redirects or extra headers',
     () async {
@@ -129,6 +152,7 @@ void main() {
         router.copyWith(apiKey: ''),
         official('OpenAI'),
         official('Claude'),
+        official('Grok'),
         official('Gemini'),
       ]) {
         await expectLater(

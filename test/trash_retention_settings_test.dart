@@ -5,7 +5,7 @@ import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/ui_prefs.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
-import 'package:plana_app/features/profile/gen_settings_page.dart';
+import 'package:plana_app/features/profile/gallery_save_page.dart';
 import 'package:plana_app/l10n/l10n.dart';
 
 void main() {
@@ -33,17 +33,14 @@ void main() {
               theme: AppTheme.light(),
               supportedLocales: kSupportedLocales,
               localizationsDelegates: AppLocalizations.localizationsDelegates,
-              home: const GenSettingsPage(),
+              home: const GallerySavePage(),
             ),
           ),
         );
         await tester.pumpAndSettle();
         final button = find.byKey(const ValueKey('gallery-trash-retention'));
-        await tester.scrollUntilVisible(
-          button,
-          350,
-          scrollable: find.byType(Scrollable).first,
-        );
+        // Leave room above the button for the drop-up to open.
+        await Scrollable.ensureVisible(tester.element(button), alignment: .65);
         await tester.pumpAndSettle();
         final r = tester.getRect(button);
         expect(r.width, lessThanOrEqualTo(180));

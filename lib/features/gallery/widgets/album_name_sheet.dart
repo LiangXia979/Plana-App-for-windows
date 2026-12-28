@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../save_settings.dart';
@@ -44,6 +45,7 @@ class _AlbumNameSheetState extends State<_AlbumNameSheet> {
   }
 
   void _submit() {
+    if (_ctrl.value.choosingCandidate) return;
     final name = sanitizeAlbumName(_ctrl.text);
     if (name.isEmpty) return;
     Navigator.pop(context, name);
@@ -90,13 +92,14 @@ class _AlbumNameSheetState extends State<_AlbumNameSheet> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: TextField(
+                child: ImeNameField(
                   controller: _ctrl,
                   autofocus: true,
                   textInputAction: TextInputAction.done,
-                  maxLength: 40,
+                  maxCharacters: 40,
+                  showCounter: true,
                   onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _submit(),
+                  onSubmit: _submit,
                   decoration: InputDecoration(
                     labelText: context.l10n.albumName,
                     hintText: context.l10n.albumNameExample,

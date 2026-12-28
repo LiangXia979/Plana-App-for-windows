@@ -7,7 +7,81 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/store/app_stores.dart';
 import '../../generate/widgets/common.dart' show hintSnack;
 import '../gallery_output_folder.dart';
+import '../gallery_state.dart';
+import '../models.dart';
 import 'gallery_toolbar_button.dart';
+
+Future<void> locateGalleryOriginal(
+  BuildContext context,
+  WidgetRef ref,
+  ResultImage result,
+) async {
+  if (ref.read(galleryOutputFolderProvider)) return;
+  try {
+    final found = await ref
+        .read(galleryOutputFolderProvider.notifier)
+        .reveal(result);
+    if (context.mounted && !found) {
+      hintSnack(context, context.l10n.galleryLocateMissing);
+    }
+  } on TimeoutException {
+    if (context.mounted) {
+      hintSnack(
+        context,
+        context.l10n.desktopOpeningTheImagesFolderTimedOutTryAgain,
+      );
+    }
+  } catch (_) {
+    if (context.mounted) hintSnack(context, context.l10n.galleryLocateFailed);
+  }
+}
+
+/// Secondary-click on the creation canvas and history leaves the current
+/// selection untouched. Temporary-only works have no managed output.
+class GalleryOriginalMenu extends ConsumerWidget {
+  const GalleryOriginalMenu({
+    super.key,
+    required this.result,
+    required this.child,
+  });
+  final ResultImage result;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => GestureDetector(
+    onSecondaryTapUp: (details) async {
+      if (result.fromTemporaryGallery &&
+          !ref.read(galleryProvider).results.any((r) => r.id == result.id)) {
+        return;
+      }
+      final overlay =
+          Navigator.of(context).overlay!.context.findRenderObject()!
+              as RenderBox;
+      final point = overlay.globalToLocal(details.globalPosition);
+      final selected = await showMenu<bool>(
+        context: context,
+        position: RelativeRect.fromSize(point & Size.zero, overlay.size),
+        items: [
+          PopupMenuItem(
+            value: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.folder_open_outlined, size: 19),
+                const SizedBox(width: 10),
+                Flexible(child: Text(context.l10n.galleryLocateFile)),
+              ],
+            ),
+          ),
+        ],
+      );
+      if (selected == true && context.mounted) {
+        await locateGalleryOriginal(context, ref, result);
+      }
+    },
+    child: child,
+  );
+}
 
 /// The archive folder is shared by the library overview and its image browser.
 class GalleryOutputFolderButton extends ConsumerStatefulWidget {

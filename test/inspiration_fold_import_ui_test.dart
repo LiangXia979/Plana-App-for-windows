@@ -971,6 +971,64 @@ void main() {
     },
   );
 
+  testWidgets(
+    'weighted completion survives selection, inspiration save and reimport',
+    (tester) async {
+      const raw = 'before, 1.8::mist, missile::, after';
+      const expected = '1.8::mist, missile228 ::';
+      final (prompt, _) = completePromptAt(
+        raw,
+        raw.indexOf('::, after'),
+        (_) => 'missile228',
+        autoComma: true,
+      );
+      gen.setPrompts(positive: prompt);
+      container.read(shellIndexProvider.notifier).select(kTabCreate);
+      await mount(tester);
+      await tap(tester, key('desktop-prompt-mode'));
+      final field = find.descendant(
+        of: key('desktop-prompt-text'),
+        matching: find.byType(TextField),
+      );
+      await tester.tapAt(tester.getTopLeft(field) + const Offset(15, 15));
+      final controller = tester.widget<TextField>(field).controller!;
+      controller.selection = TextSelection(
+        baseOffset: controller.text.indexOf('1.8'),
+        extentOffset: controller.text.indexOf(', after'),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('存为灵感块'));
+      expect(find.widgetWithText(TextField, expected), findsOneWidget);
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == '给角色起个名字',
+        ),
+        '数字结尾',
+      );
+      await tester.tap(find.text('保存到本地'));
+      await pumpUntil(
+        tester,
+        () => key('tag-editor-dialog').evaluate().isEmpty,
+      );
+      await tester.pumpAndSettle();
+      expect(gen.state.promptRaw, 'before, <#数字结尾: $expected#>, after');
+      expect(gen.state.prompt, 'before, $expected, after');
+      final saved = container
+          .read(tagLibraryProvider)
+          .requireValue
+          .entries
+          .singleWhere((e) => e.name == '数字结尾');
+      expect(saved.positive, expected);
+      // Reopen the saved block in the other layout as well.
+      await tap(tester, key('desktop-prompt-mode'));
+      container.read(shellIndexProvider.notifier).select(kTabInspiration);
+      await tester.pumpAndSettle();
+      await importEntries(tester, [saved.id]);
+      expect(gen.state.sections.last.positive, expected);
+      await finish(tester);
+    },
+  );
+
   for (final artist in [false, true]) {
     testWidgets(
       'real library imports create complete named sections even on repeat; artist=$artist',

@@ -354,7 +354,11 @@ abstract class HttpLlmProvider implements LlmProvider {
         for (final id in parseModels(page)) {
           final row = details[id] ?? {};
           rowsById[id] = row;
-          final kind = declaredKind(row, anthropic: preset == 'Claude');
+          final kind = declaredKind(
+            row,
+            anthropic: preset == 'Claude',
+            grok: preset == 'Grok',
+          );
           out[id] = kind == EndpointModelKind.unknown
               ? CatalogModel.unknown
               : CatalogModel(kind, ModelEvidence.provider);
@@ -506,6 +510,7 @@ abstract class HttpLlmProvider implements LlmProvider {
           'OpenAI' => 'openai',
           'Gemini' => 'google',
           'Claude' => 'anthropic',
+          'Grok' => 'xai',
           'DeepSeek' => 'deepseek',
           _ => null,
         };

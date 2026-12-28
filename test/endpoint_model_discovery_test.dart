@@ -111,6 +111,22 @@ void main() {
                   },
                 ],
               },
+              'Grok' => {
+                'data': [
+                  {
+                    'id': 'opaque',
+                    'prompt_image_token_price': 0,
+                    'completion_text_token_price': 80000,
+                  },
+                  {'id': 'picture', 'image_price': 200000000},
+                  {
+                    'id': 'tiered',
+                    'pricing': [
+                      {'price_per_image': 50000},
+                    ],
+                  },
+                ],
+              },
               'DeepSeek' => {
                 'data': [
                   {
@@ -143,6 +159,10 @@ void main() {
             'openai/opaque': EndpointModelKind.other,
           }),
         );
+        if (preset.label == 'Grok') {
+          expect(result['picture']!.kind, EndpointModelKind.image);
+          expect(result['tiered']!.kind, EndpointModelKind.image);
+        }
         expect(result['opaque']!.kind, switch (preset.label) {
           'Gemini' => EndpointModelKind.image,
           'OpenAI' => EndpointModelKind.other,

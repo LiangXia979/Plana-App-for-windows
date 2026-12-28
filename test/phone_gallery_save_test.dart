@@ -16,6 +16,8 @@ import 'package:plana_app/features/gallery/widgets/gallery_grid_sheet.dart';
 import 'package:plana_app/features/gallery/widgets/result_thumb.dart';
 import 'package:plana_app/features/gallery/widgets/save_sheet.dart';
 
+import 'support/pump_until.dart';
+
 ResultImage picture(String id, int minute, {int seed = 7}) => ResultImage(
   id: id,
   width: 64,
@@ -255,10 +257,8 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        stores.flushNow();
-        await stores.gallery.idle;
-      });
+      stores.flushNow();
+      await pumpUntilComplete(tester, stores.gallery.idle);
     });
   }
 

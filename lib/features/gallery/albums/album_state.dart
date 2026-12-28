@@ -59,6 +59,12 @@ final gallerySaveTargetProvider = Provider<GallerySaveTarget>((ref) {
     );
     return GallerySaveTarget.temporary(temp, name);
   }
+  return ref.watch(permanentGallerySaveTargetProvider);
+});
+
+/// A pinned editor may submit to a permanent library while the main view
+/// is browsing another canvas's temporary gallery.
+final permanentGallerySaveTargetProvider = Provider<GallerySaveTarget>((ref) {
   if (ref.watch(desktopModeProvider)) {
     final selection = ref.watch(desktopLibraryProvider);
     final captured = selection.capture(DateTime.now());
@@ -135,7 +141,7 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
               albums: [
                 GalleryAlbum(
                   id: id,
-                  name: id.substring(4),
+                  name: dailyAlbumName(id, {for (final a in d.albums) a.name}),
                   createdAt: DateTime.now().millisecondsSinceEpoch,
                 ),
                 ...d.albums,
@@ -159,6 +165,11 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
     }
     if (name == allPhotosName ||
         name == favoritesName ||
+        name == '已保存' ||
+        name == l10nNow.statusSaved ||
+        name == l10nNow.desktopAllImages ||
+        name == l10nNow.favorites ||
+        name == l10nNow.trashName ||
         name == trashName ||
         state.albums.any((a) => a.id != except && a.name == name)) {
       throw StateError(l10nNow.galleryNameExists);
@@ -204,7 +215,11 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
     return id;
   }
 
-  Future<String> createGroup(String name) async {
+  Future<String> createGroup(
+    String name, {
+    int? colorIndex,
+    String? moveAlbumId,
+  }) async {
     name = name.trim();
     _validateGroupName(name);
     final id = 'grp_${ref.read(appStoresProvider).albums.newId()}';
@@ -212,11 +227,21 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
       if (d.groups.any((g) => g.name == name)) {
         throw StateError(l10nNow.albumGroupNameExists);
       }
+      if (moveAlbumId != null && d.album(moveAlbumId) == null) {
+        throw StateError(l10nNow.galleryDeleted);
+      }
       return d.copyWith(
+        albums: moveAlbumId == null
+            ? null
+            : [
+                for (final a in d.albums)
+                  a.id == moveAlbumId ? a.copyWith(groupId: id) : a,
+              ],
         groups: [
           AlbumGroup(
             id: id,
             name: name,
+            colorIndex: colorIndex,
             createdAt: DateTime.now().millisecondsSinceEpoch,
           ),
           ...d.groups,
@@ -226,7 +251,7 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
     return id;
   }
 
-  Future<void> renameGroup(String id, String name) async {
+  Future<void> renameGroup(String id, String name, {int? colorIndex}) async {
     name = name.trim();
     _validateGroupName(name, except: id);
     await _edit((d) {
@@ -236,11 +261,44 @@ class AlbumsNotifier extends Notifier<AlbumsData> {
       }
       return d.copyWith(
         groups: [
-          for (final g in d.groups) g.id == id ? g.copyWith(name: name) : g,
+          for (final g in d.groups)
+            g.id == id ? g.copyWith(name: name, colorIndex: colorIndex) : g,
         ],
       );
     });
   }
+
+  Future<void> setGroupPinned(String id, bool pinned) => _edit((d) {
+    final group = d.group(id);
+    if (group == null) throw StateError(l10nNow.albumGroupDeleted);
+    if (group.pinned == pinned) return d;
+    return d.copyWith(
+      groups: [
+        for (final g in d.groups) g.id == id ? g.copyWith(pinned: pinned) : g,
+      ],
+    );
+  });
+
+  // Apply only the checkboxes the user changed, in a single store update.
+  Future<void> editGroupMembers(
+    String id, {
+    required Set<String> add,
+    required Set<String> remove,
+  }) => _edit((d) {
+    if (d.group(id) == null) throw StateError(l10nNow.albumGroupDeleted);
+    if (add.isEmpty && remove.isEmpty) return d;
+    return d.copyWith(
+      albums: [
+        for (final a in d.albums)
+          if (add.contains(a.id))
+            a.copyWith(groupId: id)
+          else if (a.groupId == id && remove.contains(a.id))
+            a.copyWith(clearGroup: true)
+          else
+            a,
+      ],
+    );
+  });
 
   Future<void> deleteGroup(String id) async {
     await _edit((d) => d.deleteGroup(id));

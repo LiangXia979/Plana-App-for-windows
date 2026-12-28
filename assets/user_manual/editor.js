@@ -66,6 +66,46 @@ const ManualAuthor = (() => {
     const folder = block.type === 'image' && /^guide-[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|gif)$/.test(block.file) ? 'assets' : 'media';
     return folder + '/' + encodeURIComponent(block.file);
   }
+  // Keep callouts relative to the screenshot when the reader changes size.
+  function annotatedImage(asset, marks) {
+    const frame = button(null, () => {
+      if (!asset.naturalWidth) return;
+      const preview = node('dialog', null, 'manual-zoom');
+      preview.setAttribute('aria-label', '查看操作配图');
+      const large = frame.cloneNode(true);
+      large.title = '单击或按 Esc 关闭';
+      large.setAttribute('aria-label', large.title);
+      large.querySelector('img').loading = 'eager';
+      preview.append(large, node('p', asset.alt));
+      preview.addEventListener('click', () => preview.close());
+      preview.addEventListener('keydown', e => e.stopPropagation());
+      preview.addEventListener('close', () => preview.remove(), { once: true });
+      document.body.append(preview);
+      preview.showModal();
+    }, '放大查看操作配图');
+    frame.className = 'manual-shot';
+    frame.setAttribute('aria-label', frame.title + ' · ' + asset.alt);
+    frame.append(asset);
+    asset.addEventListener('load', () => {
+      const ratio = asset.naturalWidth / asset.naturalHeight;
+      frame.style.setProperty('--fit-height', (74 * ratio) + 'vh');
+      frame.style.setProperty('--natural', asset.naturalWidth + 'px');
+    }, { once: true });
+    marks.forEach((rect, i) => {
+      if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite)) return;
+      const [x, y, w, h] = rect;
+      if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 100 || y + h > 100) return;
+      const box = node('span', null, 'manual-callout');
+      box.setAttribute('aria-hidden', 'true');
+      Object.assign(box.style, { left: x + '%', top: y + '%', width: w + '%', height: h + '%' });
+      const badge = node('b', String(i + 1));
+      if (x < 4) badge.style.left = '100%';
+      if (y < 5) badge.style.top = '100%';
+      box.append(badge);
+      frame.append(box);
+    });
+    return frame;
+  }
   function figure(block) {
     const wrap = node('figure', null, 'manual-media');
     const movie = block.type === 'video';
@@ -84,8 +124,9 @@ const ManualAuthor = (() => {
       wrap.replaceChildren(node('p', msg));
     }, { once: true });
     const path = mediaPath(block);
+    const marks = Array.isArray(block.marks) ? block.marks : [];
+    wrap.append(movie ? asset : annotatedImage(asset, marks));
     asset.src = path.startsWith('assets/') ? path : 'https://media.plana.invalid/' + encodeURIComponent(block.file);
-    wrap.append(asset);
     if (block.caption) wrap.append(node('figcaption', block.caption));
     return wrap;
   }
@@ -295,7 +336,7 @@ const ManualAuthor = (() => {
     });
     try {
       const local = await request('load');
-      if (local.initialPage) api.openOnLoad(local.initialPage);
+      if (local.initialPage) api.openOnLoad(local.initialPage, local.initialHeading);
       if (local.version) document.querySelector('.obs-version').textContent = 'Plana Windows · ' + local.version;
       if (local.returnToGuide) {
         const back = byId('backToAboutBtn');

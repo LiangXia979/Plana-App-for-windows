@@ -345,6 +345,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoByDate => '按日期自动';
 
   @override
+  String get galleryDateLocationHint =>
+      '「按日期自动」把新图存到 output/年-月-日，并归入当天的日期图库。\n「全部作品」也按日期存到磁盘，不创建或加入日期图库。';
+
+  @override
+  String get dailyGalleryLabel => '日期图库';
+
+  @override
+  String get galleryLocateFile => '定位原文件';
+
+  @override
+  String get galleryLocateMissing => '未找到这张作品的原文件。文件可能已被移动或删除，也可能尚未写入作品文件夹。';
+
+  @override
+  String get galleryLocateFailed => '无法定位原文件，请检查作品文件夹和访问权限后重试。';
+
+  @override
+  String get galleryCapHint =>
+      '超出上限的旧作品先移入回收站。收藏、已保存、已加入自建图库和从临时图库转入的作品会保留，实际数量可能超过上限。';
+
+  @override
   String get viewEveryImage => '查看所有图片';
 
   @override
@@ -748,6 +768,72 @@ class AppLocalizationsZh extends AppLocalizations {
   String assistantImageNumber(int n) {
     return '图片 $n';
   }
+
+  @override
+  String get assistantAnnotate => '标注';
+
+  @override
+  String get assistantMarkupTitle => '图片标注';
+
+  @override
+  String get assistantMarkupCopy => '标注后作为新附件添加到草稿';
+
+  @override
+  String get assistantMarkupHint => '滚轮缩放 · 按住空格拖动画面';
+
+  @override
+  String get assistantMarkupMove => '选择或移动标注';
+
+  @override
+  String get assistantMarkupText => '文字';
+
+  @override
+  String get assistantMarkupNote => '添加评论';
+
+  @override
+  String get assistantMarkupShapes => '形状';
+
+  @override
+  String get assistantMarkupArrow => '箭头';
+
+  @override
+  String get assistantMarkupRectangle => '矩形';
+
+  @override
+  String get assistantMarkupOval => '椭圆';
+
+  @override
+  String get assistantMarkupLine => '直线';
+
+  @override
+  String get assistantMarkupErase => '擦除整条标注';
+
+  @override
+  String get assistantMarkupReset => '清除标注，恢复原图';
+
+  @override
+  String get assistantMarkupGrip => '拖动工具栏';
+
+  @override
+  String get assistantMarkupSaveError => '未能保存标注，请重试。';
+
+  @override
+  String get assistantMarkupClose => '退出前保存标注吗？';
+
+  @override
+  String get assistantMarkupZoomIn => '放大';
+
+  @override
+  String get assistantMarkupZoomOut => '缩小';
+
+  @override
+  String get assistantMarkupEdit => '编辑文字';
+
+  @override
+  String get assistantMarkupNewCopy => '添加到草稿';
+
+  @override
+  String get assistantMarkupNoSpace => '图片附件已满，请先移除一张图片。';
 
   @override
   String assistantAttachedCount(int n) {
@@ -1400,6 +1486,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get planCachedModels => '正在使用上次拉取的模型列表';
+
+  @override
+  String get agyBeta => '测试版';
+
+  @override
+  String get agyLogin => '使用 Google 登录';
+
+  @override
+  String get agyInstall => '安装官方 CLI';
+
+  @override
+  String get agyAccount => 'Google 个人账号';
+
+  @override
+  String get agyInfo =>
+      '通过本机 agy 使用个人套餐额度，可对话、附图和整理提示词。请先安装官方 CLI，重启 Plana 后登录。';
+
+  @override
+  String get agyDisclosure =>
+      '请仅使用个人账号和个人套餐。官方 agy 可能沿用 Windows 中的登录，若在外部切换账号，请在 Plana 中重新连接。Plana 使用专用配置关闭超额扣点。实际计费以 Google 为准。';
+
+  @override
+  String get agyPrivacy =>
+      '官方 CLI 管理登录，可能在本机保留会话。发送时会按助手设置带上对话上下文、附图和绘图参考。临时聊天、工坊和直接出图不使用此订阅。';
+
+  @override
+  String get agyStatus => '本机 agy · 关闭开关仅停用 Plana 内的订阅';
+
+  @override
+  String get agyWait => '正在连接 agy，请按需在浏览器中登录';
+
+  @override
+  String get agyQuota => '套餐与用量';
+
+  @override
+  String get agyEmpty => '未连接';
+
+  @override
+  String get agySignOut => '断开 Plana 连接';
+
+  @override
+  String get agySignOutConfirm => '清除 Plana 中的模型选择并停用这份连接？保留聊天记录和官方 CLI 登录。';
+
+  @override
+  String get agyCredits => 'Plana 的专用配置要求关闭超额扣点，实际额度以 Google 为准。';
 
   @override
   String get planSection => 'ChatGPT 订阅';
@@ -5662,6 +5793,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get savedLabel => '已保存';
 
   @override
+  String get historySaveAgain => '已保存，点击可再次保存。右键或长按打开保存设置';
+
+  @override
   String get compare => '对比';
 
   @override
@@ -7646,7 +7780,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopFilterByTag => '按标签筛选';
 
   @override
-  String get desktopSearchGalleries => '搜索图库名称…';
+  String get desktopSearchGalleries => '搜索图库名称或分组…';
 
   @override
   String get desktopSearchTags => '搜索标签…';
@@ -9708,6 +9842,96 @@ class AppLocalizationsZh extends AppLocalizations {
   String get completionPlacement => '提示词补全位置';
 
   @override
+  String get studioOpenMode => '大屏提示词打开方式';
+
+  @override
+  String get studioOpenModeHint => '独立窗口可拖到副屏，始终编辑打开时的画布。按 F11 切换全屏。';
+
+  @override
+  String get studioPage => '页面';
+
+  @override
+  String get studioWindow => '独立窗口';
+
+  @override
+  String get studioPreview => '实际生成词预览';
+
+  @override
+  String get studioFinal => '实际发送';
+
+  @override
+  String get studioSources => '分区与预设';
+
+  @override
+  String get studioSourceOrder => '按画布顺序显示参与生成的分区。角色提示词单独发送。';
+
+  @override
+  String get studioNotSent => '未参与生成';
+
+  @override
+  String get studioFixedNegative => 'Medium 使用固定负面词，忽略画布、角色和预设的负面词。';
+
+  @override
+  String get studioPresetHead => '正面前缀';
+
+  @override
+  String get studioPresetTail => '正面后缀';
+
+  @override
+  String get studioPresetNegative => '负面前缀';
+
+  @override
+  String get studioAutoText => '已根据引号内容补充 text: 文字块';
+
+  @override
+  String get studioAutoBackground => '已在正面开头加入 transparent background';
+
+  @override
+  String get studioPreviewError => '暂时无法读取生成设置，请重试。';
+
+  @override
+  String get studioPageReturn => '页面生成后返回创作';
+
+  @override
+  String get studioPageReturnHint => '提交成功后回到创作页，再打开可继续编辑。关闭后留在大屏页面。';
+
+  @override
+  String get studioWindowReturn => '独立窗口生成后返回主窗';
+
+  @override
+  String get studioWindowReturnHint => '提交成功后将主窗切到前台，保留编辑窗口。关闭后可在副屏继续编辑。';
+
+  @override
+  String get studioReturn => '生成后返回';
+
+  @override
+  String get studioStay => '留在当前页';
+
+  @override
+  String get studioSubmitted => '任务已提交，可继续编辑';
+
+  @override
+  String get studioFinished => '生成完成';
+
+  @override
+  String get studioBilling => '按服务端计费';
+
+  @override
+  String get studioAwaitInput => '请先完成输入法选词';
+
+  @override
+  String get studioSwitchReturn => '切换生成后的行为';
+
+  @override
+  String get studioToggleFullscreen => '切换全屏 (F11)';
+
+  @override
+  String get studioCloseWindow => '关闭编辑窗口';
+
+  @override
+  String get studioWindowUnavailable => '无法打开独立窗口，已在当前页面打开编辑器。';
+
+  @override
   String get studioCompletionPlacement => '大屏编辑提示词补全位置';
 
   @override
@@ -9792,7 +10016,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryCollectLocally => '收藏到本地';
 
   @override
-  String get foldLibraryImports => '导入时自动成块';
+  String get foldLibraryImports => '库词导入时自动成块';
+
+  @override
+  String get foldImageImports => '图片导入时自动成块';
+
+  @override
+  String get foldImageImportsHint =>
+      '三种导入方式都按分区和角色名称成块。关闭后可逐词编辑，替换主体时各分区之间空两行。';
 
   @override
   String get foldLibraryImportsHint =>
@@ -9803,6 +10034,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get foldAfterInspirationSaveHint => '把选中的提示词存入灵感库后，在原位置合并为一个命名块。';
+
+  @override
+  String get promptSections => '分区提示词';
+
+  @override
+  String get promptSectionsHint => '关闭后，正负提示词集中在主体卡片中编辑，角色不受影响。';
+
+  @override
+  String get disablePromptSectionsQ => '关闭分区提示词？';
+
+  @override
+  String get disablePromptSectionsBody =>
+      '所有画布的分区将按顺序合入各自主体。停用的词仍会停用，停用块会展开。重新开启不会恢复原分区。';
+
+  @override
+  String get turnOff => '确认关闭';
+
+  @override
+  String get importAppendEnd => '追加到末尾';
+
+  @override
+  String get singlePromptReplaceHint => '用勾选的内容替换主体，未勾选的一侧保持不变。';
+
+  @override
+  String get singlePromptAppendHint => '将勾选的内容按原顺序追加到主体末尾。';
 
   @override
   String get savedWithoutFolding => '已存入灵感库。当前选区已变化或与其他块共用权重，保留原文。';
@@ -10989,13 +11245,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get imageImportReplaceAll => '完全覆盖';
 
   @override
-  String get imageImportReplaceAllHint => '清空全部分区，将勾选的提示词写入主体。';
+  String get imageImportReplaceAllHint => '清空已有分区，按原分区还原勾选的内容。没有分区时写入主体。';
 
   @override
-  String get imageImportAddSectionHint => '保留主体和已有分区，新建「图片导入1、2……」分区。';
+  String get imageImportAddSectionHint => '保留现有内容，按原分区追加。没有分区时新建「图片导入1、2……」。';
 
   @override
-  String get imageImportReplaceMainHint => '只替换主体中勾选的提示词，保留全部分区。';
+  String get imageImportReplaceMainHint => '将勾选的内容按原顺序合入主体。保留已有分区和未勾选的一侧。';
 
   @override
   String imageImportSectionName(int n) {
@@ -11034,6 +11290,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String imageImportPositiveSections(int n) {
     return '正向 $n 分区';
+  }
+
+  @override
+  String imageImportNegativeSections(int n) {
+    return '负向 $n 分区';
   }
 
   @override
@@ -12261,4 +12522,207 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sortAlbumGroups => '分组排序';
+
+  @override
+  String get albumGroupLayout => '图库分组布局';
+
+  @override
+  String get albumGroupLayoutHint => '在顶部横向浏览分组，或在左侧目录中搜索和切换。拖动图库卡片即可移组。';
+
+  @override
+  String get albumGroupSidebar => '左侧分组栏';
+
+  @override
+  String get albumGroupToggle => '展开或收起分组栏';
+
+  @override
+  String get albumGroupFilter => '搜索分组…';
+
+  @override
+  String get albumGroupPinned => '常用置顶';
+
+  @override
+  String get albumGroupAll => '全部分组';
+
+  @override
+  String albumGroupOverview(int count) {
+    return '全部 $count 组';
+  }
+
+  @override
+  String albumGroupTotal(int count) {
+    return '$count 个分组';
+  }
+
+  @override
+  String get albumGroupBack => '向前浏览分组';
+
+  @override
+  String get albumGroupForward => '向后浏览分组';
+
+  @override
+  String get albumGroupNoMatch => '没有匹配的分组';
+
+  @override
+  String get albumGroupEmpty => '这个分组还没有图库';
+
+  @override
+  String get albumGroupBadge => '归组';
+
+  @override
+  String get albumGroupMembers => '管理成员';
+
+  @override
+  String get albumGroupMemberHint => '勾选图库加入本组，取消勾选移出本组。';
+
+  @override
+  String get albumGroupQuick => '最近与常用';
+
+  @override
+  String get albumGroupCreateMove => '新建并移入';
+
+  @override
+  String get albumGroupMoveHint => '搜索分组，按回车选择首项';
+
+  @override
+  String albumGroupMoved(String album, String group) {
+    return '已将「$album」移入「$group」';
+  }
+
+  @override
+  String albumGroupRemoved(String album) {
+    return '已将「$album」移出分组';
+  }
+
+  @override
+  String get albumGroupColor => '分组颜色';
+
+  @override
+  String get albumGroupDropHint => '将图库拖到分组上即可移入，点击星标可置顶。';
+
+  @override
+  String get profileGallerySave => '图库与保存';
+
+  @override
+  String get profileSearch => '搜索设置';
+
+  @override
+  String get profileSearchEmpty => '没有匹配的设置';
+
+  @override
+  String get profileEditorLayout => '编辑器布局';
+
+  @override
+  String get textCategories => '文本分类';
+
+  @override
+  String get textCategoriesHint =>
+      '创作页和大屏编辑器将成对的 <名称> 显示为可折叠分类。输入开始标记后按 Tab 补齐，关闭后显示原文。';
+
+  @override
+  String get newTextCategory => '新建分类';
+
+  @override
+  String get expandTextCategories => '全部展开';
+
+  @override
+  String get copyTextSource => '复制原文';
+
+  @override
+  String get wrapTextCategory => '包裹为分类';
+
+  @override
+  String get invalidTextCategory => '请输入不含空格且与现有标记不冲突的分类名。';
+
+  @override
+  String get profileGenerationBasics => '基础生成行为';
+
+  @override
+  String get profilePromptRules => '提示词与导入规则';
+
+  @override
+  String get profileGalleryExport => '导出格式与回收站';
+
+  @override
+  String get profileGalleryTemporary => '临时图库与保存策略';
+
+  @override
+  String get profileGalleryLayout => '图库布局与交互';
+
+  @override
+  String get profileInspirationWorkshop => '灵感与工坊体验';
+
+  @override
+  String get profileSaveFormat => '默认保存格式';
+
+  @override
+  String get profileSaveMetadata => '导出元数据';
+
+  @override
+  String get profileSaveMetadataHint => '选择保留原始生成信息、清除元数据或自定义内容。';
+
+  @override
+  String get profileStreamHint => '生成过程中逐步显示图片预览。';
+
+  @override
+  String get profileAlphaHint => '保留透明图像边缘的原始颜色。';
+
+  @override
+  String get profileRetryHint => '遇到 429 限流时，按设定的间隔和次数重新尝试。';
+
+  @override
+  String get desktopShortcuts => '快捷键';
+
+  @override
+  String get shortcutFixed => '固定快捷操作';
+
+  @override
+  String get shortcutFixedHint => '按使用场景查找，这些按键不能修改';
+
+  @override
+  String get shortcutAllScopes => '全部场景';
+
+  @override
+  String get shortcutFind => '搜索按键、页面或操作';
+
+  @override
+  String get shortcutNotFound => '未找到匹配的快捷操作';
+
+  @override
+  String get shortcutUnbound => '未绑定';
+
+  @override
+  String get shortcutUnbind => '解除绑定';
+
+  @override
+  String get shortcutRestoreAll => '全部恢复默认';
+
+  @override
+  String get shortcutRecord =>
+      '按下 Ctrl 或 Alt 加字母、数字，或使用 F1–F12。可加 Shift。Esc 取消。';
+
+  @override
+  String get shortcutInvalid => '该组合不可用，请避开系统和常用编辑快捷键。';
+
+  @override
+  String shortcutConflict(String name) {
+    return '「$name」已占用这个快捷键。';
+  }
+
+  @override
+  String get proxyAddressMode => '代理地址';
+
+  @override
+  String get proxyAutoSystem => '自动（系统）';
+
+  @override
+  String get proxySystemHint =>
+      '读取 Windows 中启用的 HTTP / Mixed 代理地址。启动或返回 Plana 时重新检测。仅支持固定地址，不执行 PAC 脚本。';
+
+  @override
+  String get proxySystemMissing =>
+      '未检测到可用的系统代理地址。请检查 Windows 代理设置或切换为手动。启用自动代理后，检测失败不会转为直连。';
+
+  @override
+  String get proxyAutoApplyHint => '保存并应用会更新代理模式，保留原手动地址。上方开关仍控制是否启用。';
 }

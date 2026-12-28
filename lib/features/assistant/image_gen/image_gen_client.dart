@@ -298,7 +298,33 @@ class OpenAiImageClient implements ImageGenClient {
   }) async {
     final size = sizeOf(input.aspect);
     final http.BaseRequest req;
-    if (input.images.isEmpty) {
+    if (endpoint.preset?.label == 'Grok') {
+      // Grok accepts inline references as JSON, including for /images/edits.
+      if (input.images.length > 5) {
+        throw AgentFailure(l10nNow.imagesMax(5), retryable: false);
+      }
+      final sources = [
+        for (final image in input.images)
+          {
+            'type': 'image_url',
+            'url': 'data:${image.mime};base64,${image.data}',
+          },
+      ];
+      final path = sources.isEmpty ? '/images/generations' : '/images/edits';
+      req = http.Request('POST', endpoint.uriForPath(path))
+        ..headers.addAll({'Content-Type': 'application/json', ..._auth})
+        ..bodyBytes = utf8.encode(
+          jsonEncode({
+            'model': model,
+            'prompt': input.prompt,
+            'n': 1,
+            'response_format': 'b64_json',
+            if (input.aspect.isNotEmpty) 'aspect_ratio': input.aspect,
+            if (sources.length == 1) 'image': sources.single,
+            if (sources.length > 1) 'images': sources,
+          }),
+        );
+    } else if (input.images.isEmpty) {
       req = http.Request('POST', endpoint.uriForPath('/images/generations'))
         ..headers.addAll({'Content-Type': 'application/json', ..._auth})
         ..bodyBytes = utf8.encode(

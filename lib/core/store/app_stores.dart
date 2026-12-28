@@ -275,12 +275,14 @@ class AppStores {
       assistant.idle,
       transCache.idle,
       albums.idle,
-      desktopOutput.idle,
       prefs.idle,
       promptPresets.flush(),
       history.idle,
       loraStacks.idle,
     ]);
+    // Include writes queued by the stores above. The next migration pair is
+    // waiting for the exit decision, so do not wait for the entire archive.
+    await desktopOutput.pendingWrites;
   }
 
   /// A partial reference inventory must never authorize a deletion.
@@ -316,6 +318,7 @@ class AppStores {
       // Disk work runs after the first frame, one pair at a time through the
       // output queue so new saves and deletions can interleave safely.
       await desktopOutput.migrateLegacy();
+      if (await desktopOutput.willExit) return;
       await sweepPickerCache();
       await RemoteImageStore.trim();
       await clearRetiredFiles();

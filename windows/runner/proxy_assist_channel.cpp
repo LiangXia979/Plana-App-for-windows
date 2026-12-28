@@ -13,13 +13,18 @@ ProxyAssistChannel::ProxyAssistChannel(HWND owner, flutter::BinaryMessenger* mes
     const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
     if (!args) { result->Error("invalid_args", "Missing arguments."); return; }
     std::function<std::string()> task;
-    if (call.method_name() == "recognizeImage") {
+    const bool small_controls = call.method_name() == "recognizeControls";
+    if (call.method_name() == "readSystemProxy") {
+      task = []() { return ReadSystemProxy(); };
+    } else if (small_controls || call.method_name() == "recognizeImage") {
       const auto it = args->find(flutter::EncodableValue("image"));
       const auto* bytes = it == args->end() ? nullptr : std::get_if<std::vector<uint8_t>>(&it->second);
       if (!bytes || bytes->empty() || bytes->size() > 32 * 1024 * 1024) {
         result->Error("image_size", "Choose one screenshot smaller than 32 MB."); return;
       }
-      task = [data = *bytes]() { return RecognizeProxyImage(data); };
+      task = [data = *bytes, small_controls]() {
+        return RecognizeProxyImage(data, small_controls);
+      };
     } else if (call.method_name() == "detectSoftware") {
       const auto h = args->find(flutter::EncodableValue("host"));
       const auto p = args->find(flutter::EncodableValue("port"));

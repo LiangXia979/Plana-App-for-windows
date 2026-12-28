@@ -19,7 +19,8 @@ import '../../core/net/backend_config.dart';
 import '../../l10n/l10n.dart';
 import 'preset_rules.dart';
 import 'agent_model.dart' show assistantEndpointProvider;
-import 'subscription/plan_runtime.dart' show PlanEndpoint, planDrawingRules;
+import 'subscription/plan_runtime.dart'
+    show SubscriptionEndpoint, planDrawingRules;
 
 /// 顺序就是弹层里的顺序。`normal` 就是「无」:什么都不加。
 enum AssistantMode { normal, comic, natural }
@@ -76,7 +77,7 @@ Set<AssistantMode> supportedModes(List<PresetRule> rules) {
 final assistantModesProvider =
     FutureProvider.family<Set<AssistantMode>, RulesFamily>((ref, f) async {
       final plan = ref.watch(
-        assistantEndpointProvider.select((e) => e is PlanEndpoint),
+        assistantEndpointProvider.select((e) => e is SubscriptionEndpoint),
       );
       final lib = await ref.watch(rulesLibraryProvider.future);
       final rules =
@@ -99,7 +100,7 @@ Future<Set<AssistantMode>?> refreshAssistantModes(
     rulesLibraryProvider.future,
   )).customRulesFor(f);
   if (!context.mounted) return null;
-  if (ref.read(assistantEndpointProvider) is PlanEndpoint) {
+  if (ref.read(assistantEndpointProvider) is SubscriptionEndpoint) {
     return supportedModes(planDrawingRules(custom ?? await bundledRules(f)));
   }
   if (custom != null) return supportedModes(custom);

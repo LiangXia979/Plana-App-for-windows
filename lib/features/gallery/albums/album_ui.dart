@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/store/app_stores.dart';
@@ -176,15 +177,19 @@ class _GalleryContextPill extends StatelessWidget {
   }
 }
 
-Future<String?> showAlbumName(BuildContext context, {GalleryAlbum? album}) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => _AlbumNameDialog(album: album),
-    );
+Future<String?> showAlbumName(
+  BuildContext context, {
+  GalleryAlbum? album,
+  String? groupId,
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _AlbumNameDialog(album: album, groupId: groupId),
+);
 
 class _AlbumNameDialog extends ConsumerStatefulWidget {
-  const _AlbumNameDialog({this.album});
+  const _AlbumNameDialog({this.album, this.groupId});
   final GalleryAlbum? album;
+  final String? groupId;
   @override
   ConsumerState<_AlbumNameDialog> createState() => _AlbumNameDialogState();
 }
@@ -200,6 +205,7 @@ class _AlbumNameDialogState extends ConsumerState<_AlbumNameDialog> {
   }
 
   Future<void> _save() async {
+    if (_name.value.choosingCandidate) return;
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -208,7 +214,7 @@ class _AlbumNameDialogState extends ConsumerState<_AlbumNameDialog> {
     try {
       final n = ref.read(albumsProvider.notifier);
       final id = widget.album?.id;
-      final result = id ?? await n.create(_name.text);
+      final result = id ?? await n.create(_name.text, groupId: widget.groupId);
       if (id != null) await n.rename(id, _name.text);
       if (mounted) Navigator.pop(context, result);
     } catch (e) {
@@ -228,13 +234,17 @@ class _AlbumNameDialogState extends ConsumerState<_AlbumNameDialog> {
           ? context.l10n.desktopNewGallery
           : context.l10n.renameAlbum,
     ),
-    content: TextField(
+    content: ImeNameField(
       controller: _name,
       autofocus: true,
-      maxLength: 40,
+      maxCharacters: 40,
+      showCounter: true,
       enabled: !_busy,
-      decoration: InputDecoration(labelText: l10nNow.desktopGalleryName, errorText: _error),
-      onSubmitted: (_) => _save(),
+      decoration: InputDecoration(
+        labelText: l10nNow.desktopGalleryName,
+        errorText: _error,
+      ),
+      onSubmit: _save,
     ),
     actions: [
       TextButton(
@@ -670,7 +680,9 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
                                         ),
                                         PopupMenuItem(
                                           value: 'delete',
-                                          child: Text(l10nNow.desktopDeleteGallery),
+                                          child: Text(
+                                            l10nNow.desktopDeleteGallery,
+                                          ),
                                         ),
                                       ],
                                     ],
@@ -714,7 +726,8 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
                         onChanged: (v) =>
                             setState(() => _alsoSave = v ?? false),
                       ),
-                    if (editing && !widget.saveOnly) Text(l10nNow.desktopFinishEditingToSwitchGalleries),
+                    if (editing && !widget.saveOnly)
+                      Text(l10nNow.desktopFinishEditingToSwitchGalleries),
                     SizedBox(
                       width: double.infinity,
                       height: 48,

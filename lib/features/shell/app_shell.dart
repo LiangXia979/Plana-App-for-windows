@@ -685,13 +685,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                         ),
                       ),
-                      Text(
-                        'Windows',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: context.scheme.outline,
-                        ),
-                      ),
                     ],
                   ),
                 ),

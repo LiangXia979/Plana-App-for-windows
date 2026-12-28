@@ -1,5 +1,6 @@
 import '../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/ime_name_field.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -73,17 +74,18 @@ class _ApiKeysPageState extends ConsumerState<ApiKeysPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10nNow.desktopCreateKey),
-        content: TextFormField(
+        content: ImeNameField(
           initialValue: draft,
           onChanged: (value) => draft = value,
           autofocus: true,
-          maxLength: 20,
+          maxCharacters: 20,
+          showCounter: true,
           decoration: InputDecoration(
             isDense: true,
             labelText: l10nNow.desktopNameOptional,
             hintText: l10nNow.desktopForExampleTheClientThatWillUseThis,
           ),
-          onFieldSubmitted: (v) => Navigator.pop(context, v),
+          onSubmit: () => Navigator.pop(context, draft),
         ),
         actions: [
           TextButton(

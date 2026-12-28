@@ -19,9 +19,11 @@ int main(int argc, char** argv) {
     };
     std::ifstream file(argv[1], std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
-    const auto text = RecognizeProxyImage(bytes);
+    const auto text = RecognizeProxyImage(bytes, hasFlag("--controls"));
     std::cout << text;
     if (hasFlag("--text-only")) return 0;
+    Require(ReadSystemProxy().find('@') == std::string::npos,
+            "Do not expose a username or password through proxy detection");
     Require(text.find("7897") != std::string::npos, "OCR must read the mixed port");
     Require(text.find("9090") != std::string::npos, "OCR must retain other fields for disambiguation");
     std::string compact = text;

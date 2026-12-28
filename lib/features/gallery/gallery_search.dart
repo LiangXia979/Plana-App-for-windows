@@ -264,11 +264,11 @@ class GallerySearchNotifier extends Notifier<GallerySearchState> {
     _store.appendSearchRemovals(drop);
   }
 
-  void clear() {
+  Future<void> clear() {
     _epoch++;
     _changedDuringLoad = null;
     state = const GallerySearchState();
-    _store.clearSearch();
+    return _store.clearSearch();
   }
 }
 

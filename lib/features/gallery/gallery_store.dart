@@ -236,6 +236,10 @@ class GalleryStore {
       inpaintHistoryCleared: raw['inpaintHistoryCleared'] == true,
       favorite: raw['favorite'] == true,
       saved: raw['saved'] == true,
+      savedIndividually: switch (raw['savedIndividually']) {
+        final bool value => value,
+        _ => null,
+      },
       hasInput: raw['hasInput'] == true,
       operation: ImageOperation.fromJson(raw['operation']),
     );
@@ -253,6 +257,8 @@ class GalleryStore {
     if (r.inpaintHistoryCleared) 'inpaintHistoryCleared': true,
     if (r.favorite) 'favorite': true,
     if (r.saved) 'saved': true,
+    if (r.savedIndividually != r.saved)
+      'savedIndividually': r.savedIndividually,
     'hasInput': r.hasInput,
     if (r.operation != null) 'operation': r.operation!.toJson(),
   };
@@ -1075,27 +1081,31 @@ class GalleryStore {
   int _searchLogLines = 0;
   int _searchBaseCount = 0;
 
-  Future<void> _enqueueSearch(Future<void> Function() job) {
+  // Windows 读取日志时会占用文件。读操作也要占住队列，直至后台 isolate
+  // 关闭文件，否则后来的清空、追加或压缩可能和这次读取重叠。
+  Future<T> _enqueueSearch<T>(Future<T> Function() job) {
     final work = _searchChain.then((_) => job());
-    _searchChain = work.catchError((Object e) {
-      logd('[gallery-store] 检索索引写入失败: $e');
-    });
+    _searchChain = work.then<void>(
+      (_) {},
+      onError: (Object e) {
+        logd('[gallery-store] 检索索引写入失败: $e');
+      },
+    );
     return work;
   }
 
   /// 检索索引读入(后台 isolate);空/坏/**版本不对** → 空表(回填会重扫快照补齐)。
-  Future<Map<String, GallerySearchMeta>> readSearchIndex() async {
-    final base = _searchFile.path;
-    final log = _searchLog.path;
-    await _searchChain;
-    try {
-      final r = await _readSearchInIsolate(base, log);
-      _searchBaseCount = r.baseCount;
-      _searchLogLines = r.logLines;
-      return r.items;
-    } catch (_) {
-      return const {};
-    }
+  Future<Map<String, GallerySearchMeta>> readSearchIndex() {
+    return _enqueueSearch(() async {
+      try {
+        final r = await _readSearchInIsolate(_searchFile.path, _searchLog.path);
+        _searchBaseCount = r.baseCount;
+        _searchLogLines = r.logLines;
+        return r.items;
+      } catch (_) {
+        return const <String, GallerySearchMeta>{};
+      }
+    });
   }
 
   /// 追加若干条(新图 / 回填一批)。
@@ -1117,39 +1127,61 @@ class GalleryStore {
   }
 
   void _appendSearchLines(String text, int n) {
-    _searchLogLines += n;
     final log = _searchLog;
     _enqueueSearch(() async {
       await log.parent.create(recursive: true);
       await log.writeAsString(text, mode: FileMode.append);
+      _searchLogLines += n;
+      if (_searchLogLines >= math.max(2000, _searchBaseCount)) {
+        await _mergeSearchLog();
+      }
     });
-    if (_searchLogLines >= math.max(2000, _searchBaseCount)) {
-      unawaited(compactSearch());
-    }
   }
 
   /// 把日志并回 search.json(后台 isolate)。
-  Future<void> compactSearch() {
+  Future<void> compactSearch() => _enqueueSearch(_mergeSearchLog);
+
+  Future<void> _mergeSearchLog() async {
+    final count = await _compactSearchInIsolate(
+      _searchFile.path,
+      _searchLog.path,
+    );
+    await _removeSearchLog();
+    _searchBaseCount = count;
     _searchLogLines = 0;
-    final base = _searchFile.path;
-    final log = _searchLog.path;
-    return _enqueueSearch(() async {
-      _searchBaseCount = await _compactSearchInIsolate(base, log);
-    });
   }
 
   /// 清空检索索引。
   Future<void> clearSearch() {
-    _searchLogLines = 0;
-    _searchBaseCount = 0;
-    final log = _searchLog;
     return _enqueueSearch(() async {
       await writeStringAtomic(
         _searchFile,
         jsonEncode({'v': _searchVersion, 'items': const <String, Object>{}}),
       );
-      if (await log.exists()) await log.delete();
+      await _removeSearchLog();
+      _searchLogLines = 0;
+      _searchBaseCount = 0;
     });
+  }
+
+  // 其他读取者可能仍持有 Windows 文件句柄。仅对共享/锁冲突短暂重试，
+  // 期间后续写入仍在队列里，避免删掉新记录。
+  Future<void> _removeSearchLog() async {
+    final log = _searchLog;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await log.delete();
+        return;
+      } on PathNotFoundException {
+        return;
+      } on FileSystemException catch (error) {
+        final code = error.osError?.errorCode;
+        if (!Platform.isWindows || (code != 32 && code != 33) || attempt >= 5) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 20 << attempt));
+      }
+    }
   }
 
   /// 某张图参数快照的文件路径(检索索引回填在后台 isolate 里自己读)。
@@ -1307,7 +1339,7 @@ _readSearch(String basePath, String logPath) {
   return (items: out, baseCount: baseCount, logLines: lines);
 }
 
-/// 后台 isolate:日志并回 search.json,删日志。返回并完的条数。
+/// 后台 isolate 合并日志。调用方在同一队列中移除已合并的日志。
 int _compactSearch(String basePath, String logPath) {
   final items = _readSearch(basePath, logPath).items;
   final tmp = File('$basePath.tmp');
@@ -1319,9 +1351,6 @@ int _compactSearch(String basePath, String logPath) {
     flush: true,
   );
   tmp.renameSync(basePath);
-  try {
-    File(logPath).deleteSync();
-  } catch (_) {}
   return items.length;
 }
 

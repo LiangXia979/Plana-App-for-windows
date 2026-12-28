@@ -10,9 +10,12 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/ui/desktop_text_selection.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/core/theme/editor_theme.dart';
 import 'package:plana_app/features/editor/editor_page.dart';
 import 'package:plana_app/features/editor/data/tag_translation_service.dart';
+import 'package:plana_app/features/editor/data/suggestions.dart'
+    show cacheTagMeta;
 import 'package:plana_app/features/editor/editor_models.dart';
 import 'package:plana_app/features/editor/editor_settings.dart';
 import 'package:plana_app/features/editor/widgets/annotated_field.dart';
@@ -65,8 +68,12 @@ void main() {
     of: key('$prefix-text'),
     matching: find.byType(TextField),
   );
-  Future<void> mount(WidgetTester tester, {bool promptHeader = false}) async {
-    final theme = AppTheme.light();
+  Future<void> mount(
+    WidgetTester tester, {
+    bool promptHeader = false,
+    Color? seed,
+  }) async {
+    final theme = AppTheme.light(seed);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -632,6 +639,753 @@ void main() {
       expect(background('blue a'), background('low'));
       expect(background('blue b'), background('low'));
       expect(background('zero'), isNot(background('low')));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'category headers fold paired markers without changing text or weights',
+    (tester) async {
+      const original =
+          '<artist>\n'
+          'artist:monyami, 0.8::artist:nada namie::, 2::artist:jyt::, '
+          '0.7::artist:aliceyawnin::, 0.75::artist:waka (wk4444)::, artist:op na yarou\n'
+          '<artist>\n\n<style>\n'
+          'year 2024, year 2025, year 2026, -2::chibi, doll::, best quality, '
+          'amazing quality, very aesthetic, amazing, high detail, ultra-detailed, '
+          'extremely detailed, 8k, wallpaper, absurdres\n<style>';
+      gen.setPrompts(positive: original);
+      for (final (tag, translation) in [
+        ('year 2024', '2024年'),
+        ('year 2025', '2025年'),
+        ('year 2026', '2026年'),
+        ('chibi', 'Q版'),
+        ('doll', '人偶'),
+        ('best quality', '最佳画质'),
+        ('amazing quality', '惊人的质量'),
+        ('very aesthetic', '极具美感'),
+        ('amazing', '惊人'),
+        ('high detail', '高细节'),
+        ('ultra-detailed', '超细致'),
+        ('extremely detailed', '极致细节'),
+        ('absurdres', '超高分辨率'),
+      ]) {
+        cacheTagMeta(tag, trans: translation);
+      }
+      await tester.binding.setSurfaceSize(const Size(310, 638));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await mount(tester, seed: const Color(0xFFF5A4BB));
+      await tester.runAsync(
+        () => container
+            .read(editorSettingsProvider.notifier)
+            .patch((v) => v.copyWith(showTranslation: true)),
+      );
+      await tap(tester, 'desktop-prompt-mode');
+      final flow = tester.state<ChipFlowViewState>(find.byType(ChipFlowView));
+      expect(find.text('<artist>'), findsOneWidget);
+      expect(find.text('艺术家'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('<artist>')).dx,
+        lessThan(tester.getCenter(find.text('艺术家')).dx),
+      );
+      expect(find.text('6 项'), findsOneWidget);
+      expect(find.text('15 项'), findsOneWidget);
+      expect(find.text('nada namie'), findsOneWidget);
+      expect(find.text('0.8×'), findsOneWidget);
+      expect(find.text('-2×'), findsOneWidget);
+      expect(find.text('Q版'), findsOneWidget);
+      expect(flow.chipAnchor(1)!.height, lessThan(flow.chipAnchor(9)!.height));
+      expect(key('chip-category-divider-8'), findsOneWidget);
+      expect(flow.chipRows(), isNotNull);
+      await captureDesktop(tester, capture, 'desktop-chip-categories');
+      await tap(tester, 'chip-category-0');
+      expect(find.text('nada namie'), findsNothing);
+      expect(find.text('chibi'), findsOneWidget);
+      expect(flow.chipAnchor(1), isNull);
+      await tap(tester, 'chip-category-0');
+      expect(find.text('nada namie'), findsOneWidget);
+      await tap(tester, 'desktop-prompt-mode');
+      expect(find.byType(ChipFlowView), findsNothing);
+      expect(gen.state.prompt, original);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'category matching handles repeated, custom, and inline markers independently',
+    (tester) async {
+      const original =
+          '<单词1>   星星   <单词1>, <单词1>, 月亮, <单词1>, artist:outside, <风景> sky, sea <风景>';
+      gen.setPrompts(positive: original);
+      await mount(tester);
+      await tap(tester, 'desktop-prompt-mode');
+      expect(find.text('<单词1>'), findsNWidgets(2));
+      expect(find.text('星星'), findsOneWidget);
+      expect(find.text('sky'), findsOneWidget);
+      expect(find.text('sea'), findsOneWidget);
+      expect(find.text('artist:outside'), findsOneWidget);
+      expect(key('chip-category-divider-1'), findsOneWidget);
+      expect(key('chip-category-divider-5'), findsNothing);
+      await tap(tester, 'chip-category-0');
+      expect(find.text('星星'), findsNothing);
+      expect(find.text('月亮'), findsOneWidget);
+      expect(gen.state.prompt, original);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('category leaves loose, mismatched and weighted markers alone', (
+    tester,
+  ) async {
+    const original =
+        '<artist>, artist:raw, <style>, <空>, <a>, x, </a>, 2::<tag>, y, <tag>::, <lora:name:1>';
+    gen.setPrompts(positive: original);
+    await mount(tester);
+    await tap(tester, 'desktop-prompt-mode');
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.key.toString().contains('chip-category-'),
+      ),
+      findsNothing,
+    );
+    expect(find.text('artist:raw'), findsOneWidget);
+    expect(find.text('<空>'), findsOneWidget);
+    expect(find.text('<tag>'), findsNWidgets(2));
+    expect(gen.state.prompt, original);
+    await finish(tester);
+  });
+
+  testWidgets('text categories are opt-in and stored choices take precedence', (
+    t,
+  ) async {
+    expect(const ThemeSettings().textCategories, isFalse);
+    expect(ThemeSettings.fromJson({}).textCategories, isFalse);
+    for (final enabled in [true, false]) {
+      expect(
+        ThemeSettings.fromJson(
+          ThemeSettings(textCategories: enabled).toJson(),
+        ).textCategories,
+        enabled,
+      );
+    }
+    const raw = '<style>, sky, <style>';
+    gen.setPrompts(positive: raw);
+    await mount(t);
+    expect(key('text-category-menu'), findsNothing);
+    expect(t.widget<TextField>(input('desktop-prompt')).controller!.text, raw);
+    await tap(t, 'desktop-prompt-mode');
+    expect(key('chip-category-0'), findsOneWidget);
+    await finish(t);
+  });
+
+  Finder body(int index) => find.descendant(
+    of: key('text-category-body-$index'),
+    matching: find.byType(TextField),
+  );
+
+  testWidgets(
+    'text category header collapses and edits one pair without changing generation',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      const original =
+          '<artist>\nartist:monyami, 0.8::artist:nada namie::\n<artist>\n\n<style>, sky, <3>, <style>, <x>, <x>, tail';
+      gen.setPrompts(positive: original);
+      await mount(t);
+      expect(body(0), findsOneWidget);
+      expect(key('text-category-divider-4'), findsOneWidget);
+      expect(key('text-category-delete-8'), findsOneWidget);
+      await tap(t, 'text-category-0');
+      expect(body(0), findsNothing);
+      expect(gen.state.prompt, original);
+      await captureDesktop(t, capture, 'creation-text-categories');
+      Future<void> rename(String name, {bool cancel = false}) async {
+        await t.tapAt(
+          t.getCenter(key('text-category-4')),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await t.pumpAndSettle();
+        await t.enterText(key('text-category-rename-4'), name);
+        if (cancel) {
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          await t.testTextInput.receiveAction(TextInputAction.done);
+        }
+        await t.pumpAndSettle();
+      }
+
+      await rename('3');
+      expect(gen.state.prompt, original);
+      await rename('color', cancel: true);
+      expect(gen.state.prompt, original);
+      await rename('光线');
+      expect(gen.state.prompt, original.replaceAll('<style>', '<光线>'));
+      expect(body(0), findsNothing);
+      await tap(t, 'desktop-prompt-undo');
+      expect(gen.state.prompt, original);
+      await tap(t, 'text-category-delete-8');
+      expect(gen.state.prompt, original.replaceFirst('<x>, <x>, ', ''));
+      await tap(t, 'desktop-prompt-undo');
+      expect(gen.state.prompt, original);
+      await finish(t);
+    },
+  );
+  testWidgets(
+    'text category in-place edits preserve spaces, commas, IME and next group',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      gen.setPrompts(positive: '<x>,<x>, <x>, tail, <x>');
+      await mount(t);
+      await tap(t, 'text-category-add-0');
+      expect(t.widget<TextField>(body(0)).focusNode!.hasFocus, true);
+      await t.enterText(body(0), 'blue ');
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(body(0)).controller!.text, 'blue ');
+      expect(key('text-category-delete-0'), findsNothing);
+      t.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'blue sky, ri',
+          selection: TextSelection.collapsed(offset: 12),
+          composing: TextRange(start: 10, end: 12),
+        ),
+      );
+      await t.pump();
+      expect(
+        t.widget<TextField>(body(0)).controller!.value.composing,
+        const TextRange(start: 10, end: 12),
+      );
+      await t.enterText(body(0), 'blue sky, 日, ');
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(body(0)).controller!.text, 'blue sky, 日, ');
+      expect(gen.state.prompt, contains('blue sky, 日, '));
+      expect(gen.state.prompt, endsWith('<x>, <x>, tail, <x>'));
+      await tap(t, 'text-category-0');
+      await tap(t, 'text-category-add-0');
+      expect(t.widget<TextField>(body(0)).focusNode!.hasFocus, true);
+      final tail = find.descendant(
+        of: key('text-category-tail'),
+        matching: find.byType(TextField),
+      );
+      await t.enterText(tail, 'outside');
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, endsWith('<x>\n\noutside'));
+      await finish(t);
+    },
+  );
+  testWidgets(
+    'text category Tab creates an empty group and a shared switch reveals the original',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      await mount(t);
+      await edit(t, 'desktop-prompt', '<light>');
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, '<light>\n\n<light>');
+      expect(t.widget<TextField>(body(0)).focusNode!.hasFocus, isTrue);
+      await t.enterText(body(0), 'sunset, <color>, red, <color>');
+      await t.pumpAndSettle();
+      final expected = gen.state.prompt;
+      expect(expected, '<light>\nsunset, <color>, red, <color>\n<light>');
+      expect(key('text-category-2'), findsNothing);
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: false));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(input('desktop-prompt')).controller!.text,
+        expected,
+      );
+      expect(key('text-category-0'), findsNothing);
+      expect(
+        ThemeSettings.fromJson(
+          container.read(themeSettingsProvider).toJson(),
+        ).textCategories,
+        false,
+      );
+      await tap(t, 'desktop-prompt-mode');
+      expect(key('chip-category-0'), findsOneWidget);
+      await finish(t);
+    },
+  );
+  testWidgets(
+    'text category wraps a selection and appends with one separator',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      gen.setPrompts(positive: 'sun, sky');
+      await mount(t);
+      final box = input('desktop-prompt');
+      await t.tap(box);
+      await t.pumpAndSettle();
+      final c = t.widget<TextField>(box).controller!;
+      c.selection = const TextSelection(baseOffset: 0, extentOffset: 8);
+      await t.pumpAndSettle();
+      final editable = t.state<EditableTextState>(
+        find.descendant(of: box, matching: find.byType(EditableText)),
+      );
+      editable.showToolbar();
+      await t.pumpAndSettle();
+      final toolbar = t.widget<AdaptiveTextSelectionToolbar>(
+        find.byType(AdaptiveTextSelectionToolbar),
+      );
+      toolbar.buttonItems!
+          .singleWhere((item) => item.label == '包裹为分类')
+          .onPressed!();
+      await t.pumpAndSettle();
+      await t.enterText(key('text-category-wrap-name'), 'scene');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, '<scene>\nsun, sky\n<scene>');
+      await tap(t, 'text-category-add-0');
+      await t.enterText(body(0), 'sun, skyrain');
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, '<scene>\nsun, sky, rain\n<scene>');
+      expect(t.widget<TextField>(body(0)).controller!.text, 'sun, sky, rain');
+      await finish(t);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+  testWidgets(
+    'text category menu creates, folds, copies and restores the entire source',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      gen.setPrompts(positive: 'clouds');
+      await mount(t);
+      Future<void> pick(String label) async {
+        await tap(t, 'text-category-menu');
+        await t.tap(find.text(label).last);
+        await t.pumpAndSettle();
+      }
+
+      await pick('新建分类');
+      await t.enterText(key('text-category-wrap-name'), '<style>');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, 'clouds\n\n<style>\n\n<style>');
+      await t.enterText(body(1), 'pastel');
+      await t.pumpAndSettle();
+      const source = 'clouds\n\n<style>\npastel\n<style>';
+      expect(gen.state.prompt, source);
+      await pick('全部收起');
+      expect(body(1), findsNothing);
+      String? copied;
+      final platform =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      platform.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = call.arguments['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => platform.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await pick('复制原文');
+      expect(copied, source);
+      await pick('全部展开');
+      expect(t.widget<TextField>(body(1)).controller!.text, 'pastel');
+      expect(gen.state.prompt, source);
+      await finish(t);
+    },
+  );
+  test('category formatting only changes paired marker gaps, once', () {
+    const source =
+        '<action>,\n11111\n<action>, <system>, system name, <system>, '
+        '<1>, <1>, 22/7, 22/7, <1>, dhahwdh1, djja1, <1>, <2>, <2>';
+    const formatted =
+        '<action>,\n11111\n<action>,\n\n<system>,\nsystem name,\n<system>,'
+        '\n\n<1>,\n\n<1>,\n22/7, 22/7,\n<1>,\ndhahwdh1, djja1,\n<1>,\n\n<2>,\n\n<2>';
+    expect(formatChipCategoryText(source, {}), formatted);
+    expect(formatChipCategoryText(formatted, {}), formatted);
+    expect(
+      formatChipCategoryText('<a> x <a>, <a> <a>', {}),
+      '<a>\nx\n<a>,\n\n<a>\n\n<a>',
+    );
+    const unchanged =
+        'before, <a>, <b>, ~<b>~, -2::<c>, y, <c>::, <#block>, after';
+    expect(
+      formatChipCategoryText(unchanged, {'block': '<x>, y, <x>'}),
+      unchanged,
+    );
+    const custom = '<style>\n-2::chibi, doll::\n<style>\n\n\n<x>\n\n\n<x>';
+    expect(formatChipCategoryText(custom, {}), custom);
+  });
+
+  testWidgets(
+    'category empty pairs accept repeated input before the correct closing marker',
+    (tester) async {
+      gen.setPrompts(positive: '<1>, <1>, <1>, <1>, tail');
+      await mount(tester);
+      await tap(tester, 'desktop-prompt-mode');
+      expect(find.text('0 项'), findsNWidgets(2));
+      expect(key('chip-category-divider-2'), findsOneWidget);
+      await tap(tester, 'chip-category-empty-2');
+      final box = find.descendant(
+        of: find.byType(ChipFlowView),
+        matching: find.byType(TextField),
+      );
+      expect(tester.widget<TextField>(box).focusNode!.hasFocus, isTrue);
+      await tester.enterText(box, 'rain,');
+      await tester.pumpAndSettle();
+      expect(gen.state.prompt, '<1>, <1>, <1>, rain, <1>, tail');
+      expect(tester.widget<TextField>(box).focusNode!.hasFocus, isTrue);
+      await tester.enterText(box, '雪');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(gen.state.prompt, '<1>, <1>, <1>, rain, 雪, <1>, tail');
+      await tap(tester, 'chip-category-0');
+      await tap(tester, 'chip-category-add-0');
+      await tester.enterText(box, 'clouds，');
+      await tester.pumpAndSettle();
+      expect(gen.state.prompt, '<1>, clouds, <1>, <1>, rain, 雪, <1>, tail');
+      await tap(tester, 'chip-input-tail');
+      await tester.enterText(box, 'outside,');
+      await tester.pumpAndSettle();
+      expect(
+        gen.state.prompt,
+        '<1>, clouds, <1>, <1>, rain, 雪, <1>, tail, outside',
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'category switch commits group drafts and can undo automatic layout',
+    (tester) async {
+      gen.setPrompts(
+        positive: '<style>, -2::chibi, doll::, <style>, <prompt>, <prompt>',
+      );
+      await mount(tester);
+      await tap(tester, 'desktop-prompt-mode');
+      await tap(tester, 'chip-category-add-0');
+      final box = find.descendant(
+        of: find.byType(ChipFlowView),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(box, 'blue');
+      await tap(tester, 'desktop-prompt-mode');
+      expect(
+        gen.state.prompt,
+        '<style>,\n-2::chibi, doll::, blue,\n<style>,\n\n<prompt>,\n\n<prompt>',
+      );
+      await tap(tester, 'desktop-prompt-undo');
+      expect(
+        gen.state.prompt,
+        '<style>, -2::chibi, doll::, blue, <style>, <prompt>, <prompt>',
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'category right click edits only a visible name, escape cancels, undo restores it',
+    (tester) async {
+      const original =
+          '<artist>, 0.8::artist:nada namie::, <artist>, -2::chibi, doll::, ~night~';
+      gen.setPrompts(positive: original);
+      await mount(tester);
+      await tap(tester, 'desktop-prompt-mode');
+      Future<void> edit(String name) async {
+        await tester.tapAt(
+          tester.getCenter(find.text(name)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      String draft() => tester
+          .widget<ChipFlowView>(find.byType(ChipFlowView))
+          .controller
+          .text;
+      expect(draft(), original);
+      await edit('nada namie');
+      final field = key('chip-rename-1');
+      expect(
+        tester
+            .widget<TextField>(field)
+            .controller!
+            .selection
+            .textInside('nada namie'),
+        'nada namie',
+      );
+      await tester.enterText(field, 'new artist');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(draft(), original.replaceFirst('nada namie', 'new artist'));
+      await tap(tester, 'desktop-prompt-undo');
+      expect(draft(), original);
+      await edit('doll');
+      await tester.enterText(key('chip-rename-4'), 'discard');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(key('chip-rename-4'), findsNothing);
+      expect(draft(), original);
+      await edit('chibi');
+      await tester.enterText(key('chip-rename-3'), 'tiny');
+      await tester.tapAt(const Offset(450, 500), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(draft(), original.replaceFirst('chibi', 'tiny'));
+      await edit('night');
+      await tester.enterText(key('chip-rename-5'), 'evening');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(draft(), contains('~evening~'));
+      expect(gen.state.prompt, isNot(contains('evening')));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'category created from the tail accepts a batch and an inline rename before switching modes',
+    (tester) async {
+      await mount(tester);
+      await tap(tester, 'desktop-prompt-mode');
+      final box = find.descendant(
+        of: find.byType(ChipFlowView),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(box, '<prompt>,');
+      await tester.pumpAndSettle();
+      await tester.enterText(box, '<prompt>');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('0 项'), findsOneWidget);
+      await tap(tester, 'chip-category-empty-0');
+      const batch = 'fog, 1.5::rain, wind::';
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async =>
+            call.method == 'Clipboard.getData' ? {'text': batch} : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(gen.state.prompt, '<prompt>, $batch, <prompt>');
+      await tester.tapAt(
+        tester.getCenter(find.text('fog')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(key('chip-rename-1'), 'mist');
+      await tap(tester, 'desktop-prompt-mode');
+      expect(gen.state.prompt, '<prompt>,\nmist, 1.5::rain, wind::,\n<prompt>');
+      await finish(tester);
+    },
+  );
+
+  testWidgets('category inline markers survive a rename or empty submission', (
+    tester,
+  ) async {
+    gen.setPrompts(positive: '<artist> artist:monyami <artist>, tail');
+    await mount(tester);
+    await tap(tester, 'desktop-prompt-mode');
+    for (final replacement in ['   ', 'artist:revised']) {
+      await tester.tapAt(
+        tester.getCenter(find.text('monyami')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(key('chip-rename-0'), replacement);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+    expect(gen.state.prompt, '<artist> artist:revised <artist>, tail');
+    await finish(tester);
+  });
+
+  Future<void> renameCategory(
+    WidgetTester tester,
+    int index,
+    String name, {
+    bool cancel = false,
+  }) async {
+    final header = key('chip-category-$index');
+    await tester.ensureVisible(header);
+    await tester.tapAt(
+      tester.getCenter(header),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    final field = key('chip-category-rename-$index');
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    await tester.enterText(field, name);
+    if (cancel) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    } else {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('category header renames only its two markers in one undo', (
+    tester,
+  ) async {
+    const source = '<style>, 0.8::sky::, <3>, <style>, <style>, rain, <style>';
+    gen.setPrompts(positive: source);
+    await mount(tester);
+    await tap(tester, 'desktop-prompt-mode');
+    expect(key('chip-category-delete-0'), findsNothing);
+    expect(find.text('<3>'), findsOneWidget);
+    expect(find.text('<style>'), findsNWidgets(2));
+    await tap(tester, 'chip-category-0');
+    expect(find.text('<3>'), findsNothing);
+    await renameCategory(tester, 0, '光影-2');
+    expect(
+      gen.state.prompt,
+      '<光影-2>, 0.8::sky::, <3>, <光影-2>, <style>, rain, <style>',
+    );
+    expect(find.text('sky'), findsNothing);
+    expect(find.text('rain'), findsOneWidget);
+    await tap(tester, 'desktop-prompt-undo');
+    expect(gen.state.prompt, source);
+    await renameCategory(tester, 0, 'cancel', cancel: true);
+    await renameCategory(tester, 0, '3');
+    await renameCategory(tester, 0, '<bad name>');
+    expect(gen.state.prompt, source);
+    await finish(tester);
+  });
+
+  testWidgets(
+    'category inline rename and empty-only removal keep neighboring words intact',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(310, 305));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      gen.setPrompts(positive: '<a> sky <a>, <b>, <b>, tail');
+      await mount(tester, seed: const Color(0xFFF5A4BB));
+      await tap(tester, 'desktop-prompt-mode');
+      await captureDesktop(tester, capture, 'manual-chip-empty');
+      await renameCategory(tester, 0, '<longer>');
+      expect(gen.state.prompt, '<longer> sky <longer>, <b>, <b>, tail');
+      await renameCategory(tester, 1, 'longer');
+      await tap(tester, 'chip-category-delete-1');
+      expect(gen.state.prompt, '<longer> sky <longer>, tail');
+      await tap(tester, 'desktop-prompt-undo');
+      expect(
+        gen.state.prompt,
+        '<longer> sky <longer>, <longer>, <longer>, tail',
+      );
+      await tap(tester, 'chip-category-empty-1');
+      final box = find.descendant(
+        of: find.byType(ChipFlowView),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(box, 'cloud');
+      await tap(tester, 'chip-category-delete-1');
+      expect(
+        chipInputBody(tester.widget<TextField>(box).controller!.text),
+        'cloud',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(key('chip-category-delete-1'), findsNothing);
+      expect(gen.state.prompt, contains('<longer>, cloud, <longer>'));
+      await finish(tester);
+    },
+  );
+
+  testWidgets('category input keeps inner markers as chips even when paired', (
+    tester,
+  ) async {
+    gen.setPrompts(positive: '<loose>, free, <style>, sky, <style>');
+    await mount(tester);
+    await tap(tester, 'desktop-prompt-mode');
+    await tap(tester, 'chip-category-add-2');
+    final box = find.descendant(
+      of: find.byType(ChipFlowView),
+      matching: find.byType(TextField),
+    );
+    for (final word in ['<3>', '<prompt>', 'night', '<prompt>']) {
+      await tester.enterText(box, '$word,');
+      await tester.pumpAndSettle();
+      expect(key('chip-category-2'), findsOneWidget);
+    }
+    expect(key('chip-category-5'), findsNothing);
+    expect(find.text('<prompt>'), findsNWidgets(2));
+    await tap(tester, 'chip-category-2');
+    expect(find.text('<prompt>'), findsNothing);
+    expect(find.text('free'), findsOneWidget);
+    await tap(tester, 'desktop-prompt-mode');
+    expect(
+      gen.state.prompt,
+      '<loose>, free,\n<style>,\nsky, <3>, <prompt>, night, <prompt>,\n<style>',
+    );
+    await finish(tester);
+  });
+
+  testWidgets('category range selection skips hidden words and delimiters', (
+    tester,
+  ) async {
+    const original = 'before, <组>, one\ntwo\nthree\nhidden, <组>, after, tail';
+    gen.setPrompts(positive: original);
+    await mount(tester);
+    await tap(tester, 'desktop-prompt-mode');
+    final flow = tester.state<ChipFlowViewState>(find.byType(ChipFlowView));
+    await tester.tapAt(flow.chipAnchor(5)!.center);
+    await tester.pumpAndSettle();
+    expect(flow.widget.selection, {5});
+    await tap(tester, 'chip-category-1');
+    expect(find.text('hidden'), findsNothing);
+    expect(flow.widget.selection, isEmpty);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    final mouse = await tester.startGesture(
+      flow.chipAnchor(0)!.center,
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveTo(flow.chipAnchor(7)!.center);
+    await tester.pump();
+    await mouse.up();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(flow.widget.selection, {0, 7});
+    expect(gen.state.prompt, original);
+    await finish(tester);
+  });
+
+  testWidgets(
+    'category reorder keeps markers, raw artist names and numeric weights',
+    (tester) async {
+      const original =
+          '<artist>, 0.8::artist:alpha::, artist:beta, <artist>, end';
+      gen.setPrompts(positive: original);
+      await mount(tester);
+      await tap(tester, 'desktop-prompt-mode');
+      final flow = tester.state<ChipFlowViewState>(find.byType(ChipFlowView));
+      final drag = await tester.startGesture(
+        flow.chipAnchor(1)!.center,
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(5, 0));
+      await tester.pump();
+      final second = flow.chipAnchor(2)!;
+      await drag.moveTo(Offset(second.right - 1, second.center.dy));
+      await tester.pump();
+      expect(find.text('<artist>'), findsOneWidget);
+      expect(gen.state.prompt, original);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(
+        gen.state.prompt,
+        '<artist>, artist:beta, 0.8::artist:alpha::, <artist>, end',
+      );
       await finish(tester);
     },
   );

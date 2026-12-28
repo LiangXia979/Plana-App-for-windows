@@ -181,11 +181,21 @@ class DesktopTextSelection extends StatefulWidget {
   const DesktopTextSelection({super.key, required this.child});
   final Widget child;
 
-  static Widget contextMenu(BuildContext context, EditableTextState field) {
+  static Widget contextMenu(
+    BuildContext context,
+    EditableTextState field, {
+    ContextMenuButtonItem? extra,
+  }) {
     final host =
         context.findAncestorStateOfType<_DesktopTextSelectionState>() ??
         field.context.findAncestorStateOfType<_DesktopTextSelectionState>();
     if (host == null || !host._hasSelection(field)) {
+      if (extra != null) {
+        return AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: field.contextMenuAnchors,
+          buttonItems: [...field.contextMenuButtonItems, extra],
+        );
+      }
       return AdaptiveTextSelectionToolbar.editableText(
         editableTextState: field,
       );

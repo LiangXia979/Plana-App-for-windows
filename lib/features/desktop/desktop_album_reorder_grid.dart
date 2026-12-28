@@ -7,6 +7,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/theme_settings.dart';
+import '../gallery/albums/album_models.dart' show isFixedGallery;
+import 'desktop_album_drop.dart';
 
 /// The grid owns the gesture so the source card can scroll outside the viewport.
 /// Slot hit testing uses layout geometry, independently of the moving cards.
@@ -17,7 +19,9 @@ class DesktopAlbumReorderGrid extends StatefulWidget {
     required this.tile,
     required this.feel,
     required this.onReorder,
+    this.groupDrag,
   });
+  final AlbumGroupDrag? groupDrag;
   final List<String?> ids;
   final Widget Function(String?) tile;
   final GalleryDragFeel feel;
@@ -112,6 +116,10 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
     });
   }
 
+  bool _overGrid(Offset global, Offset local) =>
+      _box!.size.contains(local) &&
+      !(widget.groupDrag?.overPanel(global) ?? false);
+
   void _move(Offset global) {
     if (_id == null || _dropping) return;
     final p = _inGrid(global);
@@ -120,11 +128,17 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
         .toDouble();
     _pointer = p;
     _ghost.value = p - _grab;
+    if (!_overGrid(global, p)) {
+      _edge.stop();
+      if (widget.groupDrag case final drag? when !isFixedGallery(_id)) {
+        drag.update(global, View.of(context).viewId);
+      }
+      return;
+    }
+    if (widget.groupDrag?.value != null) widget.groupDrag!.clear();
     _retarget();
     final h = _box!.size.height;
-    _edgeSpeed = !_box!.size.contains(p)
-        ? 0
-        : p.dy < 60
+    _edgeSpeed = p.dy < 60
         ? -14 * (1 - p.dy / 60)
         : p.dy > h - 60
         ? 14 * (1 - (h - p.dy) / 60)
@@ -178,16 +192,25 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
   }
 
   void _cancel() {
-    if (_id != null && !_dropping) setState(_reset);
+    if (_id != null && !_dropping) {
+      widget.groupDrag?.clear();
+      setState(_reset);
+    }
   }
 
-  Future<void> _drop() async {
+  Future<void> _drop(Offset global) async {
     final id = _id;
     if (id == null || _dropping) return;
-    if (!_box!.size.contains(_pointer)) {
+    if (!_overGrid(global, _inGrid(global))) {
+      // The panel may have expanded or scrolled since the last pointer move.
+      if (widget.groupDrag case final drag? when !isFixedGallery(id)) {
+        drag.update(global, View.of(context).viewId);
+        drag.drop(id);
+      }
       _cancel();
       return;
     }
+    widget.groupDrag?.clear();
     final before = widget.ids.whereType<String>().toList();
     final after = _working!.whereType<String>().toList();
     _edge.stop();
@@ -280,17 +303,18 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
             _move(d.globalPosition);
           },
           onPanUpdate: (d) => _move(d.globalPosition),
-          onPanEnd: (_) => _drop(),
+          onPanEnd: (d) => _drop(d.globalPosition),
           onPanCancel: _cancel,
           child: GestureDetector(
             excludeFromSemantics: true,
             supportedDevices: const {PointerDeviceKind.touch},
             onLongPressStart: (d) => _start(d.globalPosition),
             onLongPressMoveUpdate: (d) => _move(d.globalPosition),
-            onLongPressEnd: (_) => _drop(),
+            onLongPressEnd: (d) => _drop(d.globalPosition),
             onLongPressCancel: _cancel,
             child: Stack(
               key: _area,
+              clipBehavior: Clip.none,
               fit: StackFit.expand,
               children: [
                 GridView.builder(
@@ -370,12 +394,23 @@ class _DesktopAlbumReorderGridState extends State<DesktopAlbumReorderGrid>
                             angle: _reduced
                                 ? 0
                                 : _tilt * (1 - t) * math.pi / 180,
-                            child: Transform.scale(
-                              scale: _reduced
-                                  ? 1
-                                  : 1 + (widget.feel.scale - 1) * (1 - t),
-                              child: child,
-                            ),
+                            child:
+                                widget.groupDrag != null &&
+                                    !_dropping &&
+                                    !constraints.biggest.contains(_pointer)
+                                ? Opacity(
+                                    opacity: .36,
+                                    child: Transform.scale(
+                                      scale: .65,
+                                      child: child,
+                                    ),
+                                  )
+                                : Transform.scale(
+                                    scale: _reduced
+                                        ? 1
+                                        : 1 + (widget.feel.scale - 1) * (1 - t),
+                                    child: child,
+                                  ),
                           ),
                         ),
                       );

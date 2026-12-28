@@ -346,6 +346,8 @@ void main() {
     final clearing = gallery.clearAll();
     await pending;
     await clearing;
+    expect(File('${root.path}/gallery/search.v3.log').existsSync(), isFalse);
+    expect(await stores.gallery.readSearchIndex(), isEmpty);
     await stores.gallery.idle;
     await stores.albums.idle;
     expect(c.read(galleryProvider).results, isEmpty);
@@ -356,6 +358,7 @@ void main() {
     await stores.prefs.write(key: '_test_barrier', value: '1');
     final back = await AppStores.open(rootOverride: root);
     expect(back.gallery.initialResults, isEmpty);
+    expect(await back.gallery.readSearchIndex(), isEmpty);
     expect(back.albums.data.albums, isEmpty);
   });
 

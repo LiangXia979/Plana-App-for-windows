@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,12 +12,19 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/desktop_output_store.dart';
 import 'package:plana_app/features/desktop/desktop_gallery_browser.dart';
 import 'package:plana_app/features/gallery/gallery_output_folder.dart';
+import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/widgets/gallery_output_folder_button.dart';
 import 'package:plana_app/features/gallery/widgets/gallery_toolbar_button.dart';
 
 class _Launcher extends DesktopDirectoryLauncher {
   final requests = <Completer<void>>[];
   final roots = <String>[];
+  final revealed = <File>[];
+  @override
+  Future<void> reveal(File file, {required bool Function() isCurrent}) async {
+    if (isCurrent()) revealed.add(file);
+  }
+
   var opened = 0;
   @override
   Future<void> open(
@@ -77,6 +85,28 @@ void main() {
     container.dispose();
     stores.desktopOutput.root.parent.deleteSync(recursive: true);
   });
+
+  test(
+    'file lookup launches only verified artwork, never an empty album',
+    () async {
+      final controller = container.read(galleryOutputFolderProvider.notifier);
+      final result = ResultImage(
+        id: 'gen1',
+        createdAt: 123,
+        width: 1,
+        height: 1,
+        seed: 3,
+        bytes: Uint8List.fromList([1, 2, 3]),
+      );
+      expect(await controller.reveal(result), isFalse);
+      expect(launcher.revealed, isEmpty);
+      final source = await stores.desktopOutput.save(result, albumId: 'custom');
+      expect(await controller.reveal(result), isTrue);
+      expect(p.equals(launcher.revealed.single.path, source.path), isTrue);
+      expect(launcher.roots, isEmpty);
+      expect(container.read(galleryOutputFolderProvider), isFalse);
+    },
+  );
 
   Future<void> mount(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1440, 900);

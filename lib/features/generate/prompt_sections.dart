@@ -3,6 +3,7 @@ import '../editor/editor_models.dart'
     show
         PromptFoldLink,
         draftOf,
+        kPlainSectionSeparator,
         outputOf,
         pickEditorText,
         parseFolds,
@@ -22,20 +23,75 @@ import 'prompt_import_binding.dart';
 String _clean(String s) =>
     s.trim().replaceAll(RegExp(r'^[,，\s]+|[,，\s]+$'), '');
 
-/// 这一格的这一侧进不进载荷。主体的负面一直进:卡上负面那行是整张卡的,
-/// 停用 / 删掉主体那一行只管它的正向。
-bool _on(PromptSection s, {required bool positive}) =>
-    (s.isMain && !positive) || s.enabled;
+/// 旧画布删掉主体后可能仍留着整份画风负面。只比较整段，保留权重、顺序和重复词。
+/// 旧版去重还可能在两份完整拷贝之间留下跨逗号权重组的起止片段。
+bool repeatsArtistNegative(List<PromptSection> sections, String negative) {
+  String key(String text) => text
+      .split(RegExp(r'[,，]'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .join(',');
+  if (negative.trim().isEmpty) return false;
+  final whole = '${key(negative)},';
+  for (final s in sections) {
+    if (s.isMain || !s.enabled || !s.artist || s.positive.trim().isEmpty) {
+      continue;
+    }
+    final body = key(s.negative);
+    if (body.isEmpty) continue;
+    final copy = '$body,';
+    if (whole == copy) return true;
+    if (whole.length < 2 * copy.length ||
+        !whole.startsWith(copy) ||
+        !whole.endsWith(copy)) {
+      continue;
+    }
+    final boundaries = body
+        .split(',')
+        .where((p) => '::'.allMatches(p).length.isOdd)
+        .toList();
+    final residue = boundaries.isNotEmpty && boundaries.length.isEven
+        ? '${boundaries.join(',')},'
+        : '';
+    var offset = copy.length;
+    final end = whole.length - copy.length;
+    while (offset < end) {
+      if (whole.startsWith(copy, offset)) {
+        offset += copy.length;
+      } else if (residue.isNotEmpty && whole.startsWith(residue, offset)) {
+        offset += residue.length;
+      } else {
+        break;
+      }
+    }
+    if (offset == end) return true;
+  }
+  return false;
+}
 
-/// 主体那一行删掉了,主体的词还在(负面一直在;正向是之后又被写进来的),
-/// 按排在最上面算 —— 卡上也是补在最上面(见 [withMainRow])。
+/// 编辑器计数和生成共用。已删除或停用主体时，两侧都不参与生成。
+String mainNegativeForOutput(
+  List<PromptSection> sections,
+  String positive,
+  String negative,
+) {
+  if (sections.isEmpty) return negative;
+  final main = sections.where((s) => s.isMain).firstOrNull;
+  return (main?.enabled ?? positive.trim().isNotEmpty) ? negative : '';
+}
+
 List<PromptSection> _withMain(List<PromptSection> list) =>
     list.any((x) => x.isMain) ? list : [const PromptSection.main(), ...list];
 
-/// 卡上和改分区时用的那份行:主体那一行删掉之后主体又被写进了正向(读图导入、
-/// AI 助手…),主体回到最上面。
-List<PromptSection> withMainRow(List<PromptSection> list, String mainPrompt) =>
-    list.isEmpty || list.any((x) => x.isMain) || mainPrompt.trim().isEmpty
+/// 新写入任一侧时，已删除的主体回到最上面。
+List<PromptSection> withMainRow(
+  List<PromptSection> list,
+  String mainPrompt, {
+  String negative = '',
+}) =>
+    list.isEmpty ||
+        list.any((x) => x.isMain) ||
+        (mainPrompt.trim().isEmpty && negative.trim().isEmpty)
     ? list
     : [const PromptSection.main(), ...list];
 
@@ -52,14 +108,25 @@ String joinSections(
   List<PromptSection> sections,
   String main, {
   required bool positive,
+  String mainPositive = '',
 }) {
   if (sections.isEmpty) return main;
-  return [
-    for (final s in _withMain(sections))
-      if (_on(s, positive: positive))
-        _clean(s.isMain ? main : (positive ? s.positive : s.negative)),
-  ].where((p) => p.isNotEmpty).join(', ');
+  return _joinRows(
+    _withMain(sections),
+    positive ? main : mainNegativeForOutput(sections, mainPositive, main),
+    positive: positive,
+  );
 }
+
+String _joinRows(
+  List<PromptSection> rows,
+  String main, {
+  required bool positive,
+}) => [
+  for (final s in rows)
+    if (s.enabled)
+      _clean(s.isMain ? main : (positive ? s.positive : s.negative)),
+].where((p) => p.isNotEmpty).join(', ');
 
 /// 带记号(权重、折叠、禁用、换行)的词不参与去重:拆开比对会拆坏它们。
 final _syntax = RegExp(r'[{}\[\]:~<>#|\n]');
@@ -119,7 +186,7 @@ String dropSectionWords(
   if (text.trim().isEmpty) return text;
   final have = <String>{
     for (final s in _withMain(sections))
-      if ((withMain || !s.isMain) && _on(s, positive: positive))
+      if ((withMain || !s.isMain) && s.enabled)
         for (final (p, top) in _topPieces(
           s.isMain ? main : (positive ? s.positive : s.negative),
         ))
@@ -143,6 +210,21 @@ typedef ImportBlockDecorator =
       String Function(String, bool) retained,
       Set<String> reservedNames,
     );
+
+/// 只保留本次没有覆盖的那一侧。重复导入同一份内容时，旧关联不能认领新块。
+List<PromptFoldLink> retainedPromptLinks(
+  List<PromptFoldLink> links, {
+  required bool preservePos,
+  required bool preserveNeg,
+}) => [
+  for (final link in links)
+    if (preservePos && preserveNeg)
+      link
+    else if (preserveNeg && link.negativeName.isNotEmpty)
+      link.copyWith(positiveName: '', positiveBody: '')
+    else if (preservePos && link.positiveName.isNotEmpty)
+      link.copyWith(negativeName: '', negativeBody: ''),
+];
 
 /// Decorate the actual destination before merging it into the canvas. Both
 /// generation and import use this projection; only committing an import saves
@@ -256,15 +338,11 @@ GenerateState importPromptsInto(
     negative: writeNeg ? neg : old?.negative ?? '',
     positiveRaw: preservePos ? old!.positiveRaw : '',
     negativeRaw: preserveNeg ? old?.negativeRaw ?? '' : '',
-    foldLinks: [
-      for (final link in oldLinks)
-        if (preservePos && preserveNeg)
-          link
-        else if (preserveNeg && link.negativeName.isNotEmpty)
-          link.copyWith(positiveName: '', positiveBody: '')
-        else if (preservePos && link.positiveName.isNotEmpty)
-          link.copyWith(negativeName: '', negativeBody: ''),
-    ],
+    foldLinks: retainedPromptLinks(
+      oldLinks,
+      preservePos: preservePos,
+      preserveNeg: preserveNeg,
+    ),
   );
   if (decorate != null) {
     final reserved = <String>{
@@ -322,7 +400,13 @@ GenerateState importPromptsInto(
     negativePrompt: row.negative,
     negativePromptRaw: row.negativeRaw,
     promptFoldLinks: row.foldLinks,
-    sections: _sectionsAfterMainImport(s.sections, pos, mode, writeNeg),
+    sections: _sectionsAfterMainImport(
+      s.sections,
+      pos,
+      row.negative,
+      mode,
+      writeNeg,
+    ),
   );
 }
 
@@ -413,17 +497,22 @@ GenerateState _appendMainImport(
         ? state.negativePromptRaw
         : draftOf(rawNeg, neg),
     promptFoldLinks: [...surviving, ...singles, ...placed],
-    sections: withMainRow(state.sections, pos),
+    sections: withMainRow(state.sections, pos, negative: neg),
   );
 }
 
 List<PromptSection> _sectionsAfterMainImport(
   List<PromptSection> sections,
   String positive,
+  String negative,
   SectionImport mode,
   bool writeNegative,
 ) {
-  final rows = withMainRow(sections, positive);
+  final rows = withMainRow(
+    sections,
+    positive,
+    negative: writeNegative ? negative : '',
+  );
   if (mode != SectionImport.clear) {
     return [
       for (final row in rows)
@@ -457,17 +546,20 @@ List<PromptSection> _sectionsAfterMainImport(
 
 /// Compose raw drafts as well as their paired-fold provenance. Fold names and
 /// link IDs are local to an editor, so separate sections may reuse both.
-(String, String, List<PromptFoldLink>) _composeDrafts(GenerateState state) {
+(String, String, List<PromptFoldLink>) _composeDrafts(
+  GenerateState state,
+  List<PromptSection> rows,
+) {
   final parts = [
-    for (final section in _withMain(state.sections))
+    for (final section in rows)
       (
-        positive: _on(section, positive: true)
+        positive: section.enabled
             ? pickEditorText(
                 section.isMain ? state.promptRaw : section.positiveRaw,
                 section.isMain ? state.prompt : section.positive,
               )
             : '',
-        negative: _on(section, positive: false)
+        negative: section.enabled
             ? pickEditorText(
                 section.isMain ? state.negativePromptRaw : section.negativeRaw,
                 section.isMain ? state.negativePrompt : section.negative,
@@ -479,9 +571,29 @@ List<PromptSection> _sectionsAfterMainImport(
   return _mergeDraftParts(parts);
 }
 
+/// 手动合并和关闭分区时按图片「替换主体」留空两行。命名块本身有边界，
+/// 只有两段相接处都是普通文字才留白。正负面分别判断。
+String _joinMergedDrafts(List<String> drafts) {
+  if (drafts.length < 2) return drafts.join();
+  final out = StringBuffer();
+  var endsWithFold = false;
+  for (final draft in drafts) {
+    final folds = parseFolds(draft);
+    if (out.isNotEmpty) {
+      final compact = endsWithFold || folds.firstOrNull?.start == 0;
+      out.write(compact ? ', ' : kPlainSectionSeparator);
+    }
+    out.write(draft);
+    endsWithFold = folds.lastOrNull?.end == draft.length;
+  }
+  return out.toString();
+}
+
 (String, String, List<PromptFoldLink>) _mergeDraftParts(
-  List<({String positive, String negative, List<PromptFoldLink> links})> parts,
-) {
+  List<({String positive, String negative, List<PromptFoldLink> links})>
+  parts, {
+  bool separatePlainSections = false,
+}) {
   final reservedPos = {
     for (final p in parts)
       for (final f in parseFolds(p.positive)) f.name,
@@ -509,10 +621,10 @@ List<PromptSection> _sectionsAfterMainImport(
       usedNeg,
       reservedNeg,
     );
-    final pos = positive;
-    final neg = negative;
-    if (_clean(pos).isNotEmpty) positives.add(_clean(pos));
-    if (_clean(neg).isNotEmpty) negatives.add(_clean(neg));
+    final pos = _clean(positive);
+    final neg = _clean(negative);
+    if (pos.isNotEmpty) positives.add(pos);
+    if (neg.isNotEmpty) negatives.add(neg);
     final posFolds = parseFolds(pos), negFolds = parseFolds(neg);
     for (final link in valid) {
       final pn = posNames[link.positiveName] ?? '',
@@ -544,7 +656,9 @@ List<PromptSection> _sectionsAfterMainImport(
       );
     }
   }
-  return (positives.join(', '), negatives.join(', '), links);
+  String join(List<String> drafts) =>
+      separatePlainSections ? _joinMergedDrafts(drafts) : drafts.join(', ');
+  return (join(positives), join(negatives), links);
 }
 
 (String, Map<String, String>) _uniqueFoldNames(
@@ -584,10 +698,15 @@ GenerateState composeSections(GenerateState s) {
         ? s
         : s.copyWith(composedSections: const [], usedEntries: const []);
   }
-  final pos = joinSections(s.sections, s.prompt, positive: true);
-  final neg = joinSections(s.sections, s.negativePrompt, positive: false);
-  final (posDraft, negDraft, links) = _composeDrafts(s);
-  // 跨格去重删过词时草稿对不上定稿,不带(读取侧也会这么判,这里先省一份)
+  // 载荷、草稿和图片分区共用同一份行，避免隐藏主体在其中一处被补回。
+  final mainNeg = mainNegativeForOutput(s.sections, s.prompt, s.negativePrompt);
+  final rows = withMainRow(
+    s.sections,
+    s.prompt,
+  ).where((x) => x.enabled).toList();
+  final pos = _joinRows(rows, s.prompt, positive: true);
+  final neg = _joinRows(rows, mainNeg, positive: false);
+  final (posDraft, negDraft, links) = _composeDrafts(s, rows);
   String draft(String d, String out) =>
       outputOf(d) == out ? draftOf(d, out) : '';
   return s.copyWith(
@@ -607,15 +726,15 @@ GenerateState composeSections(GenerateState s) {
           ...x.sources,
     }.toList(),
     composedSections: [
-      for (final x in _withMain(s.sections))
+      for (final x in rows)
         if (x.isMain)
           PromptSection(
             id: kMainSectionId,
             name: x.name,
-            positive: x.enabled ? _clean(s.prompt) : '',
-            negative: _clean(s.negativePrompt),
+            positive: _clean(s.prompt),
+            negative: _clean(mainNeg),
           )
-        else if (x.enabled)
+        else
           PromptSection(
             id: x.id,
             name: x.name,
@@ -630,81 +749,95 @@ GenerateState composeSections(GenerateState s) {
 /// 读图导入的分区按 [append] 写进 [s]。[rows] 是图里存的那几格(主体的词写在
 /// 主体行里);[mainNegative] 为 null 时负面不动。
 ///
-/// 完全覆盖:主提示词换成这几格,主体没选就空着。新建分区:每格接在最后,
-/// 主体那格叫「分区 N」,已有的词不再写进去(同 [importPromptsInto]);
-/// [mainNegative] 跟着主体那格走,主体没选就跟第一格。
+/// 完全覆盖时未选中任何正向，保留原主体正向。追加时每格接在最后，
+/// 主体那格叫「分区 N」。完整保留图片的重复词、草稿与块关联。
 GenerateState importSectionsInto(
   GenerateState s,
   List<PromptSection> rows, {
   String? mainNegative,
+  bool replacePositive = true,
   required bool append,
   required String Function() newId,
 }) {
+  PromptSection imported(PromptSection row, {String? name, String? negative}) =>
+      PromptSection(
+        id: newId(),
+        name: name ?? row.name,
+        positive: row.positive,
+        negative: negative ?? row.negative,
+        positiveRaw: row.positiveRaw,
+        negativeRaw: negative == null || negative == row.negative
+            ? row.negativeRaw
+            : '',
+        foldLinks: negative == null || negative == row.negative
+            ? row.foldLinks
+            : const [],
+        artist: row.artist,
+      );
   if (!append) {
     final main = rows.where((x) => x.isMain).firstOrNull;
+    // A one-sided selection can replace every section while retaining the
+    // other side of the old main row. Keep it visible with its original switch.
+    final oldMain = s.sections.where((x) => x.isMain).firstOrNull;
+    final keepMain =
+        main == null &&
+        ((!replacePositive &&
+                (s.prompt.isNotEmpty || s.promptRaw.isNotEmpty)) ||
+            (mainNegative == null &&
+                (s.negativePrompt.isNotEmpty ||
+                    s.negativePromptRaw.isNotEmpty)));
     return s.copyWith(
-      prompt: main?.positive ?? '',
-      promptRaw: '',
+      prompt: replacePositive ? main?.positive ?? '' : null,
+      promptRaw: replacePositive ? main?.positiveRaw ?? '' : null,
       negativePrompt: mainNegative,
-      negativePromptRaw: mainNegative == null ? null : '',
+      negativePromptRaw: mainNegative == null ? null : main?.negativeRaw ?? '',
+      promptFoldLinks: [
+        ...retainedPromptLinks(
+          s.promptFoldLinks,
+          preservePos: !replacePositive,
+          preserveNeg: mainNegative == null,
+        ),
+        ...?main?.foldLinks,
+      ],
       sections: normalizeSections([
+        if (keepMain)
+          oldMain ??
+              PromptSection.main(
+                enabled: s.sections.isEmpty || s.prompt.trim().isNotEmpty,
+              ),
         for (final x in rows)
-          x.isMain
-              ? PromptSection.main(name: x.name)
-              : PromptSection(
-                  id: newId(),
-                  name: x.name,
-                  positive: x.positive,
-                  negative: x.negative,
-                  artist: x.artist,
-                ),
+          x.isMain ? PromptSection.main(name: x.name) : imported(x),
       ]),
     );
   }
   final hasMain = rows.any((x) => x.isMain);
-  var out = s;
+  final out = [
+    if (s.sections.isEmpty)
+      const PromptSection.main()
+    else
+      ...withMainRow(s.sections, s.prompt),
+  ];
+  final initialLength = out.length;
   for (var i = 0; i < rows.length; i++) {
     final x = rows[i];
     final neg = x.isMain
         ? mainNegative ?? ''
-        : !hasMain && i == 0 && mainNegative != null
+        : !hasMain && i == 0 && mainNegative != null && mainNegative.isNotEmpty
         ? [
             mainNegative,
             x.negative,
           ].map(_clean).where((p) => p.isNotEmpty).join(', ')
         : x.negative;
-    final next = importPromptsInto(
-      out,
-      x.positive,
-      neg,
-      SectionImport.newSection,
-      preserveSectionWords: true,
-      newId: newId,
-      sectionName: x.isMain
-          ? nextSectionName(
-              out.sections.isEmpty
-                  ? const [PromptSection.main()]
-                  : withMainRow(out.sections, out.prompt),
-            )
-          : x.name,
+    if (x.positive.trim().isEmpty && neg.trim().isEmpty) continue;
+    out.add(
+      imported(
+        x,
+        name: x.isMain ? nextSectionName(out) : x.name,
+        negative: neg,
+      ),
     );
-    if (identical(next, out)) continue;
-    out = x.artist
-        ? next.copyWith(
-            sections: [
-              ...next.sections.take(next.sections.length - 1),
-              PromptSection(
-                id: next.sections.last.id,
-                name: next.sections.last.name,
-                positive: next.sections.last.positive,
-                negative: next.sections.last.negative,
-                artist: true,
-              ),
-            ],
-          )
-        : next;
   }
-  return out;
+  return out.length == initialLength ? s : s.copyWith(sections: out);
 }
 
 /// token 读数要算进去的分区词(启用、不含主体),[except] 那一格除外
@@ -749,10 +882,47 @@ String disableAllTags(String draft) {
   ], true);
 }
 
-/// 多选「合并」:勾的几格合成一格。留下的是勾选里的主体(勾了的话,主体删不掉),
-/// 否则最上面那格,名字、位置不变;各格的词按行序从上往下接,挨着的几格合完
-/// 拼出来的串一字不差。有一格开着合完就开着,停用那几格的词带着禁用标记进来:
-/// 原来不出图的合完也不出图。不到两格返回 null。
+(String, String, List<PromptFoldLink>) _mergeRows(
+  GenerateState s,
+  List<PromptSection> picked, {
+  required bool on,
+}) {
+  String pos(PromptSection x) => x.isMain
+      ? pickEditorText(s.promptRaw, s.prompt)
+      : pickEditorText(x.positiveRaw, x.positive);
+  String neg(PromptSection x) => x.isMain
+      ? pickEditorText(s.negativePromptRaw, s.negativePrompt)
+      : pickEditorText(x.negativeRaw, x.negative);
+  String side(PromptSection x, String d) =>
+      on && !x.enabled && d.trim().isNotEmpty ? disableAllTags(d) : d;
+  return _mergeDraftParts([
+    for (final x in picked)
+      (
+        positive: side(x, pos(x)),
+        negative: side(x, neg(x)),
+        links: x.isMain ? s.promptFoldLinks : x.foldLinks,
+      ),
+  ], separatePlainSections: true);
+}
+
+/// 单卡片没有整行开关。将停用状态写到词上，两侧都遵循主体的开关。
+GenerateState flattenSectionsIn(GenerateState s) {
+  if (s.sections.isEmpty) return s;
+  final rows = withMainRow(s.sections, s.prompt);
+  final (pos, neg, links) = _mergeRows(s, rows, on: true);
+  final p = outputOf(pos), n = outputOf(neg);
+  return s.copyWith(
+    prompt: p,
+    promptRaw: draftOf(pos, p),
+    negativePrompt: n,
+    negativePromptRaw: draftOf(neg, n),
+    promptFoldLinks: links,
+    sections: const [],
+  );
+}
+
+/// 多选合并按行序保留词，勾选主体时合入主体，否则保留最上方分区的名字和位置。
+/// 有一格启用，合并后就启用，停用分区的词带着禁用标记进来。不到两格返回 null。
 GenerateState? mergeSectionsIn(GenerateState s, Set<String> ids) {
   final picked = [
     for (final x in s.sections)
@@ -760,30 +930,8 @@ GenerateState? mergeSectionsIn(GenerateState s, Set<String> ids) {
   ];
   if (picked.length < 2) return null;
   final target = picked.firstWhere((x) => x.isMain, orElse: () => picked.first);
-  String pos(PromptSection x) => x.isMain
-      ? pickEditorText(s.promptRaw, s.prompt)
-      : pickEditorText(x.positiveRaw, x.positive);
-  String neg(PromptSection x) => x.isMain
-      ? pickEditorText(s.negativePromptRaw, s.negativePrompt)
-      : pickEditorText(x.negativeRaw, x.negative);
   final on = picked.any((x) => x.enabled);
-  // 合完那一格(那一侧)开着,才需要给停用那几段打禁用标记;主体的负面
-  // 一直开着(见 _on),合进主体时负面那侧也就一直开着
-  final negOn = target.isMain || on;
-  String side(PromptSection x, String d, {required bool positive}) =>
-      (positive ? on : negOn) &&
-          !_on(x, positive: positive) &&
-          d.trim().isNotEmpty
-      ? disableAllTags(d)
-      : d;
-  final (pDraft, nDraft, links) = _mergeDraftParts([
-    for (final x in picked)
-      (
-        positive: side(x, pos(x), positive: true),
-        negative: side(x, neg(x), positive: false),
-        links: x.isMain ? s.promptFoldLinks : x.foldLinks,
-      ),
-  ]);
+  final (pDraft, nDraft, links) = _mergeRows(s, picked, on: on);
   final p = outputOf(pDraft), n = outputOf(nDraft);
   final rest = [
     for (final x in s.sections)

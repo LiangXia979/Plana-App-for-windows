@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/store/gen_settings.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/core/ui/desktop_text_selection.dart';
@@ -14,16 +15,78 @@ import 'package:plana_app/features/editor/data/suggestions.dart';
 import 'package:plana_app/features/editor/data/tag_completion.dart';
 import 'package:plana_app/features/editor/editor_models.dart';
 import 'package:plana_app/features/editor/editor_settings.dart';
+import 'package:plana_app/features/editor/prompt_studio.dart';
+import 'package:plana_app/features/editor/studio_canvas_scope.dart';
+import 'package:plana_app/features/generate/canvas_state.dart';
+import 'package:plana_app/features/desktop/desktop_library_state.dart';
+import 'package:plana_app/features/gallery/albums/album_models.dart';
+import 'package:plana_app/features/gallery/temporary_gallery_state.dart';
+import 'package:plana_app/features/generate/generation_controller.dart';
+import 'package:plana_app/features/generate/gen_jobs.dart';
 import 'package:plana_app/features/editor/widgets/prompt_fullscreen_dialog.dart';
 import 'package:plana_app/features/editor/widgets/annotated_field.dart';
+import 'package:plana_app/features/editor/widgets/chip_flow_view.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/nai_request.dart'
-    show naiNegativePrompt;
+    show naiNegativePrompt, buildNaiPayload;
+import 'package:plana_app/features/generate/bot_request.dart';
+import 'package:plana_app/features/generate/prompt_presets.dart';
+import 'package:plana_app/features/generate/gen_modules.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
 import 'support/character_avatar_fixture.dart' show waitForAvatarImage;
 import 'support/desktop_capture.dart';
+
+class _StudioPresets extends PromptPresetsNotifier {
+  @override
+  Future<PromptPresetsState> build() async =>
+      const PromptPresetsState(presets: kDefaultPromptPresets);
+}
+
+class _StudioLibrary extends DesktopLibraryNotifier {
+  @override
+  DesktopLibrarySelection build() =>
+      const DesktopLibrarySelection(day: '20261221');
+}
+
+class _StudioJobs extends GenerationNotifier {
+  final jobs =
+      <({GenerateState sent, CanvasOrigin origin, GallerySaveTarget target})>[];
+  GenOutcome outcome = GenOutcome.ok;
+  Completer<GenOutcome>? waiting;
+
+  @override
+  Future<GenOutcome> generate({
+    GallerySaveTarget? galleryTarget,
+    GenerateState? using,
+    bool stay = false,
+    void Function(String)? onJob,
+    void Function(List<String>)? onResults,
+    CanvasOrigin? origin,
+  }) async {
+    expect(stay, isTrue);
+    jobs.add((sent: using!, origin: origin!, target: galleryTarget!));
+    onJob?.call('studio');
+    return waiting == null ? outcome : await waiting!.future;
+  }
+
+  void accept() {
+    state = const GenPool(
+      jobs: [
+        GenJob(
+          id: 'studio',
+          taskId: 'received',
+          stage: GenJobStage.queued,
+          kind: GenJobKind.normal,
+          width: 832,
+          height: 1216,
+          seq: 1,
+        ),
+      ],
+    );
+  }
+}
 
 class _Library extends TagLibrary {
   @override
@@ -91,6 +154,7 @@ void main() {
   late String role, section;
   late String clipboard;
   late _Completion completion;
+  late _StudioJobs jobs;
   setUpAll(loadDesktopCaptureFonts);
   setUp(() async {
     stores = AppStores.ephemeral();
@@ -104,9 +168,13 @@ void main() {
       ),
     );
     completion = _Completion();
+    jobs = _StudioJobs();
     container = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),
+        generationProvider.overrideWith(() => jobs),
+        promptPresetsProvider.overrideWith(_StudioPresets.new),
+        desktopLibraryProvider.overrideWith(_StudioLibrary.new),
         tagLibraryProvider.overrideWith(_Library.new),
         tagCompletionProvider.overrideWithValue(completion),
       ],
@@ -158,6 +226,22 @@ void main() {
     stores.flushNow();
   });
   Finder key(String name) => find.byKey(ValueKey(name));
+  String source(WidgetTester t, bool side) => t
+      .widget<PromptTextField>(
+        find.descendant(
+          of: key('studio-text-$side'),
+          matching: find.byType(PromptTextField),
+        ),
+      )
+      .controller
+      .text;
+  Finder categoryBody(bool side) => find.descendant(
+    of: find.descendant(
+      of: key('studio-text-$side'),
+      matching: key('text-category-body-0'),
+    ),
+    matching: find.byType(TextField),
+  );
   Finder field(bool side) => find.descendant(
     of: key('studio-text-$side'),
     matching: find.byType(TextField),
@@ -168,7 +252,10 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Future<void> mount(WidgetTester t) async {
+  Future<void> mount(
+    WidgetTester t, {
+    Color seed = const Color(0xFF00897B),
+  }) async {
     t.view.physicalSize = const Size(1440, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -179,9 +266,9 @@ void main() {
           key: capture,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(const Color(0xFF00897B)).copyWith(
+            theme: AppTheme.light(seed).copyWith(
               textTheme: AppTheme.light(
-                const Color(0xFF00897B),
+                seed,
               ).textTheme.apply(fontFamily: 'Microsoft YaHei'),
             ),
             builder: (ctx, child) => DesktopTextSelection(child: child!),
@@ -211,6 +298,638 @@ void main() {
     expect(t.takeException(), isNull);
   }
 
+  testWidgets('studio uses original text fields by default on both sides', (
+    t,
+  ) async {
+    const pos = '<style> sun <style>';
+    const neg = '<x>, rain, <x>';
+    gen.setPrompts(positive: pos, negative: neg);
+    await mount(t);
+    expect(key('text-category-menu'), findsNothing);
+    expect(t.widget<TextField>(field(true)).controller!.text, pos);
+    expect(t.widget<TextField>(field(false)).controller!.text, neg);
+    await finish(t);
+  });
+  testWidgets(
+    'text category studio keeps edits scoped to each side and follows shared preference',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      const pos =
+          '<artist>, artist:monyami, 0.8::artist:nada namie::, <artist>, <style>, year 2026, best quality, -2::chibi, doll::, <style>';
+      const neg = '<quality>, lowres, blurry, <quality>, <action>, <action>';
+      gen.setPrompts(positive: pos, negative: neg);
+      await mount(t);
+      Finder inside(bool side, String name) =>
+          find.descendant(of: key('studio-text-$side'), matching: key(name));
+      await tap(t, inside(true, 'text-category-0'));
+      expect(inside(true, 'text-category-body-0'), findsNothing);
+      expect(inside(false, 'text-category-body-0'), findsOneWidget);
+      await captureDesktop(t, capture, 'studio-text-categories');
+      await tap(t, inside(false, 'text-category-add-4'));
+      final box = find.descendant(
+        of: inside(false, 'text-category-body-4'),
+        matching: find.byType(TextField),
+      );
+      await t.enterText(box, '1.5::noise::');
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, pos);
+      expect(gen.state.negativePrompt, contains('1.5::noise::'));
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: false));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field(true)).controller!.text, pos);
+      expect(
+        t.widget<TextField>(field(false)).controller!.text,
+        gen.state.negativePrompt,
+      );
+      await finish(t);
+    },
+  );
+  testWidgets(
+    'text category completion changes only the words between inline markers',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      gen.setPrompts(
+        positive: '<style> bl <style>',
+        negative: '<x>, clear, <x>',
+      );
+      await mount(t);
+      final input = categoryBody(true);
+      expect(t.widget<TextField>(input).controller!.text, 'bl');
+      await t.enterText(input, 'blu');
+      await t.pump(const Duration(milliseconds: 180));
+      await t.pumpAndSettle();
+      expect(key('completion-row-tag-blue sky'), findsOneWidget);
+      await tap(t, key('completion-row-tag-blue sky'));
+      expect(source(t, true), '<style> blue sky <style>');
+      expect(t.widget<TextField>(input).controller!.text, 'blue sky');
+      expect(source(t, false), '<x>, clear, <x>');
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'category studio edits the negative group without changing positive chips',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      gen.setPrompts(positive: 'garden', negative: '<x>, <x>');
+      await mount(t);
+      await tap(t, find.text('芯片'));
+      final neg = key('studio-chips-false');
+      await tap(
+        t,
+        find.descendant(of: neg, matching: key('chip-category-empty-0')),
+      );
+      final box = find.descendant(of: neg, matching: find.byType(TextField));
+      await t.enterText(box, '1.5::blur::,');
+      await t.pumpAndSettle();
+      await t.tapAt(
+        t.getCenter(find.text('blur')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await t.pumpAndSettle();
+      await t.enterText(key('chip-rename-1'), 'noise');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      await t.tapAt(
+        t.getCenter(find.descendant(of: neg, matching: key('chip-category-0'))),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await t.pumpAndSettle();
+      await t.enterText(key('chip-category-rename-0'), '排除');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      await t.enterText(box, 'bl');
+      await t.pump(const Duration(milliseconds: 160));
+      await t.pumpAndSettle();
+      await tap(t, key('completion-row-tag-blue sky'));
+      await tap(t, find.text('文本'));
+      expect(t.widget<TextField>(field(true)).controller!.text, 'garden');
+      expect(
+        t.widget<TextField>(categoryBody(false)).controller!.text,
+        '1.5::noise::, blue sky',
+      );
+      expect(source(t, false), '<排除>,\n1.5::noise::, blue sky,\n<排除>');
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'category studio keyboard commands see inline edits and wait for the IME',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(textCategories: true));
+      gen.setPrompts(positive: '<artist>, 0.8::artist:snow::, <artist>');
+      await mount(t);
+      await tap(t, find.text('芯片'));
+      Future<void> rename() async {
+        await t.tapAt(
+          t.getCenter(find.text('snow')),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await t.pumpAndSettle();
+      }
+
+      await rename();
+      await t.enterText(key('chip-rename-1'), 'scratch');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(key('prompt-fullscreen-dialog'), findsOneWidget);
+      expect(find.text('snow'), findsOneWidget);
+      await rename();
+      await t.enterText(key('chip-rename-1'), 'sunset');
+      final controller = t.widget<TextField>(key('chip-rename-1')).controller!;
+      controller.value = controller.value.copyWith(
+        composing: const TextRange(start: 0, end: 6),
+      );
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(jobs.jobs, isEmpty);
+      controller.clearComposing();
+      jobs.outcome = GenOutcome.notCharged;
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(jobs.jobs.single.sent.prompt, contains('0.8::artist:sunset::'));
+      expect(find.text('sunset'), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+      await finish(t);
+    },
+  );
+
+  testWidgets('category collapse stays local to the studio pane and target', (
+    t,
+  ) async {
+    container
+        .read(themeSettingsProvider.notifier)
+        .patch((s) => s.copyWith(textCategories: true));
+    const positive = '<style>, snow, <style>';
+    const negative = '<style>, rain, <style>';
+    gen.setPrompts(positive: positive, negative: negative);
+    await mount(t);
+    await tap(t, find.text('芯片'));
+    final pos = key('studio-chips-true');
+    final neg = key('studio-chips-false');
+    Finder inside(Finder pane, Finder child) =>
+        find.descendant(of: pane, matching: child);
+    await tap(t, inside(pos, key('chip-category-0')));
+    expect(inside(pos, find.text('snow')), findsNothing);
+    expect(inside(neg, find.text('rain')), findsOneWidget);
+    await tap(t, key('studio-target-$section'));
+    await tap(t, find.text('文本'));
+    await t.enterText(field(true), '<style>, sunlight, <style>');
+    await t.pumpAndSettle();
+    await tap(t, find.text('芯片'));
+    await tap(t, inside(pos, key('chip-category-0')));
+    expect(inside(pos, find.text('sunlight')), findsNothing);
+    await tap(t, key('studio-target-main'));
+    expect(inside(pos, find.text('snow')), findsOneWidget);
+    await tap(t, find.text('文本'));
+    expect(t.widget<TextField>(categoryBody(true)).controller!.text, 'snow');
+    expect(t.widget<TextField>(categoryBody(false)).controller!.text, 'rain');
+    expect(source(t, true), '<style>,\nsnow,\n<style>');
+    expect(source(t, false), '<style>,\nrain,\n<style>');
+    await tap(t, find.byIcon(Icons.undo).first);
+    expect(source(t, true), positive);
+    expect(source(t, false), negative);
+    await finish(t);
+  });
+
+  testWidgets(
+    'preview scroll belongs to each tab, never to a prompt inside a card',
+    (t) async {
+      String lines(String name) =>
+          List.generate(16, (i) => '$name $i').join('\n');
+      gen.setPromptPreset('none');
+      gen.setPrompts(positive: '', negative: '');
+      gen.replaceSections([
+        PromptSection(
+          id: section,
+          name: 'D33',
+          positive: lines('sunlight'),
+          negative: lines('shadow'),
+        ),
+      ]);
+      gen.updateCharacter(role, positive: lines('portrait'), negative: 'blur');
+      await mount(t, seed: const Color(0xFFAC4066));
+      await tap(t, key('studio-preview'));
+      final finalTab = find.text('实际发送');
+      final sourceTab = key('studio-preview-sources');
+      final main = key('studio-preview-positive');
+      final source = key('studio-preview-source-$section-positive');
+      final character = key('studio-preview-character-$role-positive');
+      ScrollPosition list(Finder caption) =>
+          Scrollable.of(t.element(caption)).position;
+      Future<void> wheel(Finder caption, double delta) async {
+        final area = t
+            .getRect(caption)
+            .intersect(t.getRect(find.byType(TabBarView)));
+        expect(area.isEmpty, isFalse);
+        await t.sendEventToBinding(
+          PointerScrollEvent(
+            position: area.center,
+            kind: PointerDeviceKind.mouse,
+            scrollDelta: Offset(0, delta),
+          ),
+        );
+        await t.pumpAndSettle();
+      }
+
+      void checkText(Finder caption) {
+        expect(caption, findsOneWidget);
+        final inner = t.state<ScrollableState>(
+          find.descendant(of: caption, matching: find.byType(Scrollable)),
+        );
+        expect(
+          inner.position.pixels,
+          0,
+          reason: 'The caption must not inherit the list offset',
+        );
+      }
+
+      await wheel(main, 170);
+      expect(list(main).pixels, 170);
+      await tap(t, sourceTab);
+      await wheel(source, 105);
+      expect(list(source).pixels, 105);
+      await tap(t, finalTab);
+      expect(list(main).pixels, 170);
+      checkText(main);
+      await wheel(main, 1600);
+      expect(list(character).pixels, list(character).maxScrollExtent);
+      checkText(character);
+      await tap(t, sourceTab);
+      expect(list(source).pixels, 105);
+      checkText(source);
+      await tap(t, finalTab);
+      checkText(character);
+      await wheel(character, -1600);
+      expect(list(main).pixels, 0);
+      checkText(main);
+
+      // Scrolling the list must leave normal mouse selection and copy intact.
+      final render = t
+          .state<EditableTextState>(
+            find.descendant(of: main, matching: find.byType(EditableText)),
+          )
+          .renderEditable;
+      Offset point(int offset) => render.localToGlobal(
+        render.getLocalRectForCaret(TextPosition(offset: offset)).center,
+      );
+      final mouse = await t.startGesture(
+        point(0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveTo(point(4));
+      await t.pump();
+      await mouse.moveTo(point(8));
+      await mouse.up();
+      await t.pumpAndSettle();
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(clipboard, 'sunlight');
+      await tap(t, key('studio-preview-copy-positive'));
+      expect(clipboard, lines('sunlight'));
+      expect(jobs.jobs, isEmpty);
+      await t.pump(const Duration(seconds: 4));
+      await finish(t);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'generation preview uses wire captions, preserves sources and never creates a job',
+    (t) async {
+      gen.setPromptPreset('v5-standard');
+      gen.applyParams(gen.state.params.copyWith(transparentBackground: true));
+      gen.replaceSections([
+        const PromptSection.main(enabled: false),
+        const PromptSection(
+          id: 'style',
+          name: 'D33',
+          positive: 'sunlight, "Hello"',
+          negative: 'grain, shadow',
+        ),
+        const PromptSection(
+          id: 'scene',
+          name: '仰脸接雨',
+          positive: 'rain, sunlight',
+          negative: 'grain, haze',
+        ),
+        const PromptSection(
+          id: 'off',
+          name: '草稿',
+          positive: 'never sent',
+          negative: 'hidden',
+          enabled: false,
+        ),
+      ]);
+      await mount(t, seed: const Color(0xFFAC4066));
+      final initial = gen.state;
+      await tap(t, key('studio-preview'));
+      String caption(String id) =>
+          t.widget<SelectableText>(key('studio-preview-$id')).data!;
+      final preset = kDefaultPromptPresets.firstWhere(
+        (p) => p.id == 'v5-standard',
+      );
+      final prepared = prepareGenerationPreset(
+        stripHiddenModules(initial, const GenModuleSettings()),
+        const PromptPresetsState(presets: kDefaultPromptPresets),
+      );
+      final direct = buildNaiPayload(prepared.state, presetId: preset.id).body;
+      final bot = buildBotParams(prepared.state, seed: 8, presetId: preset.id);
+      final positive = caption('positive'), negative = caption('negative');
+      expect(positive, direct['input']);
+      expect(negative, direct['parameters']['negative_prompt']);
+      expect(positive, bot['positivePrompt']);
+      expect(negative, bot['negativePrompt']);
+      expect(
+        positive,
+        startsWith('transparent background, sunlight, "Hello", rain, sunlight'),
+      );
+      expect(positive, contains(preset.positive));
+      expect(positive, endsWith('teXt: Hello'));
+      expect(negative, '${preset.negative}, grain, shadow, grain, haze');
+      expect(caption('character-$role-positive'), 'blue eyes');
+      expect(caption('character-$role-negative'), 'hat');
+      await captureDesktop(t, capture, 'studio-preview-final');
+      await tap(t, key('studio-preview-copy-negative'));
+      expect(clipboard, negative);
+      await t.pump(const Duration(seconds: 4));
+      await tap(t, key('studio-preview-sources'));
+      expect(caption('preset-positive'), preset.positive);
+      expect(caption('preset-negative'), preset.negative);
+      expect(caption('source-style-negative'), 'grain, shadow');
+      expect(find.textContaining('草稿'), findsWidgets);
+      expect(find.textContaining('未参与生成'), findsOneWidget);
+      await captureDesktop(t, capture, 'studio-preview-sources');
+      await tap(t, key('studio-preview-close'));
+      expect(jobs.jobs, isEmpty);
+      expect(gen.state, same(initial));
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'preview shows Medium fixed negative, hidden roles and no deleted main',
+    (t) async {
+      gen.removeSection(kMainSectionId);
+      gen.setModel('NAI 5.0 Full', naiEffort: NaiEffort.medium);
+      gen.setPromptPreset('none');
+      gen.replaceSections([
+        PromptSection(
+          id: section,
+          name: '雨',
+          positive: 'rain',
+          negative: 'custom negative',
+        ),
+      ]);
+      gen.updateCharacter(role, enabled: false);
+      await mount(t);
+      t.view.physicalSize = const Size(610, 540);
+      await t.pumpAndSettle();
+      await tap(t, key('studio-preview'));
+      expect(
+        t.widget<SelectableText>(key('studio-preview-positive')).data,
+        'rain',
+      );
+      expect(
+        t.widget<SelectableText>(key('studio-preview-negative')).data,
+        naiMediumNegativePrompt,
+      );
+      expect(key('studio-preview-character-$role-positive'), findsNothing);
+      await tap(t, key('studio-preview-sources'));
+      expect(key('studio-preview-source-$section-negative'), findsNothing);
+      expect(
+        key('studio-preview-source-$kMainSectionId-positive'),
+        findsNothing,
+      );
+      expect(find.textContaining('Medium 使用固定负面词'), findsOneWidget);
+      expect(find.textContaining('custom negative'), findsNothing);
+      await tap(t, key('studio-preview-close'));
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'studio submits one snapshot and resumes the block, selection and scroll position',
+    (t) async {
+      await mount(t, seed: const Color(0xFFAC4066));
+      expect(t.getCenter(key('studio-token-meter')).dx, closeTo(720, 1));
+      expect(t.getRect(key('studio-generate')).right, closeTo(1432, 1));
+      await captureDesktop(t, capture, 'studio-generate-header');
+      await tap(t, key('studio-outline-fold-main-true-0'));
+      final long = List.generate(175, (i) => 'scene$i').join(',\n');
+      await t.enterText(field(true), long);
+      await t.pumpAndSettle();
+      final controller = t.widget<TextField>(field(true)).controller!;
+      controller.selection = const TextSelection.collapsed(offset: 123);
+      await t.pumpAndSettle();
+      Finder scroll() => find
+          .descendant(
+            of: key('studio-text-true'),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first;
+      final scrolling = t.widget<SingleChildScrollView>(scroll()).controller!;
+      scrolling.jumpTo(86);
+      await t.pumpAndSettle();
+      final offset = scrolling.offset;
+      expect(offset, greaterThan(0));
+      jobs.waiting = Completer();
+      await t.tap(key('studio-generate'));
+      await t.pump();
+      await t.tap(key('studio-generate'));
+      expect(jobs.jobs.single.sent.prompt, contains('scene124'));
+      expect(jobs.jobs.single.origin.content.promptRaw, contains('水彩'));
+      expect(key('prompt-fullscreen-dialog'), findsOneWidget);
+      jobs.accept();
+      await t.pumpAndSettle();
+      expect(key('prompt-fullscreen-dialog'), findsNothing);
+      jobs.waiting!.complete(GenOutcome.ok);
+      await tap(t, key('open'));
+      final restored = t.widget<TextField>(field(true)).controller!;
+      expect(restored.text, long);
+      expect(restored.selection.extentOffset, 123);
+      expect(
+        t.widget<SingleChildScrollView>(scroll()).controller!.offset,
+        closeTo(offset, 1),
+      );
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'studio rejects composition, sends on Ctrl Enter and stays after a refusal',
+    (t) async {
+      await mount(t);
+      await tap(t, key('studio-target-$section'));
+      await t.enterText(field(true), 'ocean');
+      final input = t.widget<TextField>(field(true)).controller!;
+      input.value = input.value.copyWith(
+        composing: const TextRange(start: 0, end: 5),
+      );
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(jobs.jobs, isEmpty);
+      input.clearComposing();
+      jobs.outcome = GenOutcome.notCharged;
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(jobs.jobs.single.sent.prompt, contains('ocean'));
+      expect(key('prompt-fullscreen-dialog'), findsOneWidget);
+      await tap(t, key('studio-return-toggle'));
+      expect(container.read(themeSettingsProvider).studioPageReturn, isFalse);
+      jobs.outcome = GenOutcome.ok;
+      await tap(t, find.text('芯片'));
+      await t.enterText(
+        find.descendant(
+          of: key('studio-chips-true'),
+          matching: find.byType(TextField),
+        ),
+        'sunrise',
+      );
+      await tap(t, key('studio-generate'));
+      expect(jobs.jobs.last.sent.prompt, contains('sunrise'));
+      expect(key('prompt-fullscreen-dialog'), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'detached studio submits with the original destination and independent return behavior',
+    (t) async {
+      t.view.physicalSize = const Size(1280, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final id = container.read(canvasWorkspaceProvider).activeId;
+      var returned = 0;
+      await t.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: StudioCanvasScope(
+              canvasId: id,
+              child: PromptStudio(
+                onWindowClose: () => fail('must keep editor open'),
+                onReturnToMain: () async {
+                  returned++;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final other = container.read(canvasWorkspaceProvider.notifier).create();
+      container.read(temporaryOptionsProvider.notifier).choose(other, true);
+      gen.setPrompts(positive: 'other canvas', negative: 'other negative');
+      await t.pumpAndSettle();
+      await t.enterText(field(true), 'pinned composition');
+      await tap(t, key('studio-preview'));
+      expect(
+        t.widget<SelectableText>(key('studio-preview-positive')).data,
+        startsWith('pinned composition'),
+      );
+      await tap(t, key('studio-preview-close'));
+      await tap(t, key('studio-generate'));
+      expect(jobs.jobs.single.sent.prompt, 'pinned composition');
+      expect(jobs.jobs.single.origin.canvasId, id);
+      expect(jobs.jobs.single.origin.content.prompt, 'pinned composition');
+      expect(jobs.jobs.single.target.canvasId, isNull);
+      expect(returned, 0);
+      await tap(t, key('studio-return-toggle'));
+      container.read(temporaryOptionsProvider.notifier).choose(id, true);
+      await tap(t, key('studio-generate'));
+      expect(jobs.jobs.last.target.canvasId, id);
+      expect(returned, 1);
+      expect(container.read(canvasWorkspaceProvider).activeId, other);
+      expect(gen.state.prompt, 'other canvas');
+      expect(field(true), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'detached studio edits original canvas after a main window switch',
+    (t) async {
+      t.view.physicalSize = const Size(1280, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final canvas = container.read(canvasWorkspaceProvider).activeId;
+      final workspace = container.read(canvasWorkspaceProvider.notifier);
+      var full = 0, close = 0;
+      await t.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: StudioCanvasScope(
+              canvasId: canvas,
+              child: PromptStudio(
+                onWindowClose: () => close++,
+                onToggleFullscreen: () => full++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      gen.setPrompts(positive: 'from main', negative: 'first negative');
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field(true)).controller!.text, 'from main');
+      await t.enterText(field(true), 'from studio');
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, 'from studio');
+      final other = workspace.create();
+      gen.setPrompts(positive: 'other', negative: 'unchanged');
+      gen.addSection();
+      final otherId = gen.state.sections.last.id;
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field(true)).controller!.text, 'from studio');
+      await t.enterText(field(false), 'pinned');
+      await t.pumpAndSettle();
+      final scope = ProviderScope.containerOf(
+        t.element(find.byType(PromptStudio)),
+        listen: false,
+      );
+      scope.read(generateProvider.notifier).addSection();
+      await t.pumpAndSettle();
+      final canvases = container.read(canvasWorkspaceProvider);
+      expect(canvases.activeId, other);
+      expect(canvases.find(canvas)!.prompts.negativePrompt, 'pinned');
+      expect(canvases.find(canvas)!.prompts.sections.last.id, isNot(otherId));
+      expect(gen.state.negativePrompt, 'unchanged');
+      expect(gen.state.prompt, 'other');
+      await t.sendKeyEvent(LogicalKeyboardKey.f11);
+      await t.pumpAndSettle();
+      expect(full, 1);
+      await tap(t, key('studio-window-fullscreen'));
+      expect(full, 2);
+      await tap(t, key('studio-window-close'));
+      expect(close, 1);
+      workspace.select(canvas);
+      await t.pumpAndSettle();
+      expect(gen.state.prompt, 'from studio');
+      expect(gen.state.negativePrompt, 'pinned');
+      await finish(t);
+    },
+  );
+
   testWidgets(
     'search by pinyin, initials and prompt, then import into one named role per character',
     (t) async {
@@ -237,6 +956,44 @@ void main() {
       await tap(t, key('studio-insert-char2'));
       expect(gen.state.characters.map((c) => c.name), ['旅人', '凉夏', '蓝铃']);
       expect(gen.state.characters.last.id, empty);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'single-card mode updates an open studio and keeps role and scene imports',
+    (t) async {
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldLibraryImports: false));
+      await mount(t);
+      expect(find.text('新建分区'), findsOneWidget);
+      await tap(t, find.text('光影与空气感').first);
+      container.read(canvasWorkspaceProvider.notifier).flattenAllSections();
+      unawaited(
+        container
+            .read(genSettingsProvider.notifier)
+            .patch((s) => s.copyWith(promptSections: false)),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('新建分区'), findsNothing);
+      expect(find.text('添加角色'), findsOneWidget);
+      await tap(t, key('studio-insert-scene'));
+      expect(gen.state.sections, isEmpty);
+      expect(gen.state.prompt, endsWith('ocean, sunset'));
+      expect(gen.state.negativePrompt, endsWith('indoors, noon'));
+      expect(gen.state.promptFoldLinks.single.paired, isTrue);
+      expect(
+        t.widget<TextField>(field(true)).controller!.text,
+        contains('ocean, sunset'),
+      );
+      unawaited(
+        container
+            .read(genSettingsProvider.notifier)
+            .patch((s) => s.copyWith(promptSections: true)),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('新建分区'), findsOneWidget);
       await finish(t);
     },
   );
@@ -631,6 +1388,27 @@ void main() {
       await t.pumpAndSettle();
       expect(t.getRect(divider).center.dy, greaterThan(before.center.dy + 50));
       expect(t.takeException(), isNull);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'shared weight completion leaves the separator outside the group',
+    (t) async {
+      gen.setPrompts(positive: 'sun', negative: 'noise');
+      await mount(t);
+      await t.showKeyboard(field(true));
+      const text = '1.2::sun, blu ::, grass';
+      t.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.indexOf(' ::')),
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 200));
+      await t.pumpAndSettle();
+      await tap(t, key('completion-row-tag-blue sky'));
+      expect(gen.state.prompt, '1.2::sun, blue sky ::, grass');
       await finish(t);
     },
   );

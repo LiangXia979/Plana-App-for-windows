@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/editor_theme.dart';
+import '../../../core/theme/theme_settings.dart';
 import '../../../core/ui/setting_row.dart';
 import '../editor_settings.dart';
 import '../../../l10n/l10n.dart';
@@ -117,6 +118,30 @@ class EditorSettingsSheet extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (desktop) ...[
+                      settingSection(
+                        context,
+                        context.l10n.desktopOpenFullScreenPromptEditor,
+                      ),
+                      for (final window in [false, true])
+                        SettingRow(
+                          icon: window ? Icons.open_in_new : Icons.arrow_back,
+                          title: window
+                              ? context.l10n.studioWindowReturn
+                              : context.l10n.studioPageReturn,
+                          desc: window
+                              ? context.l10n.studioWindowReturnHint
+                              : context.l10n.studioPageReturnHint,
+                          value: ref.watch(
+                            themeSettingsProvider.select(
+                              (s) => s.studioReturns(window),
+                            ),
+                          ),
+                          onChanged: (value) => ref
+                              .read(themeSettingsProvider.notifier)
+                              .patch((s) => s.withStudioReturn(window, value)),
+                        ),
+                    ],
                     settingSection(context, context.l10n.settingDisplay),
                     SettingRow(
                       icon: Icons.translate,

@@ -82,8 +82,10 @@ class ResultImage {
     this.inpaintHistoryCleared = false,
     this.favorite = false,
     this.saved = false,
+    bool? savedIndividually,
     bool? hasInput,
-  }) : hasInput = hasInput ?? input != null;
+  }) : savedIndividually = savedIndividually ?? saved,
+       hasInput = hasInput ?? input != null;
 
   final String id;
   final int width;
@@ -98,6 +100,10 @@ class ResultImage {
   final bool inpaintHistoryCleared;
   final bool favorite;
   final bool saved;
+
+  /// 历史栏的单张保存记录。独立于「已保存」收录，桌面自动清理也保护此标记。
+  /// 旧索引没有区分保存来源，沿用当时的 saved 标记。
+  final bool savedIndividually;
   bool get fromTemporaryGallery => id.startsWith('temp_');
 
   /// 旧索引没有 inpaintFrom，仍可根据标记懒读已保存的重绘快照。
@@ -148,6 +154,7 @@ class ResultImage {
           inpaintHistoryCleared: inpaintHistoryCleared,
           favorite: favorite,
           saved: saved,
+          savedIndividually: savedIndividually,
           hasInput: hasInput,
           operation: operation,
         );
@@ -166,6 +173,7 @@ class ResultImage {
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite,
     saved: saved,
+    savedIndividually: savedIndividually,
     bytes: bytes,
     input: input,
     hasInput: hasInput,
@@ -186,10 +194,18 @@ class ResultImage {
     inpaintHistoryCleared: true,
     favorite: favorite,
     saved: saved,
+    savedIndividually: savedIndividually,
   );
 
   ResultImage withFavorite(bool value) => _withFlags(favorite: value);
-  ResultImage markSaved() => withSaved(true);
+  ResultImage markSaved({bool collect = true, bool individual = true}) {
+    if ((!collect || saved) && (!individual || savedIndividually)) return this;
+    return _withFlags(
+      saved: saved || collect,
+      savedIndividually: savedIndividually || individual,
+    );
+  }
+
   ResultImage withSaved(bool value) =>
       value == saved ? this : _withFlags(saved: value);
   ResultImage withContent(Uint8List data, GenerateState? snapshot) =>
@@ -205,13 +221,18 @@ class ResultImage {
         inpaintHistoryCleared: inpaintHistoryCleared,
         favorite: favorite,
         saved: saved,
+        savedIndividually: savedIndividually,
         hasInput: hasInput,
         operation: operation,
         bytes: data,
         input: snapshot,
       );
 
-  ResultImage _withFlags({bool? favorite, bool? saved}) => ResultImage(
+  ResultImage _withFlags({
+    bool? favorite,
+    bool? saved,
+    bool? savedIndividually,
+  }) => ResultImage(
     id: id,
     width: width,
     height: height,
@@ -226,6 +247,7 @@ class ResultImage {
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite ?? this.favorite,
     saved: saved ?? this.saved,
+    savedIndividually: savedIndividually ?? this.savedIndividually,
     operation: operation,
   );
 }

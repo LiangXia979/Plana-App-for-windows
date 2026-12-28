@@ -1,11 +1,13 @@
 import 'dart:ui' show BoxHeightStyle;
 
 import '../../gallery/temporary_gallery_actions.dart';
+import '../../desktop/desktop_shortcuts.dart';
 import '../../../l10n/l10n.dart';
 import 'canvas_history_sheet.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ime_name_field.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -126,7 +128,9 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
     final id = _renamingId;
     if (id == null) return;
     setState(() => _renamingId = null);
-    if (save && _name.text.trim() != _initialRenameText) {
+    if (save &&
+        !_name.value.choosingCandidate &&
+        _name.text.trim() != _initialRenameText) {
       ref.read(canvasWorkspaceProvider.notifier).rename(id, _name.text);
     }
     if (focusTabs) _tabsFocus.requestFocus();
@@ -223,8 +227,7 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
         textAlignVertical: TextAlignVertical.center,
         selectionHeightStyle: BoxHeightStyle.tight,
         scrollPadding: EdgeInsets.zero,
-        maxLength: kCanvasNameMax,
-        maxLengthEnforcement: MaxLengthEnforcement.truncateAfterCompositionEnds,
+        inputFormatters: const [CommittedLengthFormatter(kCanvasNameMax)],
         textInputAction: TextInputAction.done,
         decoration: null,
         onSubmitted: (_) => _finishRename(focusTabs: true),
@@ -321,22 +324,14 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
       _extents = extents;
       _scheduleReveal();
     }
+    final keys = ref.watch(desktopShortcutsProvider);
+    final createKey = keys[DesktopCommand.create];
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.f2, includeRepeats: false):
-            renameActiveCanvas,
-        const SingleActivator(
-          LogicalKeyboardKey.keyN,
-          control: true,
-          shift: true,
-          includeRepeats: false,
-        ): createCanvas,
-        const SingleActivator(
-          LogicalKeyboardKey.keyD,
-          control: true,
-          includeRepeats: false,
-        ): deleteActiveCanvas,
-      },
+      bindings: keys.bindings({
+        DesktopCommand.rename: renameActiveCanvas,
+        DesktopCommand.create: createCanvas,
+        DesktopCommand.delete: deleteActiveCanvas,
+      }),
       child: Focus(
         focusNode: _tabsFocus,
         child: MenuAnchor(
@@ -346,11 +341,7 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
           menuChildren: [
             MenuItemButton(
               onPressed: createCanvas,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyN,
-                control: true,
-                shift: true,
-              ),
+              shortcut: createKey,
               child: Text(context.l10n.newCanvas),
             ),
             MenuItemButton(
@@ -361,17 +352,14 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
               onPressed: workspace.activeId == workspace.defaultId
                   ? null
                   : renameActiveCanvas,
-              shortcut: const SingleActivator(LogicalKeyboardKey.f2),
+              shortcut: keys[DesktopCommand.rename],
               child: Text(context.l10n.rename),
             ),
             MenuItemButton(
               onPressed: workspace.activeId == workspace.defaultId
                   ? null
                   : deleteActiveCanvas,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyD,
-                control: true,
-              ),
+              shortcut: keys[DesktopCommand.delete],
               child: Text(context.l10n.desktopDeleteCurrentCanvas),
             ),
             const Divider(height: 8),
@@ -481,7 +469,9 @@ class DesktopCanvasTabsState extends ConsumerState<DesktopCanvasTabs> {
                   width: 36,
                   child: IconButton(
                     key: const ValueKey('desktop-canvas-new'),
-                    tooltip: context.l10n.desktopNewCanvasCtrlShiftN,
+                    tooltip: createKey == null
+                        ? context.l10n.newCanvas
+                        : '${context.l10n.newCanvas} (${shortcutLabel(createKey)})',
                     padding: EdgeInsets.zero,
                     icon: const Icon(Icons.add, size: 20),
                     onPressed: createCanvas,

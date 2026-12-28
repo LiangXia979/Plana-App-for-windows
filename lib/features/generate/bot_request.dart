@@ -1,17 +1,14 @@
 import '../../core/util/canonical_number.dart';
 import 'dart:convert';
 
-import 'auto_text.dart';
-import 'char_position.dart';
 import 'models.dart';
 import 'nai_request.dart'
     show
         CharRefPayload,
         Img2ImgRef,
         naiModelId,
-        naiNegativePrompt,
+        requestPrompts,
         naiSamplerId,
-        naiPromptWithBackground,
         normalizeVibeStrengths;
 import 'prompt_presets.dart'
     show builtinPresetHasPositive, promptPresetTagHints, ucPresetValue;
@@ -48,34 +45,12 @@ Map<String, dynamic> buildBotParams(
   final model = naiModelId(p.model, effort: p.naiEffort);
   final isV5 = model.startsWith('nai-diffusion-5');
 
-  final chars = s.characters
-      .where((c) => c.enabled && c.positive.trim().isNotEmpty)
-      .toList();
-
-  // autoText / 档位提示:与直连线同一套(见 nai_request)。后端把 tagHint* 原样
-  // 转成 payload 的 tag_hint_qt / tag_hint_uc_preset。
-  final promptText = isV5
-      ? applyAutoText(
-          s.prompt,
-          characters: [
-            for (final c in chars)
-              AutoTextChar(
-                prompt: c.positive,
-                center: switch (resolveCharacterCenter(c.position)) {
-                  final v? => (x: v.x, y: v.y),
-                  _ => null,
-                },
-              ),
-          ],
-          useCoords: s.params.useCoords,
-        )
-      : s.prompt;
+  final prompts = requestPrompts(s, bot: true);
   final tagHints = promptPresetTagHints(presetId);
-  final background = naiPromptWithBackground(s, promptText, chars);
 
   final params = <String, dynamic>{
-    'positivePrompt': background.text,
-    'negativePrompt': naiNegativePrompt(s),
+    'positivePrompt': prompts.positive,
+    'negativePrompt': prompts.negative,
     'width': p.width,
     'height': p.height,
     'seed': seed,
@@ -90,7 +65,7 @@ Map<String, dynamic> buildBotParams(
     'qualityToggle': qualityToggle ?? builtinPresetHasPositive(presetId),
     'tagHintQt': tagHints.qt,
     'tagHintUcPreset': p.isNaiMedium ? 0 : tagHints.ucPreset,
-    if (background.transparent case final transparent?) ...{
+    if (prompts.transparent case final transparent?) ...{
       'straightAlpha': straightAlpha,
       'tagHintTransparentBackground': transparent,
     },
@@ -101,12 +76,12 @@ Map<String, dynamic> buildBotParams(
     'normalizeVibeStrength': p.normalizeVibe,
     'model': model, // 后端接受 API 内部名,直接透传
     'characterPrompts': [
-      for (final c in chars)
+      for (final c in prompts.characters)
         {
           'enabled': true,
-          'positive': c.positive.trim(),
-          'negative': p.isNaiMedium ? '' : c.negative.trim(),
-          'position': c.position ?? '',
+          'positive': c.positive,
+          'negative': c.negative,
+          'position': c.source.position ?? '',
         },
     ],
     // 角色定位:AI 自选 / 用我摆的位置(官方 use_coords,默认 false)。

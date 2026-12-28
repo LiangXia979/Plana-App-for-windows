@@ -66,7 +66,11 @@ EndpointModelKind? _specializedKind(String capability) => switch (capability) {
 };
 
 /// Vendor capability/method names, independent of the model's ID.
-EndpointModelKind declaredKind(Map row, {bool anthropic = false}) {
+EndpointModelKind declaredKind(
+  Map row, {
+  bool anthropic = false,
+  bool grok = false,
+}) {
   final mode = (row['mode'] ?? row['type'] ?? '').toString().toLowerCase();
   if (_specializedKind(mode) case final kind?) return kind;
   if (const {
@@ -167,6 +171,17 @@ EndpointModelKind declaredKind(Map row, {bool anthropic = false}) {
   }
   if (anthropic && row['type'] == 'model') {
     return EndpointModelKind.chat;
+  }
+  // Grok's /models often omits output_modalities. Only use the provider's
+  // output price fields, since input images alone do not imply image output.
+  if (grok) {
+    final tiers = row['pricing'];
+    final image =
+        row['image_price'] is num ||
+        (tiers is List &&
+            tiers.whereType<Map>().any((t) => t['price_per_image'] is num));
+    final text = row['completion_text_token_price'] is num;
+    if (image || text) return _kind(text, image);
   }
   final methods = _values(row['supportedGenerationMethods']);
   const embeddingMethods = {'embedcontent', 'batchembedcontents', 'embedtext'};

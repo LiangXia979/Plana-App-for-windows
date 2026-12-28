@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:plana_app/core/store/desktop_output_store.dart';
 import 'package:plana_app/features/gallery/models.dart';
 
@@ -75,6 +76,99 @@ void main() {
       expect(await store.deleteResults([original]), {'gen1'});
       await expectLater(store.save(original), throwsStateError);
       expect(await file.exists(), isFalse);
+    },
+  );
+
+  test(
+    'lookup validates collision suffixes and each cached sidecar, even for WebP',
+    () async {
+      final folder = store.folderFor(null, DateTime(2026, 10, 3));
+      await folder.create(recursive: true);
+      final manual = File('${folder.path}/gen1_${original.createdAt}.png');
+      await manual.writeAsBytes([9]);
+      final png = await store.save(original);
+      expect(png.path, endsWith('_1.png'));
+      expect(
+        p.equals((await store.locateOriginal(original))!.path, png.path),
+        isTrue,
+      );
+      final json = File(png.path.replaceAll('.png', '.json'));
+      final meta =
+          jsonDecode(await json.readAsString()) as Map<String, dynamic>;
+      meta['id'] = 'another-image';
+      await json.writeAsString(jsonEncode(meta));
+      expect(await store.locateOriginal(original), isNull);
+      meta['id'] = original.id;
+      meta['format'] = 'webp';
+      final webp = await png.rename(png.path.replaceAll('.png', '.webp'));
+      await json.writeAsString(jsonEncode(meta));
+      expect(
+        p.equals((await store.locateOriginal(original))!.path, webp.path),
+        isTrue,
+      );
+      await store.deleteResults([original]);
+      expect(await store.locateOriginal(original), isNull);
+      expect(manual.readAsBytesSync(), [9]);
+      expect(await webp.exists(), isFalse);
+    },
+  );
+
+  test(
+    'changed folders are re-indexed and a missing original never creates an empty folder',
+    () async {
+      expect(await store.locateOriginal(original), isNull);
+      expect(store.root.existsSync(), isFalse);
+      final file = await store.save(original);
+      expect(await store.locateOriginal(original), isNotNull);
+      final second = await store.save(original, albumId: 'sample');
+      await file.delete();
+      expect(
+        p.equals((await store.locateOriginal(original))!.path, second.path),
+        isTrue,
+      );
+      final sidecar = File(second.path.replaceAll('.png', '.json'));
+      await sidecar.writeAsString('{broken');
+      await expectLater(store.locateOriginal(original), throwsStateError);
+      await expectLater(store.deleteResults([original]), throwsStateError);
+      expect(second.existsSync(), isTrue);
+    },
+  );
+
+  test(
+    'a partial unmarked sidecar never authorizes locating or deleting a same-name image',
+    () async {
+      final file = await store.save(original);
+      final json = File(p.setExtension(file.path, '.json'));
+      await json.writeAsString(
+        jsonEncode({'id': original.id, 'createdAt': original.createdAt}),
+      );
+      expect(await store.locateOriginal(original), isNull);
+      await store.deleteResults([original]);
+      expect(file.existsSync(), isTrue);
+      expect(json.existsSync(), isTrue);
+    },
+  );
+
+  test(
+    'cached lookup follows a verified legacy migration and handles duplicate copies',
+    () async {
+      final current = DesktopOutputStore(
+        Directory('${temp.path}/new'),
+        legacyRoots: [store.root],
+      );
+      final old = await store.save(original);
+      expect(
+        p.equals((await current.locateOriginal(original))!.path, old.path),
+        isTrue,
+      );
+      expect((await current.migrateLegacy()).migrated, 1);
+      final migrated = (await current.locateOriginal(original))!;
+      expect(p.isWithin(current.root.path, migrated.path), isTrue);
+      expect(old.existsSync(), isFalse);
+      final duplicate = await current.save(original);
+      expect(await current.deleteResults([original]), {original.id});
+      expect(migrated.existsSync(), isFalse);
+      expect(duplicate.existsSync(), isFalse);
     },
   );
 

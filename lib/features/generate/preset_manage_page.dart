@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/image_drop.dart';
+import '../profile/widgets/settings_ui.dart';
 import 'generate_state.dart';
 import 'preset_file.dart';
 import 'prompt_presets.dart';
@@ -291,6 +292,7 @@ class _PromptPresetManagePageState
     final saved = _presetSummary(l, model, slot.activeId, presets);
     final temporary = _presetSummary(l, model, activeId, presets);
     final desktop = ref.watch(desktopModeProvider);
+    final settings = desktop && !widget.compact;
     final shortModel = presetModelLabels[model] ?? model;
     final canClose = widget.compact || Navigator.canPop(context);
 
@@ -309,7 +311,7 @@ class _PromptPresetManagePageState
               final wide =
                   constraints.maxWidth >= 580 &&
                   MediaQuery.textScalerOf(context).scale(14) < 19;
-              final margin = wide ? 20.0 : 10.0;
+              final margin = settings ? 14.0 : (wide ? 20.0 : 10.0);
               final heading = Row(
                 children: [
                   if (!widget.compact && canClose) const BackButton(),
@@ -318,24 +320,25 @@ class _PromptPresetManagePageState
                       l.promptPresets,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.texts.titleMedium!.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: settings
+                          ? context.texts.headlineSmall
+                          : context.texts.titleMedium!.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                     ),
                   ),
-                  if (wide) ...[
+                  if (wide && !settings) ...[
                     const SizedBox(width: 9),
                     _PresetBadge(l.modelPresetMemory, highlight: true),
                   ],
                 ],
               );
               final header = ColoredBox(
-                color: scheme.surfaceContainerLow,
+                color: settings ? scheme.surface : scheme.surfaceContainerLow,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: margin,
-                    vertical: 8,
-                  ),
+                  padding: settings
+                      ? const EdgeInsets.only(bottom: 18)
+                      : EdgeInsets.symmetric(horizontal: margin, vertical: 8),
                   child: Row(
                     children: [
                       Expanded(child: heading),
@@ -379,6 +382,77 @@ class _PromptPresetManagePageState
                   ),
                 ),
               );
+              final tabs = _ModelPresetTabs(
+                model: model,
+                memory: memory,
+                library: presets,
+                embedded: settings,
+                onModel: (next) {
+                  final gen = ref.read(generateProvider.notifier);
+                  if (next != model) {
+                    gen.setModel(next);
+                  } else if (slot.activeId != activeId) {
+                    gen.setPromptPreset(slot.activeId);
+                  }
+                },
+              );
+              final controls = choice != null
+                  ? _OfficialPresetControls(
+                      key: ValueKey('official-$model'),
+                      choice: choice,
+                      displayPreset: !customActive && active != null
+                          ? active
+                          : choice.preset,
+                      customActive: customActive,
+                      showStatus: !settings,
+                      medium: medium,
+                      onSelect: select,
+                      onCopy: () {
+                        final p = !customActive && active != null
+                            ? active
+                            : choice.preset;
+                        _edit(
+                          context,
+                          ref,
+                          createFrom: PromptPreset(
+                            id: '',
+                            name:
+                                '$shortModel · ${_shortTier(l, choice.positive, model)} + ${_shortTier(l, choice.negative, model)}',
+                            positive: p.positive,
+                            negative: p.negative,
+                            suffixPositive: true,
+                          ),
+                        );
+                      },
+                    )
+                  : Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final p in promptPresetsForModel(
+                          presets,
+                          model,
+                        ).where((p) => p.isDefault))
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ChoiceChip(
+                                label: Text(presetDisplayName(l, p)),
+                                selected: activeId == p.id,
+                                onSelected: (_) => select(p.id),
+                              ),
+                              IconButton(
+                                tooltip: l.viewPreset,
+                                onPressed: () => _edit(context, ref, preset: p),
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 17,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    );
               final list = ReorderableListView(
                 padding: EdgeInsets.fromLTRB(margin, 14, margin, 12),
                 buildDefaultDragHandles: false,
@@ -394,88 +468,42 @@ class _PromptPresetManagePageState
                 header: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (choice != null)
-                      _OfficialPresetCard(
-                        key: ValueKey('official-$model'),
-                        choice: choice,
-                        displayPreset: !customActive && active != null
-                            ? active
-                            : choice.preset,
+                    if (settings) header,
+                    if (settings || choice != null)
+                      _PresetPanel(
+                        tabs: settings ? tabs : null,
                         customActive: customActive,
-                        medium: medium,
-                        onSelect: select,
-                        onCopy: () {
-                          final p = !customActive && active != null
-                              ? active
-                              : choice.preset;
-                          _edit(
-                            context,
-                            ref,
-                            createFrom: PromptPreset(
-                              id: '',
-                              name:
-                                  '$shortModel · ${_shortTier(l, choice.positive, model)} + ${_shortTier(l, choice.negative, model)}',
-                              positive: p.positive,
-                              negative: p.negative,
-                              suffixPositive: true,
-                            ),
-                          );
-                        },
+                        child: controls,
                       )
                     else
+                      controls,
+                    const SizedBox(height: 16),
+                    if (settings)
+                      SettingsLabel('${l.modelPresetShared} · ${custom.length}')
+                    else
                       Wrap(
-                        spacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
                         runSpacing: 4,
                         children: [
-                          for (final p in promptPresetsForModel(
-                            presets,
-                            model,
-                          ).where((p) => p.isDefault))
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ChoiceChip(
-                                  label: Text(presetDisplayName(l, p)),
-                                  selected: activeId == p.id,
-                                  onSelected: (_) => select(p.id),
-                                ),
-                                IconButton(
-                                  tooltip: l.viewPreset,
-                                  onPressed: () =>
-                                      _edit(context, ref, preset: p),
-                                  icon: const Icon(
-                                    Icons.visibility_outlined,
-                                    size: 17,
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            '${l.modelPresetShared} · ${custom.length}',
+                            style: context.texts.titleSmall!.copyWith(
+                              fontWeight: FontWeight.w700,
                             ),
+                          ),
+                          Text(
+                            desktop
+                                ? l.modelPresetImportSort
+                                : l.promptPresetTouchImportHint,
+                            style: context.texts.labelSmall!.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
                         ],
                       ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          '${l.modelPresetShared} · ${custom.length}',
-                          style: context.texts.titleSmall!.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          desktop
-                              ? l.modelPresetImportSort
-                              : l.promptPresetTouchImportHint,
-                          style: context.texts.labelSmall!.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 9),
+                    if (!settings) const SizedBox(height: 9),
                     if (custom.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 18),
@@ -498,7 +526,9 @@ class _PromptPresetManagePageState
                           bindings: [
                             for (final m in memory.entries)
                               if (m.value.activeId == custom[i].id)
-                                '${presetModelLabels[m.key] ?? m.key} ${m.key == model && activeId == custom[i].id ? l.modelPresetEnabled : l.modelPresetBound}',
+                                settings
+                                    ? presetModelLabels[m.key] ?? m.key
+                                    : '${presetModelLabels[m.key] ?? m.key} ${m.key == model && activeId == custom[i].id ? l.modelPresetEnabled : l.modelPresetBound}',
                           ],
                           onTap: () => select(custom[i].id),
                           onEdit: () => _edit(context, ref, preset: custom[i]),
@@ -509,7 +539,7 @@ class _PromptPresetManagePageState
                 ],
               );
               final footer = ColoredBox(
-                color: scheme.surfaceContainerLow,
+                color: settings ? scheme.surface : scheme.surfaceContainerLow,
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: margin,
@@ -574,22 +604,12 @@ class _PromptPresetManagePageState
               );
               return Column(
                 children: [
-                  header,
-                  const Divider(height: 1),
-                  _ModelPresetTabs(
-                    model: model,
-                    memory: memory,
-                    library: presets,
-                    onModel: (next) {
-                      final gen = ref.read(generateProvider.notifier);
-                      if (next != model) {
-                        gen.setModel(next);
-                      } else if (slot.activeId != activeId) {
-                        gen.setPromptPreset(slot.activeId);
-                      }
-                    },
-                  ),
-                  const Divider(height: 1),
+                  if (!settings) ...[
+                    header,
+                    const Divider(height: 1),
+                    tabs,
+                    const Divider(height: 1),
+                  ],
                   Expanded(
                     child: library.value == null
                         ? const Center(child: CircularProgressIndicator())

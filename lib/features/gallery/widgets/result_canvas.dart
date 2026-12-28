@@ -711,6 +711,8 @@ class _ActionRailState extends ConsumerState<ResultActions> {
     }
     final directory = ref.watch(desktopSaveDirectoryProvider);
     final top = widget.canvasBar == CanvasActionBar.top;
+    final saved = widget.result?.savedIndividually == true;
+    final dark = context.scheme.brightness == Brightness.dark;
     final style = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       minimumSize: const Size(0, 36),
@@ -750,6 +752,14 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                   minimumSize: const WidgetStatePropertyAll(Size(32, 32)),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 );
+                final saveStyle = toolStyle.copyWith(
+                  padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: compact ? 8 : 4),
+                  ),
+                  minimumSize: WidgetStatePropertyAll(
+                    Size(compact ? 32 : 72, 32),
+                  ),
+                );
                 Widget toolbar(Widget? archive, Widget? imageActions) => Row(
                   children: [
                     Expanded(
@@ -781,9 +791,11 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                       ),
                     ],
                     Tooltip(
-                      message: context
-                          .l10n
-                          .desktopSaveToTheSelectedFolderRightClickOr,
+                      message: saved
+                          ? context.l10n.historySaveAgain
+                          : context
+                                .l10n
+                                .desktopSaveToTheSelectedFolderRightClickOr,
                       child: GestureDetector(
                         onSecondaryTap: canAct
                             ? () => _openSaveSheet(context, ref)
@@ -793,20 +805,44 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                             : null,
                         child: OutlinedButton(
                           key: const ValueKey('canvas-save'),
-                          style: toolStyle,
+                          style:
+                              saved && canAct && !_saving && !_choosingDirectory
+                              ? saveStyle.copyWith(
+                                  foregroundColor: WidgetStatePropertyAll(
+                                    dark
+                                        ? const Color(0xff7adcc0)
+                                        : const Color(0xff087663),
+                                  ),
+                                  backgroundColor: WidgetStatePropertyAll(
+                                    dark
+                                        ? const Color(0xff163f37)
+                                        : const Color(0xffdef5ed),
+                                  ),
+                                )
+                              : saveStyle,
                           onPressed: canAct && !_saving && !_choosingDirectory
                               ? () => _saveInDirectory(context)
                               : null,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.download_outlined, size: 18),
+                              Icon(
+                                saved
+                                    ? Icons.download_done
+                                    : Icons.download_outlined,
+                                size: 18,
+                              ),
                               if (!compact) ...[
                                 const SizedBox(width: 4),
-                                Text(
-                                  _saving
-                                      ? context.l10n.jobSaving
-                                      : context.l10n.save,
+                                // 用最长的文案占位，切图和保存时其他按钮不移动。
+                                IndexedStack(
+                                  alignment: Alignment.center,
+                                  index: _saving ? 1 : (saved ? 2 : 0),
+                                  children: [
+                                    Text(context.l10n.save),
+                                    Text(context.l10n.jobSaving),
+                                    Text(context.l10n.savedLabel),
+                                  ],
                                 ),
                               ],
                             ],

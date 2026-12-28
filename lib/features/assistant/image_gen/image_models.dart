@@ -125,7 +125,7 @@ List<ImageModelChoice> imageModelChoices(
           endpoint: e,
           // OpenAI 的 Images 接口只有方 / 竖 / 横三档尺寸;Gemini 分辨率、比例都能给
           sizes: e.usesGoogleImages ? kImageSizes : const [],
-          aspects: e.usesGoogleImages
+          aspects: e.usesGoogleImages || e.preset?.label == 'Grok'
               ? kImageAspects
               : const ['1:1', '2:3', '3:2'],
         ),

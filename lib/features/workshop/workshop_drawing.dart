@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/net/anlas_provider.dart';
 import '../../core/net/backend_client.dart' show AgentCharacter;
 import '../../core/store/app_stores.dart';
+import '../../core/store/gen_settings.dart' show promptSectionsEnabledProvider;
 import '../../core/theme/theme_settings.dart';
 import '../../core/util/prompt_block.dart';
 import '../assistant/assistant_models.dart';
@@ -281,7 +282,8 @@ class WorkshopDrawing {
             TagCategory.artist,
           )).where((s) => s.id == styleId).firstOrNull;
     if (styleId != null && style == null) throw StateError('画风已变更，请重新选择。');
-    final settings = await ref.read(assistantSettingsProvider.future);
+    await ref.read(assistantSettingsProvider.future);
+    final settings = assistantSettingsOf(ref);
     final fold = ref.read(themeSettingsProvider).foldLibraryImports;
     final proposal = _workshopProposal(
       request,
@@ -364,6 +366,13 @@ class WorkshopDrawing {
         ],
       );
     }
+    final styleName = state.sections
+        .where((s) => s.artist && s.enabled)
+        .firstOrNull
+        ?.name;
+    if (!ref.read(promptSectionsEnabledProvider)) {
+      state = flattenSectionsIn(state);
+    }
     final cost = estimateCost(
       composeSections(state),
       isOpus: ref.read(generationOpusProvider),
@@ -382,10 +391,7 @@ class WorkshopDrawing {
     return {
       'id': id,
       'estimatedAnlas': cost,
-      'style': state.sections
-          .where((s) => s.artist && s.enabled)
-          .firstOrNull
-          ?.name,
+      'style': styleName,
       'preview': {
         'width': params.width,
         'height': params.height,

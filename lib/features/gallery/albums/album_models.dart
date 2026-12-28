@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show setEquals, listEquals;
+import '../../../core/store/date_album.dart';
 import '../../../l10n/l10n.dart';
 import '../models.dart' show ResultImage;
 
@@ -12,6 +13,22 @@ const trashName = '回收站';
 bool isFixedGallery(String? id) =>
     id == favoritesId || id == savedGalleryId || id == trashId;
 bool validGalleryId(String id) => RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id);
+
+/// The date ID determines the output directory, never the display name.
+String dailyAlbumName(
+  String id,
+  Set<String> names, [
+  AppLocalizations? strings,
+]) {
+  final day = id.substring(4);
+  if (!names.contains(day)) return day;
+  final base = '$day · ${(strings ?? l10nNow).dailyGalleryLabel}';
+  var candidate = base;
+  for (var n = 2; names.contains(candidate); n++) {
+    candidate = '$base $n';
+  }
+  return candidate;
+}
 
 /// null 是明确的“仅全部作品”；参数本身为 null 才表示读取当前设置。
 class GallerySaveTarget {
@@ -65,16 +82,28 @@ class AlbumGroup {
     required this.id,
     required this.name,
     required this.createdAt,
+    this.pinned = false,
+    this.colorIndex,
   });
   final String id;
   final String name;
   final int createdAt;
-  AlbumGroup copyWith({String? name}) =>
-      AlbumGroup(id: id, name: name ?? this.name, createdAt: createdAt);
+  final bool pinned;
+  final int? colorIndex;
+  AlbumGroup copyWith({String? name, bool? pinned, int? colorIndex}) =>
+      AlbumGroup(
+        id: id,
+        name: name ?? this.name,
+        createdAt: createdAt,
+        pinned: pinned ?? this.pinned,
+        colorIndex: colorIndex ?? this.colorIndex,
+      );
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
     'createdAt': createdAt,
+    if (pinned) 'pinned': true,
+    if (colorIndex != null) 'colorIndex': colorIndex,
   };
 }
 
@@ -136,6 +165,21 @@ class AlbumsData {
   }
   late final List<GalleryAlbum> albums;
   late final List<AlbumGroup> groups;
+  // Pinning changes presentation only. Unpinning restores the manual order.
+  late final List<AlbumGroup> displayGroups = List.unmodifiable([
+    ...groups.where((g) => g.pinned),
+    ...groups.where((g) => !g.pinned),
+  ]);
+  late final Map<String?, int> groupCounts = _countGroups();
+
+  Map<String?, int> _countGroups() {
+    final counts = <String?, int>{};
+    for (final album in albums) {
+      counts.update(album.groupId, (n) => n + 1, ifAbsent: () => 1);
+    }
+    return Map.unmodifiable(counts);
+  }
+
   late final _albumsById = {for (final a in albums) a.id: a};
   late final _groupsById = {for (final g in groups) g.id: g};
   final List<String> _storedOrder;
@@ -369,6 +413,8 @@ class AlbumsData {
           AlbumGroup(
             id: g['id'] as String,
             name: g['name'] as String,
+            pinned: g['pinned'] == true,
+            colorIndex: g['colorIndex'] is int ? g['colorIndex'] as int : null,
             createdAt: g['createdAt'] is num
                 ? (g['createdAt'] as num).toInt()
                 : 0,
@@ -400,6 +446,20 @@ class AlbumsData {
           cover: AlbumCover.parse(a['cover']),
         ),
       );
+    }
+    // Older versions could create a daily gallery with the name of an
+    // existing user gallery. Only disambiguate the generated date label.
+    final occupied = {
+      for (final a in albums)
+        if (!isDailyAlbum(a.id) || a.name != a.id.substring(4)) a.name,
+    };
+    for (var i = 0; i < albums.length; i++) {
+      final a = albums[i];
+      if (isDailyAlbum(a.id) && a.name == a.id.substring(4)) {
+        final name = dailyAlbumName(a.id, occupied);
+        if (name != a.name) albums[i] = a.copyWith(name: name);
+        occupied.add(name);
+      }
     }
     return AlbumsData(
       albums: albums,

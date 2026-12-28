@@ -1,5 +1,6 @@
 import '../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/ime_name_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -37,7 +38,9 @@ Future<void> showSaveLoraStackDialog(
       icon: Icons.layers_outlined,
     );
   } catch (_) {
-    if (context.mounted) hintSnack(context, l10nNow.desktopCouldNotSaveTheLoRAStackCheckYour);
+    if (context.mounted) {
+      hintSnack(context, l10nNow.desktopCouldNotSaveTheLoRAStackCheckYour);
+    }
   }
 }
 
@@ -77,6 +80,7 @@ class _SaveLoraStackDialogState extends ConsumerState<_SaveLoraStackDialog> {
   }
 
   void _submit() {
+    if (_ctl.value.choosingCandidate) return;
     if (_ctl.text.trim().isEmpty) return;
     Navigator.pop(context, _ctl.text.trim());
   }
@@ -102,13 +106,14 @@ class _SaveLoraStackDialogState extends ConsumerState<_SaveLoraStackDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
+          ImeNameField(
             controller: _ctl,
             autofocus: true,
-            maxLength: kLoraStackNameMax,
+            maxCharacters: kLoraStackNameMax,
+            showCounter: true,
             decoration: InputDecoration(labelText: l10nNow.name),
             onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => _submit(),
+            onSubmit: _submit,
           ),
           if (clash)
             Text(

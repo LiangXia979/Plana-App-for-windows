@@ -115,6 +115,34 @@ void main() {
     },
   );
   test(
+    'pinned studio records its own history without selecting a job over another canvas',
+    () async {
+      final gen = c.read(generateProvider.notifier);
+      final canvases = c.read(canvasWorkspaceProvider.notifier);
+      gen.setPrompts(positive: 'studio snapshot');
+      final snapshot = c.read(generateProvider);
+      final controller = c.read(generationProvider.notifier);
+      final origin = controller.currentCanvasOrigin();
+      final b = canvases.create();
+      gen.setPrompts(positive: 'main canvas');
+      final future = controller.generate(
+        using: snapshot,
+        origin: origin,
+        stay: true,
+      );
+      await client.started.future;
+      expect(c.read(generationProvider).selectedId, isNull);
+      await complete();
+      expect(await future, GenOutcome.ok);
+      await stores.history.idle;
+      final entry = (await stores.history.load(origin.canvasId)).single;
+      expect(entry.preview.prompt, 'studio snapshot');
+      expect(entry.resultIds.single, c.read(galleryProvider).results.first.id);
+      expect(await stores.history.load(b), isEmpty);
+      expect(c.read(generateProvider).prompt, 'main canvas');
+    },
+  );
+  test(
     'explicit gallery snapshot does not become current canvas history',
     () async {
       final snapshot = c.read(generateProvider);

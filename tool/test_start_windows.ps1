@@ -1,7 +1,9 @@
 ﻿# Run with Windows PowerShell 5.1, as used by start.bat. All app/build work is
 # simulated in a fresh temporary workspace; the real app and user data are untouched.
 $ErrorActionPreference = 'Stop'
-$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('plana-launcher-test-' + [Guid]::NewGuid().ToString('N'))
+# Keep the simulated executable below the Windows PowerShell 5.1 path limit
+# even with a long packaged-app TEMP prefix. Preserve the full unique ID.
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('pl-' + [Guid]::NewGuid().ToString('N'))
 $fixture = Join-Path $testRoot '中文 & (with spaces)'
 $project = Join-Path $fixture 'plana-app-windows'
 $sdk = Join-Path $testRoot 'fake-sdk'

@@ -22,6 +22,7 @@ import '../inpaint/inpaint_overlay.dart';
 import 'gallery_state.dart';
 import 'temporary_gallery_actions.dart';
 import 'temporary_batch_menu.dart';
+import 'widgets/gallery_output_folder_button.dart';
 import 'temporary_gallery_state.dart';
 import 'models.dart';
 import 'result_clipboard.dart';
@@ -1183,7 +1184,7 @@ class _ResultPage extends ConsumerWidget {
       // A fitted image can be carried to another pane. Zooming keeps the
       // existing pan gesture; double-click returns to fit before carrying it.
       enabled: !ref.watch(galleryZoomedProvider),
-      child: image,
+      child: GalleryOriginalMenu(result: result, child: image),
     );
   }
 }

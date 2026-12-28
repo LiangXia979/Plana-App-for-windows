@@ -85,6 +85,11 @@ void main() {
       if (image.saved) image.id,
   };
 
+  Set<String> singleSaves() => {
+    for (final image in container.read(galleryProvider).results)
+      if (image.savedIndividually) image.id,
+  };
+
   setUp(() {
     stores = AppStores.ephemeral();
     output = Directory.systemTemp.createTempSync('plana_export_dialog_');
@@ -405,6 +410,7 @@ void main() {
       expect(report!.failedIds, isEmpty);
       expect(report!.cleanupIds, isEmpty);
       expect(markedSaved(), {selected.id});
+      expect(singleSaves(), {selected.id});
       expect(liveIds(), {selected.id, unselected.id});
       expect(output.listSync().whereType<Directory>(), isEmpty);
       final files = output.listSync().whereType<File>().toList();
@@ -541,6 +547,7 @@ void main() {
     expect(report!.savedIds, {success.id});
     expect(report!.failedIds, {failed.id});
     expect(markedSaved(), {success.id});
+    expect(singleSaves(), isEmpty);
     expect(liveIds(), {success.id, failed.id});
     await finish(tester);
   });

@@ -146,14 +146,57 @@ const kLegacyAutoCenters = <Map<String, double>>[
   {'x': 0.7, 'y': 0.7},
 ];
 
-/// 角色中心点:网格 id('A1'..'E5')与自由坐标串('x,y',V5)统一解析。
-///
-/// 角色建出来就带坐标(见 GenerateNotifier._spawnPos),所以正常不会走到兜底;
-/// 真解不出来时回落正中 —— 官方 25 格占满时也是这么兜的。
-/// 「不指定站位」现在由全局 `use_coords=false` 表达,不再靠每个角色的空值。
-Map<String, double> _center(String? pos) {
-  final c = resolveCharacterCenter(pos);
-  return c != null ? {'x': c.x, 'y': c.y} : {'x': 0.5, 'y': 0.5};
+typedef RequestPrompts = ({
+  String positive,
+  String negative,
+  List<({CharacterPrompt source, String positive, String negative})> characters,
+  bool? transparent,
+  bool addedBackground,
+  bool addedText,
+});
+
+/// The text-only part of both wire formats. Input already has the active
+/// preset and any focused inpaint coordinates. No seed or image encoding
+/// is needed to inspect exactly what will leave the editor.
+RequestPrompts requestPrompts(GenerateState s, {required bool bot}) {
+  final p = s.params;
+  final model = naiModelId(p.model, effort: p.naiEffort);
+  final chars = s.characters
+      .where((c) => c.enabled && c.positive.trim().isNotEmpty)
+      .toList();
+  // Direct requests position unplaced characters at the center. The bot
+  // keeps the original reading order for unplaced characters.
+  final text = model.startsWith('nai-diffusion-5')
+      ? applyAutoText(
+          s.prompt,
+          characters: [
+            for (final c in chars)
+              AutoTextChar(
+                prompt: c.positive,
+                center:
+                    resolveCharacterCenter(c.position) ??
+                    (bot ? null : (x: .5, y: .5)),
+              ),
+          ],
+          useCoords: p.useCoords,
+        )
+      : s.prompt;
+  final background = naiPromptWithBackground(s, text, chars);
+  return (
+    positive: background.text,
+    negative: naiNegativePrompt(s),
+    characters: [
+      for (final c in chars)
+        (
+          source: c,
+          positive: c.positive.trim(),
+          negative: p.isNaiMedium ? '' : c.negative.trim(),
+        ),
+    ],
+    transparent: background.transparent,
+    addedBackground: background.text != text,
+    addedText: text != s.prompt,
+  );
 }
 
 /// 由创作页状态构造 NAI `/ai/generate-image-stream` 请求体(镜像 web `services/novelai.ts`)。
@@ -182,7 +225,7 @@ Map<String, double> _center(String? pos) {
   final p = s.params;
   final inpaint = s.inpaint;
   final model = naiModelId(p.model, effort: p.naiEffort);
-  final negative = naiNegativePrompt(s);
+  final prompts = requestPrompts(s, bot: false);
   // ⚠ **最终要发的** model,不是面板上选的:V5 Curated 的重绘会回退到 4.5
   //   Curated Inpainting。两处按能力分叉都得看它 —— 透明输出(transparency)、
   //   角色坐标要不要吸附到格心(freeformCharacterPosition)。载荷**结构**仍按
@@ -200,14 +243,17 @@ Map<String, double> _center(String? pos) {
       ? Random().nextInt(4294967296)
       : (int.tryParse(seedStr) ?? Random().nextInt(4294967296));
 
-  // 仅启用且有正向内容的角色参与
-  final chars = s.characters
-      .where((c) => c.enabled && c.positive.trim().isNotEmpty)
-      .toList();
+  final chars = prompts.characters;
   // 官方的 use_coords 是位置区块上的 AI's Choice / Custom 全局二选一,**默认
   // false**。早先这里恒发 `chars.isNotEmpty`,那是我们自己的模型,不是官方行为。
   final useCoords = s.params.useCoords;
-  final centers = [for (final c in chars) _center(c.position)];
+  final centers = [
+    for (final c in chars)
+      if (resolveCharacterCenter(c.source.position) case final point?)
+        {'x': point.x, 'y': point.y}
+      else
+        {'x': 0.5, 'y': 0.5},
+  ];
   // 只有 V5 吃自由坐标(官方能力位 freeformCharacterPosition);其余模型官方在
   // 发送前把坐标吸附到 5×5 格心,存着的值不动。char_captions 发吸附后的,
   // characterPrompts 仍发原始坐标 —— 那是给导入回放用的,不该被这次请求对模型
@@ -219,29 +265,9 @@ Map<String, double> _center(String? pos) {
           return {'x': q.x, 'y': q.y};
         }).toList();
 
-  // autoText:引号内容自动转 `text:` 块,仅 V5 有这项能力。
-  // 排在 centers 算完之后 —— 阅读顺序排序要用到每个角色的坐标。
-  // s.prompt 到这里**已经拼过预设**(controller 的 _applyPreset),与 web 同序。
-  final promptText = isV5
-      ? applyAutoText(
-          s.prompt,
-          characters: [
-            for (var i = 0; i < chars.length; i++)
-              AutoTextChar(
-                prompt: chars[i].positive,
-                center: (x: centers[i]['x']!, y: centers[i]['y']!),
-              ),
-          ],
-          useCoords: useCoords,
-        )
-      : s.prompt;
-
   // 档位提示:官方导入这张图时靠它决定「先试哪个档去把预设文本剥回去」。
   final tagHints = promptPresetTagHints(presetId);
   final sendTagHints = !thirdParty || sendModel.startsWith('nai-diffusion-5');
-
-  // straight_alpha 只选择编码方式，与本次是否请求透明背景独立。
-  final background = naiPromptWithBackground(s, promptText, chars);
 
   final params = <String, dynamic>{
     'params_version': isV5 ? 4 : 3,
@@ -262,7 +288,7 @@ Map<String, double> _center(String? pos) {
     // Max ✨ 放大重绘:只有为真时才发。非 Max 路径带一个 false 会让官方按普通
     // img2img 处理,而这字段对老模型本就无意义,干脆不发。
     if (img2img?.upscaledEnhance == true) 'upscaled_enhance': true,
-    if (background.transparent case final transparent?) ...{
+    if (prompts.transparent case final transparent?) ...{
       'straight_alpha': straightAlpha,
       'tag_hint_transparent_background': transparent,
     },
@@ -284,7 +310,7 @@ Map<String, double> _center(String? pos) {
     'inpaintImg2ImgStrength': 1,
     'seed': seed,
     'legacy_uc': false,
-    'negative_prompt': negative,
+    'negative_prompt': prompts.negative,
     'deliberate_euler_ancestral_bug': false,
     'prefer_brownian': true,
     'image_format': imageFormat,
@@ -296,11 +322,11 @@ Map<String, double> _center(String? pos) {
   if (usesV4Prompt) {
     params['v4_prompt'] = {
       'caption': {
-        'base_caption': background.text,
+        'base_caption': prompts.positive,
         'char_captions': [
           for (var i = 0; i < chars.length; i++)
             {
-              'char_caption': chars[i].positive.trim(),
+              'char_caption': chars[i].positive,
               'centers': [sentCenters[i]],
             },
         ],
@@ -310,14 +336,14 @@ Map<String, double> _center(String? pos) {
     };
     params['v4_negative_prompt'] = {
       'caption': {
-        'base_caption': negative,
+        'base_caption': prompts.negative,
         // 每个角色一条,没写负向的发空串 —— 必须与正向等长(同官方)。
         // 早先只收负向非空的,NAI 现在会直接 400:「V4 positive and negative
         // character prompts must have the same length.」
         'char_captions': [
           for (var i = 0; i < chars.length; i++)
             {
-              'char_caption': p.isNaiMedium ? '' : chars[i].negative.trim(),
+              'char_caption': chars[i].negative,
               'centers': [sentCenters[i]],
             },
         ],
@@ -328,8 +354,8 @@ Map<String, double> _center(String? pos) {
       for (var i = 0; i < chars.length; i++)
         {
           'enabled': true,
-          'prompt': chars[i].positive.trim(),
-          'uc': p.isNaiMedium ? '' : chars[i].negative.trim(),
+          'prompt': chars[i].positive,
+          'uc': chars[i].negative,
           'center': centers[i],
         },
     ];
@@ -387,7 +413,7 @@ Map<String, double> _center(String? pos) {
   }
 
   final body = <String, dynamic>{
-    'input': background.text,
+    'input': prompts.positive,
     'model': sendModel,
     'action': inpaint != null
         ? 'infill'

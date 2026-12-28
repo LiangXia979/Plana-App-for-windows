@@ -674,6 +674,15 @@ Future<GenerateState> decodeGenerateState(
     params = params.copyWith(useCoords: migrated.useCoords);
   }
 
+  // 旧版删除主体会留下负面。恢复成可检查的停用行，保留原文和折叠关联。
+  final sections = decodePromptSections(j['sections']);
+  bool hasText(String key) =>
+      j[key] is String && (j[key] as String).trim().isNotEmpty;
+  final orphan =
+      sections.isNotEmpty &&
+      !sections.any((s) => s.isMain) &&
+      !hasText('prompt') &&
+      (hasText('negativePrompt') || hasText('negativePromptRaw'));
   return GenerateState(
     promptPresetId: j['promptPresetId'] is String
         ? j['promptPresetId'] as String
@@ -686,7 +695,9 @@ Future<GenerateState> decodeGenerateState(
     negativePromptRaw: j['negativePromptRaw'] is String
         ? j['negativePromptRaw'] as String
         : '',
-    sections: decodePromptSections(j['sections']),
+    sections: orphan
+        ? [const PromptSection.main(enabled: false), ...sections]
+        : sections,
     usedEntries: _strings(j['usedEntries']),
     characters: characters,
     vibes: vibes,

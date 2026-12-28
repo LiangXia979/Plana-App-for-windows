@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/clipboard_image.dart';
+import '../platform/screenshot_text.dart';
 import 'network_proxy.dart';
 
 const _channel = MethodChannel('plana/proxy_assist');
@@ -107,10 +108,7 @@ Future<String> recognizeProxyImage(Uint8List bytes) async {
     throw FormatException(l10nNow.proxyMaxScreenshot);
   }
   try {
-    return await _channel.invokeMethod<String>('recognizeImage', {
-          'image': bytes,
-        }) ??
-        '';
+    return await recognizeScreenshotText(bytes);
   } on MissingPluginException {
     throw FormatException(l10nNow.proxyNoOcr);
   } on PlatformException catch (e) {

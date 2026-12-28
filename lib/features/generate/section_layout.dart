@@ -5,7 +5,7 @@ import '../../core/util/png_meta.dart' show withPngITxt;
 import '../../core/util/prompt_tokens.dart' show cleanPromptToken;
 import '../../core/util/webp_to_png.dart' show isWebp, withWebpText;
 import 'models.dart';
-import 'prompt_sections.dart' show joinSections;
+import 'prompt_sections.dart' show joinSections, repeatsArtistNegative;
 
 /// 主提示词分区随图保存:PNG 里另加一个 iTXt 块(WebP 是本 app 的自定义块,
 /// 还原成 PNG 时变回同名文字块),官方的 Comment 与 alpha 隐写都不动。
@@ -26,7 +26,8 @@ Uint8List withSectionLayout(Uint8List image, List<PromptSection> rows) {
 }
 
 String encodeSectionLayout(List<PromptSection> rows) => jsonEncode({
-  'v': 1,
+  // v2 的快照已在生成时处理隐藏主体，导回时保留用户显式填写的相同负面。
+  'v': 2,
   'rows': [
     for (final r in rows)
       {
@@ -39,8 +40,13 @@ String encodeSectionLayout(List<PromptSection> rows) => jsonEncode({
   ],
 });
 
+typedef SectionLayout = ({List<PromptSection> rows, bool legacy});
+
+List<PromptSection>? decodeSectionLayout(String? text) =>
+    readSectionLayout(text)?.rows;
+
 /// 读回的那几格(主体的词写在主体行里);格式不对返回 null。
-List<PromptSection>? decodeSectionLayout(String? text) {
+SectionLayout? readSectionLayout(String? text) {
   if (text == null || text.isEmpty) return null;
   try {
     final j = jsonDecode(text);
@@ -61,10 +67,21 @@ List<PromptSection>? decodeSectionLayout(String? text) {
       );
     }
     if (out.where((x) => x.isMain).length > 1) return null;
-    return out.isEmpty ? null : out;
+    return out.isEmpty ? null : (rows: out, legacy: (j['v'] ?? 1) == 1);
   } catch (_) {
     return null;
   }
+}
+
+/// v1 可能自动补入一个只有画风负面的默认主体。校验原串后再忽略这行，
+/// v2 中相同的负面来自显式编辑，必须保留。
+bool hasLegacyArtistDuplicate(List<PromptSection> rows) {
+  final first = rows.firstOrNull;
+  return first != null &&
+      first.isMain &&
+      first.name == const PromptSection.main().name &&
+      first.positive.trim().isEmpty &&
+      repeatsArtistNegative(rows, first.negative);
 }
 
 /// [rows] 拼出来是不是 [text](逗号两边的空白不计),兼容旧版去重拼出的图。

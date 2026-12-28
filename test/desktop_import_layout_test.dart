@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,18 +9,26 @@ import 'package:plana_app/l10n/l10n.dart';
 import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/store/gen_settings.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
+import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/core/util/png_meta.dart';
+import 'package:plana_app/features/editor/editor_models.dart';
+import 'package:plana_app/features/editor/editor_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/models.dart';
 import 'package:plana_app/features/generate/prompt_presets.dart';
+import 'package:plana_app/features/generate/section_layout.dart';
+import 'package:plana_app/features/generate/widgets/desktop_prompt_card.dart';
 import 'package:plana_app/features/import/import_panel.dart';
 import 'package:plana_app/features/import/import_prefs.dart';
 import 'package:plana_app/features/import/image_prompt_import.dart';
 import 'package:plana_app/features/import/metadata_detail_page.dart';
+
+import 'support/desktop_capture.dart';
 
 class _Presets extends PromptPresetsNotifier {
   @override
@@ -27,6 +38,8 @@ class _Presets extends PromptPresetsNotifier {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadDesktopCaptureFonts);
+  final capture = GlobalKey();
   late AppStores stores;
   late ProviderContainer container;
   late Uint8List plain, metadata;
@@ -90,6 +103,7 @@ void main() {
     container
         .read(generateProvider.notifier)
         .setPrompts(positive: 'original', negative: 'keep negative');
+    final theme = AppTheme.light();
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -97,17 +111,22 @@ void main() {
           locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: kSupportedLocales,
-          theme: AppTheme.light(),
+          theme: theme.copyWith(
+            textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
+          ),
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => ImportImagePanel(
-                      bytes: hasMetadata ? metadata : plain,
-                      fileName: 'preview.png',
-                      displayName: 'preview',
-                      origin: origin,
+                    builder: (_) => RepaintBoundary(
+                      key: capture,
+                      child: ImportImagePanel(
+                        bytes: hasMetadata ? metadata : plain,
+                        fileName: 'preview.png',
+                        displayName: 'preview',
+                        origin: origin,
+                      ),
                     ),
                   ),
                 ),
@@ -444,6 +463,371 @@ void main() {
     await finish(tester);
   });
 
+  for (final legacy in [true, false]) {
+    testWidgets('negative-only main in ${legacy ? 'legacy' : 'current'} PNG', (
+      tester,
+    ) async {
+      const style = 'blur, 2::lines, dots, text::, blur, 1::light::';
+      const remnant = '2::lines, text::';
+      const repeated = '$style, $remnant, $remnant, $style';
+      const rows = [
+        PromptSection(id: kMainSectionId, name: '主体', negative: repeated),
+        PromptSection(
+          id: 'a',
+          name: 'D33',
+          positive: '1.2::light::, field',
+          negative: style,
+          artist: true,
+        ),
+        PromptSection(
+          id: 'b',
+          name: '仰脸接雨',
+          positive: 'field, rain',
+          negative: 'blur, snow',
+        ),
+      ];
+      final png = (await tester.runAsync(
+        () => writeImageMetadataPng(
+          plain,
+          source: 'NovelAI Diffusion V4.5 4BDE2A90',
+          comment: {
+            'prompt': '1.2::light::, field, field, rain',
+            'uc': '$repeated, $style, blur, snow',
+          },
+        ),
+      ))!;
+      final data =
+          jsonDecode(encodeSectionLayout(rows)) as Map<String, dynamic>;
+      if (legacy) data['v'] = 1;
+      metadata = withPngITxt(png, kSectionLayoutKey, jsonEncode(data));
+      await mount(tester);
+      expect(find.text(legacy ? '4 / 4' : '5 / 5'), findsOneWidget);
+      expect(
+        key('import-select-负面 · 主体'),
+        legacy ? findsNothing : findsOneWidget,
+      );
+      for (final title in ['正面 · D33', '负面 · D33', '正面 · 仰脸接雨', '负面 · 仰脸接雨']) {
+        expect(key('import-select-$title'), findsOneWidget);
+      }
+      await tester.tap(find.text('替换主体'));
+      await tester.pumpAndSettle();
+      if (legacy) {
+        await captureDesktop(tester, capture, 'negative-section-fixed');
+      }
+      await tester.tap(key('desktop-import-confirm'));
+      await drain(
+        tester,
+        () => find.byType(ImportImagePanel).evaluate().isEmpty,
+      );
+      final after = container.read(generateProvider);
+      expect(
+        after.negativePrompt,
+        legacy ? '$style, blur, snow' : '$repeated, $style, blur, snow',
+      );
+      expect(after.promptFoldLinks.where((link) => link.paired), hasLength(2));
+      await finish(tester);
+    });
+  }
+
+  Future<void> mountSections(WidgetTester tester, {bool desktop = true}) async {
+    metadata = withSectionLayout(
+      (await tester.runAsync(
+        () => writeImageMetadataPng(
+          plain,
+          source: 'NovelAI Diffusion V4.5 4BDE2A90',
+          comment: {
+            'prompt': '1.2::light::, field, field, rain',
+            'uc': 'blur, fog, fog, text',
+            'v4_prompt': {
+              'caption': {
+                'char_captions': [
+                  {
+                    'char_caption': 'green hair, smile',
+                    'char_uc': 'hat, glasses',
+                  },
+                ],
+              },
+            },
+          },
+        ),
+      ))!,
+      const [
+        PromptSection(
+          id: 'a',
+          name: 'D33',
+          positive: '1.2::light::, field',
+          negative: 'blur, fog',
+          artist: true,
+        ),
+        PromptSection(
+          id: 'b',
+          name: '仰脸接雨',
+          positive: 'field, rain',
+          negative: 'fog, text',
+        ),
+      ],
+    );
+    await mount(tester, desktop: desktop);
+  }
+
+  for (final append in [false, true]) {
+    testWidgets(
+      'single-card PNG import preserves named sides and duplicates, append=$append',
+      (tester) async {
+        await mountSections(tester);
+        unawaited(
+          container
+              .read(genSettingsProvider.notifier)
+              .patch((s) => s.copyWith(promptSections: false)),
+        );
+        await tester.pumpAndSettle();
+        final modes = key('image-prompt-import-mode');
+        expect(
+          find.descendant(of: modes, matching: find.text('替换主体')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: modes, matching: find.text('完全覆盖')),
+          findsOneWidget,
+        );
+        if (append) {
+          await tester.tap(
+            find.descendant(of: modes, matching: find.text('追加到末尾')),
+          );
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(key('desktop-import-confirm'));
+        await drain(
+          tester,
+          () => find.byType(ImportImagePanel).evaluate().isEmpty,
+        );
+        final state = container.read(generateProvider);
+        expect(state.sections, isEmpty);
+        expect(
+          state.prompt,
+          '${append ? "original, " : ""}1.2::light::, field, field, rain',
+        );
+        expect(
+          state.negativePrompt,
+          '${append ? "keep negative, " : ""}blur, fog, fog, text',
+        );
+        expect(parseFolds(state.promptRaw).map((f) => f.name), [
+          '正面 · D33',
+          '正面 · 仰脸接雨',
+        ]);
+        expect(state.promptFoldLinks.where((x) => x.paired), hasLength(2));
+        expect(state.characters.single.positive, 'green hair, smile');
+        await finish(tester);
+      },
+    );
+  }
+
+  for (final mode in ImagePromptImportMode.values) {
+    testWidgets('PNG section cards and character blocks in ${mode.name}', (
+      tester,
+    ) async {
+      await mountSections(tester);
+      for (final title in ['正面 · D33', '负面 · D33', '正面 · 仰脸接雨', '负面 · 仰脸接雨']) {
+        expect(key('import-select-$title'), findsOneWidget);
+      }
+      expect(find.text('4 / 4'), findsOneWidget);
+      await tester.tap(find.text('仅提示词'));
+      await tester.pumpAndSettle();
+      expect(find.text('导入所选（4 项）'), findsOneWidget);
+      await tester.tap(find.text('词 + 角色'));
+      await tester.pumpAndSettle();
+      final option = find.descendant(
+        of: key('image-prompt-import-mode'),
+        matching: find.text(
+          mode.label(tester.element(key('image-prompt-import-mode')).l10n),
+        ),
+      );
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      if (mode == ImagePromptImportMode.replaceMain) {
+        await captureDesktop(tester, capture, 'image-import-sections');
+      }
+      await tester.tap(key('import-select-负面 · D33'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 4'), findsOneWidget);
+      expect(find.text('负向 1 分区'), findsOneWidget);
+      await tester.tap(key('desktop-import-confirm'));
+      await drain(
+        tester,
+        () => find.byType(ImportImagePanel).evaluate().isEmpty,
+      );
+      final after = container.read(generateProvider);
+      final character = after.characters.single;
+      expect(character.positive, 'green hair, smile');
+      expect(character.negative, 'hat, glasses');
+      expect(parseFolds(character.positiveRaw).single.name, '角色 1');
+      expect(parseFolds(character.negativeRaw).single.name, '角色 1 · 负面');
+      expect(character.foldLinks.single.paired, isTrue);
+      if (mode == ImagePromptImportMode.replaceMain) {
+        expect(after.prompt, '1.2::light::, field, field, rain');
+        expect(after.negativePrompt, 'fog, text');
+        expect(parseFolds(after.promptRaw), hasLength(2));
+        expect(after.promptFoldLinks.single.negativeName, '负面 · 仰脸接雨');
+        container
+            .read(editorProvider.notifier)
+            .load(
+              positive: after.promptRaw,
+              negative: after.negativePromptRaw,
+              startPositive: true,
+            );
+        final editor = container.read(editorProvider);
+        expect(editor.activeOutput, after.prompt);
+        expect(editor.placementOf('正面 · D33')!.negative, isNull);
+        expect(editor.placementOf('正面 · 仰脸接雨')!.negative!.name, '负面 · 仰脸接雨');
+      } else {
+        final sections = after.sections.where((s) => !s.isMain).toList();
+        expect(sections.map((s) => s.name), ['D33', '仰脸接雨']);
+        expect(sections.first.negative, isEmpty);
+        expect(sections.first.negativeRaw, isEmpty);
+        expect(sections.last.negative, 'fog, text');
+        expect(sections.last.foldLinks.single.negativeName, '负面 · 仰脸接雨');
+        expect(
+          after.prompt,
+          mode == ImagePromptImportMode.addSection ? 'original' : '',
+        );
+      }
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      final undone = container.read(generateProvider);
+      expect(undone.prompt, 'original');
+      expect(undone.negativePrompt, 'keep negative');
+      expect(undone.promptRaw, isEmpty);
+      expect(undone.promptFoldLinks, isEmpty);
+      expect(undone.sections, isEmpty);
+      expect(undone.characters, isEmpty);
+      await finish(tester);
+    });
+  }
+
+  testWidgets('image blocks survive switching sides in the creation editor', (
+    tester,
+  ) async {
+    await mountSections(tester);
+    await tester.tap(key('desktop-import-confirm'));
+    await drain(tester, () => find.byType(ImportImagePanel).evaluate().isEmpty);
+    final after = container.read(generateProvider);
+    final role = after.characters.single;
+    final theme = AppTheme.light();
+    final cards = GlobalKey();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: kSupportedLocales,
+          theme: theme.copyWith(
+            textTheme: theme.textTheme.apply(fontFamily: 'Microsoft YaHei'),
+          ),
+          home: Scaffold(
+            body: Center(
+              child: RepaintBoundary(
+                key: cards,
+                child: Material(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  child: SizedBox(
+                    width: 460,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const DesktopPromptCard(),
+                          const SizedBox(height: 14),
+                          DesktopPromptCard(charId: role.id),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final prefix = 'desktop-character-${role.id}';
+    String text(String id) => tester
+        .widget<TextField>(
+          find.descendant(
+            of: key('$id-text'),
+            matching: find.byType(TextField),
+          ),
+        )
+        .controller!
+        .text;
+    expect(text('desktop-prompt'), contains(foldRefLiteral('正面 · D33')));
+    expect(text('desktop-prompt'), contains(foldRefLiteral('正面 · 仰脸接雨')));
+    expect(text(prefix), contains(foldRefLiteral('角色 1')));
+    await captureDesktop(tester, cards, 'image-import-positive');
+    await tester.tap(key('desktop-prompt-negative-tab'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('$prefix-negative-tab'));
+    await tester.pumpAndSettle();
+    expect(text('desktop-prompt'), contains(foldRefLiteral('负面 · D33')));
+    expect(text('desktop-prompt'), contains(foldRefLiteral('负面 · 仰脸接雨')));
+    expect(text(prefix), contains(foldRefLiteral('角色 1 · 负面')));
+    await captureDesktop(tester, cards, 'image-import-negative');
+    await finish(tester);
+    expect(container.read(generateProvider).prompt, after.prompt);
+    expect(
+      container.read(generateProvider).negativePrompt,
+      after.negativePrompt,
+    );
+  });
+
+  testWidgets(
+    'plain image import leaves two blank lines and no character folds',
+    (tester) async {
+      await mountSections(tester);
+      container
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldImageImports: false));
+      await tester.tap(key('desktop-import-confirm'));
+      await drain(
+        tester,
+        () => find.byType(ImportImagePanel).evaluate().isEmpty,
+      );
+      final after = container.read(generateProvider);
+      expect(after.prompt, '1.2::light::, field,\n\n\nfield, rain');
+      expect(after.negativePrompt, 'blur, fog,\n\n\nfog, text');
+      expect(after.promptRaw, isEmpty);
+      expect(after.negativePromptRaw, isEmpty);
+      expect(after.characters.single.positiveRaw, isEmpty);
+      expect(after.characters.single.negativeRaw, isEmpty);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('phone section lists can import only one negative', (
+    tester,
+  ) async {
+    await mountSections(tester, desktop: false);
+    expect(find.text('D33'), findsNWidgets(2));
+    for (final item in [
+      find.text('D33').first,
+      find.text('仰脸接雨').first,
+      find.text('D33').last,
+    ]) {
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('导入所选内容'));
+    await drain(tester, () => find.byType(ImportImagePanel).evaluate().isEmpty);
+    final after = container.read(generateProvider);
+    expect(after.prompt, 'original');
+    expect(after.negativePrompt, 'fog, text');
+    expect(parseFolds(after.negativePromptRaw).single.name, '负面 · 仰脸接雨');
+    await finish(tester);
+  });
+
   for (final mode in ImagePromptImportMode.values) {
     testWidgets(
       'image prompt import ${mode.name} keeps its promised section behavior and can undo',
@@ -601,6 +985,10 @@ void main() {
       expect(original.negativePrompt, 'keep negative');
       expect(original.sections.last.name, '图片导入1');
       expect(original.sections.last.positive, 'original, new tags');
+      expect(
+        parseFolds(original.sections.last.positiveRaw).single.name,
+        '正向提示词',
+      );
       await tester.tap(find.text('撤销'));
       await tester.pumpAndSettle();
       workspace = container.read(canvasWorkspaceProvider);

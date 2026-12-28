@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/store/app_stores.dart';
+import '../../core/store/gen_settings.dart';
 import '../../core/theme/theme_settings.dart';
 import '../../l10n/l10n.dart' show l10nNow;
 import '../editor/editor_models.dart' show PromptFoldLink, draftOf, outputOf;
@@ -27,7 +28,11 @@ final generateProvider = NotifierProvider<GenerateNotifier, GenerateState>(
 
 /// token 读数唯一的角色口径,规则见 [countedCharacters]:模块不可见
 /// (anima 等)时整组不计,免得计数自己变大。
-final countedCharactersProvider = Provider<List<CharacterPrompt>>((ref) {
+final countedCharactersProvider = Provider<List<CharacterPrompt>>(
+  countedCharactersForEditor,
+);
+
+List<CharacterPrompt> countedCharactersForEditor(Ref ref) {
   final (chars, model) = ref.watch(
     generateProvider.select((s) => (s.characters, s.params.model)),
   );
@@ -41,9 +46,11 @@ final countedCharactersProvider = Provider<List<CharacterPrompt>>((ref) {
   );
   if (!visible) return const [];
   return chars.where((c) => c.enabled).take(maxCharactersOf(model)).toList();
-});
+}
 
 class GenerateNotifier extends Notifier<GenerateState> {
+  GenerateNotifier({this._allocateId});
+  final String Function()? _allocateId;
   int _idSeq = 100;
 
   @override
@@ -56,18 +63,28 @@ class GenerateNotifier extends Notifier<GenerateState> {
       ref.read(canvasWorkspaceProvider.notifier).record(next, idSeq: _idSeq);
     });
     final fresh = GenerateState.initial();
-    return _pauseMediumRefs(
-      ws.initial ??
-          fresh.copyWith(
-            promptPresetId: remembered[fresh.params.model]?.activeId ?? 'none',
-          ),
+    return _normalizeSections(
+      _pauseMediumRefs(
+        ws.initial ??
+            fresh.copyWith(
+              promptPresetId:
+                  remembered[fresh.params.model]?.activeId ?? 'none',
+            ),
+      ),
     );
   }
+
+  bool get _sectionsEnabled => ref.read(promptSectionsEnabledProvider);
+
+  GenerateState _normalizeSections(GenerateState next) =>
+      next.sections.isEmpty || _sectionsEnabled
+      ? next
+      : flattenSectionsIn(next);
 
   /// 换上另一张画布的那组内容;张数、循环档、面板开合等全局设置原样不动。
   void applyCanvas(CanvasPrompts prompts, {bool force = false}) {
     if (!force && CanvasPrompts.of(state).sameAs(prompts)) return;
-    state = _pauseMediumRefs(prompts.applyTo(state));
+    state = _normalizeSections(_pauseMediumRefs(prompts.applyTo(state)));
   }
 
   /// 把全局设置整份换回 [s],当前画布的内容不动(撤销一次整体写入时用,
@@ -78,12 +95,13 @@ class GenerateNotifier extends Notifier<GenerateState> {
   void setPromptPreset(String id) => state = state.copyWith(promptPresetId: id);
 
   String allocateItemId() {
+    if (_allocateId != null) return _allocateId();
     final id = _newId();
     ref.read(appStoresProvider).workspace.idSeq = _idSeq;
     return id;
   }
 
-  String _newId() => 'id${_idSeq++}';
+  String _newId() => _allocateId?.call() ?? 'id${_idSeq++}';
 
   // ---- 面板开合 ----
   void togglePanel(Panel p) {
@@ -245,6 +263,22 @@ class GenerateNotifier extends Notifier<GenerateState> {
   void addCharactersFrom(
     List<({String positive, String negative, String? position})> chars, {
     required bool replace,
+  }) => addCharacterDraftsFrom([
+    for (final c in chars)
+      (
+        prompts: PromptSection(
+          id: kMainSectionId,
+          name: '',
+          positive: c.positive,
+          negative: c.negative,
+        ),
+        position: c.position,
+      ),
+  ], replace: replace);
+
+  void addCharacterDraftsFrom(
+    Iterable<({PromptSection prompts, String? position})> chars, {
+    required bool replace,
   }) {
     final cap = maxCharactersOf(state.params.model);
     final base = replace ? <CharacterPrompt>[] : [...state.characters];
@@ -254,8 +288,11 @@ class GenerateNotifier extends Notifier<GenerateState> {
         CharacterPrompt(
           id: _newId(),
           name: '角色 ${base.length + 1}',
-          positive: c.positive,
-          negative: c.negative,
+          positive: c.prompts.positive,
+          negative: c.prompts.negative,
+          positiveRaw: c.prompts.positiveRaw,
+          negativeRaw: c.prompts.negativeRaw,
+          foldLinks: c.prompts.foldLinks,
           // 导入带来的站位优先;没有(元数据里没坐标)就照官方挑一个空格
           position: c.position ?? _spawnPos(base),
         ),
@@ -979,7 +1016,11 @@ class GenerateNotifier extends Notifier<GenerateState> {
               for (final s in state.sections)
                 s.isMain ? s.copyWith(enabled: true) : s,
             ]
-          : null,
+          : withMainRow(
+              state.sections,
+              positive ?? state.prompt,
+              negative: negative ?? '',
+            ),
     );
   }
 
@@ -1009,16 +1050,18 @@ class GenerateNotifier extends Notifier<GenerateState> {
   void addPromptSection({String positive = '', String negative = ''}) {
     if (positive.trim().isEmpty && negative.trim().isEmpty) return;
     final list = state.sections.isEmpty ? const [PromptSection.main()] : _rows;
-    state = state.copyWith(
-      sections: [
-        ...list,
-        PromptSection(
-          id: _newId(),
-          name: nextSectionName(list),
-          positive: positive,
-          negative: negative,
-        ),
-      ],
+    state = _normalizeSections(
+      state.copyWith(
+        sections: [
+          ...list,
+          PromptSection(
+            id: _newId(),
+            name: nextSectionName(list),
+            positive: positive,
+            negative: negative,
+          ),
+        ],
+      ),
     );
   }
 
@@ -1027,21 +1070,29 @@ class GenerateNotifier extends Notifier<GenerateState> {
     List<PromptSection> rows, {
     String? mainNegative,
     required bool append,
-  }) => state = importSectionsInto(
-    state,
-    rows,
-    mainNegative: mainNegative,
-    append: append,
-    newId: _newId,
+  }) => state = _normalizeSections(
+    importSectionsInto(
+      state,
+      rows,
+      mainNegative: mainNegative,
+      append: append,
+      newId: _newId,
+    ),
   );
 
   /// AI 助手的提议写进来(见 [importPromptsInto])。
   void importPrompts(String positive, String negative, SectionImport mode) =>
-      state = importPromptsInto(state, positive, negative, mode, newId: _newId);
+      state = importPromptsInto(
+        state,
+        positive,
+        negative,
+        _sectionsEnabled ? mode : SectionImport.clear,
+        newId: _newId,
+      );
 
   /// 整列换回一份分区(AI 写回的撤销),id 原样。
   void replaceSections(List<PromptSection> sections) =>
-      state = state.copyWith(sections: List.of(sections));
+      state = _normalizeSections(state.copyWith(sections: List.of(sections)));
 
   // ---- 主提示词分区 ----
 
@@ -1130,7 +1181,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
         newId: _newId,
         asBlocks: ref.read(themeSettingsProvider).foldLibraryImports,
       );
-      state = state.copyWith(sections: sections);
+      state = _normalizeSections(state.copyWith(sections: sections));
     }
     final added = addEntryCharacters(cast, previewOf: previewOf);
     return (sections: named.length, characters: added, missing: 0);
@@ -1159,6 +1210,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
 
   /// 卡头「+」:在最后加一格「分区 N」。还没分区时连主体一起建出来。
   void addSection() {
+    if (!_sectionsEnabled) return;
     final list = state.sections.isEmpty ? const [PromptSection.main()] : _rows;
     state = state.copyWith(
       sections: [
@@ -1178,8 +1230,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
   }
 
   /// 删掉一格,返回撤销要用的:删的那格、原行号、当时的主体(本来就没有主体
-  /// 那一行是 null)。删的是主体:主体的正向一并清空,负面留着(卡上负面那行
-  /// 是整张卡的)。删到只剩主体时整列清空,卡片回到原来的样子。
+  /// 那一行是 null)。删除主体时和批量删除一样，清掉两侧及其草稿、关联。
   ({PromptSection section, int index, PromptSection? main})? removeSection(
     String id,
   ) {
@@ -1187,21 +1238,28 @@ class GenerateNotifier extends Notifier<GenerateState> {
     final i = list.indexWhere((s) => s.id == id);
     if (i < 0) return null;
     final main = list.where((s) => s.isMain).firstOrNull;
-    if (list[i].isMain) setPrompts(positive: '');
-    state = state.copyWith(
-      sections: normalizeSections([
-        for (final s in list)
-          if (s.id != id) s,
-      ]),
-    );
+    removeSections({id});
     return (section: list[i], index: i, main: main);
   }
 
-  /// 卡头「清空」:主体的正向清空,分区整列清掉(各格的负面跟着走),
-  /// 卡片回到没分区的样子;主体的负面留着。
+  /// 卡头「清空正向」保留主体负面和它的停用状态。分区随正向一起清空。
   void clearPositive() {
-    setPrompts(positive: '');
-    if (state.sections.isNotEmpty) state = state.copyWith(sections: const []);
+    final keepNegative =
+        state.negativePrompt.isNotEmpty || state.negativePromptRaw.isNotEmpty;
+    state = state.copyWith(
+      prompt: '',
+      promptRaw: '',
+      promptFoldLinks: retainedPromptLinks(
+        state.promptFoldLinks,
+        preservePos: false,
+        preserveNeg: keepNegative,
+      ),
+      sections: [
+        if (keepNegative)
+          for (final row in state.sections)
+            if (row.isMain && !row.enabled) row,
+      ],
+    );
   }
 
   // ---- 参数 ----
@@ -1370,7 +1428,7 @@ class GenerateNotifier extends Notifier<GenerateState> {
     return picked.firstWhere((x) => x.isMain, orElse: () => picked.first);
   }
 
-  /// 多选「停用 / 启用」。主体停用只管它的正向(见 [removeSection])。
+  /// 主体和普通分区均同时停用或启用正负两侧。
   void setSectionsEnabled(Set<String> ids, bool enabled) =>
       state = state.copyWith(
         sections: normalizeSections([
@@ -1379,11 +1437,16 @@ class GenerateNotifier extends Notifier<GenerateState> {
         ]),
       );
 
-  /// 多选「删除」:勾了主体就连主体的正向一并清空;删到只剩主体就回到没分区。
+  /// 一次提交两侧、块关联和分区列表，避免编辑器读到半删除的主体。
   void removeSections(Set<String> ids) {
     final rows = _rows;
-    if (ids.contains(kMainSectionId)) setPrompts(positive: '');
+    final main = ids.contains(kMainSectionId) && rows.any((x) => x.isMain);
     state = state.copyWith(
+      prompt: main ? '' : null,
+      negativePrompt: main ? '' : null,
+      promptRaw: main ? '' : null,
+      negativePromptRaw: main ? '' : null,
+      promptFoldLinks: main ? const [] : null,
       sections: normalizeSections([
         for (final x in rows)
           if (!ids.contains(x.id)) x,

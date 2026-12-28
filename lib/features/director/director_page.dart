@@ -2,6 +2,7 @@ import '../../l10n/l10n.dart';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/ime_name_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/anlas_provider.dart';
@@ -824,7 +825,7 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
             child: TextField(
               key: const ValueKey('director-prompt'),
               controller: _prompt,
-              maxLength: 10000,
+              inputFormatters: const [CommittedLengthFormatter(10000)],
               minLines: 1,
               maxLines: 2,
               decoration: const InputDecoration(

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/store/gen_settings.dart'
+    show promptSectionsEnabledProvider;
 import '../../../core/theme/theme_settings.dart';
 import '../../../core/platform/desktop.dart';
 import 'desktop_prompt_card.dart';
@@ -42,7 +44,7 @@ import 'prompt_reorder_scroll.dart';
 ///
 /// 没分区时正文是两行段落预览;分了区就一格一行,操作照角色卡:点行编辑这一格、
 /// 点名字改名、⏻ 停用、删除(可撤销)。
-/// 主体那一行就是原来的主提示词,停用 / 删除只管它的正向(负面那行是整张卡的)。
+/// 主体行和其他分区一样，正负两侧一起停用、删除和撤销。
 /// 长按一格进多选:点行是勾选,拖左边的把手调顺序(顺序即拼接顺序);卡头换成
 /// 选择栏:退出、已选几格,停用 / 删除 / 存到灵感库 / 合并。
 class PromptCard extends ConsumerStatefulWidget {
@@ -177,7 +179,7 @@ class _PromptCardState extends ConsumerState<PromptCard> {
     );
     final negTokens = totalPromptTokens(
       tok,
-      main: state.negativePrompt,
+      main: mainNegativeForOutput(sections, state.prompt, state.negativePrompt),
       parts: [
         ...sectionTexts(sections, positive: false),
         for (final c in chars) c.negative,
@@ -243,12 +245,13 @@ class _PromptCardState extends ConsumerState<PromptCard> {
             onTap: () => showDesktopEditorSettings(context),
           ),
         ),
-      RoundIconBtn(
-        Icons.add,
-        size: actionSize,
-        tooltip: context.l10n.addSection,
-        onTap: notifier.addSection,
-      ),
+      if (ref.watch(promptSectionsEnabledProvider))
+        RoundIconBtn(
+          Icons.add,
+          size: actionSize,
+          tooltip: context.l10n.addSection,
+          onTap: notifier.addSection,
+        ),
     ];
 
     final header = Row(
@@ -615,14 +618,16 @@ class _PromptCardState extends ConsumerState<PromptCard> {
     );
   }
 
-  /// 删掉勾的几格,提示条给撤销:整列分区放回,勾了主体还把它的正向放回,
-  /// 还给删除时那张画布。
+  /// 撤销时把分区和被删除的主体两侧还给原画布。
   void _deletePicked(BuildContext context, List<PromptSection> rows) {
     ref.read(editorSessionsProvider).flushPending();
     final s = ref.read(generateProvider);
+    final main = rows.any((row) => row.isMain);
     final old = (
       prompt: s.prompt,
       raw: s.promptRaw,
+      neg: s.negativePrompt,
+      negRaw: s.negativePromptRaw,
       links: s.promptFoldLinks,
       sections: s.sections,
     );
@@ -640,9 +645,11 @@ class _PromptCardState extends ConsumerState<PromptCard> {
       onAction: () => canvases.updatePrompts(
         canvasId,
         (p) => p.copyWith(
-          prompt: old.prompt,
-          promptRaw: old.raw,
-          promptFoldLinks: old.links,
+          prompt: main ? old.prompt : null,
+          promptRaw: main ? old.raw : null,
+          negativePrompt: main ? old.neg : null,
+          negativePromptRaw: main ? old.negRaw : null,
+          promptFoldLinks: main ? old.links : null,
           sections: old.sections,
         ),
       ),
@@ -1309,14 +1316,19 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
     );
   }
 
-  /// 直接删,不弹确认;提示条给撤销,还回删除时那张画布的原位。删的是主体:
-  /// 它的正向一并清空,撤销连正向一起放回。
+  /// 直接删除，撤销时还回删除时那张画布的原位和两侧草稿。
   void _remove(BuildContext context, WidgetRef ref) {
     ref.read(editorSessionsProvider).flushPending();
     final canvases = ref.read(canvasWorkspaceProvider.notifier);
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
     final s = ref.read(generateProvider);
-    final old = (prompt: s.prompt, raw: s.promptRaw, links: s.promptFoldLinks);
+    final old = (
+      prompt: s.prompt,
+      raw: s.promptRaw,
+      neg: s.negativePrompt,
+      negRaw: s.negativePromptRaw,
+      links: s.promptFoldLinks,
+    );
     final r = ref.read(generateProvider.notifier).removeSection(section.id);
     if (r == null) return;
     hintSnack(
@@ -1331,6 +1343,8 @@ class _SectionRowState extends ConsumerState<_SectionRow> {
             : p.copyWith(
                 prompt: r.section.isMain ? old.prompt : null,
                 promptRaw: r.section.isMain ? old.raw : null,
+                negativePrompt: r.section.isMain ? old.neg : null,
+                negativePromptRaw: r.section.isMain ? old.negRaw : null,
                 promptFoldLinks: r.section.isMain ? old.links : null,
                 sections: restoreSection(
                   p.sections,

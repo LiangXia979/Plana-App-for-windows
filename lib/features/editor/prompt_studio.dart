@@ -8,18 +8,34 @@ import 'package:lpinyin/lpinyin.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/editor_theme.dart';
+import '../../core/store/gen_settings.dart' show promptSectionsEnabledProvider;
+import '../../core/net/anlas_provider.dart';
+import '../../core/auth/auth_mode.dart';
 import '../../core/theme/theme_settings.dart';
 import '../desktop/desktop_pane_divider.dart';
+import '../desktop/desktop_shortcuts.dart';
 import 'widgets/desktop_tag_popover.dart';
 import '../../core/ui/desktop_text_selection.dart';
 import '../../core/util/nai_tokenizer.dart';
 import '../../l10n/l10n.dart';
 import '../generate/canvas_state.dart';
+import '../generate/cost.dart';
+import '../generate/bot_image_price.dart';
+import '../generate/gen_modules.dart';
+import '../generate/gen_jobs.dart';
+import '../generate/generation_controller.dart';
+import '../generate/vibe_encoder.dart';
+import '../gallery/albums/album_models.dart';
+import '../gallery/albums/album_state.dart';
+import '../gallery/temporary_gallery_state.dart';
+import '../desktop/desktop_library_state.dart';
 import '../generate/char_position.dart';
 import '../inspiration/widgets/tag_card.dart' show TagCardPreview;
 import '../generate/display_names.dart';
 import '../generate/generate_state.dart';
 import '../generate/models.dart';
+import '../generate/nai_request.dart' show requestPrompts, RequestPrompts;
+import '../inpaint/inpaint_ops.dart' show focusedRequestState;
 import '../generate/prompt_presets.dart';
 import '../generate/prompt_sections.dart';
 import '../generate/widgets/position_grid_dialog.dart';
@@ -40,7 +56,6 @@ import 'data/tag_translation_service.dart';
 import 'editor_models.dart';
 import 'editor_settings.dart';
 import 'editor_state.dart';
-import 'widgets/annotated_field.dart';
 import 'widgets/chip_flow_view.dart';
 import 'widgets/desktop_completion_menu.dart';
 import 'widgets/editor_settings_sheet.dart';
@@ -54,6 +69,8 @@ part 'widgets/studio_outline.dart';
 part 'widgets/studio_inspector.dart';
 part 'widgets/studio_position.dart';
 part 'widgets/studio_completion.dart';
+part 'widgets/studio_generation.dart';
+part 'widgets/studio_prompt_preview.dart';
 
 enum _StudioLayout { split, positive, negative }
 
@@ -67,9 +84,14 @@ class PromptStudio extends ConsumerStatefulWidget {
     this.sectionId,
     this.foldName,
     this.positive = true,
+    this.onWindowClose,
+    this.onReturnToMain,
+    this.onToggleFullscreen,
   });
   final String? charId, sectionId, foldName;
   final bool positive;
+  final VoidCallback? onWindowClose, onToggleFullscreen;
+  final Future<void> Function()? onReturnToMain;
   @override
   ConsumerState<PromptStudio> createState() => _PromptStudioState();
 }
@@ -77,6 +99,13 @@ class PromptStudio extends ConsumerStatefulWidget {
 class _PromptStudioState extends ConsumerState<PromptStudio>
     with _StudioCompletion {
   final _scaffold = GlobalKey<ScaffoldState>();
+  final _outlineScroll = ScrollController(keepScrollOffset: false);
+  bool get _window => widget.onWindowClose != null;
+  bool _submitting = false;
+  bool _previewOpen = false;
+  bool _returnOnAccept = false;
+  bool _accepted = false;
+  String? _jobId;
   late _Target _target;
   String? _block;
   late bool _positive;
@@ -103,12 +132,31 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
     _target = (charId: widget.charId, sectionId: widget.sectionId);
     _positive = widget.positive;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _open(_target, block: widget.foldName, positive: _positive);
+      if (!mounted) return;
+      final saved = _window
+          ? null
+          : ref
+                .read(_studioPositions)
+                .remove(ref.read(canvasWorkspaceProvider).activeId);
+      if (saved != null &&
+          saved.matches(_target, widget.foldName, ref.read(generateProvider))) {
+        _layout = saved.layout;
+        _splitFraction = saved.split;
+        _open(saved.target, block: saved.block, positive: saved.positive);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _target == saved.target && _block == saved.block) {
+            saved.restore(this);
+          }
+        });
+      } else {
+        _open(_target, block: widget.foldName, positive: _positive);
+      }
     });
   }
 
   @override
   void dispose() {
+    _outlineScroll.dispose();
     _librarySearch.dispose();
     _sessions.prepareInputs.remove(_commitInput);
     super.dispose();
@@ -117,6 +165,158 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
   void _commitInput() {
     _paneKeys[_positive]?.currentState?._commitChips();
     _closeCompletion();
+  }
+
+  void _changeChipMode(bool chips) {
+    if (!chips) {
+      if (_composing) {
+        hintSnack(context, context.l10n.studioAwaitInput);
+        return;
+      }
+      _commitInput();
+      final st = _state;
+      String? formatted(bool side) => _paneKeys[side]?.currentState == null
+          ? null
+          : formatChipCategoryText(_text(st, side), _bodies(st));
+      if (_block == null) {
+        _editor.formatPromptLayout(
+          positive: formatted(true),
+          negative: formatted(false),
+        );
+      } else {
+        // 在块内编辑时只更新正在显示的块体，不展开外面的块引用。
+        for (final side in [true, false]) {
+          final name = _sideName(st, side);
+          final text = formatted(side);
+          if (name != null && text != null && text != st.foldBodies[name]) {
+            _editor.editFoldBody(name, text, structural: true);
+          }
+        }
+      }
+    }
+    ref
+        .read(editorSettingsProvider.notifier)
+        .patch((s) => s.copyWith(chipMode: chips));
+  }
+
+  bool get _composing {
+    final range = _paneKeys[_positive]?.currentState?._inputValue.composing;
+    return range != null && range.isValid && !range.isCollapsed;
+  }
+
+  Future<void> _showPreview() async {
+    if (_previewOpen || !_ready) return;
+    if (_composing) {
+      hintSnack(context, context.l10n.studioAwaitInput);
+      return;
+    }
+    _previewOpen = true;
+    try {
+      _sessions.flushPending();
+      final canvas = ref.read(canvasWorkspaceProvider).active;
+      final raw = ref.read(generateProvider);
+      final sent = _studioJob(raw, ref.read(genModulesProvider).value);
+      final bot = ref.read(authModeProvider).value == AuthMode.bot;
+      final PromptPresetsState presets;
+      try {
+        presets = await ref.read(promptPresetsProvider.future);
+      } catch (_) {
+        if (mounted) hintSnack(context, context.l10n.studioPreviewError);
+        return;
+      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final prepared = prepareGenerationPreset(sent, presets);
+      final prompts = requestPrompts(
+        focusedRequestState(prepared.state),
+        bot: bot,
+      );
+      // A dialog in a separate Flutter view is outside StudioCanvasScope.
+      // Pass the snapshot explicitly, never read the main view's canvas.
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => Theme(
+          data: editorTheme(dialog),
+          child: _StudioPromptPreview(
+            canvas: canvas.name,
+            raw: raw,
+            sent: sent,
+            prompts: prompts,
+            preset: prepared.preset,
+          ),
+        ),
+      );
+    } finally {
+      _previewOpen = false;
+    }
+  }
+
+  void _onAccepted() {
+    if (_accepted || !mounted || !_submitting) return;
+    _accepted = true;
+    if (!_returnOnAccept) {
+      hintSnack(context, context.l10n.studioSubmitted, atBottom: true);
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (_window) {
+      widget.onReturnToMain?.call();
+    } else if (Navigator.canPop(context)) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _generate() async {
+    if (!_ready || _submitting) return;
+    if (_composing) {
+      hintSnack(context, context.l10n.studioAwaitInput);
+      return;
+    }
+    _sessions.flushPending();
+    final canvas = ref.read(canvasWorkspaceProvider).find(_canvasId!);
+    if (canvas == null) return;
+    final raw = ref.read(generateProvider);
+    final sent = _studioJob(raw, ref.read(genModulesProvider).value);
+    final destination = _studioDestination(ref, canvas);
+    _returnOnAccept = ref.read(themeSettingsProvider).studioReturns(_window);
+    _accepted = false;
+    setState(() => _submitting = true);
+    try {
+      final outcome = await ref
+          .read(generationProvider.notifier)
+          .generate(
+            using: sent,
+            origin: (canvasId: canvas.id, content: CanvasPrompts.of(raw)),
+            galleryTarget: destination,
+            stay: true,
+            onJob: (id) => _jobId = id,
+          );
+      if (!mounted) return;
+      if (outcome == GenOutcome.ok) {
+        _onAccepted();
+        if (!_returnOnAccept) {
+          hintSnack(context, context.l10n.studioFinished, atBottom: true);
+        }
+      } else if (outcome != GenOutcome.cancelled) {
+        final pool = ref.read(generationProvider);
+        final error = pool.error;
+        hintSnack(
+          context,
+          pool.jobs.length >= kMaxPoolJobs
+              ? context.l10n.poolFull(kMaxPoolJobs)
+              : error == 'no-token'
+              ? context.l10n.noTokensYet
+              : error ?? context.l10n.generationFailed,
+          icon: Icons.error_outline,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _jobId = null;
+          _submitting = false;
+        });
+      }
+    }
   }
 
   void _open(
@@ -133,7 +333,7 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
       if (_ready) _editor.flushPendingWriteBack();
     }
     final gen = ref.read(generateProvider);
-    FocusManager.instance.primaryFocus?.unfocus();
+    if (!reload) FocusScope.of(context).unfocus();
     final side = positive ?? _positive;
     if (!_ready || target != _target || reload) {
       _canvasId = ref.read(canvasWorkspaceProvider).activeId;
@@ -300,7 +500,7 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
         result.sections > 0
             ? (
                 charId: null,
-                sectionId: ref.read(generateProvider).sections.last.id,
+                sectionId: ref.read(generateProvider).sections.lastOrNull?.id,
               )
             : (charId: result.characters.first.id, sectionId: null),
         positive: true,
@@ -354,10 +554,10 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
       }
       _editor.flushPendingWriteBack();
       ref.read(generateProvider.notifier).addEntrySections([entry]);
-      final section = ref.read(generateProvider).sections.last;
+      final section = ref.read(generateProvider).sections.lastOrNull;
       _open(
-        (charId: null, sectionId: section.id),
-        positive: section.positive.isNotEmpty || section.negative.isEmpty,
+        (charId: null, sectionId: section?.id),
+        positive: entry.positive.isNotEmpty || entry.negative.isEmpty,
         reload: true,
       );
     } else {
@@ -396,6 +596,18 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(generationProvider, (_, pool) {
+      if (_jobId == null || _accepted) return;
+      final job = pool.jobs.where((j) => j.id == _jobId).firstOrNull;
+      // Waiting for a local slot and building the request can still fail.
+      // Wait for the bot receipt, a direct response frame or a final image.
+      if (job != null &&
+          (job.taskId != null ||
+              job.sampling ||
+              job.stage == GenJobStage.saving)) {
+        scheduleMicrotask(_onAccepted);
+      }
+    });
     ref.listen(generateProvider, (previous, next) {
       if (!_ready || previous == null || _editor.isWritingBack) return;
       final changedCanvas =
@@ -429,7 +641,11 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
     final fixed = ref.watch(
       themeSettingsProvider.select((s) => s.studioCompletionFixedToSide),
     );
+    final generateKey = ref.watch(
+      desktopShortcutsProvider,
+    )[DesktopCommand.generate];
     final gen = ref.watch(generateProvider);
+    final sectionsEnabled = ref.watch(promptSectionsEnabledProvider);
     final st = ref.watch(editorProvider);
     final settings =
         ref.watch(editorSettingsProvider).value ?? const EditorSettings();
@@ -452,7 +668,12 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
             width * .47,
           );
           final title = _name(gen);
-          final outline = _StudioOutline(studio: this, gen: gen, state: st);
+          final outline = _StudioOutline(
+            studio: this,
+            gen: gen,
+            state: st,
+            sectionsEnabled: sectionsEnabled,
+          );
           final inspector = _StudioInspector(
             studio: this,
             state: st,
@@ -460,6 +681,17 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
             showCompletion: showInspector && fixed && _source != null,
           );
           final actions = <ShortcutActivator, VoidCallback>{
+            ?generateKey: () {
+              if (!_composing) _generate();
+            },
+            if (generateKey?.trigger == LogicalKeyboardKey.enter)
+              const SingleActivator(
+                LogicalKeyboardKey.numpadEnter,
+                control: true,
+                includeRepeats: false,
+              ): () {
+                if (!_composing) _generate();
+              },
             const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () =>
                 _history(false),
             const SingleActivator(LogicalKeyboardKey.keyY, control: true): () =>
@@ -470,80 +702,95 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
               shift: true,
             ): () =>
                 _history(true),
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                Navigator.maybePop(context),
+            const SingleActivator(LogicalKeyboardKey.escape): () async {
+              final handled = await Navigator.maybePop(context);
+              if (mounted && !handled) widget.onWindowClose?.call();
+            },
+            const SingleActivator(LogicalKeyboardKey.f11):
+                ?widget.onToggleFullscreen,
           };
           return CallbackShortcuts(
             bindings: actions,
-            child: PopScope<void>(
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop) _commitInput();
-              },
-              child: Scaffold(
-                key: _scaffold,
-                drawer: rails ? null : Drawer(child: SafeArea(child: outline)),
-                endDrawer: showInspector
-                    ? null
-                    : Drawer(child: SafeArea(child: inspector)),
-                body: SafeArea(
-                  child: !_ready
-                      ? const SizedBox.expand()
-                      : Column(
-                          children: [
-                            _header(
-                              context,
-                              gen,
-                              st,
-                              settings,
-                              title,
-                              rails,
-                              showInspector,
-                              narrow,
-                            ),
-                            const Divider(height: 1),
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (rails) ...[
-                                    SizedBox(width: left, child: outline),
-                                    const VerticalDivider(width: 1),
-                                  ],
-                                  Expanded(
-                                    child: Column(
-                                      children: [
-                                        _stageHeader(
-                                          context,
-                                          gen,
-                                          st,
-                                          title,
-                                          narrow,
-                                          positiveCount,
-                                          negativeCount,
-                                        ),
-                                        const Divider(height: 1),
-                                        Expanded(
-                                          child: _promptPanes(
-                                            st,
-                                            settings,
-                                            positiveOnly: positiveOnly,
-                                            fixed: fixed,
-                                            positiveCount: positiveCount,
-                                            negativeCount: negativeCount,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (showInspector) ...[
-                                    const VerticalDivider(width: 1),
-                                    SizedBox(width: right, child: inspector),
-                                  ],
-                                ],
+            child: Focus(
+              autofocus: true,
+              child: PopScope<void>(
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) return;
+                  _commitInput();
+                  if (!_window && _accepted && _canvasId != null) {
+                    ref.read(_studioPositions)[_canvasId!] =
+                        _StudioBookmark.capture(this);
+                  }
+                },
+                child: Scaffold(
+                  key: _scaffold,
+                  drawer: rails
+                      ? null
+                      : Drawer(child: SafeArea(child: outline)),
+                  endDrawer: showInspector
+                      ? null
+                      : Drawer(child: SafeArea(child: inspector)),
+                  body: SafeArea(
+                    child: !_ready
+                        ? const SizedBox.expand()
+                        : Column(
+                            children: [
+                              _header(
+                                context,
+                                gen,
+                                st,
+                                settings,
+                                title,
+                                rails,
+                                showInspector,
+                                narrow,
                               ),
-                            ),
-                          ],
-                        ),
+                              const Divider(height: 1),
+                              Expanded(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (rails) ...[
+                                      SizedBox(width: left, child: outline),
+                                      const VerticalDivider(width: 1),
+                                    ],
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          _stageHeader(
+                                            context,
+                                            gen,
+                                            st,
+                                            title,
+                                            narrow,
+                                            positiveCount,
+                                            negativeCount,
+                                          ),
+                                          const Divider(height: 1),
+                                          Expanded(
+                                            child: _promptPanes(
+                                              st,
+                                              settings,
+                                              positiveOnly: positiveOnly,
+                                              fixed: fixed,
+                                              positiveCount: positiveCount,
+                                              negativeCount: negativeCount,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (showInspector) ...[
+                                      const VerticalDivider(width: 1),
+                                      SizedBox(width: right, child: inspector),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -638,7 +885,7 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
       tokenizer,
       main: _positive
           ? (mainEnabled(gen.sections) ? gen.prompt : '')
-          : gen.negativePrompt,
+          : mainNegativeForOutput(gen.sections, gen.prompt, gen.negativePrompt),
       parts: [
         ...sectionTexts(gen.sections, positive: _positive),
         for (final c in chars) _positive ? c.positive : c.negative,
@@ -677,9 +924,9 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
       EditorSegments<bool>(
         options: {false: context.l10n.modeText, true: context.l10n.modeChips},
         value: settings.chipMode,
-        onPick: (v) => ref
-            .read(editorSettingsProvider.notifier)
-            .patch((s) => s.copyWith(chipMode: v)),
+        onPick: (v) {
+          if (v != settings.chipMode) _changeChipMode(v);
+        },
       ),
       tool(
         Icons.undo,
@@ -698,8 +945,15 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
         context.l10n.editorSettings,
         () => showDesktopEditorSettings(context),
       ),
+      if (!showInspector)
+        tool(
+          Icons.tune,
+          context.l10n.studioInspector,
+          () => _scaffold.currentState?.openEndDrawer(),
+        ),
     ];
     final meter = SizedBox(
+      key: const ValueKey('studio-token-meter'),
       width:
           (narrow ? 118.0 : 156.0) *
           (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1, 1.5),
@@ -744,7 +998,14 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
         1180 * (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1, 1.5);
     final navigation = Row(
       children: [
-        if (roomy)
+        if (widget.onWindowClose case final close?)
+          tool(
+            Icons.close,
+            context.l10n.studioCloseWindow,
+            close,
+            'studio-window-close',
+          )
+        else if (roomy)
           TextButton.icon(
             key: const ValueKey('studio-back'),
             onPressed: () => Navigator.of(context).pop(),
@@ -757,6 +1018,13 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
             context.l10n.desktopBackToCreate,
             () => Navigator.of(context).pop(),
             'studio-back',
+          ),
+        if (widget.onToggleFullscreen case final toggle?)
+          tool(
+            Icons.fullscreen,
+            context.l10n.studioToggleFullscreen,
+            toggle,
+            'studio-window-fullscreen',
           ),
         if (!rails)
           tool(
@@ -779,37 +1047,85 @@ class _PromptStudioState extends ConsumerState<PromptStudio>
       color: scheme.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Column(
-          children: [
-            Row(
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final width = bounds.maxWidth;
+            final scale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+                .clamp(1.0, 1.5);
+            final stacked = width < 925 * scale;
+            final compact = width < (stacked ? 660 : 1120) * scale;
+            final side = (width - meter.width!) / 2 - 5;
+            final trailing = _StudioGenerateActions(
+              window: _window,
+              compact: compact,
+              canvas: canvas,
+              jobId: _jobId,
+              busy: _submitting,
+              onGenerate: _generate,
+            );
+            // Reserve equal space on either side of the meter. On small
+            // windows the editing tools wrap, leaving Generate in the corner.
+            return Column(
               children: [
-                Expanded(child: navigation),
-                meter,
-                if (roomy)
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: tools,
+                SizedBox(
+                  height: 36 * scale,
+                  child: NavigationToolbar(
+                    middleSpacing: 4,
+                    leading: SizedBox(
+                      width: math.max(0, side),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(
+                          width: math.max(136, side),
+                          child: navigation,
+                        ),
+                      ),
                     ),
-                  )
-                else if (!narrow) ...[
-                  const SizedBox(width: 12),
-                  ...tools,
-                ],
-                if (!showInspector)
-                  tool(
-                    Icons.tune,
-                    context.l10n.studioInspector,
-                    () => _scaffold.currentState?.openEndDrawer(),
+                    middle: Tooltip(
+                      message: context.l10n.studioPreview,
+                      child: InkWell(
+                        key: const ValueKey('studio-preview'),
+                        onTap: _showPreview,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: meter,
+                        ),
+                      ),
+                    ),
+                    trailing: SizedBox(
+                      width: math.max(0, side),
+                      child: FittedBox(
+                        alignment: Alignment.centerRight,
+                        fit: BoxFit.scaleDown,
+                        child: TextFieldTapRegion(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!stacked) ...[
+                                ...tools,
+                                const SizedBox(
+                                  height: 21,
+                                  child: VerticalDivider(width: 16),
+                                ),
+                              ],
+                              trailing,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (stacked)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: tools),
                   ),
               ],
-            ),
-            if (narrow)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: tools),
-              ),
-          ],
+            );
+          },
         ),
       ),
     );

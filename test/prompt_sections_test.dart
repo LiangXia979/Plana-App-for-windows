@@ -328,30 +328,110 @@ void main() {
   });
 
   group('主体也能停用、删除', () {
-    test('停用主体:正向不进载荷,负面照旧(负面那行是整张卡的)', () {
-      gen.setPrompts(positive: '1girl', negative: 'lowres');
+    test('旧画布隐藏的负面不进载荷，重开时保留为停用主体供检查', () async {
+      gen.setPrompts(positive: 'portrait', negative: 'lowres, blurry');
+      gen.addEntrySections([_a12]);
+      gen.removeSection(kMainSectionId);
+      final state = st();
+      final style = state.sections.single.copyWith(
+        negativeRaw: '<#画风负面: lowres, blurry#>',
+      );
+      const scene = PromptSection(
+        id: 'scene',
+        name: '雨夜',
+        negative: 'blurry, text',
+      );
+      final canvas = state.copyWith(
+        negativePrompt: 'lowres, blurry',
+        negativePromptRaw: '<#旧主体: lowres, blurry#>',
+        sections: [style, scene],
+      );
+      final snap = composeSections(canvas);
+      expect(snap.negativePrompt, 'lowres, blurry, blurry, text');
+      expect(
+        joinSections(canvas.sections, canvas.negativePrompt, positive: false),
+        snap.negativePrompt,
+      );
+      expect(snap.negativePromptRaw, '<#画风负面: lowres, blurry#>, blurry, text');
+      expect(_names(snap.composedSections), ['A12', '雨夜']);
+      expect(canvas.negativePromptRaw, '<#旧主体: lowres, blurry#>');
+      expect(st().negativePrompt, isEmpty);
+      expect(
+        composeSections(
+          canvas.copyWith(sections: [style.copyWith(enabled: false), scene]),
+        ).negativePrompt,
+        'blurry, text',
+      );
+      final legacy = canvas.copyWith(
+        negativePrompt: 'unique',
+        negativePromptRaw: '<#old: unique#>',
+      );
+      final restored = await decodeGenerateState(
+        (await encodeGenerateState(legacy, stores.blobs)).json,
+        stores.blobs,
+      );
+      expect(restored.sections.first.isMain, isTrue);
+      expect(restored.sections.first.enabled, isFalse);
+      expect(restored.negativePromptRaw, '<#old: unique#>');
+      expect(
+        composeSections(restored).negativePrompt,
+        'lowres, blurry, blurry, text',
+      );
+      expect(
+        composeSections(restored).composedSections.any((s) => s.isMain),
+        isFalse,
+      );
+      for (final visible in [
+        canvas.copyWith(sections: [const PromptSection.main(), style, scene]),
+        canvas.copyWith(prompt: 'portrait'),
+      ]) {
+        expect(
+          composeSections(visible).negativePrompt,
+          'lowres, blurry, lowres, blurry, blurry, text',
+        );
+      }
+    });
+
+    test('停用主体保留双侧正文，生成和图片记录都跳过，恢复后重新生效', () {
+      gen.setPrompts(
+        positive: '1girl',
+        negative: 'unique',
+        negativeRaw: '<#旧主体: unique#>',
+      );
       gen.addEntrySections([_a12]);
       gen.updateSection(kMainSectionId, enabled: false);
       final snap = stripHiddenModules(st(), const GenModuleSettings());
       expect(snap.prompt, 'artist:wlop, artist:ask');
-      expect(snap.negativePrompt, 'lowres, lowres, blurry');
+      expect(snap.negativePrompt, 'lowres, blurry');
+      expect(snap.negativePromptRaw, isNot(contains('unique')));
+      expect(snap.composedSections.any((s) => s.isMain), isFalse);
+      expect(st().negativePromptRaw, '<#旧主体: unique#>');
       expect(mainEnabled(st().sections), isFalse);
+      gen.updateSection(kMainSectionId, enabled: true);
+      expect(composeSections(st()).negativePrompt, 'unique, lowres, blurry');
+      gen.updateSection(kMainSectionId, enabled: false);
       // 外头写进了新的主体正向:主体自己打开
       gen.setPrompts(positive: '2girls');
       expect(mainEnabled(st().sections), isTrue);
     });
 
-    test('删主体:正向清空、负面留着,别的格子都在;之后又写进正向,主体回到最上面', () {
-      gen.setPrompts(positive: '1girl', negative: 'lowres');
+    test('删主体清空两侧，保留其他分区，重新输入可恢复主体', () {
+      gen.setPrompts(
+        positive: '1girl',
+        negative: 'unique',
+        negativeRaw: '<#旧主体: unique#>',
+      );
       gen.addEntrySections([_a12]);
       final r = gen.removeSection(kMainSectionId)!;
       expect(r.section.isMain, isTrue);
       expect(st().prompt, isEmpty);
-      expect(st().negativePrompt, 'lowres');
+      expect(st().negativePrompt, isEmpty);
+      expect(st().negativePromptRaw, isEmpty);
+      expect(st().promptFoldLinks, isEmpty);
       expect(_names(st().sections), ['A12']);
       expect(
         stripHiddenModules(st(), const GenModuleSettings()).negativePrompt,
-        'lowres, lowres, blurry',
+        'lowres, blurry',
       );
       // 读图导入写进了正向:主体那一行补回最上面,也照样进载荷
       gen.setPrompts(positive: '2girls');
@@ -418,6 +498,19 @@ void main() {
     expect(st().prompt, isEmpty);
     expect(st().sections, isEmpty); // 卡片回到没分区的样子
     expect(st().negativePrompt, 'bad anatomy'); // 主体的负面留着
+  });
+
+  test('清空正向时不把已停用的主体负面重新带入生成', () {
+    gen.setPrompts(positive: 'portrait', negative: 'unique');
+    gen.addEntrySections([_a12]);
+    gen.updateSection(kMainSectionId, enabled: false);
+    gen.clearPositive();
+    expect(st().prompt, isEmpty);
+    expect(st().negativePrompt, 'unique');
+    expect(st().sections.single.enabled, isFalse);
+    expect(composeSections(st()).negativePrompt, isEmpty);
+    gen.updateSection(kMainSectionId, enabled: true);
+    expect(composeSections(st()).negativePrompt, 'unique');
   });
 
   test('读图导入新建分区:正负向成一格接在最后,原有的不动、保留重复词', () {
@@ -548,20 +641,38 @@ void main() {
     );
     const sc = PromptSection(id: 'c', name: '场景', positive: 'night');
 
-    test('留下最上面那格,词按行序从上往下接;挨着的几格合完拼出来的串不变', () {
+    test('留下最上面那格，按行序合并普通文字并空两行，未选分区照常拼接', () {
       final s = base(const [PromptSection.main(), a, b, sc]);
-      final before = composeSections(s).prompt;
       final m = mergeSectionsIn(s, {'c', 'b', 'a'})!;
       expect(_names(m.sections), ['主体', '画风']);
       expect(m.sections[1].id, 'a');
-      expect(m.sections[1].positive, 'artist:wlop, watercolor, night');
+      expect(
+        m.sections[1].positive,
+        'artist:wlop,\n\n\nwatercolor,\n\n\nnight',
+      );
       expect(m.sections[1].negative, 'blurry');
       expect(m.sections[1].sources, ['t1', 't2'], reason: '来源跟着词并过来');
-      expect(composeSections(m).prompt, before);
+      expect(
+        composeSections(m).prompt,
+        '1girl, artist:wlop,\n\n\nwatercolor,\n\n\nnight',
+      );
       // 不挨着的两格:下面那格的词挪上来,接在上面那格后面
       final gap = mergeSectionsIn(s, {'a', 'c'})!;
       expect(_names(gap.sections), ['主体', '画风', '画风']);
-      expect(gap.sections[1].positive, 'artist:wlop, night');
+      expect(gap.sections[1].positive, 'artist:wlop,\n\n\nnight');
+      expect(gap.sections.last, b);
+    });
+
+    test('仅合并普通分区时，正面两个块紧凑排列，负面普通文字空两行', () {
+      final s = base([
+        const PromptSection.main(),
+        a.copyWith(positiveRaw: '<#画师: artist:wlop#>'),
+        b.copyWith(positiveRaw: '<#技法: watercolor#>', negative: 'fog'),
+      ]);
+      final merged = mergeSectionsIn(s, {'b', 'a'})!.sections.last;
+      expect(merged.positiveRaw, '<#画师: artist:wlop#>, <#技法: watercolor#>');
+      expect(merged.positive, 'artist:wlop, watercolor');
+      expect(merged.negative, 'blurry,\n\n\nfog');
     });
 
     test('勾了主体就合进主体,主体上面那格的词排在前;只剩主体回到没分区', () {
@@ -571,8 +682,8 @@ void main() {
         'c',
       })!;
       expect(m.sections, isEmpty);
-      expect(m.prompt, 'artist:wlop, 1girl, night');
-      expect(m.negativePrompt, 'blurry, lowres');
+      expect(m.prompt, 'artist:wlop,\n\n\n1girl,\n\n\nnight');
+      expect(m.negativePrompt, 'blurry,\n\n\nlowres');
     });
 
     test('停用那格的词带着禁用标记进来,原来不出图的合完也不出图', () {
@@ -584,7 +695,7 @@ void main() {
       expect(merged.id, 'a');
       expect(merged.enabled, isTrue);
       expect(merged.positive, 'watercolor');
-      expect(merged.positiveRaw, contains('~artist:wlop~'));
+      expect(merged.positiveRaw, '~artist:wlop~,\n\n\nwatercolor');
       expect(composeSections(m).prompt, before);
       // 都停用:合完还是停用,不用打禁用标记
       final both = mergeSectionsIn(
@@ -592,7 +703,7 @@ void main() {
         {'a', 'b'},
       )!;
       expect(both.sections.last.enabled, isFalse);
-      expect(both.sections.last.positive, 'artist:wlop, watercolor');
+      expect(both.sections.last.positive, 'artist:wlop,\n\n\nwatercolor');
     });
 
     test('不到两格不合', () {

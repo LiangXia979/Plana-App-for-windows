@@ -599,6 +599,10 @@ void main() {
   testWidgets(
     'overwriting image prompts and roles leaves mouse clicks and sidebar scrolling independent',
     (tester) async {
+      // Keep the individual tag visible for the caret and scrolling assertions.
+      c
+          .read(themeSettingsProvider.notifier)
+          .patch((s) => s.copyWith(foldImageImports: false));
       final gen = c.read(generateProvider.notifier);
       gen.setPrompts(positive: 'original, old, tags');
       gen.addCharacter();
@@ -681,7 +685,9 @@ void main() {
       final scroll = tester.widget<Scrollbar>(bar).controller!;
       scroll.jumpTo(0);
       await tester.pumpAndSettle();
-      final at = ctl.text.indexOf('ocean 3') + 2;
+      final tag = ctl.text.indexOf('ocean 3');
+      expect(tag, greaterThanOrEqualTo(0));
+      final at = tag + 2;
       final point = render.localToGlobal(
         render.getLocalRectForCaret(TextPosition(offset: at)).center,
       );
@@ -1232,7 +1238,7 @@ void main() {
         final profile = key('desktop-nav-$kTabProfile');
         final link = find.byType(MetadataToolLink);
         await tap(profile);
-        await tap(key('profile-section-generation'));
+        await tap(key('profile-section-gallerySave'));
         await tap(link);
         final prompt = key('metadata-field-prompt');
         expect(prompt, findsOneWidget);
@@ -1251,7 +1257,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tap(profile);
-        await tap(key('profile-section-generation'));
+        await tap(key('profile-section-gallerySave'));
         await tap(link);
         expect(find.text('tool detail'), findsNothing);
         expect(key('metadata-template-selector'), findsOneWidget);
@@ -1280,6 +1286,11 @@ void main() {
       );
       await tester.tap(profileNav);
       await tester.pumpAndSettle();
+      expect(find.text('Windows'), findsNothing);
+      await screenshot(
+        tester,
+        'desktop-profile-topbar-${defaultTargetPlatform.name}',
+      );
       expect(key('profile-section-tools'), findsNothing);
       await tester.tap(toolsNav);
       await tester.pumpAndSettle();

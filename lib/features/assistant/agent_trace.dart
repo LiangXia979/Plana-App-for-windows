@@ -22,12 +22,13 @@ class AgentTrace {
   /// 开始的时刻(毫秒时间戳)。
   final int startedAt;
 
-  /// [routeBackend] 或 [routeCustom]。
+  /// 后端、自定义接口或当前订阅运行时。
   final String route;
 
   static const routeBackend = 'backend';
   static const routeCustom = 'custom';
   static const routePlan = 'chatgpt';
+  static const routeAgy = 'antigravity';
 
   final String userText;
 
@@ -188,6 +189,7 @@ String renderTraceExport({
       '第 ${i + 1} 轮 · ${traceTimestamp(t.startedAt)} · '
       '${switch (t.route) {
         AgentTrace.routePlan => 'ChatGPT 订阅',
+        AgentTrace.routeAgy => 'Google Antigravity 订阅',
         AgentTrace.routeCustom => '自定义接口',
         _ => '后端渠道',
       }}'

@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'prompt_sections.dart' show flattenSectionsIn;
 import '../editor/editor_models.dart'
     show PromptFoldLink, pickEditorText, validPromptFoldLinks;
 
@@ -229,6 +230,19 @@ class CanvasPrompts {
     img2img: img2img,
     inpaint: inpaint,
   );
+
+  CanvasPrompts flattenSections() {
+    if (sections.isEmpty) return this;
+    final flat = flattenSectionsIn(applyTo(GenerateState.initial()));
+    return copyWith(
+      prompt: flat.prompt,
+      promptRaw: flat.promptRaw,
+      negativePrompt: flat.negativePrompt,
+      negativePromptRaw: flat.negativePromptRaw,
+      promptFoldLinks: flat.promptFoldLinks,
+      sections: const [],
+    );
+  }
 
   /// 在挂着的和收起来的每一份 LoRA 列表上做 [change](返回 null = 这份里没有
   /// 要改的);一份都没改到返回 null。

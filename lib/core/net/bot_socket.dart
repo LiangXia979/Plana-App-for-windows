@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../app_info.dart' show kAppVersion;
 import '../platform/diagnostic_operation.dart';
 import 'backend_http.dart' show kAppVersionHeader;
@@ -41,7 +42,7 @@ class BotSubscription {
 ///
 /// 常驻([warm] 带 resident)时应用在前台就一直连着,断线自动重连;退到后台且
 /// 没有订阅满 [_idleClose] 才关。有订阅时不论前后台都重连并重新订阅。订阅发出
-/// [_ackTimeout] 内没收到确认,按连接已失效处理(手机切网后的半开连接)。
+/// 订阅确认超时且不再收帧时重连。
 class BotSocket {
   BotSocket._();
 
@@ -49,9 +50,19 @@ class BotSocket {
 
   static const _connectTimeout = Duration(seconds: 12);
   static const _heartbeatEvery = Duration(seconds: 25);
-  static const _ackTimeout = Duration(seconds: 5);
+  static const _defaultAckTimeout = Duration(seconds: 8);
+  static const _defaultBusyAckTimeout = Duration(seconds: 25);
+  static const _maxAckExtensions = 2;
   static const _idleClose = Duration(minutes: 5);
   static const _graceClose = Duration(seconds: 30);
+
+  /// 订阅确认超时(可由单测覆写以缩短等待)。
+  @visibleForTesting
+  Duration ackTimeout = _defaultAckTimeout;
+
+  /// 连接上已有并发订阅或持续收到数据时使用的确认超时。
+  @visibleForTesting
+  Duration busyAckTimeout = _defaultBusyAckTimeout;
 
   String _base = '';
   String _sid = '';
@@ -66,6 +77,7 @@ class BotSocket {
   var _reconnectDelay = 1;
   final _trace = BotConnectionTrace();
   DateTime _lastRx = DateTime.now();
+  int _rxSeq = 0;
   final _subs = <String, BotSubscription>{};
   final _ackTimers = <String, Timer>{};
   var _keep = false;
@@ -229,19 +241,46 @@ class BotSocket {
   void _sendSubscribe(BotSubscription s) {
     s._acked = false;
     _send({'action': 'subscribe_task', 'task_id': s.taskId});
-    final ws = _ws;
+    final busy = _subs.length > 1;
+    _armAckTimer(
+      s,
+      _ws,
+      _rxSeq,
+      timeout: busy ? busyAckTimeout : ackTimeout,
+      extended: 0,
+    );
+  }
+
+  /// 并发出图时服务端可能正通过同一条连接推送大体积成图帧,阻塞后续
+  /// `subscribed` 回执;检测到期间仍在持续收帧时顺延等待,避免误掐连接。
+  void _armAckTimer(
+    BotSubscription s,
+    WebSocket? ws,
+    int rxSeqAtArm, {
+    required Duration timeout,
+    required int extended,
+  }) {
     _ackTimers.remove(s.taskId)?.cancel();
-    _ackTimers[s.taskId] = Timer(_ackTimeout, () {
+    _ackTimers[s.taskId] = Timer(timeout, () {
       _ackTimers.remove(s.taskId);
-      if (identical(ws, _ws) && _subs[s.taskId] == s && !s._acked) {
-        _trace.failed(
-          _base,
-          DiagnosticPhase.subscription,
-          outcome: DiagnosticOutcome.timeout,
-          elapsed: _ackTimeout,
+      if (!identical(ws, _ws) || _subs[s.taskId] != s || s._acked) return;
+      if (_rxSeq != rxSeqAtArm && extended < _maxAckExtensions) {
+        _armAckTimer(
+          s,
+          ws,
+          _rxSeq,
+          timeout: busyAckTimeout,
+          extended: extended + 1,
         );
-        _restart();
+        return;
       }
+      _trace.failed(
+        _base,
+        DiagnosticPhase.subscription,
+        outcome: DiagnosticOutcome.timeout,
+        elapsed: timeout,
+      );
+      _restart();
     });
   }
 
@@ -253,6 +292,7 @@ class BotSocket {
 
   void _onData(dynamic raw) {
     _lastRx = DateTime.now();
+    _rxSeq++;
     _trace.received();
     if (raw is List<int>) {
       _onFrame(raw);

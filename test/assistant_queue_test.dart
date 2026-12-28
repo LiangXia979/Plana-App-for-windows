@@ -3,19 +3,26 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:plana_app/core/auth/bot_session_store.dart';
 import 'package:plana_app/core/net/backend_config.dart';
+import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
+import 'package:plana_app/features/assistant/app_help_trace.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/assistant/custom_endpoint.dart';
 import 'package:plana_app/features/assistant/preset_rules.dart';
+import 'package:plana_app/features/assistant/subscription/plan_accounts.dart';
+import 'package:plana_app/features/assistant/subscription/plan_runtime.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/inspiration/public_tag_blocks.dart';
@@ -24,6 +31,16 @@ import 'package:plana_app/features/inspiration/external/oc_sources.dart';
 import 'package:plana_app/features/inspiration/public_tags.dart';
 import 'package:plana_app/features/inspiration/tag_library.dart';
 import 'package:plana_app/features/inspiration/tag_models.dart';
+import 'package:plana_app/features/profile/manual/manual_search.dart';
+
+class _PlanStore extends Fake implements PlanStore {
+  @override
+  Future<String> access(String id, {String? model}) async => 'test-only';
+  @override
+  void track(String id, http.Client client) {}
+  @override
+  void untrack(String id, http.Client client) {}
+}
 
 class _Session extends BotSessionNotifier {
   final ready = Completer<BotSession?>();
@@ -46,8 +63,13 @@ class _EmptyLibrary extends TagLibrary {
 }
 
 class _Rules extends RulesLibraryNotifier {
+  _Rules(this.gate);
+  final Completer<void>? gate;
   @override
-  Future<RulesLibrary> build() async => const RulesLibrary();
+  Future<RulesLibrary> build() async {
+    await gate?.future;
+    return const RulesLibrary();
+  }
 }
 
 class _Backend extends BackendBaseNotifier {
@@ -121,16 +143,74 @@ void main() {
   CustomEndpoint? custom;
   final turns = <_Turn>[];
   final catalog = <TagEntry>[];
+  final externalRequests = <String>[];
+  final blockedForms = <String, Completer<void>>{};
+  final unavailableForms = <String>{};
+  Completer<void>? publicGate;
+  Completer<void>? rulesGate;
+  late Duration catalogLimit, preparationLimit;
+  var publicReads = 0;
+  var desktop = false;
+  late final manual = decodeManual(
+    File('assets/user_manual/docs-data.js').readAsStringSync(),
+  );
 
   setUp(() async {
     originalHttp = HttpOverrides.current;
     HttpOverrides.global = _Http();
     turns.clear();
+    desktop = false;
     catalog.clear();
+    externalRequests.clear();
+    blockedForms.clear();
+    unavailableForms.clear();
+    publicGate = null;
+    rulesGate = null;
+    catalogLimit = const Duration(seconds: 5);
+    preparationLimit = const Duration(seconds: 30);
+    publicReads = 0;
     custom = null;
     stores = AppStores.ephemeral();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
+      final path = request.uri.path;
+      if (path.startsWith('/fixture-library/')) {
+        final id = request.uri.pathSegments.last;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'name': id,
+            'releaseId': 'v1',
+            'characters': [
+              {
+                'id': id,
+                'name': '星海',
+                'formIds': [id],
+              },
+            ],
+            'entries': [
+              {'id': id, 'name': id},
+            ],
+          }),
+        );
+        await request.response.close();
+        return;
+      }
+      if (path.startsWith('/api/forms/')) {
+        final id = request.uri.pathSegments.last;
+        externalRequests.add(id);
+        await blockedForms[id]?.future;
+        if (unavailableForms.contains(id)) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+        } else {
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({'id': id, 'prompt': '$id outfit'}),
+          );
+        }
+        await request.response.close();
+        return;
+      }
       if (request.uri.path == '/api/agent/channel') {
         request.response.statusCode = HttpStatus.notFound;
         await request.response.close();
@@ -155,17 +235,34 @@ void main() {
     c = ProviderContainer(
       overrides: [
         appStoresProvider.overrideWithValue(stores),
-        tagLibraryProvider.overrideWith(_EmptyLibrary.new),
-        publicTagsProvider.overrideWith(
-          (ref, cat) async => catalog.where((e) => e.category == cat).toList(),
+        desktopModeProvider.overrideWith((_) => desktop),
+        manualQueryProvider.overrideWithValue(
+          (q, {required extended, topic}) async => (
+            hits: findManualArticles(
+              q,
+              manual,
+              extended: extended,
+              topic: topic,
+            ),
+            incomplete: false,
+          ),
         ),
+        tagLibraryProvider.overrideWith(_EmptyLibrary.new),
+        publicTagsProvider.overrideWith((ref, cat) async {
+          publicReads++;
+          await publicGate?.future;
+          return catalog.where((e) => e.category == cat).toList();
+        }),
         botSessionProvider.overrideWith(() => session),
         backendBaseProvider.overrideWith(
           () => _Backend('http://127.0.0.1:${server.port}'),
         ),
         assistantEndpointProvider.overrideWith((_) => custom),
         assistantSettingsProvider.overrideWith(_Settings.new),
-        rulesLibraryProvider.overrideWith(_Rules.new),
+        rulesLibraryProvider.overrideWith(() => _Rules(rulesGate)),
+        assistantPreparationLimitsProvider.overrideWith(
+          (_) => (catalog: catalogLimit, total: preparationLimit),
+        ),
       ],
     );
     await c.read(backendBaseProvider.future);
@@ -175,6 +272,9 @@ void main() {
 
   tearDown(() async {
     n.stop();
+    for (final gate in blockedForms.values) {
+      if (!gate.isCompleted) gate.complete();
+    }
     c.dispose();
     await server.close(force: true);
     await stores.flushForExit();
@@ -188,12 +288,463 @@ void main() {
     await until(() => turns.length == 1);
   }
 
+  Future<List<OcSource>> selectExternal(List<String> names) async {
+    final repo = c.read(ocRepositoryProvider);
+    final sources = [
+      for (final name in names)
+        await repo.connect(
+          Uri.parse('http://127.0.0.1:${server.port}/fixture-library/$name'),
+        ),
+    ];
+    final order = [for (final source in sources) source.id];
+    await c
+        .read(assistantSettingsProvider.notifier)
+        .patch(
+          (s) => s.copyWith(
+            sourceSelection: LibrarySelection(
+              order: order,
+              enabled: order.toSet(),
+            ),
+          ),
+        );
+    session.ready.complete(const BotSession(sessionId: 'local-only'));
+    return c.read(ocSourcesProvider.future);
+  }
+
   List<int> order() =>
       c.read(assistantProvider).history.map((s) => s.id).toList();
   Future<void> completeLast() async {
     await turns.last.finish();
     await until(() => !c.read(assistantProvider).running);
   }
+
+  Future<void> slowCatalog() async {
+    desktop = true;
+    c.invalidate(desktopModeProvider);
+    session.ready.complete(const BotSession(sessionId: 'local-only'));
+    publicGate = Completer<void>();
+    await c
+        .read(assistantSettingsProvider.notifier)
+        .patch((s) => s.copyWith(libraryScope: LibraryScope.all));
+  }
+
+  group('Screenshot routing', () {
+    const channel = MethodChannel('plana/proxy_assist');
+    const screen = '权重转换\n图片元数据\n图片比对\nSD提示词\nNAI转换结果\n去除LoRA';
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final picture = img.encodePng(img.Image(width: 32, height: 16));
+    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    test(
+      'manual response followed by prompt extraction and creation preserves the drawing pipeline',
+      () async {
+        await slowCatalog();
+        var scans = 0;
+        messenger.setMockMethodCallHandler(channel, (_) async {
+          scans++;
+          return screen;
+        });
+        await n.submit('这个有什么用喵', image: picture);
+        expect(
+          c.read(assistantProvider).msgs.last.appHelp?.featureId,
+          'weight-converter#convert-formats',
+        );
+        expect(turns, isEmpty);
+        expect(publicReads, 0);
+        publicGate!.complete();
+        for (final request in ['帮我反推这张图片的提示词', '参考这张图帮我画一只小猫']) {
+          final previous = turns.length;
+          await n.submit(request, image: picture);
+          await until(() => turns.length > previous);
+          final body = turns.last.body;
+          expect(body['user_request'], startsWith(request));
+          expect(body['image_b64'], isNotEmpty);
+          expect(body['history'].toString(), isNot(contains('权重转换')));
+          expect(body['history'].toString(), isNot(contains('这个有什么用')));
+          expect(c.read(assistantProvider).msgs.last.appHelp, isNull);
+          await completeLast();
+        }
+        expect(turns, hasLength(2));
+        expect(scans, 1);
+        expect(publicReads, greaterThan(0));
+      },
+    );
+
+    test(
+      'a normal image or OCR timeout sends exactly one vision request and ignores late controls',
+      () async {
+        await slowCatalog();
+        final gate = Completer<String>();
+        var scans = 0;
+        expect(c.read(helpTraceProvider), isNull);
+        final log = c.read(helpTraceProvider.notifier)..enable(true);
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => ++scans == 1 ? 'sunset by the sea' : gate.future,
+        );
+        for (var i = 1; i <= 2; i++) {
+          await n
+              .submit('这个有什么用', image: picture)
+              .timeout(const Duration(seconds: 5));
+          await until(() => turns.length == i);
+          expect(turns.last.body['image_b64'], isNotEmpty);
+          expect(turns.last.body['user_request'], startsWith('这个有什么用'));
+          expect(
+            turns.last.body.toString(),
+            isNot(contains('sunset by the sea')),
+          );
+          expect(c.read(assistantProvider).msgs.last.appHelp, isNull);
+          if (i == 2) gate.complete(screen);
+          await completeLast();
+        }
+        final entries = c.read(helpTraceProvider)!;
+        expect(entries, hasLength(2));
+        expect(entries.first, contains('识别控件超时'));
+        expect(entries.last, contains('控件证据不足'));
+        expect(entries, everyElement(contains('转普通识图')));
+        expect(entries.join(), isNot(contains('sunset by the sea')));
+        expect(entries.join(), isNot(contains('这个有什么用')));
+        log.enable(false);
+        expect(c.read(helpTraceProvider), isNull);
+        expect(turns, hasLength(2));
+        expect(scans, 2);
+        expect(publicReads, 0);
+        expect(
+          c.read(assistantProvider).msgs.where((m) => m.appHelp != null),
+          isEmpty,
+        );
+        publicGate!.complete();
+      },
+    );
+
+    test(
+      'ambiguous controls or failed OCR log only public IDs and outcome',
+      () async {
+        await slowCatalog();
+        final log = c.read(helpTraceProvider.notifier)..enable(true);
+        var scans = 0;
+        messenger.setMockMethodCallHandler(channel, (_) async {
+          switch (++scans) {
+            case 1:
+              return '$screen\n并排对照\n仅看差异词\nPRIVATE_OCR';
+            case 2:
+              return '';
+            default:
+              throw StateError('PRIVATE_ERROR');
+          }
+        });
+        for (final status in ['多个界面无法区分', '未识别到文字', '识别控件失败']) {
+          await n.submit('这个有什么用', image: picture);
+          await until(() => turns.length == scans);
+          await completeLast();
+          final entry = c.read(helpTraceProvider)!.first;
+          expect(entry, contains(status));
+          expect(entry, isNot(contains('PRIVATE_')));
+        }
+        final conflict = c.read(helpTraceProvider)!.last;
+        expect(conflict, contains('weight-converter#convert-formats'));
+        expect(conflict, contains('image-compare#pick-pair'));
+        expect(turns, hasLength(3));
+        log.enable(false);
+        publicGate!.complete();
+      },
+    );
+
+    test(
+      'stop during OCR cannot commit a reply or fall through to the agent',
+      () async {
+        await slowCatalog();
+        final entered = Completer<void>();
+        final lateResult = Completer<String>();
+        messenger.setMockMethodCallHandler(channel, (_) {
+          entered.complete();
+          return lateResult.future;
+        });
+        final pending = n.submit('图里这个怎么用？', image: picture);
+        await entered.future.timeout(const Duration(seconds: 2));
+        n.stop();
+        lateResult.complete(screen);
+        await pending;
+        expect(c.read(assistantProvider).msgs, isEmpty);
+        expect(turns, isEmpty);
+        publicGate!.complete();
+      },
+    );
+  });
+
+  test(
+    'a visual purpose question sends the image without waiting for drawing libraries',
+    () async {
+      await slowCatalog();
+      final picture = img.encodePng(img.Image(width: 32, height: 16));
+      await n
+          .submit('这个有什么用', image: picture)
+          .timeout(const Duration(seconds: 2));
+      await until(() => turns.isNotEmpty);
+      expect(publicReads, 0);
+      expect(turns.single.body['library_scope'], 'none');
+      expect(turns.single.body['image_b64'], isNotEmpty);
+      expect(c.read(assistantProvider).stage, '正在识图');
+      expect(c.read(assistantProvider).msgs.last.appHelp, isNull);
+      await completeLast();
+      expect(
+        c.read(assistantSettingsProvider).requireValue.libraryScope,
+        LibraryScope.all,
+      );
+      publicGate!.complete();
+      await n.submit('帮我画一张海边的图', image: picture);
+      await until(() => turns.length == 2);
+      expect(publicReads, 2);
+      await completeLast();
+    },
+  );
+
+  test(
+    'subscription vision answers once with the attachment even when Bot authorization hangs',
+    () async {
+      desktop = true;
+      c.invalidate(desktopModeProvider);
+      custom = PlanEndpoint(_PlanStore(), (
+        client: 'fixture',
+        model: 'vision-test',
+      ));
+      c.invalidate(assistantEndpointProvider);
+      await c
+          .read(assistantSettingsProvider.notifier)
+          .patch((s) => s.copyWith(libraryScope: LibraryScope.all));
+      final picture = img.encodePng(img.Image(width: 128, height: 48));
+      final requests = <http.Request>[];
+      await http.runWithClient(
+        () async {
+          await n
+              .submit('这个有什么用', image: picture)
+              .timeout(const Duration(seconds: 2));
+          await until(() => !c.read(assistantProvider).running);
+        },
+        () => MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            'data: {"type":"response.output_text.delta","delta":"A converter."}\n\n'
+            'data: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+            200,
+          );
+        }),
+      );
+      final reply = c.read(assistantProvider).msgs.last;
+      expect(reply.text, 'A converter.');
+      expect(reply.draw, isNull);
+      expect(session.ready.isCompleted, isFalse);
+      expect(publicReads, 0);
+      expect(requests.single.url.path, endsWith('/responses'));
+      final body = jsonDecode(utf8.decode(requests.single.bodyBytes));
+      final parts = body['input'].last['content'] as List;
+      expect(
+        parts.singleWhere((p) => p['type'] == 'input_text')['text'],
+        contains('这个有什么用'),
+      );
+      expect(
+        parts.singleWhere((p) => p['type'] == 'input_image')['image_url'],
+        startsWith('data:image/'),
+      );
+      expect(turns, isEmpty);
+    },
+  );
+
+  test(
+    'a slow public catalog cannot hang a creative turn or redispatch it',
+    () async {
+      await slowCatalog();
+      catalogLimit = const Duration(milliseconds: 120);
+      final sending = n.submit('帮我画一个海边的角色');
+      await until(() => publicReads == 2);
+      expect(c.read(assistantProvider).stage, '读取公共资料库');
+      expect(turns, isEmpty);
+      await sending.timeout(const Duration(seconds: 2));
+      await until(() => turns.isNotEmpty);
+      expect(turns.single.body['library_scope'], 'none');
+      publicGate!.complete();
+      await completeLast();
+      expect(n.exportTrace(), contains('skip_catalog'));
+      expect(turns, hasLength(1));
+      expect(
+        c.read(assistantSettingsProvider).requireValue.libraryScope,
+        LibraryScope.all,
+      );
+    },
+  );
+
+  test(
+    'stop releases pending preparation and late results never send',
+    () async {
+      await slowCatalog();
+      final sending = n.submit('帮我画一个角色');
+      await until(() => publicReads == 2);
+      n.stop();
+      await sending.timeout(const Duration(seconds: 1));
+      expect(c.read(assistantProvider).running, isFalse);
+      expect(turns, isEmpty);
+      final image = img.encodePng(img.Image(width: 6, height: 4));
+      await n.submit('这个是干嘛的喵？', image: image);
+      await until(() => turns.isNotEmpty);
+      publicGate!.complete();
+      await completeLast();
+      expect(turns, hasLength(1));
+      expect(turns.single.body['image_b64'], isNotEmpty);
+      expect(c.read(assistantProvider).msgs.last.role, MsgRole.ai);
+    },
+  );
+
+  test(
+    'a required preset timeout keeps the original image for a single retry',
+    () async {
+      await slowCatalog();
+      rulesGate = Completer<void>();
+      preparationLimit = const Duration(milliseconds: 160);
+      final image = img.encodePng(img.Image(width: 6, height: 6));
+      final sending = n.submit('这个有什么用喵？', image: image);
+      await until(() => c.read(assistantProvider).stage == '读取规则预设');
+      await sending.timeout(const Duration(seconds: 2));
+      final failed = c.read(assistantProvider);
+      expect(failed.running, isFalse);
+      expect(failed.msgs.first.imageHashes, hasLength(1));
+      expect(failed.msgs.last.role, MsgRole.error);
+      expect(failed.msgs.last.text, contains('读取规则预设超时'));
+      expect(failed.msgs.last.text, contains('尚未发送'));
+      expect(turns, isEmpty);
+      rulesGate!.complete();
+      await c.read(rulesLibraryProvider.future);
+      expect(turns, isEmpty);
+      await n.retryLast();
+      await until(() => turns.isNotEmpty);
+      expect(turns.single.body['image_b64'], isNotEmpty);
+      expect(
+        c.read(assistantProvider).msgs.single.imageHashes,
+        failed.msgs.first.imageHashes,
+      );
+      await completeLast();
+      expect(turns, hasLength(1));
+      expect(c.read(assistantProvider).msgs.last.role, MsgRole.ai);
+    },
+  );
+
+  test('desktop screenshot help stays out of the next creative turn', () async {
+    desktop = true;
+    c.invalidate(desktopModeProvider);
+    session.ready.complete(const BotSession(sessionId: 'local-only'));
+    const opening = '帮我生成一个海边的提示词';
+    await n.submit(opening);
+    await until(() => turns.length == 1);
+    await completeLast();
+    const question = '创作页喵，就是这种提示词喵，芯片布局，或者标签布局喵？';
+    final image = img.encodePng(img.Image(width: 8, height: 12));
+    await n.submit(question, image: image);
+    expect(c.read(assistantProvider).msgs.last.text, contains('标签图标'));
+    await n.submit('灵感工坊的星座牌有什么用喵？');
+    expect(c.read(assistantProvider).msgs.last.text, contains('画面构思'));
+    expect(turns, hasLength(1));
+    const edit = '能不能帮猫猫修改一下衣服？';
+    await n.submit(edit);
+    await until(() => turns.length == 2);
+    final body = turns.last.body;
+    expect(body['user_request'], startsWith(edit));
+    expect(body['history'].toString(), contains(opening));
+    expect(body['history'].toString(), isNot(contains(question)));
+    expect(body['history'].toString(), isNot(contains('星座牌')));
+    expect(body['history'].toString(), isNot(contains('标签图标')));
+    expect(body.containsKey('image_b64'), isFalse);
+    await completeLast();
+    await n.submit('怎么开启自动保存？');
+    expect(c.read(assistantProvider).msgs.last.text, contains('作品文件夹'));
+    expect(turns, hasLength(2));
+  });
+
+  test(
+    'a failed source is skipped for both reads and retried next turn',
+    () async {
+      await selectExternal(['broken', 'usable']);
+      unavailableForms.add('broken');
+      await n.submit('帮我画星海');
+      await until(() => turns.length == 1);
+      expect(turns.single.body['web_ocs'].single['tag_group'], 'usable outfit');
+      expect(externalRequests, unorderedEquals(['broken', 'usable']));
+      await completeLast();
+      expect(n.exportTrace(), contains('skip_external_oc'));
+      expect(
+        c.read(assistantSettingsProvider).requireValue.libraries.enabled,
+        hasLength(2),
+      );
+      unavailableForms.clear();
+      await n.submit('再画一次星海');
+      await until(() => turns.length == 2);
+      expect(turns.last.body['web_ocs'].single['tag_group'], 'broken outfit');
+      expect(externalRequests.where((id) => id == 'broken'), hasLength(2));
+      await completeLast();
+    },
+  );
+
+  test(
+    'stalled sources do not serialize requests or redispatch late answers',
+    () async {
+      final sources = await selectExternal(['a', 'b', 'c']);
+      catalogLimit = const Duration(milliseconds: 500);
+      final gate = Completer<void>();
+      blockedForms.addAll({'a': gate, 'b': gate});
+      final sending = n.submit('帮我画星海');
+      await until(() => externalRequests.contains('c'));
+      expect(c.read(assistantProvider).stage, '读取外部角色库');
+      expect(turns, isEmpty);
+      await sending.timeout(const Duration(seconds: 2));
+      await until(() => turns.length == 1);
+      expect(turns.single.body['web_ocs'].single['tag_group'], 'c outfit');
+      await completeLast();
+      expect('skip_external_oc'.allMatches(n.exportTrace()), hasLength(2));
+      gate.complete();
+      // Wait for the real shared repository to finish caching both late reads.
+      final repo = c.read(ocRepositoryProvider);
+      for (final source in sources) {
+        await repo.referenceEntries(source);
+      }
+      expect(turns, hasLength(1));
+      expect(externalRequests, unorderedEquals(['a', 'b', 'c']));
+      await n.submit('再画星海');
+      await until(() => turns.length == 2);
+      expect(turns.last.body['web_ocs'].single['tag_group'], 'a outfit');
+      await completeLast();
+    },
+  );
+
+  test(
+    'an unavailable external-only legacy snapshot sends no extra sources',
+    () async {
+      await selectExternal(['offline']);
+      unavailableForms.add('offline');
+      await n.submit('画一个花园');
+      await until(() => turns.length == 1);
+      expect(externalRequests, ['offline']);
+      expect(turns.single.body['library_scope'], 'none');
+      expect(turns.single.body['web_ocs'], isEmpty);
+      expect(publicReads, 0);
+      await completeLast();
+      expect(c.read(assistantProvider).msgs.last.role, MsgRole.ai);
+    },
+  );
+
+  test(
+    'stop during an external read never dispatches when the library returns',
+    () async {
+      final sources = await selectExternal(['slow']);
+      final gate = blockedForms['slow'] = Completer<void>();
+      final sending = n.submit('画星海');
+      await until(() => externalRequests.isNotEmpty);
+      n.stop();
+      await sending.timeout(const Duration(seconds: 1));
+      expect(c.read(assistantProvider).running, isFalse);
+      gate.complete();
+      await c.read(ocRepositoryProvider).referenceEntries(sources.single);
+      expect(turns, isEmpty);
+    },
+  );
 
   test(
     'legacy lookups honor external priority, source removal and paused choices on each send',

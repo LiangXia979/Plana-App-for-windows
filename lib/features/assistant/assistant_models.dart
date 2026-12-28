@@ -18,6 +18,7 @@ import '../generate/state_codec.dart' show decodePromptSections;
 import '../editor/editor_models.dart' show PromptFoldLink;
 import '../inspiration/tag_models.dart' show CharacterLibrarySource;
 import 'assistant_mode.dart';
+import 'app_help.dart';
 import 'prompt_diff.dart';
 import 'semantic_blocks.dart';
 import 'protocol/draw_reply_prose.dart';
@@ -322,7 +323,9 @@ Map<String, Map<String, String>> decodeResources(Object? raw) {
 /// 最新那条 AI 消息记着的账本;一条都没有就是空的。
 Map<String, Map<String, String>> latestResources(List<AssistantMsg> msgs) {
   for (var i = msgs.length - 1; i >= 0; i--) {
-    if (msgs[i].role == MsgRole.ai) return msgs[i].resources;
+    if (msgs[i].role == MsgRole.ai && msgs[i].appHelp == null) {
+      return msgs[i].resources;
+    }
   }
   return const {};
 }
@@ -605,6 +608,7 @@ class AssistantMsg {
     this.draw,
     this.change,
     this.errorKind,
+    this.appHelp,
   }) : _rawText = text,
        _legacyImageHash = imageHash,
        // Keep the public constructor argument while the getter adds legacy data.
@@ -616,7 +620,7 @@ class AssistantMsg {
 
   /// 正文。user = 用户输入;ai = `AgentResult.replyText`;error = 人话错误。
   String get text {
-    if (role != MsgRole.ai) return _rawText;
+    if (role != MsgRole.ai || appHelp != null) return _rawText;
     final prose = nativeToolProse(_rawText);
     if (prose.isEmpty && _rawText.trim().isNotEmpty) {
       return draw == null ? '这轮只收到了工具请求，没有收到最终回复。' : '绘图提案已就绪。';
@@ -693,6 +697,7 @@ class AssistantMsg {
   bool get canRecoverDraw =>
       role == MsgRole.ai &&
       draw == null &&
+      appHelp == null &&
       !noDraw &&
       imageGen == null &&
       _rawText.contains('"positive"') &&
@@ -713,11 +718,15 @@ class AssistantMsg {
   /// 仅 [MsgRole.error]。
   final AssistErrorKind? errorKind;
 
+  /// Both sides of a local lookup are excluded from future model requests.
+  final AppHelp? appHelp;
+
   AssistantMsg copyWith({
     String? text,
     DrawProposal? draw,
     List<ToolTrace>? tools,
     AssistantChange? change,
+    AppHelp? appHelp,
     List<String>? imageIds,
     int? imageBatch,
   }) => AssistantMsg(
@@ -739,6 +748,7 @@ class AssistantMsg {
     draw: draw ?? this.draw,
     change: change ?? this.change,
     errorKind: errorKind,
+    appHelp: appHelp ?? this.appHelp,
   );
 
   Map<String, dynamic> toJson() => {
@@ -768,6 +778,7 @@ class AssistantMsg {
     if (draw != null) 'draw': draw!.toJson(),
     if (change != null) 'change': change!.toJson(),
     if (errorKind != null) 'errorKind': errorKind!.name,
+    if (appHelp != null) 'appHelp': appHelp!.toJson(),
   };
 
   factory AssistantMsg.fromJson(Map<String, dynamic> j) => AssistantMsg(
@@ -814,6 +825,9 @@ class AssistantMsg {
         ? AssistantChange.fromJson(j['change'] as Map<String, dynamic>)
         : null,
     errorKind: AssistErrorKind.values.asNameMap()[j['errorKind']],
+    appHelp: j['appHelp'] is Map<String, dynamic>
+        ? AppHelp.fromJson(j['appHelp'])
+        : null,
   );
 }
 

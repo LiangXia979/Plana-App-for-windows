@@ -361,7 +361,11 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
         });
         cleanupMessage = await _applyCleanup(plan, report);
       } finally {
-        await gallery.markSaved(report.savedIds);
+        // 右键保存单张也会经过此窗口。批量部分成功时仍按原选择数判断。
+        await gallery.markSaved(
+          report.savedIds,
+          individual: selected.length == 1,
+        );
       }
       if (!mounted) return;
       if (report.savedIds.isNotEmpty) {

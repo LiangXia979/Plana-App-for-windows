@@ -176,6 +176,11 @@ void main() {
       await completeIntro(tester);
       await tester.tap(key('desktop-nav-0'));
       await tester.pumpAndSettle();
+      // Revealing the workshop above can leave the AI tab behind the leading
+      // scroll button. Verify that the test actually clicks the assistant.
+      await tester.ensureVisible(key('desktop-ai-tab'));
+      await tester.pumpAndSettle();
+      expect(key('desktop-ai-tab').hitTestable(), findsOneWidget);
       await tester.tap(key('desktop-ai-tab'));
       await tester.pumpAndSettle();
       expect(dialogs, findsNothing);
