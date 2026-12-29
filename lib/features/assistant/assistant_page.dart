@@ -865,7 +865,11 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
         // 发之前就被拦下的(比如没选模型接口)前面不是提问,重试只会把上一轮的话再发一遍。
         final ask = at > 0 ? st.msgs[at - 1] : null;
         final retryable =
-            m.role == MsgRole.error &&
+            (m.role == MsgRole.error ||
+                m.role == MsgRole.ai &&
+                    m.appHelp?.canRetry == true &&
+                    ask?.appHelp != null &&
+                    st.queue.isEmpty) &&
             !running &&
             at == st.msgs.length - 1 &&
             ask?.role == MsgRole.user;
@@ -898,7 +902,12 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
               inlineDetails: ref.watch(desktopModeProvider) && !widget.embedded,
               fontSize: fontSize,
               onMenu: (position) => _menu(m, position),
-              onRetry: retryable ? () => _retryFrom(ask!.id) : null,
+              onRetry: retryable
+                  ? () => _retryFrom(
+                      ask!.id,
+                      helpReplyId: m.appHelp == null ? null : m.id,
+                    )
+                  : null,
               handoffSecs: handoff,
             ),
           ),
@@ -1083,11 +1092,19 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
 
   /// 从某一句提问重来。和 [_send] 一样先回到底部:重来的那一轮出在最下面,
   /// 而长按菜单多半是停在上面某条消息上点的。
-  Future<void> _retryFrom(String askId, {String? text}) async {
+  Future<void> _retryFrom(
+    String askId, {
+    String? text,
+    String? helpReplyId,
+  }) async {
     if (!await confirmAiAutomation(context) || !mounted) return;
     await showAssistantIntro(context);
     if (!mounted ||
         ref.read(assistantSettingsProvider).value?.introDone != true) {
+      return;
+    }
+    if (helpReplyId != null &&
+        ref.read(assistantProvider).msgs.lastOrNull?.id != helpReplyId) {
       return;
     }
     _toBottom();
@@ -2173,13 +2190,20 @@ class _MsgTile extends ConsumerWidget {
                         ),
                       ),
                     ),
-                  if (msg.appHelp != null)
+                  if (msg.appHelp != null) ...[
                     AppHelpCard(
                       key: ValueKey('app-help-${msg.id}'),
                       msg: msg,
                       fontSize: fontSize,
-                    )
-                  else
+                    ),
+                    if (onRetry != null)
+                      TextButton.icon(
+                        key: const ValueKey('retry-app-help'),
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh, size: 17),
+                        label: const Text('重新查询'),
+                      ),
+                  ] else
                     ReplyBody(msg.text, fontSize: fontSize),
                   if (asText) ...[
                     const SizedBox(height: 10),

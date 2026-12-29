@@ -13,6 +13,7 @@ import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/shell/app_shell.dart';
 import 'package:plana_app/features/shell/shell_state.dart';
 import 'support/desktop_capture.dart';
+import 'support/pump_until.dart';
 
 class _Recorder extends AssistantNotifier {
   final sent = <String>[];
@@ -124,12 +125,7 @@ void main() {
     await tester.tap(find.text('自动写入创作页').hitTestable());
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('开始使用').hitTestable());
-    for (var i = 0; i < 100 && dialogs.evaluate().isNotEmpty; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    await pumpUntil(tester, () => dialogs.evaluate().isEmpty);
     expect(dialogs, findsNothing);
     await tester.pumpAndSettle();
     final settings = container.read(assistantSettingsProvider).value!;

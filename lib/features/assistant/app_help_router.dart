@@ -13,17 +13,28 @@ final _unnamedPurpose = RegExp(
 // Match the *whole* question. A mention of a screenshot, prompt or image
 // inside a creative request must not trigger OCR or skip drawing libraries.
 final _pictureSubject = RegExp(
-  r'^(?:帮猫猫)?(?:看看|看下)?(?:这张|这个|这)?(?:截图|图片|图)?(?:中|上|里面|里)?的?'
-  r'(?:plana的?)?(?:这|它|这个|这东西|这个东西|这里|这块)?(?:工具|功能|界面|页面|面板|窗口|软件)?'
+  r'^(?:帮猫猫)?(?:看看|看下)?(?:如图|这张|这个|这)?(?:截图|图片|图)?(?:中|上|里面|里)?的?'
+  r'(?:plana的?)?(?:这|它|这个|这东西|这个东西|这里|这块)?(?:工具|功能|界面|页面|面板|窗口|软件|按钮|选项|开关|菜单)?'
   r'(?:(?:是个?|是用来)?(?:什么功能|什么工具|什么页面|什么界面|干什么用?的|做什么用?的|干嘛用?的)'
   r'|是什么|是啥|有何用|有什么用|有啥用|有什么作用|有啥作用|能做什么'
-  r'|(?:怎么|如何|怎样)(?:用|使用|操作|打开)|在哪里?打开)$',
+  r'|(?:怎么|如何|怎样)(?:用|使用|操作|打开|设置|导入|导出)|在哪里?打开'
+  r'|(?:为什么|为啥|怎么)(?:是灰色的?|变灰了?|没反应|用不了|不可用|点不了))$',
 );
 
 bool isAttachmentExplanation(String input) {
   if (input.length > 80) return false;
   final text = _withoutCourtesy(_compact(input));
-  return _unnamedPurpose.hasMatch(text) || _pictureSubject.hasMatch(text);
+  if (_unnamedPurpose.hasMatch(text) || _pictureSubject.hasMatch(text)) {
+    return true;
+  }
+  // Accept a named control in a screenshot, not a request to edit an image.
+  return RegExp(
+        r'^(?:如图|(?:这张)?(?:截图|图)(?:中|上|里面|里)|这里|这个界面)(?:的)?'
+        r'[a-z0-9\u4e00-\u9fff]{1,18}(?:按钮|选项|开关|菜单|面板)'
+        r'(?:怎么用|怎么操作|是什么|有什么用|有啥用|在哪里|为什么是灰色的?|为什么点不了)$',
+      ).hasMatch(text) &&
+      !_draw.hasMatch(text) &&
+      !_visualRequest.hasMatch(text);
 }
 
 _Need _needFor(String s) {

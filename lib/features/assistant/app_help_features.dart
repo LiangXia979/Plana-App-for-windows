@@ -95,6 +95,20 @@ class _FeatureMatches {
   ];
 }
 
+// Expand conversational verbs for discovery only. A synonym can put an
+// article in the read-only shortlist, never select an action or setting.
+Set<String> _spokenActions(String text) => {
+  if (RegExp('接入|接到|接上').hasMatch(text)) '添加',
+  if (RegExp('(?:装|丢|扔|塞|加|搬|放|弄|导)(?:到|进|回|进去|过来)').hasMatch(text)) '导入',
+  if (RegExp('(?:抹|清|擦|去|删)(?:干净|掉|除|去)|不想.{0,8}(?:看到|读到|扒到)').hasMatch(text))
+    '清除',
+  if (RegExp(
+    '(?:改|变|差)(?:了)?(?:啥|什么|哪些|哪儿|在哪)|(?:哪|什么).{0,3}不一样|对着看',
+  ).hasMatch(text))
+    '对比',
+  if (RegExp('打错|敲错|写错|重新打|重打|换个词').hasMatch(text)) '修改',
+};
+
 // Exact names and complementary action/object evidence are decisive.
 // Shared character pairs, body text and single terms are recall signals only.
 _FeatureMatches _rankFeatures(
@@ -110,6 +124,7 @@ _FeatureMatches _rankFeatures(
   if (text.length < 2 || topics.isEmpty) return const _FeatureMatches([]);
   final task = intent ?? _HelpIntent(text);
   final parts = _pairs(key);
+  final spoken = _spokenActions(text);
   final index = _index[topics] ??= topics.map(_FeatureTerms.new).toList();
   final ranked = <_Hit>[];
   for (final entry in index) {
@@ -161,6 +176,9 @@ _FeatureMatches _rankFeatures(
       boost(230 + t.priority + operationBonus);
     } else if (action || object) {
       boost(object ? 72 : 56);
+      if (object && inScope && entry.verbs.any(spoken.contains)) {
+        boost(120 + t.priority);
+      }
       if (inScope &&
           action != object &&
           hints.contains('${action ? 'o' : 'a'}:${t.id}') &&
@@ -316,6 +334,9 @@ Future<HelpAnswer?> _featureConversation(
         )
         .singleOrNull;
     if (related != null) return _topicReply(ref, related, prefs);
+  }
+  if (_continuesStep(text, last) && _HelpIntent(text).verifies(last)) {
+    return _topicReply(ref, last, prefs);
   }
   if (_shortFollowUp(text) && _needFor(text) != _Need.overview) {
     return _topicReply(ref, last, prefs);

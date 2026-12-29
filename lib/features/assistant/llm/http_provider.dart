@@ -6,6 +6,7 @@ import '../../../core/platform/diagnostic_operation.dart';
 import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show IOException;
 
 import 'package:http/http.dart' as http;
 
@@ -14,7 +15,7 @@ import '../assistant_settings.dart' show ThinkLevel;
 import '../custom_endpoint.dart';
 import '../model_catalog.dart'
     show ModelDirectory, ModelDirectoryCache, declaredKind;
-import '../domain/agent_event.dart' show AgentFailure;
+import '../domain/agent_event.dart' show AgentFailureKind, AgentFailure;
 import 'anthropic_provider.dart';
 import 'gemini_provider.dart';
 import 'llm_provider.dart';
@@ -173,6 +174,7 @@ abstract class HttpLlmProvider implements LlmProvider {
     yield* diagnostic.trackStream<LlmText>(() async* {
       final noReply = AgentFailure(
         l10nNow.modelNoReplyIn('${timeout?.inSeconds}'),
+        kind: AgentFailureKind.timeout,
       );
       Future<T> limited<T>(Future<T> f) async {
         if (timeout == null) return f;
@@ -194,7 +196,12 @@ abstract class HttpLlmProvider implements LlmProvider {
         rethrow;
       } catch (e) {
         diagnostic.fail(e);
-        throw AgentFailure('$e');
+        throw AgentFailure(
+          '$e',
+          kind: e is http.ClientException || e is IOException
+              ? AgentFailureKind.network
+              : null,
+        );
       }
 
       diagnostic.headers(resp.statusCode);
@@ -284,7 +291,17 @@ abstract class HttpLlmProvider implements LlmProvider {
                 frame['type'] == 'error' ||
                 frame['type'] == 'response.failed')) {
           diagnostic.end(DiagnosticOutcome.remoteError);
-          throw AgentFailure(endpoint.redactSecrets(data));
+          // Preserve the original message, status and retry policy. A streamed
+          // error can carry its own diagnostic code after HTTP 200.
+          final error = frame['error'];
+          final details = error is Map ? error : frame;
+          throw AgentFailure(
+            endpoint.redactSecrets(data),
+            kind:
+                AgentFailureKind.fromCode(details['code']) ??
+                AgentFailureKind.fromCode(details['type']) ??
+                AgentFailureKind.fromCode(details['status']),
+          );
         }
         final d = parseDelta(frame);
         if (d.text.isEmpty && d.reasoning.isEmpty) continue;

@@ -1122,7 +1122,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('添加（2 张）'), findsOneWidget);
         await tester.tap(key('history-confirm-selection'));
-        await settle(tester);
+        await pumpUntil(
+          tester,
+          () => find.text('已添加 3 张图片').evaluate().isNotEmpty,
+        );
         await tester.pumpAndSettle();
         expect(key('history-image-picker'), findsNothing);
         expect(find.text('已添加 3 张图片'), findsOneWidget);
@@ -1214,10 +1217,11 @@ void main() {
         await tester.tap(key('history-select-all'));
         await tester.pumpAndSettle();
         await tester.tap(key('history-confirm-selection'));
-        await settle(tester);
+        final missing = find.text('无法读取选中的历史原图，文件可能已被移动或删除，本次未添加图片');
+        await pumpUntil(tester, () => missing.evaluate().isNotEmpty);
         await tester.pumpAndSettle();
         expect(find.text('已添加 1 张图片'), findsOneWidget);
-        expect(find.text('无法读取选中的历史原图，文件可能已被移动或删除，本次未添加图片'), findsOneWidget);
+        expect(missing, findsOneWidget);
         expect(recorder().sent, isEmpty);
         expect(
           tester.widget<IconButton>(key('assistant-history-images')).onPressed,

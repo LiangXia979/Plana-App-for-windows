@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:plana_app/features/profile/manual/manual_library.dart';
+import 'package:plana_app/features/profile/manual/manual_sync.dart';
+import 'package:plana_app/features/profile/manual/manual_search.dart';
 
 void main() {
   late Directory temp;
@@ -28,6 +30,144 @@ void main() {
     await library.close();
     await temp.delete(recursive: true);
   });
+
+  test(
+    'legacy import options use the new selective instructions but edited steps stay private',
+    () async {
+      final page =
+          decodeManual(
+                await File('assets/user_manual/docs-data.js').readAsString(),
+              )
+              .expand((s) => (s['pages'] as List).cast<Map>())
+              .singleWhere((p) => p['id'] == 'canvas-params');
+      const old =
+          '在创作页点「生成」旁的「导入图片」，或拖入带生成信息的原图。选「仅提示词」「词 + 角色」或「完整复现」，再勾选需要的分区、角色和参数，点「导入所选（N 项）」。可展开完整元数据核对内容。「清空」只取消本次勾选。';
+      String resolve(String step) {
+        final local = <String, dynamic>{
+          ...page.cast<String, dynamic>(),
+          'blocks': [
+            {'type': 'h2', 'id': 'size-and-import', 'text': '选择尺寸并导入'},
+            {'type': 'p', 'text': step},
+          ],
+        };
+        return syncedManualPage(local, page)['blocks'].last['text'] as String;
+      }
+
+      expect(resolve(old), contains('只取参数'));
+      expect(resolve('个人修改 $old'), '个人修改 $old');
+    },
+  );
+
+  test(
+    'published legacy copy updates in memory, untouched notes and media stay local',
+    () async {
+      const id = 'image-compare';
+      final builtIn =
+          decodeManual(
+                await File('assets/user_manual/docs-data.js').readAsString(),
+              )
+              .expand((s) => (s['pages'] as List).cast<Map>())
+              .singleWhere((p) => p['id'] == id);
+      final source = File(p.join(temp.path, '配图.PNG'));
+      await source.writeAsBytes([1, 2, 3]);
+      final media = await library.stage(source);
+      final saved = await library.save({
+        ...page(),
+        'id': id,
+        'title': '我的私人标题',
+        'summary': '将两张原图放入 A/B 槽位同步缩放对照，快速筛查参数、提示词增删、权重与角色坐标变化。',
+        'blocks': [...(page()['blocks'] as List), media],
+      });
+      final file = File(p.join(library.pages.path, '$id.json'));
+      final before = await file.readAsBytes();
+      final reader = ManualLibrary(library.root, bundled: {id: builtIn});
+      final loaded = ((await reader.load())['pages'] as List).single;
+      expect(loaded['summary'], builtIn['summary']);
+      expect(loaded['summary'], isNot(saved['summary']));
+      expect(loaded['title'], saved['title']);
+      expect(loaded['blocks'], saved['blocks']);
+      expect(loaded['revision'], saved['revision']);
+      expect(await file.readAsBytes(), before);
+      final edited = {...saved, 'summary': '${saved["summary"]}（个人批注）'};
+      expect(syncedManualPage(edited, builtIn)['summary'], edited['summary']);
+      expect(
+        syncedManualPage(saved, {...builtIn, 'summary': '未经核对的新说明'})['summary'],
+        saved['summary'],
+      );
+      await reader.close();
+    },
+  );
+
+  test(
+    'new edits track the bundled base and merge only untouched sections',
+    () async {
+      Map<String, dynamic> heading(String id) => {
+        'type': 'h2',
+        'id': id,
+        'text': id,
+      };
+      Map<String, dynamic> paragraph(String s) => {'type': 'p', 'text': s};
+      final initial = {
+        ...page(),
+        'blocks': [
+          heading('intro'),
+          paragraph('原文'),
+          heading('notes'),
+          paragraph('示例'),
+          heading('hidden'),
+          paragraph('被删掉的段落'),
+          heading('obsolete'),
+          paragraph('已过时'),
+        ],
+      };
+      final reader = ManualLibrary(library.root, bundled: {'guide': initial});
+      final saved = await reader.save({
+        ...initial,
+        'summary': '有备注',
+        'blocks': [
+          heading('intro'),
+          paragraph('原文'),
+          heading('notes'),
+          paragraph('我的批注'),
+          heading('obsolete'),
+          paragraph('已过时'),
+        ],
+      });
+      expect(saved['manualBase'], isA<Map>());
+      final latest = {
+        ...page(),
+        'title': '新标题',
+        'summary': '新摘要',
+        'blocks': [
+          heading('intro'),
+          paragraph('新版原文'),
+          heading('added'),
+          paragraph('新功能'),
+          heading('notes'),
+          paragraph('新示例'),
+          heading('hidden'),
+          paragraph('仍不应出现'),
+        ],
+      };
+      final reopened = ManualLibrary(library.root, bundled: {'guide': latest});
+      final merged = ((await reopened.load())['pages'] as List).single;
+      expect(merged['summary'], '有备注');
+      expect(merged['title'], '新标题');
+      expect(merged['blocks'], [
+        heading('intro'),
+        paragraph('新版原文'),
+        heading('added'),
+        paragraph('新功能'),
+        heading('notes'),
+        paragraph('我的批注'),
+      ]);
+      expect(merged['revision'], saved['revision']);
+      final again = await reopened.save(merged);
+      expect(((await reopened.load())['pages'] as List).single, again);
+      await reader.close();
+      await reopened.close();
+    },
+  );
 
   test(
     'committed media and edits survive reopening while unused draft media is discarded',

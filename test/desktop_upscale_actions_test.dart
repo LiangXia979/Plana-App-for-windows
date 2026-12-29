@@ -209,17 +209,6 @@ void main() {
       .first;
   Finder getPanel() => key('upscale-parameters');
 
-  Future<void> spinUntil(WidgetTester tester, bool Function() done) async {
-    await tester.pump();
-    for (var i = 0; i < 300 && !done(); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-    expect(done(), isTrue);
-  }
-
   Future<void> mount(WidgetTester tester, {bool details = false}) async {
     tester.view.physicalSize = const Size(1100, 850);
     tester.view.devicePixelRatio = 1;
@@ -269,13 +258,13 @@ void main() {
         stores.prefs.delete(key: '__test_drain'),
       ]).then((_) => done = true),
     );
-    await spinUntil(tester, () => done);
+    await pumpUntil(tester, () => done);
     await tester.pumpAndSettle();
     // Settling the widget tree can enqueue its final search-index write.
     // Pump both clocks while flushing it before teardown deletes the fixture.
     done = false;
     unawaited(stores.flushForExit().then((_) => done = true));
-    await spinUntil(tester, () => done);
+    await pumpUntil(tester, () => done);
     expect(tester.takeException(), isNull);
   }
 
@@ -297,7 +286,7 @@ void main() {
         );
         await mount(tester, details: details);
         await tester.tap(button('图生图放大'));
-        await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+        await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
         await tester.pumpAndSettle();
         final scale = tester.widget<DropdownButton<EnhanceScale>>(
           find.byType(DropdownButton<EnhanceScale>),
@@ -362,7 +351,7 @@ void main() {
         displayed.value = source;
         await tester.pump();
         await tester.tap(button('图生图放大'));
-        await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+        await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
         await tester.pumpAndSettle();
         expect(find.text('无可用倍率'), findsNothing);
         expect(
@@ -382,7 +371,7 @@ void main() {
           isNotNull,
         );
         await tester.tap(key('upscale-confirm'));
-        await spinUntil(tester, () => generation.calls.isNotEmpty);
+        await pumpUntil(tester, () => generation.calls.isNotEmpty);
         expect(generation.calls.single.input!.img2img!.strength, edited[0]);
         expect(generation.calls.single.input!.img2img!.noise, edited[1]);
         expect(upscale.calls, isEmpty);
@@ -398,7 +387,7 @@ void main() {
         expect(find.text('图生图放大'), findsOneWidget);
         expect(find.text('超分辨率'), findsOneWidget);
         await tester.tap(button('图生图放大'));
-        await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+        await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
         await tester.pumpAndSettle();
         expect(find.byType(SegmentedButton<bool>), findsNothing);
         final scales = find.byType(DropdownButton<EnhanceScale>);
@@ -421,7 +410,7 @@ void main() {
         expect(upscale.calls, isEmpty);
         expect(generation.calls, isEmpty);
         await tester.tap(button('图生图放大'));
-        await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+        await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
         await tester.pumpAndSettle();
         expect(
           tester.widget<DropdownButton<EnhanceScale>>(scales).value,
@@ -458,12 +447,12 @@ void main() {
         );
         await mount(tester, details: details);
         await tester.tap(button('图生图放大'));
-        await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+        await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
         await tester.pumpAndSettle();
         expect(upscale.calls, isEmpty);
         expect(generation.calls, isEmpty);
         await tester.tap(key('upscale-confirm'));
-        await spinUntil(tester, () => generation.calls.isNotEmpty);
+        await pumpUntil(tester, () => generation.calls.isNotEmpty);
         await tester.pumpAndSettle();
         final call = generation.calls.single;
         final input = call.input!;
@@ -494,7 +483,7 @@ void main() {
         upscale.pending = Completer<NaiUpscaleResult>();
         await mount(tester, details: details);
         await tester.tap(button('超分辨率'));
-        await spinUntil(tester, () => upscale.calls.isNotEmpty);
+        await pumpUntil(tester, () => upscale.calls.isNotEmpty);
         expect(container.read(shellIndexProvider), tab);
         expect(getPanel(), findsNothing);
         expect(find.byType(BottomSheet), findsNothing);
@@ -507,7 +496,7 @@ void main() {
         expect(upscale.calls.single, (bytes: red, width: 128, height: 128));
         expect(generation.calls, isEmpty);
         upscale.pending!.complete((png: output, width: 256, height: 256));
-        await spinUntil(
+        await pumpUntil(
           tester,
           () =>
               container.read(galleryProvider).results.length == 3 &&
@@ -561,7 +550,7 @@ void main() {
       (container.read(generateProvider.notifier) as _Canvas).model('Anima');
       await mount(tester);
       await tester.tap(button('图生图放大'));
-      await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+      await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
       await tester.pumpAndSettle();
       expect(find.textContaining('不支持图生图'), findsOneWidget);
       expect(find.byType(SegmentedButton<bool>), findsNothing);
@@ -590,7 +579,7 @@ void main() {
     );
     await mount(tester, details: true);
     await tester.tap(button('图生图放大'));
-    await spinUntil(tester, () => getPanel().evaluate().isNotEmpty);
+    await pumpUntil(tester, () => getPanel().evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(find.textContaining('没有参数快照'), findsOneWidget);
     expect(
@@ -612,9 +601,9 @@ void main() {
       await mount(tester);
       final before = container.read(galleryProvider);
       await tester.tap(button('超分辨率'));
-      await spinUntil(tester, () => upscale.calls.isNotEmpty);
+      await pumpUntil(tester, () => upscale.calls.isNotEmpty);
       upscale.pending!.completeError(StateError('simulated failure'));
-      await spinUntil(
+      await pumpUntil(
         tester,
         () => container.read(generationProvider).jobs.isEmpty,
       );
@@ -651,7 +640,7 @@ void main() {
         );
         await mount(tester, details: missing);
         await tester.tap(button('超分辨率'));
-        await spinUntil(
+        await pumpUntil(
           tester,
           () => find
               .textContaining(missing ? '此图无像素数据' : '超过 3,145,728')
@@ -677,11 +666,11 @@ void main() {
     final click = tester.widget<ButtonStyleButton>(button('超分辨率')).onPressed!;
     click();
     click();
-    await spinUntil(tester, () => upscale.calls.isNotEmpty);
+    await pumpUntil(tester, () => upscale.calls.isNotEmpty);
     expect(upscale.calls, hasLength(1));
     expect(tester.widget<ButtonStyleButton>(button('超分辨率')).onPressed, isNull);
     upscale.pending!.complete((png: output, width: 256, height: 256));
-    await spinUntil(
+    await pumpUntil(
       tester,
       () =>
           container.read(galleryProvider).results.length == 3 &&
@@ -700,13 +689,13 @@ void main() {
       upscale.pending = Completer<NaiUpscaleResult>();
       await mount(tester, details: true);
       await tester.tap(button('超分辨率'));
-      await spinUntil(tester, () => upscale.calls.isNotEmpty);
+      await pumpUntil(tester, () => upscale.calls.isNotEmpty);
       displayed.value = other;
       gallery.select(other.id);
       container.read(desktopLibraryProvider.notifier).choose(albumB);
       await tester.pump();
       upscale.pending!.complete((png: output, width: 256, height: 256));
-      await spinUntil(
+      await pumpUntil(
         tester,
         () =>
             container.read(galleryProvider).results.length == 3 &&

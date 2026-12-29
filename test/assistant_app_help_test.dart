@@ -10,15 +10,20 @@ import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/ui_prefs.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
+import 'package:plana_app/core/ui/ai_automation_notice.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
+import 'package:plana_app/features/assistant/domain/agent_event.dart';
+import 'package:plana_app/features/assistant/subscription/plan_accounts.dart';
 import 'package:plana_app/features/assistant/app_help.dart';
 import 'package:plana_app/features/assistant/app_help_trace.dart';
 import 'package:plana_app/features/assistant/widgets/help_trace_settings.dart';
+import 'package:plana_app/features/assistant/widgets/settings_sheet.dart';
 import 'package:plana_app/features/profile/manual/user_manual_entry.dart';
 import 'package:plana_app/features/assistant/app_help_model.dart';
 import 'package:plana_app/features/assistant/llm/llm_provider.dart';
 import 'package:plana_app/features/assistant/app_preferences.dart';
 import 'package:plana_app/features/assistant/assistant_models.dart';
+import 'package:plana_app/features/assistant/assistant_page.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/assistant/widgets/app_help_card.dart';
@@ -102,6 +107,1280 @@ void main() {
   Future<void> rules(AssistantSettings Function(AssistantSettings) patch) =>
       c.read(assistantSettingsProvider.notifier).patch(patch);
 
+  test(
+    'legacy settings retain privacy and never automatically enable AI-first',
+    () {
+      expect(const AssistantSettings().helpMode, AppHelpMode.localFirst);
+      for (final old in [null, true, false]) {
+        final prefs = AssistantSettings.fromJson({'helpMatch': old});
+        expect(
+          prefs.helpMode,
+          old == false ? AppHelpMode.localOnly : AppHelpMode.localFirst,
+        );
+      }
+      for (final mode in AppHelpMode.values) {
+        final saved = const AssistantSettings().copyWith(
+          helpMode: mode,
+          autoGenerate: true,
+        );
+        final reloaded = AssistantSettings.fromJson(saved.toJson());
+        expect(reloaded.helpMode, mode);
+        expect(reloaded.helpMatch, mode != AppHelpMode.localOnly);
+        expect(reloaded.autoGenerate, true);
+      }
+      expect(
+        AssistantSettings.fromJson({
+          'helpMode': 'aiFirst',
+          'helpMatch': false,
+        }).helpMode,
+        AppHelpMode.localOnly,
+      );
+      expect(
+        AssistantSettings.fromJson({'helpMode': 'unknown'}).helpMode,
+        AppHelpMode.localFirst,
+      );
+    },
+  );
+
+  testWidgets(
+    'three choices wrap on narrow panels, experimental mode is explicit',
+    (tester) async {
+      var mode = AppHelpMode.localFirst;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 282,
+              child: StatefulBuilder(
+                builder: (context, refresh) => AppHelpModeSelector(
+                  mode: mode,
+                  onChanged: (next) => refresh(() => mode = next),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('应用帮助方式'), findsOneWidget);
+      for (final option in AppHelpMode.values) {
+        await tester.tap(find.text(option.label));
+        await tester.pumpAndSettle();
+        expect(find.text(option.description), findsOneWidget);
+        expect(mode, option);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  const compareRead =
+      '{"name":"read_manual","arguments":{"id":"image-compare"}}';
+  const comparison = '图片比对能让你并排查看两张原图，同步缩放看细节。';
+  const compareAnswer = '{"sources":[1],"answer":"$comparison"}';
+  const converterAnswer =
+      '{"sources":[1],"answer":"可以在 SD WebUI 和 NovelAI（NAI）之间转换提示词的权重写法。"}';
+  void scripted(List<String> replies) {
+    var i = 0;
+    match = (_, _, _) async => replies[i++];
+  }
+
+  List<Map> passages(LlmRequest req) =>
+      ((jsonDecode(req.system.split('\n').last)['可引用资料'] as List?) ?? [])
+          .cast<Map>();
+
+  String cite(LlmRequest req, List<String> features, String text) {
+    final options = passages(req);
+    return jsonEncode({
+      'sources': [
+        for (final key in features)
+          options.firstWhere((s) => s['feature'] == key)['id'],
+      ],
+      'answer': text,
+    });
+  }
+
+  group('Experimental read-only manual agent', () {
+    setUp(() => rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst)));
+
+    test(
+      'a named control is useful adjacent evidence without claiming the requested action',
+      () async {
+        final related = await ask('猫猫想知道plana里面可以切换字体吗喵？');
+        expect(related.appHelp!.partial, isTrue, reason: related.text);
+        expect(related.appHelp!.articles.single.id, 'appearance-topbar');
+        expect(related.text, contains('没查到'));
+        expect(related.text, contains('全局字体大小'));
+        expect(related.text, contains('140%'));
+        expect(related.text, isNot(contains('不支持')));
+        expect(calls, hasLength(1));
+        expect(passages(calls.single).single['step'], contains('80%'));
+        final restored = AppHelp.fromJson(related.appHelp!.toJson());
+        expect(restored.partial, isTrue);
+        expect(restored.change, isNull);
+        final next = await ask('目前plana支持上传自己的图片做app背景吗喵？');
+        expect(next.appHelp!.articles, isEmpty);
+        expect(calls.last.system, isNot(contains('最近提及的公开编号')));
+      },
+    );
+
+    test(
+      'a paraphrase may omit the adjacent control name but cannot broaden its scope',
+      () async {
+        match = (r, _, _) async => cite(r, [
+          'appearance-topbar#theme-accents',
+        ], '可以在 80% ~ 140% 之间调整字号。').replaceFirst('"answer"', '"partial"');
+        final related = await ask('猫猫想知道plana里面可以切换字体吗喵？');
+        expect(related.appHelp!.partial, isTrue, reason: related.text);
+        expect(related.appHelp!.topicControl, '全局字体大小');
+        expect(related.text, contains('140%'));
+        expect(related.text, contains('没查到'));
+        expect(calls, hasLength(1));
+        scripted(['{"sources":[9],"partial":"可以切换字体。"}']);
+        expect((await ask('怎么切换字体？')).appHelp!.articles, isEmpty);
+      },
+    );
+
+    test(
+      'partial explanations need grounded facts about the named subject',
+      () async {
+        match = (r, _, _) async => cite(r, [
+          'image-compare',
+        ], comparison).replaceFirst('"answer"', '"partial"');
+        final part = await ask('图片对比有什么用？还能按颜色自动分组吗？');
+        expect(part.appHelp!.organized, isTrue, reason: part.text);
+        expect(part.appHelp!.partial, isTrue);
+        expect(part.text, contains(comparison));
+        expect(part.text, contains('没查到'));
+        expect(part.text, isNot(contains('自动分组')));
+        scripted([
+          '{"sources":[1],"partial":"点「自动分组」", "answer":"$comparison"}',
+        ]);
+        expect((await ask('图片对比有什么用？')).appHelp!.articles, isEmpty);
+        scripted([compareRead, '{"sources":[1],"partial":"$comparison"}']);
+        expect((await ask('查手册 星际飞船怎么起飞？')).appHelp!.articles, isEmpty);
+      },
+    );
+
+    test(
+      'adjacent evidence is re-read from the installed manual, never inferred from a directory',
+      () async {
+        search = (q, {required extended, topic}) async =>
+            (hits: <ManualHit>[], incomplete: false);
+        final missing = await ask('Plana 可以换字体吗？');
+        expect(missing.appHelp!.articles, isEmpty);
+        expect(missing.text, isNot(contains('140%')));
+      },
+    );
+
+    test(
+      'incompatible but verbatim suggestions are filtered in both local and AI answers',
+      () async {
+        const questions = [
+          '捡到一张带参数的原图，想把词搬回创作页，别动别的设置，怎么弄呀？',
+          '怎么把图片里的提示词导入创作页？只要词，参数别动。',
+          '从图片复用提示词怎么做？只想要提示词，不要导入角色。',
+          'Plana 里怎么把原图的提示词带回画布，保持原来的种子和步数？',
+        ];
+        match = (r, _, _) async => cite(r, [
+          'canvas-params#reuse-image',
+        ], '也可选「词 + 角色」或「完整复现」，核对需要的角色和参数。');
+        for (final mode in AppHelpMode.values) {
+          await rules((s) => s.copyWith(helpMode: mode));
+          for (final question in questions) {
+            assistant.archiveCurrent();
+            final reply = await ask(question);
+            expect(
+              reply.text,
+              contains('仅提示词'),
+              reason: '$mode $question ${reply.text}',
+            );
+            expect(reply.text, isNot(contains('完整复现')));
+            expect(reply.text, isNot(contains('词 + 角色')));
+            expect(reply.appHelp!.change, isNull);
+            if (mode == AppHelpMode.aiFirst) {
+              expect(calls.last.system, contains('本轮限制'));
+              expect(
+                passages(calls.last).first['step'],
+                isNot(contains('完整复现')),
+              );
+            }
+          }
+        }
+      },
+    );
+
+    test(
+      'local answers retain constraints through short step questions',
+      () async {
+        for (final mode in [AppHelpMode.localOnly, AppHelpMode.localFirst]) {
+          await rules((s) => s.copyWith(helpMode: mode));
+          assistant.archiveCurrent();
+          await ask('怎么把图片里的提示词导入创作页？只要词，参数别动。');
+          for (final question in ['接下来点哪里？', '然后怎么做？', '下一步呢？']) {
+            final next = await ask(question);
+            expect(
+              next.appHelp!.limits,
+              contains(HelpLimit.wordsOnly),
+              reason: '$mode $question ${next.text}',
+            );
+            expect(next.text, contains('仅提示词'));
+            expect(next.text, isNot(contains('完整复现')));
+          }
+        }
+        expect(calls, isEmpty);
+      },
+    );
+
+    test(
+      'a follow-up can narrow, keep and replace a choice, without sharing the past message',
+      () async {
+        match = (r, _, _) async {
+          final s = passages(r).first;
+          return cite(
+            r,
+            [s['feature']],
+            (s['step'] as String).contains('仅提示词')
+                ? '选「仅提示词」，核对勾选项并取消多余的预设。'
+                : "${(s['step'] as String).split('。').first}。",
+          );
+        };
+        await ask('怎么把图片导入到提示词里？');
+        final restricted = await ask('那只要提示词呢？');
+        expect(restricted.appHelp!.limits, contains(HelpLimit.wordsOnly));
+        final copy = AppHelp.fromJson({
+          ...restricted.appHelp!.toJson(),
+          'limits': ['wordsOnly', 'PRIVATE'],
+        });
+        expect(copy.limits, {HelpLimit.wordsOnly});
+        expect(copy.toJson().toString(), isNot(contains('PRIVATE')));
+        for (final q in ['接下来点哪里？', '下一步呢？', '然后怎么做？']) {
+          final same = await ask(q);
+          expect(
+            same.appHelp!.featureId,
+            'canvas-params#reuse-image',
+            reason: '$q ${same.text}',
+          );
+          expect(calls.last.system, contains('只取提示词'));
+          expect(calls.last.system, isNot(contains('那只要提示词呢')));
+          expect(same.text, isNot(contains('完整复现')));
+        }
+        final changed = await ask('那只要参数呢？');
+        expect(
+          changed.appHelp!.limits,
+          contains(HelpLimit.parametersOnly),
+          reason: changed.text,
+        );
+        expect(changed.appHelp!.limits, isNot(contains(HelpLimit.wordsOnly)));
+        expect(changed.text, isNot(contains('仅提示词')));
+        expect(changed.text, contains('只取参数'));
+        match = (_, _, _) async => compareAnswer;
+        final fresh = await ask('图片比对有什么用？');
+        expect(fresh.appHelp!.limits, isEmpty);
+        expect(calls.last.system, isNot(contains('本轮限制')));
+        expect(calls.last.system, isNot(contains('最近提及的公开编号')));
+      },
+    );
+
+    test(
+      'temporary disconnect shares one retry and request budget, with visible progress',
+      () async {
+        final stages = <String>[];
+        final listener = c.listen(
+          assistantProvider,
+          (_, s) => stages.add(s.stage),
+        );
+        addTearDown(listener.close);
+        c.read(helpTraceProvider.notifier).enable(true);
+        match = (_, _, _) async {
+          if (calls.length == 1) throw const SocketException('PRIVATE');
+          return compareAnswer;
+        };
+        final reply = await ask('图片比对有什么用？');
+        expect(reply.text, comparison);
+        expect(calls.length, 2);
+        expect(
+          stages.any((s) => s.contains('重试') && s.contains('2/2')),
+          isTrue,
+        );
+        expect(c.read(helpTraceProvider)!.single, contains('重试一次'));
+        expect(reply.appHelp!.canRetry, isFalse);
+        expect(identical(calls.first, calls.last), isTrue);
+      },
+    );
+
+    test(
+      'rate limits, incomplete streams, authentication and timeouts never auto-replay',
+      () async {
+        for (final failure in [
+          AgentFailure.http(429, 'PRIVATE'),
+          AgentFailure.http(402, 'PRIVATE'),
+          AgentFailure.http(503, 'PRIVATE', retryable: false),
+          AgentFailure.http(403, 'PRIVATE'),
+          HelpFailure.incomplete,
+          TimeoutException('PRIVATE'),
+        ]) {
+          calls.clear();
+          match = (_, _, _) async => throw failure;
+          final reply = await ask('图片比对有什么用？');
+          expect(calls, hasLength(1));
+          expect(reply.text, isNot(contains('PRIVATE')));
+          expect(reply.text, contains('AI 查询未完成'));
+          expect(
+            reply.appHelp!.canRetry,
+            failure is! AgentFailure || ![402, 403].contains(failure.status),
+          );
+          expect(AppHelp.fromJson(reply.appHelp!.toJson()).canRetry, isFalse);
+        }
+      },
+    );
+
+    test(
+      'offline guide remains a valid subject for the next question',
+      () async {
+        match = (_, _, _) async => throw const SocketException('PRIVATE');
+        final failed = await ask('图片对比有什么用？');
+        expect(failed.text, contains('网络连接异常'));
+        expect(failed.text, contains('本机查到'));
+        expect(failed.appHelp!.canRetry, isTrue);
+        expect(failed.appHelp!.articles.single.id, 'image-compare');
+        expect(failed.appHelp!.matched, isFalse);
+        expect(calls, hasLength(2));
+        match = (r, _, _) async => cite(r, [
+          'image-compare#pick-pair',
+        ], '一次把两张本地图拖到槽位 A 即可自动分入 A 和 B。');
+        final follow = await ask('那怎么用喵？');
+        expect(follow.text, contains('槽位 A'));
+        expect(follow.appHelp!.canRetry, isFalse);
+        expect(follow.appHelp!.featureId, 'image-compare#pick-pair');
+        expect(calls.last.system, contains('最近提及的公开编号'));
+        expect(calls.last.system, isNot(contains('PRIVATE')));
+      },
+    );
+
+    test(
+      'user retry replaces just the failed help pair, keeping the previous reference',
+      () async {
+        scripted([compareAnswer]);
+        await ask('图片对比有什么用？');
+        match = (_, _, _) async => throw AgentFailure.http(502, 'PRIVATE');
+        final failed = await ask('那怎么用喵？');
+        expect(calls.length, 3);
+        expect(failed.appHelp!.canRetry, isTrue);
+        expect(c.read(assistantProvider).msgs, hasLength(4));
+        match = (r, _, _) async => cite(r, [
+          'image-compare#pick-pair',
+        ], '一次把两张本地图拖到槽位 A 即可自动分入 A 和 B。');
+        await assistant.retryLast();
+        final state = c.read(assistantProvider);
+        expect(state.msgs, hasLength(4));
+        expect(
+          state.msgs.last.appHelp!.featureId,
+          'image-compare#pick-pair',
+          reason: state.msgs.last.text,
+        );
+        expect(state.msgs.last.draw, isNull);
+        expect(state.msgs.last.appHelp!.canRetry, isFalse);
+        expect(calls.last.system, contains('最近提及的公开编号'));
+      },
+    );
+
+    test(
+      'stopping during backoff aborts the delay without another request',
+      () async {
+        final retry = Completer<void>();
+        final listener = c.listen(assistantProvider, (_, s) {
+          if (s.stage.contains('重试') && !retry.isCompleted) retry.complete();
+        });
+        addTearDown(listener.close);
+        match = (_, _, _) async => throw const SocketException('PRIVATE');
+        final run = assistant.submit('图片比对有什么用？');
+        await retry.future.timeout(const Duration(seconds: 3));
+        expect(assistant.stopAndRestore()?.text, '图片比对有什么用？');
+        await run;
+        expect(calls, hasLength(1));
+        expect(c.read(assistantProvider).running, isFalse);
+      },
+    );
+
+    test(
+      'a broad control question can be narrowed to the actual documented adjustment',
+      () async {
+        final related = await ask('怎么切换字体？');
+        expect(related.appHelp!.partial, isTrue, reason: related.text);
+        expect(related.appHelp!.topicControl, '全局字体大小');
+        match = (r, _, _) async => cite(r, [
+          'appearance-topbar#theme-accents',
+        ], '全局字体大小可在 80% ~ 140% 之间按档缩放整个客户端字号。');
+        final more = await ask('那这个怎么调？');
+        expect(more.text, contains('140%'));
+        expect(more.text, isNot(contains('主题色')));
+        expect(calls.last.system, contains('正在追问的控件'));
+        expect(passages(calls.last).first['step'], contains('全局字体大小'));
+      },
+    );
+
+    test(
+      'selection of a local file also constrains an unstructured fallback',
+      () async {
+        match = (r, _, _) async => cite(r, [
+          'external-libraries#connect-source',
+        ], '在线接入可输入受支持的角色目录网址。');
+        for (final q in [
+          '我的外部角色库只有本地 JSON 文件，在 Plana 里怎么接入？',
+          '朋友发了个角色库的 JSON，Plana 里从哪儿塞进去呀？',
+          '我下载好了角色库文件，怎么接入外部库？',
+          '我手头有一个角色库的 JSON，没有网址，Plana 怎么导入外部库？',
+        ]) {
+          assistant.archiveCurrent();
+          final answer = await ask(q);
+          expect(
+            answer.text,
+            contains('选择本地 JSON'),
+            reason: '$q ${answer.text}',
+          );
+          expect(answer.text, isNot(contains('网址')));
+          expect(answer.text, isNot(contains('登录')));
+          expect(answer.appHelp!.limits, contains(HelpLimit.localFile));
+        }
+        for (final q in [
+          '外部库支持的 JSON 格式是什么？',
+          '没有本地文件，怎么接入外部库？',
+          '外部库可以用本地 JSON 或在线链接吗？',
+        ]) {
+          assistant.archiveCurrent();
+          await ask(q);
+          expect(calls.last.system, isNot(contains('使用本地文件')), reason: q);
+        }
+      },
+    );
+
+    test('changing model during retry delay cancels the replay', () async {
+      final retry = Completer<void>();
+      final listener = c.listen(assistantProvider, (_, s) {
+        if (s.stage.contains('重试') && !retry.isCompleted) retry.complete();
+      });
+      addTearDown(listener.close);
+      match = (_, _, _) async => throw const SocketException('PRIVATE');
+      final run = assistant.submit('图片比对有什么用？');
+      await retry.future.timeout(const Duration(seconds: 3));
+      await c.read(assistantModelPrefProvider.notifier).set('another-model');
+      await run;
+      expect(calls, hasLength(1));
+      expect(c.read(assistantProvider).msgs.last.text, contains('权限已变化'));
+    });
+
+    Future<void> showHelpPage(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await stores.prefs.write(
+          key: automationNoticeKey,
+          value: automationNoticeVersion,
+        );
+        await rules((s) => s.copyWith(introVersion: kAssistantIntroVersion));
+        await manualTopics();
+      });
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: ProviderScope(
+            overrides: [
+              assistantBackendAvailableProvider.overrideWithValue(true),
+            ],
+            child: const MaterialApp(home: Scaffold(body: AssistantPage())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'latest failed help bubble retries in place and hides the action on success',
+      (tester) async {
+        await showHelpPage(tester);
+        match = (_, _, _) async => throw AgentFailure.http(429, 'PRIVATE');
+        await tester.runAsync(() async {
+          await ask('图片对比有什么用？');
+          await stores.flushForExit();
+        });
+        await tester.pumpAndSettle();
+        final button = find.byKey(const ValueKey('retry-app-help'));
+        expect(button, findsOneWidget);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        expect(find.text('重新查询'), findsOneWidget);
+        expect(calls, hasLength(1));
+        match = (_, _, _) async => compareAnswer;
+        await tester.runAsync(() async {
+          final completed = Completer<void>();
+          final sub = c.listen(assistantProvider, (_, s) {
+            if (calls.length == 2 && !s.running && !completed.isCompleted) {
+              completed.complete();
+            }
+          });
+          try {
+            await tester.tap(button);
+            await completed.future.timeout(const Duration(seconds: 5));
+            await stores.flushForExit();
+          } finally {
+            sub.close();
+          }
+        });
+        await tester.pumpAndSettle();
+        final messages = c.read(assistantProvider).msgs;
+        expect(messages, hasLength(2));
+        expect(messages.last.text, comparison);
+        expect(button, findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets('Enter sends a text-only question without screenshot context', (
+      tester,
+    ) async {
+      await showHelpPage(tester);
+      const question = '猫猫想知道plana里面可以切换字体吗喵？';
+      final input = find.widgetWithText(TextField, '想画什么、想改哪里…');
+      await tester.enterText(input, question);
+      await tester.runAsync(() async {
+        final response = Completer<void>();
+        final sub = c.listen(assistantProvider, (_, next) {
+          if (next.msgs.length == 2 && !next.running && !response.isCompleted) {
+            response.complete();
+          }
+        });
+        try {
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await response.future.timeout(const Duration(seconds: 5));
+          await stores.flushForExit();
+        } finally {
+          sub.close();
+        }
+      });
+      await tester.pumpAndSettle();
+      final state = c.read(assistantProvider);
+      expect(state.running, isFalse);
+      expect(state.msgs, hasLength(2));
+      expect(state.msgs.first.text, question);
+      expect(state.msgs.last.text, contains('没查到'));
+      expect(calls.single.system, isNot(contains('本机确认的截图界面')));
+      expect(calls.single.messages.single.images, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    for (final (question, id, answer) in [
+      (
+        '两张图看着差不多，想知道到底改了哪些 tag 和权重，Plana 里能对着看吗喵？',
+        'image-compare#read-diff',
+        '可以呀。图片比对可对比两张原图的正负提示词、tag 权重。',
+      ),
+      (
+        '朋友给了我角色库的 JSON，Plana 里从哪儿塞进去呀？',
+        'external-libraries#connect-source',
+        '进入「我的 → 备份与导入 → 导入 → 外部库」，选择本地 JSON。',
+      ),
+      (
+        '我想发图又不想别人扒到生成参数，Plana 能把这些信息擦掉吗喵？',
+        'image-metadata#strip-meta',
+        '可以的，点一下「清除元数据并导出」，另存干净的 PNG 副本。',
+      ),
+      (
+        '在 Plana 里怎么把出图参数抹干净呀？',
+        'image-metadata#strip-meta',
+        '点「清除元数据并导出」可另存干净 PNG 副本。',
+      ),
+    ]) {
+      test(
+        'colloquial first-turn evidence and grounded paraphrase $question',
+        () async {
+          match = (req, _, _) async => cite(req, [id], answer);
+          final result = await ask(question);
+          expect(calls, hasLength(1));
+          expect(passages(calls.first).map((s) => s['feature']), contains(id));
+          expect(result.appHelp!.organized, isTrue, reason: result.text);
+          expect(result.text, answer);
+        },
+      );
+    }
+
+    test(
+      'a follow-up can switch from comparison details to selecting both originals',
+      () async {
+        const answer = '不用一张张选喵。可以把两张本地图一起拖入槽位 A，自动分入 A 和 B。';
+        match = (req, _, _) async => calls.length == 1
+            ? compareAnswer
+            : cite(req, ['image-compare#pick-pair'], answer);
+        await ask('图片比对有什么用？');
+        final reply = await ask('那两张原图要一张张选吗喵？');
+        expect(calls, hasLength(2), reason: reply.text);
+        expect(reply.text, answer);
+        expect(reply.appHelp!.organized, isTrue);
+      },
+    );
+
+    test(
+      'grounded local fallback for task and follow-up never echoes an invented control',
+      () async {
+        const bogus = '点「不存在的按钮」即可发送给好友。';
+        match = (req, _, _) async {
+          if (calls.length == 1) return compareAnswer;
+          return cite(req, [
+            calls.length == 2
+                ? 'image-compare#pick-pair'
+                : 'canvas-params#reuse-image',
+          ], bogus);
+        };
+        await ask('图片对比有什么用？');
+        final pair = await ask('那两张原图要一张张选吗喵？');
+        expect(pair.text, contains('拖到槽位 A'));
+        final reuse = await ask('捡到一张带参数的原图，想把词搬回创作页，别动别的设置，怎么弄呀？');
+        expect(reuse.text, contains('仅提示词'));
+        expect(calls, hasLength(3));
+        for (final reply in [pair, reuse]) {
+          expect(reply.appHelp!.organized, isFalse);
+          expect(reply.appHelp!.articles, isNotEmpty);
+          expect(reply.text, isNot(contains('不存在')));
+        }
+      },
+    );
+
+    test(
+      'pending hints do not leak into an independently resolved new topic',
+      () async {
+        match = (req, _, _) async => calls.length == 1
+            ? '{}'
+            : cite(req, ['external-libraries#connect-source'], '选择本地 JSON。');
+        await ask('两张原图可以查作者签名吗，Plana 有这个功能吗？');
+        final result = await ask('Plana 里角色库 JSON 从哪儿加进去？');
+        expect(result.text, contains('本地 JSON'));
+        expect(
+          passages(calls.last)
+              .map((s) => s['feature'])
+              .whereType<String>()
+              .any((s) => s.startsWith('image-compare')),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'paraphrases cannot grant controls, prices, negative claims or execution',
+      () async {
+        for (final claim in [
+          '已帮你清除元数据并导出。',
+          '点击「上传到云端」另存干净 PNG 副本。',
+          '点「清除元数据并导出」不另存干净 PNG 副本。',
+          '不用一张张选，点「清除元数据并导出」可另存干净 PNG 副本。',
+          '点「清除元数据并导出」可另存 38 份干净 PNG 副本。',
+          '点「清除元数据并导出」即可免费上传。',
+        ]) {
+          match = (req, _, _) async =>
+              cite(req, ['image-metadata#strip-meta'], claim);
+          final reply = await ask('Plana 怎么清除图片元数据？');
+          expect(reply.appHelp!.organized, isFalse, reason: claim);
+          expect(reply.text, isNot(contains(claim)));
+          expect(reply.text, contains('清除元数据并导出'));
+        }
+        expect(calls, hasLength(6));
+      },
+    );
+
+    test(
+      'first request already has citable public evidence for direct questions',
+      () async {
+        scripted([compareAnswer]);
+        final result = await ask('图片对比有什么用喵？');
+        expect(calls, hasLength(1));
+        expect(calls.single.system, contains('search_manual'));
+        expect(calls.single.system, isNot(contains('公开章节')));
+        final sources = passages(calls.single);
+        expect(sources.length, inInclusiveRange(1, 3));
+        expect(sources.first['feature'], 'image-compare');
+        expect(sources.first['step'], contains(comparison));
+        expect(result.appHelp!.articles.single.id, 'image-compare');
+        expect(result.appHelp!.organized, isTrue);
+        expect(result.appHelp!.feature, HelpFeature.differences);
+        expect(result.text, comparison);
+        expect(queries, hasLength(1));
+        expect(c.read(helpTraceProvider), isNull);
+      },
+    );
+
+    test('a precise procedural question is verified in one request', () async {
+      match = (r, _, _) async => cite(r, [
+        'external-libraries#connect-source',
+      ], '进入「我的 → 备份与导入 → 导入 → 外部库」，输入受支持的角色目录网址或选择本地 JSON。');
+      final result = await ask('怎么接入外部库？');
+      expect(calls, hasLength(1));
+      expect(result.appHelp!.featureId, 'external-libraries#connect-source');
+      expect(result.appHelp!.organized, isTrue);
+      expect(result.text, contains('角色目录网址'));
+    });
+
+    test(
+      'recovers one cited answer from a preface, fence or footer in one request',
+      () async {
+        c.read(helpTraceProvider.notifier).enable(true);
+        for (final value in [
+          'PRIVATE_PREFIX\n$compareAnswer',
+          '$compareAnswer\nPRIVATE_FOOTER',
+          'PRIVATE_PREFIX\n```json\n$compareAnswer\n```\nPRIVATE_FOOTER',
+          '${"PRIVATE_" * 80}\n$compareAnswer',
+        ]) {
+          calls.clear();
+          scripted([value]);
+          final result = await ask('图片对比有什么用？');
+          expect(calls, hasLength(1));
+          expect(result.text, comparison);
+          expect(result.appHelp!.organized, isTrue);
+          expect(result.appHelp!.articles.single.id, 'image-compare');
+          expect(c.read(helpTraceProvider)!.first, isNot(contains('PRIVATE_')));
+        }
+      },
+    );
+
+    test(
+      'only a confident initial topic can supply a local fallback for prose',
+      () async {
+        for (final (question, page, expected) in [
+          ('图片对比有什么用？', 'image-compare', '并排'),
+          ('那怎么用喵？', 'image-compare', '槽位 A'),
+          ('怎么接入外部库？', 'external-libraries', '备份与导入'),
+          ('怎么修改芯片布局下的提示词喵？', 'prompt-blocks', '右键'),
+          ('怎么把图片导入到提示词里？', 'canvas-params', '仅提示词'),
+          ('元数据处理器有什么用喵？', 'image-metadata', '元数据'),
+        ]) {
+          calls.clear();
+          scripted(['PRIVATE_TEXT 未带格式的模型说明']);
+          final result = await ask(question);
+          expect(calls, hasLength(1));
+          expect(
+            result.text,
+            contains(expected),
+            reason: '$question ${result.text}',
+          );
+          expect(result.text, isNot(contains('PRIVATE_TEXT')));
+          expect(result.appHelp!.organized, isFalse);
+          expect(result.appHelp!.articles.single.id, page);
+          expect(result.appHelp!.change, isNull);
+          expect(result.draw, isNull);
+        }
+      },
+    );
+
+    test(
+      'a malformed reply is distinct from a deliberate no-evidence response',
+      () async {
+        scripted(['PRIVATE_TEXT', '没有资料可引用。\n{}', 'PRIVATE_VALUE']);
+        const question = '目前plana支持上传自己的图片做app背景吗喵？';
+        final failed = await ask(question);
+        expect(failed.text, contains('回复格式异常'));
+        expect(failed.text, isNot(contains('PRIVATE_TEXT')));
+        expect(failed.appHelp!.articles, isEmpty);
+        expect((await ask(question)).text, contains('没查到'));
+        final setting = await ask('深色模式现在开着吗？');
+        expect(setting.text, contains('回复格式异常'));
+        expect(setting.appHelp!.setting, isNull);
+        expect(setting.text, isNot(contains('PRIVATE_VALUE')));
+        expect(calls, hasLength(3));
+      },
+    );
+
+    test(
+      'does not unwrap calls, multiple answers, invalid references or actions',
+      () async {
+        for (final value in [
+          '提示：$compareRead',
+          '提示：$compareRead\n$compareAnswer',
+          '$compareAnswer\n$compareAnswer',
+          '提示：[$compareAnswer]',
+          '提示：{"sources":[1],"answer":"$comparison","name":"set_setting"}',
+          '提示：{"sources":[1],"sources":[1],"answer":"$comparison"}',
+          '提示：{"sources":[9],"answer":"$comparison"}',
+          '<think>$compareAnswer</think>',
+          '${"x" * 4100}$compareAnswer',
+        ]) {
+          calls.clear();
+          scripted([value]);
+          final result = await ask('图片对比有什么用？');
+          expect(calls, hasLength(1));
+          expect(result.appHelp!.articles, isEmpty);
+          expect(result.appHelp!.change, isNull);
+          expect(result.draw, isNull);
+          expect(result.text, isNot(contains(comparison)));
+        }
+      },
+    );
+
+    test(
+      'recovered answer is checked against local revisions, which stay private',
+      () async {
+        search = (q, {required extended, topic}) async => (
+          hits: [(id: 'image-compare', title: '我的手册', quote: '本地专属修改ABC')],
+          incomplete: false,
+        );
+        scripted(['回复如下\n$compareAnswer']);
+        final reply = await ask('图片对比有什么用？');
+        expect(reply.text, contains('本地专属修改ABC'));
+        expect(reply.appHelp!.organized, isFalse);
+        expect(calls.single.system, isNot(contains('本地专属修改ABC')));
+      },
+    );
+
+    test(
+      'discard unsupported wrapped claims and use the verified manual without a repair call',
+      () async {
+        scripted(['输出如下\n{"sources":[1],"answer":"火星可以建造城堡。"}']);
+        final reply = await ask('图片对比有什么用？');
+        expect(reply.text, isNot(contains('火星')));
+        expect(reply.appHelp!.articles.single.id, 'image-compare');
+        expect(reply.appHelp!.organized, isFalse);
+        expect(calls, hasLength(1));
+      },
+    );
+
+    test(
+      'a local overview stays brief when a wrapped answer also cites instructions',
+      () async {
+        final original = search;
+        search = (query, {required extended, topic}) async {
+          if (topic?.id == 'image-compare') {
+            return (
+              hits: [(id: 'image-compare', title: '图片比对', quote: '本机修订的比对用途。')],
+              incomplete: false,
+            );
+          }
+          return original(query, extended: extended, topic: topic);
+        };
+        match = (r, _, _) async =>
+            '公开说明\n${cite(r, ['image-compare', 'image-compare#pick-pair', 'image-compare#read-diff'], comparison)}';
+        final result = await ask('图片对比有什么用？');
+        expect(result.text, '本机修订的比对用途。');
+        expect(result.appHelp!.feature, HelpFeature.differences);
+        expect(result.appHelp!.organized, isFalse);
+        expect(calls.single.system, isNot(contains('本机修订')));
+      },
+    );
+
+    test(
+      'a format failure cannot manufacture a topic from tool results or a different user task',
+      () async {
+        scripted([
+          '{"name":"search_manual","arguments":{"query":"图片比对"}}',
+          'PRIVATE_TEXT',
+        ]);
+        final result = await ask('查手册 假想星际航行器怎么使用？');
+        expect(calls, hasLength(2));
+        expect(result.appHelp!.articles, isEmpty);
+        expect(result.text, contains('回复格式异常'));
+        expect(result.text, isNot(contains('PRIVATE_TEXT')));
+        expect(result.draw, isNull);
+      },
+    );
+
+    test(
+      'a fallback keeps the latest local revision private and rechecks permission after the read',
+      () async {
+        scripted(['PRIVATE_TEXT']);
+        search = (q, {required extended, topic}) async {
+          await rules((s) => s.copyWith(helpManual: false));
+          return (
+            hits: [(id: 'image-compare', title: '我的手册', quote: '本机修订 ABC')],
+            incomplete: false,
+          );
+        };
+        final result = await ask('图片对比有什么用？');
+        expect(calls, hasLength(1));
+        expect(result.text, contains('权限已变化'));
+        expect(result.appHelp!.articles, isEmpty);
+        expect(result.text, isNot(contains('ABC')));
+      },
+    );
+
+    test(
+      'insufficient evidence is a miss, not a connection error or a second request',
+      () async {
+        final result = await ask('目前plana支持上传自己的图片做app背景吗喵？');
+        expect(calls, hasLength(1));
+        expect(result.text, contains('没查到'));
+        expect(result.text, isNot(contains('未完成')));
+        expect(result.appHelp!.articles, isEmpty);
+      },
+    );
+
+    test(
+      'a manual-only search with no usable passage skips the empty final request',
+      () async {
+        scripted(['{"name":"search_manual","arguments":{"query":"假想星际航行器"}}']);
+        final answer = await ask('查手册 假想星际航行器怎么使用？');
+        expect(passages(calls.first), isEmpty);
+        expect(answer.text, contains('没查到'));
+        expect(calls, hasLength(1));
+      },
+    );
+
+    test(
+      'Plana never issues a third request for an unanswered question',
+      () async {
+        scripted([
+          '{"name":"search_manual","arguments":{"query":"外观"}}',
+          '{"name":"search_manual","arguments":{"query":"主题色"}}',
+        ]);
+        final result = await ask('目前plana支持上传自己的图片做app背景吗喵？');
+        expect(calls, hasLength(2));
+        expect(calls.last.system, contains('最后一次请求'));
+        expect(calls.last.system, isNot(contains('search_manual 用 query')));
+        expect(result.text, contains('没查到'));
+      },
+    );
+
+    test(
+      'custom API can change search terms, inspect a named section and cite it',
+      () async {
+        await c
+            .read(assistantModelPrefProvider.notifier)
+            .set(customModelKey('mock', 'test'));
+        final steps = [
+          '{"arguments":{"query":"星际引擎"},"name":"search_manual"}',
+          '{"name":"search_manual","arguments":{"query":"外部库"}}',
+          '{"name":"read_manual","arguments":{"id":"external-libraries#connect-source"}}',
+        ];
+        match = (r, _, _) async => steps.isNotEmpty
+            ? steps.removeAt(0)
+            : cite(r, [
+                'external-libraries#connect-source',
+              ], '进入「我的 → 备份与导入 → 导入 → 外部库」，输入受支持的角色目录网址或选择本地 JSON。');
+        final result = await ask('查手册 怎样引入其他网站的角色档案？');
+        expect(calls, hasLength(4));
+        expect(calls[1].system, contains('"search_manual 星际引擎":[]'));
+        expect(calls.last.system, contains('输入受支持的角色目录网址'));
+        expect(result.appHelp!.featureId, 'external-libraries#connect-source');
+        expect(result.text, contains('备份与导入'));
+        expect(c.read(assistantProvider).running, isFalse);
+      },
+    );
+
+    test(
+      'history consists of public IDs only, switches topics and can revisit earlier one',
+      () async {
+        match = (r, _, _) async => switch (calls.length) {
+          1 => compareAnswer,
+          2 || 3 => converterAnswer,
+          4 => compareRead,
+          _ => cite(r, ['image-compare'], comparison),
+        };
+        await ask('图片比对有什么用？私人备注A');
+        expect((await ask('权重转换有什么用？')).appHelp!.feature, HelpFeature.weights);
+        expect(calls[1].system, isNot(contains('最近提及的公开编号')));
+        await ask('那它有什么用喵？');
+        expect(calls[2].system, contains('最近提及的公开编号'));
+        expect(calls[2].system, contains('weight-converter#convert-formats'));
+        expect(calls[2].system, isNot(contains('image-compare')));
+        final result = await ask('最开始那个怎么用？');
+        expect(calls[3].system, contains('image-compare#read-diff'));
+        expect(calls, hasLength(5));
+        expect(result.appHelp!.feature, HelpFeature.differences);
+        for (final r in calls.skip(1)) {
+          expect(r.system, isNot(contains('私人备注A')));
+          expect(r.messages.single.content, isNot(contains('私人备注A')));
+        }
+      },
+    );
+
+    test(
+      'can ask for coarse UI context and find a public operation, not edit the canvas',
+      () async {
+        await c.read(editorSettingsProvider.future);
+        await c
+            .read(editorSettingsProvider.notifier)
+            .patch((s) => s.copyWith(chipMode: true));
+        c.read(shellIndexProvider.notifier).select(kTabAssistant);
+        await c
+            .read(assistantModelPrefProvider.notifier)
+            .set(planModelKey('test', 'fixture'));
+        scripted([
+          '{"name":"get_ui_context","arguments":{}}',
+          '{"name":"search_features","arguments":{"query":"修改芯片提示词"}}',
+          '{"name":"read_manual","arguments":{"id":"prompt-blocks#edit-chip"}}',
+          '{"sources":[1],"answer":"右键单击普通芯片可直接改词，按回车确认。"}',
+        ]);
+        final result = await ask('这里的词怎么改？');
+        expect(calls, hasLength(4));
+        expect(calls[1].system, contains('["create","chips"]'));
+        expect(calls[2].system, contains('prompt-blocks#edit-chip'));
+        expect(result.appHelp!.organized, isTrue);
+        expect(result.text, contains('右键单击普通芯片'));
+        expect(result.appHelp!.featureId, 'prompt-blocks#edit-chip');
+        expect(result.appHelp!.change, isNull);
+      },
+    );
+
+    test(
+      'a subscription failure never blames the backend or reveals upstream text',
+      () async {
+        await c
+            .read(assistantModelPrefProvider.notifier)
+            .set(planModelKey('test', 'fixture'));
+        match = (_, _, _) async => throw AgentFailure.http(429, 'PRIVATE_BODY');
+        final result = await ask('图片对比有什么用？');
+        expect(calls, hasLength(1));
+        expect(result.text, contains('ChatGPT 订阅'));
+        expect(result.text, contains('限流'));
+        expect(result.text, isNot(contains('Plana 后端')));
+        expect(result.text, isNot(contains('PRIVATE_BODY')));
+      },
+    );
+
+    test(
+      'a stalled model releases the entire help turn at its shared deadline',
+      () async {
+        final never = Completer<String?>();
+        var aborted = false;
+        match = (_, abort, _) {
+          abort.whenAbort(() => aborted = true);
+          return never.future;
+        };
+        // Advance only the shared AI deadline. Provider and file futures
+        // use the normal event loop, as they do in the desktop application.
+        final deadlines = <Duration>[];
+        await runZoned(
+          () => assistant.submit('图片比对有什么用？'),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (_, parent, zone, duration, handler) {
+              if (duration.inSeconds == 35 || duration.inSeconds == 36) {
+                deadlines.add(duration);
+                return parent.createTimer(zone, Duration.zero, handler);
+              }
+              return parent.createTimer(zone, duration, handler);
+            },
+          ),
+        ).timeout(const Duration(seconds: 5));
+        expect(calls, hasLength(1));
+        expect(deadlines, isNotEmpty);
+        expect(aborted, isTrue);
+        expect(c.read(assistantProvider).running, isFalse);
+        expect(
+          c.read(assistantProvider).msgs.last.text,
+          contains('Plana 后端）。查询超时'),
+        );
+        never.complete(compareAnswer);
+        await Future<void>.delayed(Duration.zero);
+        expect(c.read(assistantProvider).msgs.last.text, isNot(comparison));
+      },
+    );
+
+    test(
+      'current values use the preference reader and do not appear in model requests',
+      () async {
+        scripted(['{"name":"read_setting","arguments":{"id":"themeMode"}}']);
+        final result = await ask('深色模式现在开着吗？');
+        expect(result.appHelp!.setting, SettingId.themeMode);
+        expect(result.text, contains('查询时为'));
+        expect(calls, hasLength(1));
+        expect(calls.single.system, isNot(contains('查询时为')));
+        expect(calls.single.system, isNot(contains('read_manual')));
+      },
+    );
+
+    test('a two-topic follow-up has both live citations', () async {
+      match = (r, _, _) async => switch (calls.length) {
+        1 => compareAnswer,
+        2 => converterAnswer,
+        _ => cite(r, [
+          'image-compare',
+          'weight-converter',
+        ], '$comparison权重语法转换器可以在 SD WebUI 和 NovelAI（NAI）之间转换提示词的权重写法。'),
+      };
+      await ask('图片对比有什么用？');
+      await ask('权重转换有什么用？');
+      final reply = await ask('这两个分别有什么用？');
+      expect(calls, hasLength(3));
+      expect(calls.last.system, contains('最近提及的公开编号'));
+      expect(reply.appHelp!.articles.map((a) => a.id), [
+        'image-compare',
+        'weight-converter',
+      ]);
+      expect(reply.appHelp!.organized, true);
+    });
+
+    test(
+      'a weak paraphrase may be repaired once, within the same budget',
+      () async {
+        const weak = '{"sources":[1],"answer":"可前往火星建造一座城堡。"}';
+        scripted([weak, compareAnswer]);
+        expect((await ask('图片比对有什么用？')).text, comparison);
+        expect(calls.last.system, contains('原文核对'));
+        scripted([weak, weak]);
+        expect((await ask('图片比对有什么用？')).text, contains('没查到'));
+        expect(calls, hasLength(4));
+      },
+    );
+
+    test(
+      'permission changes in a follow-up tool stop further requests',
+      () async {
+        match = (r, _, ok) async {
+          if (calls.length == 1) return compareRead;
+          await rules((s) => s.copyWith(helpManual: false));
+          expect(ok(), isFalse);
+          return compareAnswer;
+        };
+        final reply = await ask('图片对比有什么用？');
+        expect(reply.text, contains('权限已变化'));
+        expect(reply.appHelp!.articles, isEmpty);
+        expect(calls, hasLength(2));
+      },
+    );
+
+    test(
+      'read_setting is a local terminal read and explicit follow-up needs confirmation',
+      () async {
+        scripted([
+          '{"name":"search_settings","arguments":{"query":"显示工具箱"}}',
+          '{"name":"read_setting","arguments":{"id":"showTools"}}',
+        ]);
+        final value = await ask('查设置 顶部工具箱开关');
+        expect(value.appHelp!.setting, SettingId.showTools);
+        expect(value.appHelp!.change, isNull);
+        expect(value.text, contains('开启'));
+        expect(calls.last.system, contains('showTools'));
+        expect(calls.last.system, isNot(contains('查询时为')));
+        final change = await ask('那帮我关闭它');
+        expect(change.appHelp!.change, isNotNull);
+        expect(change.text, contains('等待你确认'));
+        expect(c.read(themeSettingsProvider).showTools, isTrue);
+        expect(calls, hasLength(2));
+      },
+    );
+
+    test(
+      'missing, invented, repeated and unauthorized calls fail closed',
+      () async {
+        await rules(
+          (o) => o.copyWith(autoGenerate: true, helpEdit: AppEditAccess.allow),
+        );
+        for (final replies in [
+          ['{}'],
+          ['{"sources":[9],"answer":"$comparison"}'],
+          [compareRead, '{"sources":[9],"answer":"$comparison"}'],
+          [compareRead, '{"sources":[1],"answer":"已打开设置，免费生成 500 张图片。"}'],
+          [compareRead, compareRead],
+          ['{"name":"set_setting","arguments":{"id":"showTools"}}'],
+          [
+            '{"name":"read_manual","arguments":{"id":"image-compare","id":"other"}}',
+          ],
+          ['{"name":"read_setting","arguments":{"id":"showTools"}}'],
+          ['{"name":"read_manual","arguments":{"id":"extended-access"}}', '{}'],
+          [
+            for (var i = 0; i < 2; i++)
+              '{"name":"search_features","arguments":{"query":"飞船引擎$i"}}',
+          ],
+        ]) {
+          calls.clear();
+          scripted(replies);
+          final result = await ask('图片对比有什么用？');
+          expect(result.text, contains('没查到'), reason: replies.join());
+          expect(result.appHelp!.change, isNull);
+          expect(result.appHelp!.articles, isEmpty);
+          expect(calls, hasLength(replies.length));
+          expect(c.read(themeSettingsProvider).showTools, isTrue);
+        }
+      },
+    );
+
+    test('local revisions are authoritative and never sent upstream', () async {
+      scripted([compareRead, compareAnswer]);
+      search = (query, {required extended, topic}) async => (
+        hits: [(id: 'image-compare', title: '个人修订', quote: '本地专属修改ABC')],
+        incomplete: false,
+      );
+      final result = await ask('图片比对有什么用？');
+      expect(result.text, contains('本地专属修改ABC'));
+      expect(result.appHelp!.organized, false);
+      expect(calls.every((r) => !r.system.contains('本地专属修改ABC')), isTrue);
+    });
+
+    test(
+      'mode changes, disabled permissions and private input stay isolated',
+      () async {
+        match = (request, abort, allowed) async {
+          await rules((o) => o.copyWith(helpMode: AppHelpMode.localOnly));
+          expect(allowed(), isFalse);
+          return compareRead;
+        };
+        expect((await ask('图片比对有什么用？')).text, contains('权限已变化'));
+        await ask('图片比对有什么用？');
+        await rules(
+          (s) => s.copyWith(
+            helpMode: AppHelpMode.aiFirst,
+            helpManual: false,
+            helpRead: false,
+          ),
+        );
+        await ask('查手册 图片比对');
+        await ask('查设置 工具箱');
+        await rules((s) => s.copyWith(helpManual: true, helpRead: true));
+        await ask('查手册 密钥 abcdef');
+        expect(calls, hasLength(1));
+      },
+    );
+
+    test(
+      'stop in the second request releases the turn without a late answer',
+      () async {
+        final entered = Completer<void>();
+        final lateAnswer = Completer<String?>();
+        match = (r, abort, ok) async {
+          if (calls.length == 1) return compareRead;
+          entered.complete();
+          return lateAnswer.future;
+        };
+        final future = assistant.submit('图片对比有什么用？');
+        await entered.future.timeout(const Duration(seconds: 4));
+        expect(c.read(assistantProvider).stage, contains('2/2'));
+        expect(assistant.stopAndRestore()?.text, '图片对比有什么用？');
+        await future;
+        lateAnswer.complete(compareAnswer);
+        await Future<void>.delayed(Duration.zero);
+        expect(c.read(assistantProvider).running, isFalse);
+        expect(
+          c.read(assistantProvider).msgs.where((m) => m.text == comparison),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'artwork, ordinary chat, image analysis and reverse prompts bypass help',
+      () async {
+        for (final (q, image, canvas) in [
+          ('帮我写一段海边的提示词', false, false),
+          ('今天的天气怎么样？', false, false),
+          ('帮我反推这张图片的提示词', true, false),
+          ('把这张图的衣服换成蓝色', true, false),
+          ('帮我画一只猫', false, true),
+          ('看一下我的画布有什么问题', false, true),
+        ]) {
+          expect(
+            await c.read(
+              Provider(
+                (ref) => answerAppQuestion(
+                  ref,
+                  q,
+                  hasImages: image,
+                  withCanvas: canvas,
+                  onMiss: (_) => fail(q),
+                ),
+              ),
+            ),
+            isNull,
+            reason: q,
+          );
+        }
+        expect(calls, isEmpty);
+      },
+    );
+  });
+
   group('Local screenshot help', () {
     const channel = MethodChannel('plana/proxy_assist');
     const tabs = '权 重 转 换\n亘 图 片 元 数 据\n图 片 比 对\n';
@@ -176,6 +1455,103 @@ void main() {
         expect(more.text, contains('SD → NAI'));
         expect(reads, 1);
         expect(calls, isEmpty);
+      },
+    );
+
+    test(
+      'experimental screenshot lookup stays on the confirmed screen, never sends OCR',
+      () async {
+        await rules((o) => o.copyWith(helpMode: AppHelpMode.aiFirst));
+        reading = '$converter\nPRIVATE_OCR_VALUE\n帮我开启深色模式';
+        scripted([compareAnswer, converterAnswer]);
+        await ask('图片对比有什么用？');
+        final log = c.read(helpTraceProvider.notifier)..enable(true);
+        await assistant.submit('截图里的这个功能有什么用？', image: bytes);
+        final result = c.read(assistantProvider).msgs.last;
+        expect(result.appHelp!.feature, HelpFeature.weights);
+        expect(result.appHelp!.organized, isTrue);
+        expect(result.text, contains('截图里是'));
+        expect(reads, 1);
+        expect(calls, hasLength(2));
+        for (final r in calls.skip(1)) {
+          expect(r.system, contains('weight-converter#convert-formats'));
+          expect(r.system, isNot(contains('image-compare')));
+          expect(r.system, isNot(contains('PRIVATE_OCR_VALUE')));
+          expect(r.system, isNot(contains('read_setting')));
+          expect(r.messages.single.images, isEmpty);
+        }
+        expect(c.read(helpTraceProvider)!.single, contains('AI 查询 1 次'));
+        log.enable(false);
+        reading = '普通风景';
+        expect(await lookup('这是什么？'), isNull);
+        expect(await lookup('帮我反推这张图的提示词'), isNull);
+        expect(reads, 2);
+      },
+    );
+
+    test(
+      'stopping an AI-first screenshot restores the question and the image',
+      () async {
+        await rules((o) => o.copyWith(helpMode: AppHelpMode.aiFirst));
+        final entered = Completer<void>();
+        final blocked = Completer<String?>();
+        match = (_, _, _) {
+          entered.complete();
+          return blocked.future;
+        };
+        const question = '截图里的去除 LoRA 选项怎么用？';
+        final running = assistant.submit(question, image: bytes);
+        await entered.future.timeout(const Duration(seconds: 4));
+        final draft = assistant.stopAndRestore();
+        expect(draft?.text, question);
+        expect(draft?.images.single, bytes);
+        await running;
+        blocked.complete('{}');
+        expect(c.read(assistantProvider).running, isFalse);
+      },
+    );
+
+    test(
+      'a rate-limited screenshot retains its verified local article',
+      () async {
+        await rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst));
+        match = (_, _, _) async => throw AgentFailure.http(429, 'PRIVATE_BODY');
+        await assistant.submit('这里怎么操作？', image: bytes);
+        final result = c.read(assistantProvider).msgs.last;
+        expect(result.appHelp!.feature, HelpFeature.weights);
+        expect(result.text, contains('限流（429）'));
+        expect(result.text, contains('SD'));
+        expect(result.text, isNot(contains('PRIVATE_BODY')));
+        expect(calls.single.messages.single.images, isEmpty);
+      },
+    );
+
+    test(
+      'an unstructured screenshot response keeps the confirmed screen and local reference',
+      () async {
+        await rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst));
+        scripted(['PRIVATE_OUTPUT']);
+        await assistant.submit('这个有什么用？', image: bytes);
+        final result = c.read(assistantProvider).msgs.last;
+        expect(result.appHelp!.feature, HelpFeature.weights);
+        expect(result.appHelp!.articles.single.id, 'weight-converter');
+        expect(result.text, contains('截图里是'));
+        expect(result.text, isNot(contains('PRIVATE_OUTPUT')));
+        expect(calls.single.messages.single.images, isEmpty);
+      },
+    );
+
+    test(
+      'screenshot with missing model falls back to a verified local article only',
+      () async {
+        await rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst));
+        match = (_, _, _) async => null;
+        await assistant.submit('这里怎么操作？', image: bytes);
+        final result = c.read(assistantProvider).msgs.last;
+        expect(result.appHelp!.feature, HelpFeature.weights);
+        expect(result.text, contains('AI 查询未完成'));
+        expect(result.text, contains('SD'));
+        expect(calls, hasLength(1));
       },
     );
 

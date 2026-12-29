@@ -190,6 +190,18 @@ String sectionImportLabel(SectionImport m) => switch (m) {
 /// 首次引导的版本。引导内容改版时加一:走过旧版的人进 AI 页会再看到一次。
 const kAssistantIntroVersion = 2;
 
+enum AppHelpMode {
+  localOnly('仅本机', '只在本机查询 Plana 帮助，查不到时直接说明。'),
+  localFirst('本机优先', '优先用本机资料回答，复杂问题或未命中时允许 AI 辅助查询，每轮最多请求 2 次。'),
+  aiFirst(
+    'AI 优先（实验性）',
+    '先附上相关手册资料，AI 可直接回答或补查。每轮 Plana 后端最多请求 2 次，自定义 API 和 ChatGPT 订阅最多 4 次。设置值和修改操作仍由本机处理。',
+  );
+
+  const AppHelpMode(this.label, this.description);
+  final String label, description;
+}
+
 enum AppEditAccess {
   confirm('每次确认'),
   allow('允许'),
@@ -204,7 +216,7 @@ class AssistantSettings {
     this.autoGenerate = false,
     this.helpManual = true,
     this.helpRead = true,
-    this.helpMatch = true,
+    this.helpMode = AppHelpMode.localFirst,
     this.helpEdit = AppEditAccess.confirm,
     this.inlineImage = false,
     this.autoImport = false,
@@ -264,7 +276,8 @@ class AssistantSettings {
   final bool autoGenerate;
   final bool helpManual;
   final bool helpRead;
-  final bool helpMatch;
+  final AppHelpMode helpMode;
+  bool get helpMatch => helpMode != AppHelpMode.localOnly;
   final AppEditAccess helpEdit;
 
   /// 出的图显示在对话里,并且**不再把页面拽去图库**。
@@ -366,6 +379,7 @@ class AssistantSettings {
     bool? autoGenerate,
     bool? helpManual,
     bool? helpRead,
+    AppHelpMode? helpMode,
     bool? helpMatch,
     AppEditAccess? helpEdit,
     bool? inlineImage,
@@ -396,7 +410,13 @@ class AssistantSettings {
     autoGenerate: autoGenerate ?? this.autoGenerate,
     helpManual: helpManual ?? this.helpManual,
     helpRead: helpRead ?? this.helpRead,
-    helpMatch: helpMatch ?? this.helpMatch,
+    helpMode:
+        helpMode ??
+        switch (helpMatch) {
+          false => AppHelpMode.localOnly,
+          true when !this.helpMatch => AppHelpMode.localFirst,
+          _ => this.helpMode,
+        },
     helpEdit: helpEdit ?? this.helpEdit,
     inlineImage: inlineImage ?? this.inlineImage,
     autoImport: autoImport ?? this.autoImport,
@@ -434,7 +454,9 @@ class AssistantSettings {
     'autoGenerate': autoGenerate,
     'helpManual': helpManual,
     'helpRead': helpRead,
-    'helpMatch': helpMatch,
+    'helpMode': helpMode.name,
+    'helpMatch':
+        helpMatch, // Preserve the opt-out when reopening an older build.
     'helpEdit': helpEdit.name,
     'inlineImage': inlineImage,
     'autoImport': autoImport,
@@ -467,7 +489,10 @@ class AssistantSettings {
         autoGenerate: j['autoGenerate'] == true,
         helpManual: j['helpManual'] != false,
         helpRead: j['helpRead'] != false,
-        helpMatch: j['helpMatch'] != false,
+        helpMode: j['helpMatch'] == false
+            ? AppHelpMode.localOnly
+            : AppHelpMode.values.asNameMap()[j['helpMode']] ??
+                  AppHelpMode.localFirst,
         helpEdit:
             AppEditAccess.values.asNameMap()[j['helpEdit']] ??
             AppEditAccess.confirm,

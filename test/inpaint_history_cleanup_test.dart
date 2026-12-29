@@ -595,12 +595,15 @@ void main() {
             ),
           );
           final label = find.text('历史重绘原图与蒙版');
-          for (var i = 0; i < 300 && label.evaluate().isEmpty; i++) {
+          // Labels are available before the disk scan and reference checks finish.
+          final ready = find.textContaining('条历史 · 仅显示可释放空间');
+          for (var i = 0; i < 300 && ready.evaluate().isEmpty; i++) {
             await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 10)),
             );
             await tester.pump(const Duration(milliseconds: 20));
           }
+          expect(ready, findsOneWidget);
           expect(label, findsOneWidget);
           await tester.ensureVisible(label);
           final row = find

@@ -2,9 +2,29 @@ import '../../../core/util/runtime_diagnostics.dart' show DiagnosticHttpError;
 export '../../../core/net/agent_stream.dart'
     show AgentEvent, AgentToolCall, AgentToolResult, AgentDelta, AgentDone;
 
+/// Optional diagnostic category. Do not infer retry policy from it.
+enum AgentFailureKind {
+  timeout,
+  network,
+  rateLimit;
+
+  static AgentFailureKind? fromCode(Object? code) => switch (code) {
+    'timeout' || 'request_timeout' || 408 || 504 => timeout,
+    'network' || 'network_error' => network,
+    'rate_limit' ||
+    'rate_limited' ||
+    'rate_limit_error' ||
+    'rate_limit_exceeded' ||
+    429 => rateLimit,
+    _ => null,
+  };
+}
+
 /// 一轮失败。[message] 是原始错误内容(上游状态码 + 原文、异常原文),界面原样显示。
 class AgentFailure implements DiagnosticHttpError {
-  AgentFailure(this.message, {this.status, this.retryable = true});
+  AgentFailure(this.message, {this.status, this.retryable = true, this.kind});
+
+  final AgentFailureKind? kind;
 
   /// HTTP 状态码 + 响应原文。原文过长时截断,免得一整页 HTML 进对话存档。
   factory AgentFailure.http(int status, String body, {bool retryable = true}) {

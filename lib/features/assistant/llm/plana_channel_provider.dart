@@ -8,13 +8,15 @@ import '../../../core/platform/diagnostic_operation.dart';
 import '../../../core/net/network_proxy.dart' show diagnosticRouteFor;
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show IOException;
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
 import '../../../l10n/l10n.dart';
 import '../assistant_settings.dart' show ThinkLevel;
-import '../domain/agent_event.dart' show AgentFailure, AgentChannelUnavailable;
+import '../domain/agent_event.dart'
+    show AgentFailureKind, AgentFailure, AgentChannelUnavailable;
 import 'llm_provider.dart';
 
 /// 后端渠道:思考深度由服务端按渠道定,回复整段返回。
@@ -106,7 +108,10 @@ class PlanaChannelProvider implements LlmProvider {
       route: diagnosticRouteFor(req.url),
     );
     yield* diagnostic.trackStream<LlmText>(() async* {
-      final silent = AgentFailure(l10nNow.noDataIn('${idleTimeout.inSeconds}'));
+      final silent = AgentFailure(
+        l10nNow.noDataIn('${idleTimeout.inSeconds}'),
+        kind: AgentFailureKind.timeout,
+      );
       final http.StreamedResponse resp;
       try {
         resp = await client.send(req).timeout(idleTimeout);
@@ -115,7 +120,12 @@ class PlanaChannelProvider implements LlmProvider {
         throw silent;
       } catch (e) {
         diagnostic.fail(e);
-        throw AgentFailure('$e');
+        throw AgentFailure(
+          '$e',
+          kind: e is http.ClientException || e is IOException
+              ? AgentFailureKind.network
+              : null,
+        );
       }
       diagnostic.headers(resp.statusCode);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -192,6 +202,7 @@ class PlanaChannelProvider implements LlmProvider {
               status: (map['status'] as num?)?.toInt(),
               // refused:后端已经原地重掷过;timeout:一跳已经等满,再来一遍也一样
               retryable: map['code'] == 'upstream',
+              kind: AgentFailureKind.fromCode(map['code']),
             );
         }
       }

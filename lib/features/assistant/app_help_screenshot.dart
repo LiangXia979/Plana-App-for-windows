@@ -75,6 +75,7 @@ Future<HelpAnswer?> _screenshotHelp(
   String question,
   bool Function()? stillCurrent,
   HelpTrace? trace,
+  void Function(HelpMiss)? onMiss,
 ) async {
   if (bytes.isEmpty || bytes.length > 32 * 1024 * 1024) return null;
   bool active() => ref.mounted && (stillCurrent?.call() ?? true);
@@ -156,5 +157,19 @@ Future<HelpAnswer?> _screenshotHelp(
     return reply;
   }
   trace?.screenStatus = '已查到手册正文';
+  // Only the recognized, public entry identifies this attachment. No OCR
+  // output, image bytes, previous topic or live settings enter the request.
+  if (prefs.helpMode == AppHelpMode.aiFirst &&
+      permitted() &&
+      _safeForHelpMatching(question)) {
+    onMiss?.call(
+      HelpMiss._(
+        settings: false,
+        manual: true,
+        agent: _AgentQuery(screen: target),
+        trace: trace,
+      ),
+    );
+  }
   return _answer('截图里是「${screen.name}」。\n${reply.text}', reply.help);
 }

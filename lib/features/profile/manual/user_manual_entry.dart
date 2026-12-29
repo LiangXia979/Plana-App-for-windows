@@ -15,6 +15,7 @@ import '../../../core/platform/desktop_directory.dart';
 import '../../../l10n/l10n.dart';
 import '../widgets/settings_ui.dart';
 import 'manual_library.dart';
+import 'manual_search.dart' show openManualLibrary;
 
 class UserManualEntry extends StatefulWidget {
   const UserManualEntry({
@@ -50,7 +51,7 @@ class _UserManualEntryState extends State<UserManualEntry> {
     try {
       final support = await getApplicationSupportDirectory();
       final cache = await getApplicationCacheDirectory();
-      final library = ManualLibrary(
+      final library = await openManualLibrary(
         Directory(p.join(support.path, 'user-manual')),
       );
       await library.prepare();

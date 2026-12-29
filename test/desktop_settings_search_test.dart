@@ -178,6 +178,16 @@ void main() {
       await captureDesktop(t, capture, 'desktop-fixed-shortcuts');
       expect(rows!.length, greaterThanOrEqualTo(30));
       expect(
+        rows.any(
+          (row) =>
+              row.keys.contains('中键') &&
+              row.scope.contains('涂抹') &&
+              row.scope.contains('打码') &&
+              row.action.contains('平移'),
+        ),
+        isTrue,
+      );
+      expect(
         rows.any((row) => row.scope == '我的' && row.keys == 'Ctrl + K'),
         isFalse,
       );

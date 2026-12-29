@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 
 import '../../../core/store/atomic_file.dart';
+import 'manual_sync.dart';
 
 const manualImageTypes = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif'];
 const manualVideoTypes = ['mp4', 'm4v', 'webm'];
@@ -75,7 +76,9 @@ const _bundledImages = {
 /// Shipped articles are read-only. Each locally saved page is an independent
 /// override, so adding a new bundled chapter never discards an author's work.
 class ManualLibrary {
-  ManualLibrary(this.root);
+  ManualLibrary(this.root, {this.bundled = const {}});
+
+  final Map<String, Map> bundled;
 
   final Directory root;
   Directory get pages => Directory(p.join(root.path, 'pages'));
@@ -110,7 +113,10 @@ class ManualLibrary {
         if (page['id'] != p.basenameWithoutExtension(entry.path)) {
           throw const FormatException('页面编号与文件名不一致');
         }
-        articles.add(page);
+        final original = bundled[page['id']];
+        articles.add(
+          original == null ? page : syncedManualPage(page, original),
+        );
       } on Object {
         unreadable.add(p.basename(entry.path));
       }
@@ -217,6 +223,8 @@ class ManualLibrary {
         'created': previous?['created'] ?? now,
         'updated': now.substring(0, 10),
         'revision': _unique(),
+        if (bundled[page['id']] case final original?)
+          'manualBase': manualBaseline(original),
       };
       await writeStringAtomic(
         target,

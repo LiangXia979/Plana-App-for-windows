@@ -76,7 +76,9 @@ class _AppHelpCardState extends ConsumerState<AppHelpCard> {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                help.organized
+                help.partial
+                    ? 'Plana · 手册部分核实'
+                    : help.organized
                     ? 'Plana · AI 整理 · 使用手册'
                     : help.matched
                     ? 'Plana · AI 匹配 · 本机核实'

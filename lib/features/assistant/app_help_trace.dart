@@ -26,10 +26,10 @@ class HelpTraceLog extends Notifier<List<String>?> {
       '$now  ${trace.intent}',
       trace.question,
       if (trace.candidates.isNotEmpty) '候选  ${trace.candidates.join("，")}',
-      if (trace.screenStatus case final status?)
-        '本机识别  $status'
-      else
+      if (trace.screenStatus case final status?) '本机识别  $status',
+      if (trace.screenStatus == null || trace.calls > 0)
         trace.calls == 0 ? '未调用 AI' : 'AI 查询 ${trace.calls} 次  ${trace.method}',
+      if (trace.retried) '已在本轮预算内重试一次',
       '结果  $result',
     ].join('\n');
     state = List.unmodifiable([row, ...items.take(19)]);
@@ -44,5 +44,6 @@ class HelpTrace {
   String? screenStatus;
   List<String> candidates = const [];
   int calls = 0;
+  bool retried = false;
   String method = '';
 }

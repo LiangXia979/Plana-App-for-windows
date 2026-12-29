@@ -350,14 +350,10 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                           (o) => o.copyWith(helpRead: v),
                                         ),
                                       ),
-                                      SettingRow(
-                                        icon: Icons.manage_search_outlined,
-                                        title: 'AI 辅助查询与解答',
-                                        desc:
-                                            '明确的操作、入口和设置优先在本机回答。询问用途、排查问题或本机查不到时，当前模型可根据本次文字问题和公开资料解答。每次最多请求两次，可能消耗额度。不会附带图片、画布或偏好值，也不会自动改设置。',
-                                        value: s.helpMatch,
-                                        onChanged: (v) => n.patch(
-                                          (o) => o.copyWith(helpMatch: v),
+                                      AppHelpModeSelector(
+                                        mode: s.helpMode,
+                                        onChanged: (mode) => n.patch(
+                                          (o) => o.copyWith(helpMode: mode),
                                         ),
                                       ),
                                       const HelpTraceSettings(),
@@ -599,6 +595,55 @@ Widget _negativeSetting(
   value: s.allowEditNegative,
   onChanged: (v) => n.patch((o) => o.copyWith(allowEditNegative: v)),
 );
+
+class AppHelpModeSelector extends StatelessWidget {
+  const AppHelpModeSelector({
+    super.key,
+    required this.mode,
+    required this.onChanged,
+  });
+
+  final AppHelpMode mode;
+  final ValueChanged<AppHelpMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('应用帮助方式', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final option in AppHelpMode.values)
+                ChoiceChip(
+                  label: Text(option.label),
+                  selected: option == mode,
+                  showCheckmark: false,
+                  onSelected: (selected) {
+                    if (selected) onChanged(option);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(mode.description, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text(
+            mode == AppHelpMode.localOnly
+                ? '只影响应用帮助。未识别的图片仍按普通对话发送。'
+                : 'AI 查询可能消耗额度。会发送本次文字问题、公开资料和相关编号，实验模式还可按需查询页面与布局类型。不会附带截图、画布或偏好值。未识别的图片仍按普通对话发送。',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Give the explanation and the full-width selection field separate space.
 class _DesktopImportChoice extends StatelessWidget {

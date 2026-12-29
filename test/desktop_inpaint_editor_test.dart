@@ -166,6 +166,56 @@ void main() {
     },
   );
 
+  for (final mode in ['涂抹', '打码']) {
+    testWidgets('middle mouse pans $mode without painting or changing undo', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.text(mode));
+      await tester.pumpAndSettle();
+      const pixel = Offset(256, 384);
+      final anchor = point(tester, pixel);
+      await scroll(tester, anchor, -80);
+      final beforeScale = painter(tester).scale;
+      Future<TestGesture> middle() => tester.startGesture(
+        point(tester, pixel),
+        kind: ui.PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await (await middle()).up();
+      await tester.pumpAndSettle();
+      expect(mask(tester), isEmpty);
+      expect(enabled(tester, 'inpaint-undo'), isFalse);
+      await draw(tester, const Offset(180, 300));
+      final beforeMask = mask(tester);
+      expect(beforeMask, isNotEmpty);
+      final pan = await middle();
+      await pan.moveBy(const Offset(2, -1));
+      await tester.pump();
+      await pan.moveBy(const Offset(58, -39));
+      await pan.up();
+      await tester.pumpAndSettle();
+      expect(
+        (point(tester, pixel) - anchor - const Offset(60, -40)).distance,
+        lessThan(.001),
+      );
+      expect(painter(tester).scale, beforeScale);
+      expect(mask(tester), beforeMask);
+      final cancelled = await middle();
+      await cancelled.moveBy(const Offset(8, 6));
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      expect(mask(tester), beforeMask);
+      await draw(tester, pixel);
+      expect(mask(tester).any((r) => r.contains(pixel)), isTrue);
+      await tap(tester, 'inpaint-undo');
+      expect(mask(tester), beforeMask);
+      await tap(tester, 'inpaint-undo');
+      expect(mask(tester), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'wheel zoom works in paint, expand and censor with finite bounds',
     (tester) async {
@@ -275,6 +325,30 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('middle mouse over a crop handle pans the image only', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tap(tester, 'inpaint-tool-crop');
+    final crop = painter(tester).crop as IntRect;
+    final pixel = Offset(crop.x.toDouble(), crop.y.toDouble());
+    final anchor = point(tester, pixel);
+    final gesture = await tester.startGesture(
+      anchor,
+      kind: ui.PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    const delta = Offset(52, 36);
+    await gesture.moveBy(delta);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect((point(tester, pixel) - anchor - delta).distance, lessThan(.001));
+    expect(painter(tester).crop, crop);
+    expect(mask(tester), isEmpty);
+    await tap(tester, 'inpaint-undo');
+    expect(painter(tester).crop, isNull);
+  });
 
   testWidgets(
     'crop body moves without resizing, handles resize, painting keeps a manual crop fixed',

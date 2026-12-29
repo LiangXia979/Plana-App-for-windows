@@ -88,7 +88,9 @@ class _HelpIntent {
   late final bool image = RegExp(
     '图片|图像|原图|本地图|照片|生成图|张图|图里|图中|从图|图库|相册|作品|元数据|隐写',
   ).hasMatch(text);
-  late final bool comparison = RegExp('对比|比对|比较|差异|异同|并排|差别').hasMatch(text);
+  late final bool comparison = RegExp(
+    '对比|比对|比较|差异|异同|并排|差别|对着看|对照|找不同',
+  ).hasMatch(text);
   late final bool word = RegExp(
     '提示词|这里的词|里的词|一个词|这个词|词条|单词|tag|标签|芯片',
   ).hasMatch(text);

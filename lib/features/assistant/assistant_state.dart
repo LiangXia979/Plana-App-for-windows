@@ -1127,6 +1127,27 @@ class AssistantNotifier extends Notifier<AssistantState> {
         HelpMiss? miss;
         final trace = ref.read(helpTraceProvider.notifier).start();
         try {
+          // Only contiguous, completed help pairs. Edits and regenerations
+          // never look beyond their original position in the conversation.
+          final recent = <AppHelp>[];
+          for (var i = replaceAt - 1; i >= 1 && recent.length < 3; i -= 2) {
+            final reply = original[i];
+            final ask = original[i - 1];
+            if (reply.role != MsgRole.ai ||
+                reply.appHelp == null ||
+                ask.role != MsgRole.user ||
+                ask.appHelp == null) {
+              break;
+            }
+            final help = reply.appHelp!;
+            if (help.featureId == null &&
+                help.setting == null &&
+                help.area == null &&
+                help.choices.isEmpty) {
+              break;
+            }
+            recent.add(help);
+          }
           answer = await answerAppQuestion(
             ref,
             trimmed,
@@ -1135,6 +1156,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
             context: replaceAt > 0 && original[replaceAt - 1].role == MsgRole.ai
                 ? original[replaceAt - 1].appHelp
                 : null,
+            recent: recent,
             hasImages: images.isNotEmpty,
             singleImage: images.length == 1 ? images.single : null,
             allowDirect:
@@ -1149,6 +1171,16 @@ class AssistantNotifier extends Notifier<AssistantState> {
           answer = (text: helpUnavailable, help: const AppHelp());
         }
         if (!valid()) return;
+        // Retrying an unedited help question stays read-only even when the
+        // saved screenshot can no longer be identified or access changed.
+        if (answer == null &&
+            replacing?.appHelp != null &&
+            replacing!.text == trimmed) {
+          answer = (
+            text: '这次没能重新确认应用帮助内容。可以补充页面或控件名称后再问。',
+            help: const AppHelp(),
+          );
+        }
         if (answer == null && trace != null && trace.screenStatus != null) {
           ref.read(helpTraceProvider.notifier).record(trace, '转普通识图');
         }
@@ -1173,8 +1205,12 @@ class AssistantNotifier extends Notifier<AssistantState> {
           AssistantMsg response(HelpAnswer result) {
             if (trace != null) {
               final h = result.help;
-              final target = h.featureId ?? h.setting?.name ?? h.area?.name ??
-                  h.articles.firstOrNull?.id ?? (h.choices.isNotEmpty ? '待选择' : '未确认');
+              final target =
+                  h.featureId ??
+                  h.setting?.name ??
+                  h.area?.name ??
+                  h.articles.firstOrNull?.id ??
+                  (h.choices.isNotEmpty ? '待选择' : '未确认');
               ref.read(helpTraceProvider.notifier).record(trace, target);
             }
             return AssistantMsg(
@@ -1186,6 +1222,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
               appHelp: result.help,
             );
           }
+
           final abort = pending == null ? null : GenAbort();
           if (abort != null) {
             _turnAbort = abort;
@@ -1195,6 +1232,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
                   id: askId,
                   text: trimmed,
                   at: _now,
+                  images: images,
                   mode: mode,
                   sourceCanvasId: sourceCanvasId,
                   sourceState: sourceState,
@@ -1238,6 +1276,14 @@ class AssistantNotifier extends Notifier<AssistantState> {
               pending,
               answer,
               abort,
+              onStage: (label) {
+                if (ref.mounted &&
+                    seq == _seq &&
+                    state.running &&
+                    !abort.aborted) {
+                  _set(state.copyWith(stage: label), persist: false);
+                }
+              },
             );
             if (!ref.mounted || seq != _seq || !state.running) return;
             _turnAbort = null;

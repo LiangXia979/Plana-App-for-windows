@@ -31,6 +31,8 @@ import 'assistant_settings.dart';
 import 'llm/llm_provider.dart';
 
 part 'app_help_match.dart';
+part 'app_help_agent.dart';
+part 'app_help_scope.dart';
 part 'app_help_search.dart';
 part 'app_help_context.dart';
 part 'app_help_features.dart';
@@ -76,8 +78,12 @@ class AppHelp {
     this.topicId,
     this.topicLabel,
     this.topicHeading,
+    this.topicControl,
     this.pending,
     this.aiAttempted = false,
+    this.partial = false,
+    this.canRetry = false,
+    this.limits = const {},
     this.choices = const [],
     this.articles = const [],
     this.change,
@@ -91,8 +97,15 @@ class AppHelp {
   final String? topicId;
   final String? topicLabel;
   final String? topicHeading;
+  // A public control label must be looked up again in the current topic
+  // before it can narrow a follow-up.
+  final String? topicControl;
   String? get featureId => topicId ?? feature?.id;
   final bool aiAttempted;
+  final bool partial;
+  // Transient, and only exposed for the last completed help pair.
+  final bool canRetry;
+  final Set<HelpLimit> limits;
   // A non-null value represents an unresolved feature query. Only public
   // topic references are retained, never fragments of a previous question.
   final List<String>? pending;
@@ -107,7 +120,18 @@ class AppHelp {
   final bool expired;
   final bool matched;
   final bool organized;
-  AppHelp withChange(PreferenceChange? next) => AppHelp(
+  AppHelp withChange(PreferenceChange? next) => _copy(change: next);
+  AppHelp _copy({
+    PreferenceChange? change,
+    String? topicControl,
+    bool? partial,
+    bool? canRetry,
+    Set<HelpLimit>? limits,
+  }) => AppHelp(
+    topicControl: topicControl ?? this.topicControl,
+    limits: limits ?? this.limits,
+    partial: partial ?? this.partial,
+    canRetry: canRetry ?? this.canRetry,
     setting: setting,
     area: area,
     feature: feature,
@@ -118,7 +142,8 @@ class AppHelp {
     aiAttempted: aiAttempted,
     choices: choices,
     articles: articles,
-    change: next,
+    change: change,
+    expired: expired,
     matched: matched,
     organized: organized,
   );
@@ -131,8 +156,11 @@ class AppHelp {
     if (topicId != null) 'topicId': topicId,
     if (topicLabel != null) 'topicLabel': topicLabel,
     if (topicHeading != null) 'topicHeading': topicHeading,
+    if (topicControl != null) 'topicControl': topicControl,
     if (pending != null) 'pending': pending,
     if (aiAttempted) 'aiAttempted': true,
+    if (partial) 'partial': true,
+    if (limits.isNotEmpty) 'limits': [for (final l in limits) l.name],
     if (choices.isNotEmpty) 'choices': [for (final c in choices) c.key],
     if (matched) 'matched': true,
     if (organized) 'organized': true,
@@ -149,7 +177,14 @@ class AppHelp {
     topicId: _parseId(data['topicId']),
     topicLabel: data['topicLabel'] is String ? data['topicLabel'] : null,
     topicHeading: _parseId(data['topicHeading'])?.split('#').first,
+    topicControl: data['topicControl'] is String ? data['topicControl'] : null,
     aiAttempted: data['aiAttempted'] == true,
+    partial: data['partial'] == true,
+    limits: {
+      if (data['limits'] case final List saved)
+        for (final l in HelpLimit.values)
+          if (saved.take(HelpLimit.values.length).contains(l.name)) l,
+    },
     pending: data['pending'] is List
         ? [
             for (final hint
@@ -598,6 +633,7 @@ Future<HelpAnswer?> answerAppQuestion(
   String input, {
   SettingId? previous,
   AppHelp? context,
+  List<AppHelp> recent = const [],
   bool hasImages = false,
   Uint8List? singleImage,
   bool allowDirect = false,
@@ -611,12 +647,54 @@ Future<HelpAnswer?> answerAppQuestion(
     hasImages: hasImages,
     withCanvas: withCanvas,
   );
+  final prior = route.illustrated
+      ? null
+      : context ?? (previous == null ? null : AppHelp(setting: previous));
+  final result = await _lookupQuestion(
+    ref,
+    route,
+    prior,
+    recent,
+    singleImage,
+    allowDirect,
+    stillCurrent,
+    onMiss,
+    trace,
+  );
+  if (result == null || result.help.articles.isEmpty) return result;
+  final repeat =
+      prior?.featureId != null &&
+      result.help.featureId == prior?.featureId &&
+      !route.explicit &&
+      !route.manual &&
+      (_continuesFeature(route.text) ||
+          _shortFollowUp(route.text) ||
+          _stepPrompt.hasMatch(route.text) ||
+          _constraintContinuation.hasMatch(route.text));
+  return _boundedReply(
+    result,
+    _limitsFor(input, repeat ? prior!.limits : const {}),
+  );
+}
+
+Future<HelpAnswer?> _lookupQuestion(
+  Ref ref,
+  _TurnRoute route,
+  AppHelp? prior,
+  List<AppHelp> recent,
+  Uint8List? singleImage,
+  bool allowDirect,
+  bool Function()? stillCurrent,
+  void Function(HelpMiss)? onMiss,
+  HelpTrace? trace,
+) async {
+  final hasImages = route.hasImages, withCanvas = route.withCanvas;
   final raw = route.raw;
   // A deictic question belongs to this attachment, never the previous
   // feature. A miss continues directly to the normal multimodal turn.
   if (hasImages && !withCanvas && isAttachmentExplanation(raw)) {
     if (singleImage == null) return null;
-    return _screenshotHelp(ref, singleImage, raw, stillCurrent, trace);
+    return _screenshotHelp(ref, singleImage, raw, stillCurrent, trace, onMiss);
   }
   final normalized = route.normalized;
   final text = route.text;
@@ -631,9 +709,6 @@ Future<HelpAnswer?> answerAppQuestion(
       text.contains('芯片布局') ||
       RegExp('提示词.{0,12}(?:一颗一颗|一粒一粒|一块一块|一个个标签)').hasMatch(text);
   // Illustrated turns are read-only and cannot confirm an older instruction.
-  final prior = route.illustrated
-      ? null
-      : context ?? (previous == null ? null : AppHelp(setting: previous));
   switch (route.first) {
     case _Destination.create:
     case _Destination.chat:
@@ -779,6 +854,69 @@ Future<HelpAnswer?> answerAppQuestion(
       for (final r in found.ranked.take(5)) '${r.topic.id} (${r.score})',
     ];
   }
+  final referring =
+      prior != null &&
+      (prior.featureId != null ||
+          prior.area != null ||
+          prior.setting != null ||
+          prior.choices.isNotEmpty) &&
+      RegExp(
+        '^那?(刚才那个|刚才的|上面那个|这个开关|这个选项|这项设置|这个功能|这个工具|这个页面|它的|它还|这里的|这页面|该选项|该设置)',
+      ).hasMatch(text);
+  final app = RegExp(
+    'plana|本软件|这个软件|应用设置|软件设置',
+    caseSensitive: false,
+  ).hasMatch(raw);
+  final explanation =
+      prefs.helpManual &&
+          !explicitSetting &&
+          !metadata &&
+          !toolboxOverview &&
+          !route.explicit &&
+          route.question
+      ? _guideFor(task, topics, feature)
+      : null;
+  final destination = route.resolve(
+    knownFeature:
+        feature != null ||
+        explanation != null ||
+        toolboxOverview ||
+        taskRequest,
+    settingsPage: area != null && location,
+    metadata: metadata,
+    followUp: continuation || followFeature || referring && uiQuestion,
+  );
+  if (onMiss != null &&
+      prefs.helpMode == AppHelpMode.aiFirst &&
+      !route.illustrated &&
+      !withCanvas &&
+      _safeForHelpMatching(raw) &&
+      (stillCurrent?.call() ?? true)) {
+    final plan = _planHelpQuery(
+      ref,
+      prefs,
+      route,
+      destination,
+      prior: prior,
+      recent: recent,
+      task: task,
+      topics: topics,
+      feature: feature,
+      guide: explanation,
+      settingQuery: explicitSetting || metadata,
+      continuation: continuation || followFeature || referring,
+      trace: trace,
+    );
+    if (plan != null) {
+      onMiss(plan);
+      // Only a queued turn whose selected account changed can surface this
+      // without consulting the original model. Never claim a search ran.
+      return _answer(
+        '本次 AI 帮助查询未完成，请重试。',
+        AppHelp(pending: found.hints.isEmpty ? null : found.hints),
+      );
+    }
+  }
   if (prior != null &&
       !metadata &&
       (feature == null ||
@@ -819,38 +957,6 @@ Future<HelpAnswer?> answerAppQuestion(
     if (!prefs.helpManual) return _answer('查阅使用手册的权限已关闭。可在「$_permissions」中开启。');
     return _importChoices.ask();
   }
-  final referring =
-      prior != null &&
-      (prior.featureId != null ||
-          prior.area != null ||
-          prior.setting != null ||
-          prior.choices.isNotEmpty) &&
-      RegExp(
-        '^那?(刚才那个|刚才的|上面那个|这个开关|这个选项|这项设置|这个功能|这个工具|这个页面|它的|它还|这里的|这页面|该选项|该设置)',
-      ).hasMatch(text);
-  final app = RegExp(
-    'plana|本软件|这个软件|应用设置|软件设置',
-    caseSensitive: false,
-  ).hasMatch(raw);
-  final explanation =
-      prefs.helpManual &&
-          !explicitSetting &&
-          !metadata &&
-          !toolboxOverview &&
-          !route.explicit &&
-          route.question
-      ? _guideFor(task, topics, feature)
-      : null;
-  final destination = route.resolve(
-    knownFeature:
-        feature != null ||
-        explanation != null ||
-        toolboxOverview ||
-        taskRequest,
-    settingsPage: area != null && location,
-    metadata: metadata,
-    followUp: continuation || followFeature || referring && uiQuestion,
-  );
   if (destination == _Destination.chat) return null;
   if (trace != null && !continuation) {
     trace.intent = switch (destination) {
@@ -877,7 +983,7 @@ Future<HelpAnswer?> answerAppQuestion(
   void miss([_Guide? guide]) {
     if (onMiss == null ||
         !ref.mounted ||
-        !prefs.helpMatch ||
+        prefs.helpMode != AppHelpMode.localFirst ||
         route.illustrated ||
         !_safeForHelpMatching(raw) ||
         !(stillCurrent?.call() ?? true)) {

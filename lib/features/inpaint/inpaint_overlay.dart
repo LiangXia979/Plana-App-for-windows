@@ -234,6 +234,7 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
   // 手势瞬态
   bool _stroking = false;
   Offset? _pendingStroke; // 单指落下、尚未确认为涂抹的起点(防双指第一拍误涂)
+  int? _panPointer;
   int _rawPointers = 0; // 画布上的真实手指数(raw 事件层)
   bool _pinchSession = false; // 本轮触摸出现过 ≥2 指:余波单指不算涂抹
   Offset? _lastPaint; // 最近落笔点(图坐标),兼作笔刷光标
@@ -1142,6 +1143,55 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
 
   // ---------- 手势 ----------
 
+  // 中键单独处理屏幕位移，避免缩放识别器把它当作点涂或选框。
+  bool _panButtons(int buttons) =>
+      _desktop && !_expandMode && (buttons & kMiddleMouseButton) != 0;
+
+  void _pointerDown(PointerDownEvent event) {
+    _rawPointers++;
+    if (_rawPointers >= 2) {
+      _pinchSession = true;
+    } else if (event.kind == ui.PointerDeviceKind.mouse &&
+        _panButtons(event.buttons)) {
+      setState(() {
+        _panPointer = event.pointer;
+        _hoverPoint = null;
+      });
+    }
+  }
+
+  void _pointerMove(PointerMoveEvent event) {
+    if (event.pointer == _panPointer && _panButtons(event.buttons)) {
+      setState(() => _offset += event.localDelta);
+    }
+  }
+
+  void _releasePointer(PointerEvent event) {
+    if (event.pointer == _panPointer) {
+      setState(() => _panPointer = null);
+    } else if (event is PointerCancelEvent) {
+      _cropDismissOrigin = null;
+      _pendingStroke = null;
+    }
+    if (_rawPointers > 0) _rawPointers--;
+    if (_rawPointers == 0) _pinchSession = false;
+  }
+
+  Map<Type, GestureRecognizerFactory> _canvasGestures() => {
+    ScaleGestureRecognizer:
+        GestureRecognizerFactoryWithHandlers<ScaleGestureRecognizer>(
+          () => ScaleGestureRecognizer(
+            allowedButtonsFilter: (buttons) => !_panButtons(buttons),
+          ),
+          (recognizer) {
+            recognizer
+              ..onStart = _onScaleStart
+              ..onUpdate = _onScaleUpdate
+              ..onEnd = _onScaleEnd;
+          },
+        ),
+  };
+
   void _onPointerSignal(PointerSignalEvent event) {
     if (!_desktop ||
         event is! PointerScrollEvent ||
@@ -1883,34 +1933,17 @@ class _InpaintOverlayState extends ConsumerState<InpaintOverlay>
                                     children: [
                                       Listener(
                                         onPointerSignal: _onPointerSignal,
-                                        // raw 层手指计数:标记双指会话(其
-                                        // 余波单指重启不算涂抹),全离手复位
-                                        onPointerDown: (_) {
-                                          _rawPointers++;
-                                          if (_rawPointers >= 2) {
-                                            _pinchSession = true;
-                                          }
-                                        },
-                                        onPointerUp: (_) {
-                                          if (_rawPointers > 0) _rawPointers--;
-                                          if (_rawPointers == 0) {
-                                            _pinchSession = false;
-                                          }
-                                        },
-                                        onPointerCancel: (_) {
-                                          _cropDismissOrigin = null;
-                                          _pendingStroke = null;
-                                          if (_rawPointers > 0) _rawPointers--;
-                                          if (_rawPointers == 0) {
-                                            _pinchSession = false;
-                                          }
-                                        },
-                                        child: GestureDetector(
+                                        onPointerDown: _pointerDown,
+                                        onPointerMove: _pointerMove,
+                                        onPointerUp: _releasePointer,
+                                        onPointerCancel: _releasePointer,
+                                        child: RawGestureDetector(
                                           behavior: HitTestBehavior.opaque,
-                                          onScaleStart: _onScaleStart,
-                                          onScaleUpdate: _onScaleUpdate,
-                                          onScaleEnd: _onScaleEnd,
+                                          gestures: _canvasGestures(),
                                           child: MouseRegion(
+                                            cursor: _panPointer != null
+                                                ? SystemMouseCursors.grabbing
+                                                : MouseCursor.defer,
                                             onHover: _desktop
                                                 ? (event) {
                                                     final p = _toImg(

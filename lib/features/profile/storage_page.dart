@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/remote_image.dart';
-import '../../core/platform/desktop.dart';
 import '../../core/platform/windows_diagnostics.dart';
 import '../../core/store/app_stores.dart';
 import '../../core/store/cache_sweep.dart';
@@ -20,12 +19,15 @@ import '../generate/widgets/common.dart' show confirmDialog, hintSnack;
 import '../inspiration/codex/codex_providers.dart';
 import '../inspiration/tag_library.dart';
 import '../vibe_library/vibe_library.dart';
+import '../stats/stats_widgets.dart' show SkeletonText;
 import 'widgets/settings_ui.dart';
 import '../../l10n/l10n.dart';
 
 /// 存储管理:占用一览、自动清理上限、一键清理。
 class StoragePage extends ConsumerStatefulWidget {
-  const StoragePage({super.key});
+  const StoragePage({super.key, this.scan = scanStorage});
+
+  final Future<StorageReport> Function() scan;
 
   @override
   ConsumerState<StoragePage> createState() => _StoragePageState();
@@ -68,27 +70,43 @@ class _StoragePageState extends ConsumerState<StoragePage> {
   StorageReport? _report = lastStorageReport;
   String? _busy; // 正在清理的分类 key
   bool _scanning = false;
+  bool _scanFailed = false;
+  bool _capsChangedDuringScan = false;
   InpaintHistoryUsage? _inpaintHistory;
   String? _inpaintScanError;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _scanning = true);
-    final rep = await scanStorage();
-    await _scanInpaintHistory();
-    if (!mounted) return;
-    setState(() {
-      _report = rep;
-      _scanning = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
     });
   }
 
+  Future<void> _refresh() async {
+    if (_scanning || _busy != null) return;
+    setState(() {
+      _scanning = true;
+      _scanFailed = false;
+    });
+    try {
+      do {
+        _capsChangedDuringScan = false;
+        final rep = await widget.scan();
+        if (!mounted) return;
+        // 历史蒙版还需核对引用，磁盘占用先显示。
+        setState(() => _report = rep);
+        await _scanInpaintHistory();
+      } while (mounted && _capsChangedDuringScan);
+    } catch (_) {
+      _scanFailed = true;
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
   Future<void> _scanInpaintHistory() async {
+    if (!mounted) return;
     try {
       _inpaintHistory = await InpaintHistoryCleanup.forStores(
         ref.read(appStoresProvider),
@@ -117,11 +135,13 @@ class _StoragePageState extends ConsumerState<StoragePage> {
     final before = _bytesOf(_report, keys);
     setState(() => _busy = keys.first);
     try {
+      final stores = ref.read(appStoresProvider);
       await job();
       // 等 store 的串行删除链走完再重扫,数字才准
-      await ref.read(appStoresProvider).gallery.idle;
+      await stores.gallery.idle;
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      final rep = await scanStorage();
+      if (!mounted) return;
+      final rep = await widget.scan();
       await _scanInpaintHistory();
       if (!mounted) return;
       final freed = before - _bytesOf(rep, keys);
@@ -152,12 +172,21 @@ class _StoragePageState extends ConsumerState<StoragePage> {
     StorageSettings Function(StorageSettings) change,
   ) async {
     await ref.read(storageSettingsProvider.notifier).patch(change);
+    if (!mounted) return;
     await ref.read(galleryProvider.notifier).enforceCap();
+    if (!mounted) return;
     await ref.read(vibeLibraryProvider.notifier).enforceCap();
+    if (!mounted) return;
     await ref.read(charLibraryProvider.notifier).enforceCap();
+    if (!mounted) return;
     await ref.read(appStoresProvider).gallery.idle;
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    if (mounted) await _refresh();
+    if (!mounted) return;
+    if (_scanning) {
+      _capsChangedDuringScan = true;
+    } else {
+      await _refresh();
+    }
   }
 
   /// 孤儿参考图回收:活引用之外的 blob 才删,给个新鲜窗口防并发写。
@@ -297,7 +326,8 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       final result = await ref
           .read(galleryProvider.notifier)
           .clearInpaintHistory();
-      final rep = await scanStorage();
+      if (!mounted) return;
+      final rep = await widget.scan();
       await _scanInpaintHistory();
       if (!mounted) return;
       setState(() {
@@ -324,81 +354,104 @@ class _StoragePageState extends ConsumerState<StoragePage> {
   @override
   Widget build(BuildContext context) {
     final rep = _report;
+    final waiting = _scanning || (rep == null && !_scanFailed);
+    final history = _inpaintHistory;
+    final diagnostics = rep?['diagnostics'];
     final generating = ref.watch(
       generationProvider.select((pool) => pool.busy),
     );
+    final historyDescription =
+        _inpaintScanError ??
+        (generating
+            ? '生成或保存完成后可清理'
+            : history == null
+            ? null
+            : '${history.count} 条历史 · 仅显示可释放空间\n工作台及其他地方共用的数据会保留');
     return SettingsScaffold(
       appBar: AppBar(
         title: Text(context.l10n.storage),
         actions: [
           IconButton(
-            onPressed: _scanning ? null : _refresh,
+            onPressed: waiting || _busy != null ? null : _refresh,
             icon: const Icon(Icons.refresh),
             tooltip: context.l10n.rescan,
           ),
         ],
       ),
-      body: rep == null
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
-                children: [
-                  const SettingsPageHeader(),
-                  _TotalCard(report: rep, scanning: _scanning),
-                  const SizedBox(height: 16),
-                  SettingsLabel(context.l10n.autoCleanLimits),
-                  _CapsCard(onPatch: _applyCaps),
-                  const SizedBox(height: 16),
-                  SettingsLabel(context.l10n.cleanable),
-                  SettingsCard(
-                    children: [
-                      for (final spec in _cleanable)
-                        if (spec.id != 'diagnostics' ||
-                            rep['diagnostics'] != null)
-                          _CleanRow(
-                            spec: spec,
-                            bytes: _bytesOf(rep, spec.keys),
-                            busy: _busy == spec.id,
-                            enabled:
-                                _busy == null &&
-                                (spec.id != 'inpaintHistory' ||
-                                    (!generating && _inpaintHistory != null)),
-                            hasContent: spec.id == 'inpaintHistory'
-                                ? (_inpaintHistory?.count ?? 0) > 0
-                                : null,
-                            description: spec.id == 'diagnostics'
-                                ? context.l10n.diagnosticStorageHint(
-                                    fmtBytes(rep['diagnostics']!.bytes),
-                                  )
-                                : spec.id == 'inpaintHistory'
-                                ? _inpaintScanError ??
-                                      (generating
-                                          ? '生成或保存完成后可清理'
-                                          : '${_inpaintHistory?.count ?? 0} 条历史 · 仅显示可释放空间\n工作台及其他地方共用的数据会保留')
-                                : null,
-                            onAction: () => _onAction(spec.id),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+          children: [
+            const SettingsPageHeader(),
+            _TotalCard(report: rep, scanning: waiting, failed: _scanFailed),
+            const SizedBox(height: 16),
+            SettingsLabel(context.l10n.autoCleanLimits),
+            _CapsCard(onPatch: _applyCaps),
+            const SizedBox(height: 16),
+            SettingsLabel(context.l10n.cleanable),
+            SettingsCard(
+              children: [
+                for (final spec in _cleanable)
+                  if (spec.id != 'diagnostics' ||
+                      diagnostics != null ||
+                      (rep == null &&
+                          Theme.of(context).platform == TargetPlatform.windows))
+                    _CleanRow(
+                      spec: spec,
+                      bytes:
+                          rep == null ||
+                              (spec.id == 'inpaintHistory' && history == null)
+                          ? null
+                          : _bytesOf(rep, spec.keys),
+                      loading: waiting,
+                      busy: _busy == spec.id,
+                      enabled:
+                          !waiting &&
+                          !_scanFailed &&
+                          _busy == null &&
+                          (spec.id != 'inpaintHistory' || !generating),
+                      hasContent: spec.id == 'inpaintHistory'
+                          ? (history?.count ?? 0) > 0
+                          : null,
+                      description: switch (spec.id) {
+                        'diagnostics' when diagnostics != null =>
+                          context.l10n.diagnosticStorageHint(
+                            fmtBytes(diagnostics.bytes),
                           ),
-                    ],
-                  ),
-                ],
-              ),
+                        'inpaintHistory' => historyDescription,
+                        _ => null,
+                      },
+                      onAction: () => _onAction(spec.id),
+                    ),
+              ],
             ),
+          ],
+        ),
+      ),
     );
   }
 }
 
 class _TotalCard extends StatelessWidget {
-  const _TotalCard({required this.report, required this.scanning});
+  const _TotalCard({
+    required this.report,
+    required this.scanning,
+    required this.failed,
+  });
 
-  final StorageReport report;
+  final StorageReport? report;
   final bool scanning;
+  final bool failed;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    final rep = report;
+    final numberStyle = context.texts.headlineSmall!.copyWith(
+      fontWeight: FontWeight.w700,
+    );
     return SettingsCard(
       children: [
         Padding(
@@ -416,12 +469,15 @@ class _TotalCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      fmtBytes(report.totalBytes),
-                      style: context.texts.headlineSmall!.copyWith(
-                        fontWeight: FontWeight.w700,
+                    if (rep != null)
+                      Text(fmtBytes(rep.totalBytes), style: numberStyle)
+                    else if (!failed)
+                      SkeletonText(sample: '0.00 GB', style: numberStyle),
+                    if (failed)
+                      Text(
+                        '${context.l10n.backupReadFailed} · ${context.l10n.rescan}',
+                        style: TextStyle(color: scheme.error),
                       ),
-                    ),
                     const SizedBox(height: 4),
                     Text(
                       l10nNow
@@ -431,29 +487,35 @@ class _TotalCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 14,
-                      runSpacing: 4,
-                      children: [
-                        if (report['outputs'] case final outputs?)
+                    if (rep == null && !failed)
+                      SkeletonText(
+                        sample: '000.0 MB   000.0 MB',
+                        style: context.texts.labelSmall!,
+                      )
+                    else if (rep != null)
+                      Wrap(
+                        spacing: 14,
+                        runSpacing: 4,
+                        children: [
+                          if (rep['outputs'] case final outputs?)
+                            Text(
+                              '自动保存作品 ${fmtBytes(outputs.bytes)}',
+                              style: context.texts.labelSmall!.copyWith(
+                                color: scheme.outline,
+                              ),
+                            ),
                           Text(
-                            '自动保存作品 ${fmtBytes(outputs.bytes)}',
+                            '其他 ${fmtBytes(rep.otherBytes)}',
                             style: context.texts.labelSmall!.copyWith(
                               color: scheme.outline,
                             ),
                           ),
-                        Text(
-                          '其他 ${fmtBytes(report.otherBytes)}',
-                          style: context.texts.labelSmall!.copyWith(
-                            color: scheme.outline,
-                          ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                   ],
                 ),
               ),
-              if (scanning)
+              if (scanning && rep != null)
                 const SizedBox(
                   width: 18,
                   height: 18,
@@ -475,34 +537,25 @@ class _CapsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s =
-        ref.watch(storageSettingsProvider).value ?? const StorageSettings();
+    final s = ref.watch(storageSettingsProvider).value;
     return SettingsCard(
       children: [
         _CapRow(
           label: context.l10n.catGallery,
           unit: context.l10n.unitImages,
-          value: s.galleryCap,
+          value: s?.galleryCap,
           onChanged: (v) => onPatch((x) => x.copyWith(galleryCap: v)),
         ),
-        if (ref.watch(desktopModeProvider))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              context.l10n.galleryCapHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
         _CapRow(
           label: context.l10n.vibeLibrary,
           unit: context.l10n.unitItems,
-          value: s.vibeCap,
+          value: s?.vibeCap,
           onChanged: (v) => onPatch((x) => x.copyWith(vibeCap: v)),
         ),
         _CapRow(
           label: context.l10n.catCharLib,
           unit: context.l10n.unitImages,
-          value: s.charRefCap,
+          value: s?.charRefCap,
           onChanged: (v) => onPatch((x) => x.copyWith(charRefCap: v)),
         ),
       ],
@@ -521,10 +574,10 @@ class _CapRow extends StatelessWidget {
 
   final String label;
   final String unit;
-  final int value;
+  final int? value;
   final ValueChanged<int> onChanged;
 
-  Future<void> _edit(BuildContext context) async {
+  Future<void> _edit(BuildContext context, int value) async {
     final ctl = TextEditingController(text: value > 0 ? '$value' : '');
     final result = await showDialog<int>(
       context: context,
@@ -556,14 +609,15 @@ class _CapRow extends StatelessWidget {
         ],
       ),
     );
-    if (result != null) onChanged(result.clamp(0, 999999));
+    if (result != null && context.mounted) onChanged(result.clamp(0, 999999));
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
+    final cap = value;
     return InkWell(
-      onTap: () => _edit(context),
+      onTap: cap == null ? null : () => _edit(context, cap),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(
@@ -576,14 +630,17 @@ class _CapRow extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              value > 0 ? '$value $unit' : context.l10n.noLimit,
-              style: value > 0
-                  ? mono(context, size: 13, color: scheme.onSurfaceVariant)
-                  : context.texts.bodySmall!.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-            ),
+            if (cap == null)
+              SkeletonText(sample: '0000', style: context.texts.bodySmall!)
+            else
+              Text(
+                cap > 0 ? '$cap $unit' : context.l10n.noLimit,
+                style: cap > 0
+                    ? mono(context, size: 13, color: scheme.onSurfaceVariant)
+                    : context.texts.bodySmall!.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+              ),
             const SizedBox(width: 5),
             Icon(Icons.edit_outlined, size: 15, color: scheme.outline),
           ],
@@ -597,6 +654,7 @@ class _CleanRow extends StatelessWidget {
   const _CleanRow({
     required this.spec,
     required this.bytes,
+    required this.loading,
     required this.busy,
     required this.enabled,
     required this.onAction,
@@ -605,7 +663,8 @@ class _CleanRow extends StatelessWidget {
   });
 
   final _CatSpec spec;
-  final int bytes;
+  final int? bytes;
+  final bool loading;
   final bool busy;
   final bool enabled;
   final VoidCallback onAction;
@@ -615,7 +674,16 @@ class _CleanRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final canAct = enabled && (hasContent ?? bytes > 0);
+    final value = bytes;
+    final sizeStyle = mono(context, size: 12, color: scheme.onSurfaceVariant);
+    final canAct = enabled && value != null && (hasContent ?? value > 0);
+    final pendingLines = loading && value == null
+        ? switch (spec.id) {
+            'diagnostics' => 1,
+            'inpaintHistory' => 2,
+            _ => 0,
+          }
+        : 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
       child: Row(
@@ -640,14 +708,22 @@ class _CleanRow extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                ] else if (pendingLines > 0) ...[
+                  const SizedBox(height: 3),
+                  for (var i = 0; i < pendingLines; i++)
+                    SkeletonText(
+                      sample: '00000000000000',
+                      style: context.texts.bodySmall!,
+                      width: i == 0 ? 168 : 124,
+                    ),
                 ],
               ],
             ),
           ),
-          Text(
-            fmtBytes(bytes),
-            style: mono(context, size: 12, color: scheme.onSurfaceVariant),
-          ),
+          if (value == null && loading)
+            SkeletonText(sample: '000.0 MB', style: sizeStyle)
+          else
+            Text(value == null ? '—' : fmtBytes(value), style: sizeStyle),
           const SizedBox(width: 4),
           SizedBox(
             height: 32,

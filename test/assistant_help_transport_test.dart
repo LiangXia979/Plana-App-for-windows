@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -11,6 +13,7 @@ import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/assistant/agent_model.dart';
+import 'package:plana_app/features/assistant/app_help_trace.dart';
 import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/assistant/custom_endpoint.dart';
@@ -98,6 +101,261 @@ void main() {
       );
     },
   );
+
+  test(
+    'experimental help keeps the same text turn, refuses to answer without local verification',
+    () async {
+      final a = c.read(assistantProvider.notifier);
+      await c.read(assistantModelPrefProvider.notifier).set('text-fixture');
+      await c
+          .read(assistantSettingsProvider.notifier)
+          .patch(
+            (s) =>
+                s.copyWith(helpMode: AppHelpMode.aiFirst, autoGenerate: true),
+          );
+      const q = '图片比对有什么用？';
+      final replies = [
+        '{"name":"search_features","arguments":{"query":"图片比对"}}',
+        '{"sources":[1],"answer":"图片比对能让你并排查看两张原图。"}',
+      ];
+      await http.runWithClient(
+        () async {
+          await a.submit(q);
+          expect(requests, hasLength(2));
+          expect(
+            jsonDecode(utf8.decode(requests.first.bodyBytes))['system'],
+            contains('并排查看两张原图'),
+          );
+          final ids = <String>{};
+          for (final request in requests) {
+            final payload = jsonDecode(utf8.decode(request.bodyBytes));
+            ids.add(payload['turn_id']);
+            expect(payload['messages'], [
+              {'role': 'user', 'content': q},
+            ]);
+            expect(payload['history'], isEmpty);
+            expect(payload['system'], isNot(contains('nai_draw')));
+            expect(payload['model'], 'text-fixture');
+          }
+          expect(ids, hasLength(1));
+          final result = c.read(assistantProvider).msgs.last;
+          expect(result.text, contains('没查到'));
+          expect(result.appHelp!.articles, isEmpty);
+          expect(result.draw, isNull);
+        },
+        () => MockClient((req) async {
+          final value = replies[requests.length];
+          requests.add(req);
+          final data = jsonEncode({'text': value});
+          return http.Response(
+            'event: final\ndata: $data\n\n',
+            200,
+            headers: {'content-type': 'text/event-stream; charset=utf-8'},
+          );
+        }),
+      );
+    },
+  );
+
+  group('AI-first transport errors', () {
+    const question = '目前plana支持上传自己的图片做app背景吗喵？';
+    const private = 'DO_NOT_DISPLAY_FIXTURE';
+    http.Response streamFrame(String name, Map<String, Object> data) =>
+        http.Response(
+          'event: $name\ndata: ${jsonEncode(data)}\n\n',
+          200,
+          headers: {'content-type': 'text/event-stream; charset=utf-8'},
+        );
+
+    setUp(() async {
+      await c.read(assistantModelPrefProvider.notifier).set('text-fixture');
+      await c
+          .read(assistantSettingsProvider.notifier)
+          .patch(
+            (s) =>
+                s.copyWith(helpMode: AppHelpMode.aiFirst, autoGenerate: true),
+          );
+      c.read(helpTraceProvider.notifier).enable(true);
+    });
+
+    Future<String> simulate(
+      http.Response Function() reply, {
+      int count = 1,
+    }) async {
+      await http.runWithClient(
+        () => c.read(assistantProvider.notifier).submit(question),
+        () => MockClient((req) async {
+          requests.add(req);
+          return reply();
+        }),
+      );
+      final state = c.read(assistantProvider);
+      expect(state.running, isFalse);
+      final result = state.msgs.last;
+      expect(result.appHelp!.matched, isFalse);
+      expect(result.appHelp!.change, isNull);
+      expect(result.draw, isNull);
+      expect(result.text, isNot(contains(private)));
+      expect(result.text, isNot(contains('没查到')));
+      expect(requests, hasLength(count));
+      final trace = c.read(helpTraceProvider)!.single;
+      expect(trace, contains('AI 查询 $count 次'));
+      expect(trace, isNot(contains(private)));
+      return result.text;
+    }
+
+    test('Plana 200 followed by 429 SSE stops on the first error', () async {
+      final result = await simulate(
+        () => streamFrame('error', {
+          'status': 429,
+          'code': 'upstream',
+          'message': private,
+        }),
+      );
+      expect(result, contains('Plana 后端'));
+      expect(result, contains('限流（429）'));
+      expect(result, isNot(contains('订阅')));
+      expect(result, isNot(contains('API')));
+      expect(c.read(helpTraceProvider)!.single, contains('限流'));
+      expect(requests.single.url.host, 'channel.invalid');
+    });
+
+    test(
+      'Plana 200 followed by 402 reports the channel without guessing a cause',
+      () async {
+        final result = await simulate(
+          () => streamFrame('error', {
+            'status': 402,
+            'code': 'upstream',
+            'message': private,
+          }),
+        );
+        expect(result, contains('Plana 后端'));
+        expect(result, contains('402'));
+        expect(result, isNot(contains(RegExp('限流|欠费|余额|订阅|API'))));
+        expect(c.read(helpTraceProvider)!.single, contains('402'));
+      },
+    );
+
+    test(
+      'a rate limit on a second lookup is terminal without failover',
+      () async {
+        final result = await simulate(
+          () => requests.length == 1
+              ? streamFrame('final', {
+                  'text': '{"name":"search_manual","arguments":{"query":"外观"}}',
+                })
+              : http.Response(private, 429),
+          count: 2,
+        );
+        expect(
+          requests.every((req) => req.url.host == 'channel.invalid'),
+          isTrue,
+        );
+        expect(result, contains('限流（429）'));
+      },
+    );
+
+    for (final (label, expected, run)
+        in <(String, String, http.Response Function())>[
+          (
+            'Plana timeout event',
+            '超时',
+            () => streamFrame('error', {'code': 'timeout', 'message': private}),
+          ),
+          ('Plana HTTP timeout', '超时', () => http.Response(private, 504)),
+          ('Plana slow headers', '超时', () => throw TimeoutException(private)),
+          (
+            'Plana refused connection',
+            '网络连接异常',
+            () => throw const SocketException(private),
+          ),
+          (
+            'Plana proxy transport',
+            '网络连接异常',
+            () => throw http.ClientException(private),
+          ),
+          ('Plana authorization', '权限', () => http.Response(private, 401)),
+          ('Plana channel HTTP 402', '402', () => http.Response(private, 402)),
+          ('Plana busy', '服务暂时不可用', () => http.Response(private, 503)),
+          ('Plana truncated stream', '没有返回完整回答', () => http.Response('', 200)),
+          (
+            'Plana empty reply',
+            '没有返回完整回答',
+            () => streamFrame('final', {'text': ''}),
+          ),
+          (
+            'Plana incomplete reply',
+            '没有返回完整回答',
+            () => streamFrame('final', {
+              'text': '{"sources":[1],"answer":"$private',
+            }),
+          ),
+        ]) {
+      test(label, () async {
+        final retryable = const {
+          'Plana refused connection',
+          'Plana proxy transport',
+          'Plana busy',
+        }.contains(label);
+        final result = await simulate(run, count: retryable ? 2 : 1);
+        if (retryable) {
+          expect(requests.first.bodyBytes, requests.last.bodyBytes);
+          expect(requests.last.url, requests.first.url);
+        }
+        expect(result, contains('Plana 后端'));
+        expect(result, contains(expected));
+        expect(result, isNot(contains('限流')));
+      });
+    }
+
+    for (final (label, expected, run)
+        in <(String, String, http.Response Function())>[
+          ('custom API HTTP 429', '限流（429）', () => http.Response(private, 429)),
+          ('custom API HTTP 402', '402', () => http.Response(private, 402)),
+          (
+            'custom API streamed limit',
+            '限流',
+            () => streamFrame('error', {
+              'error': {'type': 'rate_limit_error', 'message': private},
+            }),
+          ),
+          (
+            'custom API slow headers',
+            '超时',
+            () => throw TimeoutException(private),
+          ),
+          (
+            'custom API lost connection',
+            '网络连接异常',
+            () => throw http.ClientException(private),
+          ),
+        ]) {
+      test(label, () async {
+        const ep = CustomEndpoint(
+          id: 'other',
+          name: 'fixture',
+          format: AgentApiFormat.openai,
+          baseUrl: 'https://custom.invalid/v1',
+          apiKey: 'fixture',
+          model: 'model',
+        );
+        await c.read(customEndpointsProvider.future);
+        await c.read(customEndpointsProvider.notifier).put(ep);
+        await c
+            .read(assistantModelPrefProvider.notifier)
+            .set(customModelKey(ep.id, ep.model));
+        final result = await simulate(
+          run,
+          count: label == 'custom API lost connection' ? 2 : 1,
+        );
+        expect(requests.map((r) => r.url.host), everyElement('custom.invalid'));
+        expect(result, contains('自定义 API'));
+        expect(result, contains(expected));
+        expect(result, isNot(contains('Plana 后端')));
+      });
+    }
+  });
 
   test(
     'Plana feature tool shares a turn ID, checks sources and sends no earlier turn',
@@ -228,13 +486,15 @@ void main() {
               .read(assistantSettingsProvider.notifier)
               .patch((s) => s.copyWith(stream: false));
           await a.submit('查手册 怎么找到藏起来的小锤子');
-          expect(requests, hasLength(2));
+          expect(requests, hasLength(3));
+          expect(requests[1].bodyBytes, requests[2].bodyBytes);
+          expect(requests[1].url, requests[2].url);
           expect(
             jsonDecode(utf8.decode(requests.last.bodyBytes))['stream'],
             isNot(true),
           );
           final failure = c.read(assistantProvider).msgs.last;
-          expect(failure.text, contains('没查到'));
+          expect(failure.text, contains('自定义 API）。服务暂时不可用'));
           expect(failure.text, isNot(contains('fixture')));
           expect(failure.appHelp?.matched, isFalse);
         },

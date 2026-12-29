@@ -25,6 +25,18 @@ Future<List<Map>> _bundledManual() async => _stock ??= decodeManual(
   await rootBundle.loadString('assets/user_manual/docs-data.js'),
 );
 
+Future<ManualLibrary> openManualLibrary(Directory root) async {
+  final sections = await _bundledManual();
+  return ManualLibrary(
+    root,
+    bundled: {
+      for (final s in sections)
+        for (final page in (s['pages'] as List).cast<Map>())
+          page['id'] as String: page,
+    },
+  );
+}
+
 typedef FixedShortcut = ({String keys, String scope, String action});
 
 /// Read-only help for the settings screen, never used as key bindings.
@@ -251,9 +263,9 @@ List<String> _instructions(Map block, String Function(dynamic) visible) => [
 
 /// A second model pass may compare built-in public steps. Always extract
 /// these from the packaged standard manual, never from the editable copy.
-Future<String> publicManualExcerpt(ManualTopic topic) async {
+Future<String> publicManualExcerpt(ManualTopic topic, {String? focus}) async {
   final hits = findManualArticles(
-    topic.label,
+    focus ?? topic.label,
     await _bundledManual(),
     extended: false,
     topic: topic,
@@ -268,7 +280,7 @@ Future<ManualResults> searchCurrentManual(
   ManualTopic? topic,
 }) async {
   final sections = await _bundledManual();
-  final local = ManualLibrary(
+  final local = await openManualLibrary(
     Directory(
       p.join((await getApplicationSupportDirectory()).path, 'user-manual'),
     ),

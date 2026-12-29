@@ -28,10 +28,12 @@ List<ManualTopic> _articleEvidence(
 // Model text can only be displayed in the plain-text help bubble. Accept
 // a single bounded response with citations. Legacy index-only replies work
 // too. Repeated keys, arbitrary tools, links and extra fields are not calls.
-({List<int> ids, String? answer})? _composition(String raw, int count) {
+typedef _Composition = ({List<int> ids, String? answer, bool partial});
+_Composition? _composition(String raw, int count) {
   final body = _unfence(raw);
-  const sources = r'"sources"\s*:\s*\[\s*[1-4]\s*(?:,\s*[1-4]\s*){0,2}\]';
-  const answer = r'"answer"\s*:\s*"(?:[^"\\\x00-\x1f]|\\["nrt\\])*"';
+  const sources = r'"sources"\s*:\s*\[\s*[1-9]\s*(?:,\s*[1-9]\s*){0,2}\]';
+  const answer =
+      r'"(?:answer|partial)"\s*:\s*"(?:[^"\\\x00-\x1f]|\\["nrt\\])*"';
   const comma = r'\s*,\s*';
   if (!RegExp(
     r'^\{\s*'
@@ -45,8 +47,39 @@ List<ManualTopic> _articleEvidence(
   if (ids.toSet().length != ids.length || ids.any((n) => n > count)) {
     return null;
   }
-  return (ids: ids, answer: (data['answer'] as String?)?.trim());
+  return (
+    ids: ids,
+    answer: ((data['answer'] ?? data['partial']) as String?)?.trim(),
+    partial: data.containsKey('partial'),
+  );
 }
+
+// Normalize wording for the similarity check only. Names, sensitive actions,
+// numbers and negations are checked against the unmodified cited passages.
+String _wording(String text) => _indexText(text)
+    .replaceAll(RegExp('点击|点一下|单击|点按'), '点')
+    .replaceAll(RegExp('拖到|拖入|拖进|拖放到|拖拽到'), '拖入')
+    .replaceAll(RegExp('一块儿|一块|一起|一次性|同时'), '一次')
+    .replaceAll(RegExp('对比|比较|比对|对照'), '比对')
+    .replaceAll(RegExp('不同之处|不一样地方|差别|区别'), '差异')
+    .replaceAll(RegExp('两幅图|两张图片|两张原图|两张本地图|两张照片'), '两张图')
+    .replaceAll(RegExp('选择|选中'), '选')
+    .replaceAll(RegExp('两张都|两图都|两张图均|两图均'), '两张图都')
+    .replaceAll(RegExp('变动|改动|更改'), '变化')
+    .replaceAll(RegExp('分配到|分到|分入|放进'), '分入')
+    .replaceAll(RegExp('点进入|点开|打开|进入|前往'), '进入')
+    .replaceAll(RegExp('在这里|在那里|就好|就行|这项功能|这个功能|这个工具|你可以'), '')
+    .replaceAll(RegExp('会被|将会|就会|便会'), '会')
+    .replaceAll(RegExp('可以直接|就可以|你可以|就能|也能|还能|可以'), '可')
+    .replaceAll(RegExp('然后|接下来|接着|再来|直接|分别地|就行了?|即可|喵|啦|哦|呀|呢|哟|哈'), '');
+
+final _greeting = RegExp(r'^(?:(?:有的?|可以的?|没问题|好呀|当然可以)[哦呀呢喵啦~～]*[，,。！!\s]+)+');
+
+// A short answer to "must I do this one at a time?" is grounded only when
+// the cited instructions actually describe putting both images in at once.
+final _separateImages = RegExp(
+  r'^(?:不用|不必|不需要|无需)(?:(?:一张张|一张一张地?|逐张|分开|分别)(?:选择?|拖入|添加)(?:图片|原图|图)?)?[哦呀呢喵啦]*[，,。！!\s]+',
+);
 
 // Word order and connecting words can change. Count the characters covered
 // by supported phrases, even when two matching phrases are no longer adjacent.
@@ -84,18 +117,27 @@ bool _supportedAnswer(String answer, String evidence) {
       ).hasMatch(answer)) {
     return false;
   }
+  var body = answer.trim().replaceFirst(_greeting, '');
+  if (RegExp('一次.{0,5}两张.{0,5}拖到').hasMatch(evidence) &&
+      RegExp('两张.{0,8}拖(?:入|进|到)').hasMatch(body) &&
+      body.contains('槽位')) {
+    body = body.replaceFirst(_separateImages, '');
+  }
+  if (body.trim().length < 4) return false;
   final terms = RegExp(
     r'「[^」]*」|“[^”]*”|"[^"]*"|[A-Za-z0-9_.+-]+|删除|清空|重置|永久|扣费|免费|上传|下载|自动|禁止|不能|不会|无需|不需要|必须|开启|关闭|确认|取消|右键|左键|双击|快捷键|设置|覆盖|联网|发送|付费|卸载|安装|授权|登录|按钮|菜单',
   );
-  final literal = evidence.replaceAll(RegExp(r'[「」“”"\s]'), '');
-  for (final match in terms.allMatches(answer)) {
+  final lower = evidence.toLowerCase();
+  final literal = lower.replaceAll(RegExp(r'[「」“”"\s]'), '');
+  for (final match in terms.allMatches(body)) {
     final token = match[0]!;
     if (RegExp('^[「“"]').hasMatch(token)) {
       final label = token
+          .toLowerCase()
           .substring(1, token.length - 1)
           .replaceAll(RegExp(r'\s'), '');
       if (label.isEmpty || !literal.contains(label)) return false;
-    } else if (!evidence.contains(token)) {
+    } else if (!lower.contains(token.toLowerCase())) {
       return false;
     }
   }
@@ -105,23 +147,74 @@ bool _supportedAnswer(String answer, String evidence) {
     return false;
   }
   final source = _indexText(evidence);
+  final normalized = _wording(evidence);
   // A single added negation can reverse an otherwise exact quotation.
   final assertions = RegExp('(?:不|无法|不能|无需|禁止|没有|必须|请勿|未能|务必|切勿|无须|避免).{1,3}');
-  for (final sentence in answer.split(RegExp(r'[。！？\n]'))) {
+  for (final sentence in body.split(RegExp(r'[。！？\n]'))) {
     final text = _indexText(sentence);
     if (text.isEmpty) continue;
     if (assertions.allMatches(text).any((m) => !source.contains(m[0]!))) {
       return false;
     }
-    final pairs = _pairs(text);
+    if (text.length < 2) return false;
+    final phrasing = _wording(sentence);
+    if (source.contains(text) ||
+        phrasing.length >= 3 && normalized.contains(phrasing)) {
+      continue;
+    }
+    if (_coveredParaphrase(sentence, source) ||
+        _coveredParaphrase(phrasing, normalized)) {
+      continue;
+    }
+    // Keep the original overlap test for reordered phrases. Check each
+    // material clause as well so a long quotation cannot hide a new claim.
+    final pairs = _pairs(phrasing);
     if (pairs.isEmpty ||
-        (pairs.where(source.contains).length * 10 < pairs.length * 6 &&
-            !_coveredParaphrase(sentence, source))) {
+        pairs.where(normalized.contains).length * 10 < pairs.length * 6) {
       return false;
+    }
+    for (final clause in sentence.split(RegExp('[，,；;]'))) {
+      final piece = _wording(clause);
+      if (piece.length >= 4 && !_pairs(piece).any(normalized.contains)) {
+        return false;
+      }
     }
   }
   return true;
 }
+
+// Only public excerpts travel to the model. Keep the exact lookup key to
+// repeat the read against the user's current manual before showing a reply.
+typedef _HelpSource = ({ManualTopic topic, String query, String quote});
+
+Future<_HelpSource> _readSource(ManualTopic topic, {String? focus}) async {
+  final query = topic.anchor.isEmpty || topic.operationId != null
+      ? topic.label
+      : focus ?? topic.label;
+  return (
+    topic: topic,
+    query: query,
+    quote: await publicManualExcerpt(topic, focus: query),
+  );
+}
+
+List<Map<String, Object>> _describeSources(
+  List<_HelpSource> sources, [
+  Set<HelpLimit> limits = const {},
+]) => [
+  for (final (i, source) in sources.indexed)
+    {
+      'id': i + 1,
+      'feature': source.topic.id,
+      'page': source.topic.title,
+      'section': source.topic.label,
+      if (source.topic.anchor.isEmpty) 'kind': '整体用途',
+      if (source.topic.capabilities.isNotEmpty)
+        'capabilities': source.topic.capabilities,
+      if (source.topic.operationId != null) 'operation': source.topic.name,
+      'step': _focusText(source.quote, limits),
+    },
+];
 
 Future<HelpAnswer> _organizeHelp(
   Ref ref,
@@ -133,21 +226,13 @@ Future<HelpAnswer> _organizeHelp(
   _Guide? guide,
 }) async {
   if (results.isEmpty) return _answer(_noMatch);
-  final options = <Map<String, Object>>[];
-  for (final (i, topic) in results.take(4).indexed) {
-    final step = await publicManualExcerpt(topic);
+  final sources = <_HelpSource>[];
+  for (final topic in results.take(4)) {
+    sources.add(await _readSource(topic));
     if (!allowed()) return _answer(_helpChanged);
-    options.add({
-      'id': i + 1,
-      'feature': topic.id,
-      'page': topic.title,
-      'section': topic.label,
-      if (topic.anchor.isEmpty) 'kind': '整体用途',
-      if (topic.capabilities.isNotEmpty) 'capabilities': topic.capabilities,
-      if (topic.operationId != null) 'operation': topic.name,
-      'step': step,
-    });
   }
+  final limits = _limitsFor(question);
+  final options = _describeSources(sources, limits);
   final need = _needFor(question);
   final aim = switch (need) {
     _Need.overview => '先说适合解决什么需求，再说能得到什么。优先根据整体用途和能力概括，别复述菜单、配置或第一步操作。',
@@ -171,11 +256,37 @@ Future<HelpAnswer> _organizeHelp(
   );
   if (reply == null) return _answer(_matchFailed);
   if (!allowed()) return _answer(_helpChanged);
-  final result = _composition(reply, options.length);
-  if (result == null) return _answer(_noMatch);
-  final selected = result.ids.map((i) => results[i - 1]).toList();
+  final result = _composition(reply, sources.length);
+  if (result == null || result.partial) return _answer(_noMatch);
+  return _verifyComposition(
+    ref,
+    result,
+    sources,
+    need,
+    allowed,
+    guide: guide,
+    limits: limits,
+  );
+}
+
+Future<HelpAnswer> _verifyComposition(
+  Ref ref,
+  _Composition result,
+  List<_HelpSource> sources,
+  _Need need,
+  bool Function() allowed, {
+  _Guide? guide,
+  Set<HelpLimit> limits = const {},
+  bool compareTopics = false,
+  bool preferLocalSummary = false,
+  String? fallbackStepId,
+  void Function()? onUnsupported,
+}) async {
+  final selected = result.ids.map((i) => sources[i - 1].topic).toList();
   final first = selected.first;
-  if (selected.any((t) => t.page != first.page)) return _answer(_noMatch);
+  if (!compareTopics && selected.any((t) => t.page != first.page)) {
+    return _answer(_noMatch);
+  }
   // A neighboring section may complement a specific procedure but cannot
   // replace it with an unrelated action on the same page.
   if (guide != null &&
@@ -188,30 +299,54 @@ Future<HelpAnswer> _organizeHelp(
   final evidence = <String>[];
   var sameEdition = true;
   for (final (i, topic) in selected.indexed) {
+    final source = sources[result.ids[i] - 1];
     final answer = await _manualReply(
       ref,
-      topic.label,
+      source.query,
       ref.read(assistantSettingsProvider).requireValue,
       topic: topic,
       matched: true,
     );
     if (!allowed()) return _answer(_helpChanged);
     if (answer.help.articles.isEmpty) return answer;
-    final excerpt = options[result.ids[i] - 1]['step'] as String;
+    final excerpt = source.quote;
     final public = _topicAnswer(topic, (
       id: topic.page,
       title: topic.title,
       quote: excerpt,
-    ), topic.label);
+    ), source.query);
     if (answer.text != public) sameEdition = false;
     evidence.add(topic.title);
     evidence.add(topic.displayName);
-    evidence.add(public);
+    evidence.add(topic.label);
+    evidence.add(_focusText(public, limits));
     if (topic.capabilities.isNotEmpty) evidence.add(topic.capabilities);
     answers.add(answer);
   }
-  final original = answers.first.help;
+  final lead = answers.first.help;
+  final original = !compareTopics
+      ? lead
+      : AppHelp(
+          feature: lead.feature,
+          topicId: lead.topicId,
+          topicLabel: lead.topicLabel,
+          topicHeading: lead.topicHeading,
+          matched: true,
+          articles: answers.expand((a) => a.help.articles).toSet().toList(),
+        );
   final text = result.answer;
+  // A locally revised overview is authoritative. When the question is about
+  // purpose, don't append every procedural section cited by the model.
+  if (preferLocalSummary &&
+      guide != null &&
+      !sameEdition &&
+      selected.length > 1) {
+    final overview = selected.indexWhere((t) => t.anchor.isEmpty);
+    if (overview != -1) {
+      final summary = answers[overview];
+      return (text: summary.text, help: guide.citation(summary.help));
+    }
+  }
   if (guide != null &&
       sameEdition &&
       need == _Need.overview &&
@@ -220,6 +355,8 @@ Future<HelpAnswer> _organizeHelp(
   }
   if (sameEdition &&
       text != null &&
+      !_conflicts(text, limits) &&
+      (result.partial || _addresses(text, limits)) &&
       _supportedAnswer(text, evidence.join('\n'))) {
     return _answer(
       text,
@@ -237,7 +374,18 @@ Future<HelpAnswer> _organizeHelp(
   }
   // A personal revision, outdated quotation or suspect wording always yields
   // the verified local steps. The model never receives that local text.
-  if (guide != null && sameEdition && text != null) return _answer(_noMatch);
+  if (guide != null && sameEdition && text != null) {
+    onUnsupported?.call();
+    if (first.id == fallbackStepId) {
+      // Use only the step we just read from the current manual, never the
+      // rejected answer or extra passages selected by the model.
+      return (
+        text: answers.first.text,
+        help: guide.citation(answers.first.help),
+      );
+    }
+    return _answer(_noMatch);
+  }
   return (
     text: answers.map((a) => a.text).toSet().join('\n\n'),
     help: guide?.citation(original) ?? original,
