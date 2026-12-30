@@ -70,8 +70,18 @@ def writing_context(approved, presets, *, use_preset_hint):
     card = variant['card']
     # Pass only this winner's visual decisions; no comparison notes or discarded materials.
     result = {'预设': presets[variant['rule']], '人数': card['count'],
-              '看画时的感受': approved['reading'], '关键画面': approved['proof'], '角色位置': approved['staging'],
-              '采用的素材和画法': [[material_caption(t), use] for t, use in zip(card['tokens'], approved['rendering'])]}
+              '关键画面': approved['proof']}
+    if approved['staging'] is not None:
+        result['角色位置'] = approved['staging']
+    # Keep the material names when a resolved shot replaces earlier poses and expressions.
+    pose_categories = {'actions', 'interactions', 'gestures', 'object_relations', 'expressions'}
+    uses = []
+    for token, detail in zip(card['tokens'], approved['rendering']):
+        entry = [material_caption(token)]
+        if approved['staging'] is not None or token.get('categoryId') not in pose_categories:
+            entry.append(detail)
+        uses.append(entry)
+    result['采用的素材和画法'] = uses
     if (use_preset_hint or variant['rule'] == DESIGN_RULE) and card.get('direction'):
         result['预设参考'] = card['direction']
     if variant['related']:
@@ -80,6 +90,7 @@ def writing_context(approved, presets, *, use_preset_hint):
         result['角色'] = [role_label(c) for c in card['characters']]
         if approved['castNote']:
             result['角色校订'] = approved['castNote']
+    result['看画时的感受'] = approved['reading']
     return result
 
 
@@ -343,19 +354,20 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
     instruction = (
         '把每张牌写成单独发给插画师的中文委托 brief。写词助手只会收到正文和已有的角色原词。'
         '正文自然交代指定人数，互动的配角也算。多出的角色放到画外。'
-        '围绕“关键画面”写自然的一小段，抓住最能让人感到这份心情的细节。可把感受融进动作，别另贴情绪标签。'
-        '“采用的素材和画法”每行都已选定。把联想、站位、取景、构图和光色融进同一瞬间。'
-        '各栏是同一幅画的笔记，合并重复，矛盾处以关键画面为主。物件直接写名称，别用“小物”一类泛称。'
-        '素材名旁的英文仅供辨义。有歧义的术语用自然中文写出能看见的形状、方向或动作，不附译名。'
-        '逐人读一遍，谁做什么要说得通，双手忙得过来，避免逐指摆位。接触的双方要够得着，关键动作留在画内。'
-        '发现站位或取景冲突，保住传情的动作，删掉矛盾的描述。通常约百字，写完画面就停，不写分析或自评。'
+        '把“关键画面”写成自然的一小段，保留打动人的地方和原有取景。换人时点名，动作和对象要分清。'
+        '对照采用的素材，点明此刻做的事和流露的神情。手势可以简写，别漏了动作本身。'
+        '影响意思的数量、品种和款式要认得出。让姿态、表情和光色落在同一瞬间。'
+        '把联想融进画面。“看画时的感受”只提示情绪和主题，别从中添加动作。'
+        '素材名旁的英文仅供辨义。术语写成看得见的形状、方向或动作，不附译名。'
+        '站在镜头的位置写，能看见才写对视，够得着才写接触。闭眼时保留朝向和神情，别写在看什么。'
+        '重要的动作留在画内，别逐指摆位。相同的细节写一次就够。通常约百字，不写检查结论。'
         '只给确定画法，别写备选或删改说明。不列标签，不另加媒介或画风。预设仅供参考。'
         'title 取画中可见的细节，写自然的两到四字短语，另给两字备用名 shortTitle。'
         'reason 用一句口语点出画里最动人的地方，只根据 brief，不另编情节或夸技法。')
     if any(a['variant']['card']['characters'] for a in approved.values()):
-        instruction += ('每张只用本张角色栏的姓名指明动作，与角色位置顺序相同，笔记里叫错的要改正。'
-                        '代词提示不属于姓名，不确定就省去代词。角色校订优先于试排细节。'
-                        '助手另有完整原词，略去常服和外貌清单，已有特征只写参与画面的部分。'
+        instruction += ('本张角色栏的姓名和代词为准，笔记里叫错的要改正。'
+                        '代词提示不属于姓名。单人点名后自然省略主语，多人换人时直接用名字。角色校订优先于试排细节，只写落实后的画面。'
+                        '助手另有完整原词。角色校订只补有变化的地方，已有造型写到与眼前这件事有关就够了。'
                         '有造型变化才写这次谁换穿或新添了什么，它怎样参与画面。保持角色身份。')
     if designing:
         instruction += ('单人原创角色设计，每张设计一个不同的人。look 直接写出发型发色、脸部辨识点、衣装轮廓和配色。'
@@ -363,8 +375,8 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
     if options['note']:
         parts = 'opening、look、brief' if designing else 'opening 和 brief'
         instruction += (f'用户要求优先于所有笔记。每张委托由 {parts} 连写成一段。opening 是正文第一句，'
-                        '直接写出用户要求的具体主题、指定内容和限制，保留专名，允许少量改写，不复述请求口吻。'
-                        '逐张检查这句，用户明确说不要的内容也要写清。后文展开同一画面，写出一眼能认出该主题的细节，别重复第一句。')
+                        '自然带出用户指定的主题、内容和限制，保留专名，允许少量改写，不复述请求口吻。'
+                        '用户明确说不要的内容也要写清。brief 接着往下写，只补充前文还没写过的画面细节，不从头再讲一遍。')
     cards = decide('为已选定的素材写牌', instruction,
         {'已选定': {k: writing_context(a, presets, use_preset_hint=not options['note']) for k, a in approved.items()},
          '用户要求':options['note']},

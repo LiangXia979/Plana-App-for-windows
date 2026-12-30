@@ -105,6 +105,9 @@ def check_schema(value, schema, path='result', *, defer_fields=False):
                 check_schema(item, fields[key], f'{path}.{key}')
     elif kind == 'array':
         for index, item in enumerate(value):
+            # A planner may quote lock and association indices like the rendering keys.
+            if schema['items'] == INTEGER and isinstance(item, str) and re.fullmatch('[0-9]+', item):
+                value[index] = item = int(item)
             check_schema(item, schema['items'], f'{path}[{index}]')
 
 

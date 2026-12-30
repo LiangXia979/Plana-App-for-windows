@@ -12,6 +12,11 @@ import constellation as studio
 from constellation_clients import LauncherModel
 
 
+def reverse_review(rows):
+    if isinstance(rows[0][0], str):
+        rows.reverse()
+
+
 class PlanBudgetTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -33,6 +38,8 @@ class PlanBudgetTest(unittest.TestCase):
         self.final_actions = {}
         self.choose_rival = set()
         self.group_actions = {}
+        self.batch = dict(best='', overlaps=[], keep=[])
+        self.draw_ids = {}
         self.redraw = dict(locks=[1], associate=True)
         self.rivals = {}
         self.calls = []
@@ -45,6 +52,7 @@ class PlanBudgetTest(unittest.TestCase):
         self.no_impression = set()
         self.proposals = {}
         self.cast_edit = True
+        self.shots = {}
         self.scene_detail = ''
         self.dependencies = {}
         self.changes = {}
@@ -101,6 +109,9 @@ class PlanBudgetTest(unittest.TestCase):
                              **({'conflict':self.cast_quotes.pop((k, i), '')} if data['用户要求'] else {}))
                 for i in range(1, len(v['素材']) + 1)
             }) for k, v in data['待核角色'].items()}
+            for key, review in reviews.items():
+                if 'shot' in frame['schema']['properties'][key]['properties']:
+                    review['shot'] = self.shots.get(key, '')
             self.incompatible_once.difference_update(reviews)
             text = json.dumps(reviews)
         elif '已选定' in data:
@@ -134,7 +145,7 @@ class PlanBudgetTest(unittest.TestCase):
                 ])
                 prefix = '' if '共用' in data['候选'] else key
                 for index, p in enumerate(picks[key]):
-                    n = p['candidate']
+                    n = self.draw_ids.get(p['candidate'], p['candidate'])
                     self.nominated.setdefault(f'{prefix}组{n}', (key, n, bool(index)))
             text = json.dumps(dict(picks=picks, reason='其他组合不合主题', retry=self.retry))
         else:
@@ -154,9 +165,12 @@ class PlanBudgetTest(unittest.TestCase):
                             focus='评估'+str(number) if number not in self.no_focus else '',
                             impression=f'读到的意味{number}' if number not in self.no_impression else '',
                             proof='关键画面'+key if key not in self.no_proof else '',
-                            rendering=dict(zip(props['rendering']['required'], row[2])),
+                            rendering=dict(row[2]),
                             staging=dict(zip(props['staging']['required'],
                                 ['扶住车门','抬手接住滑落的包'] + ['看向窗外'] * 4 if self.cast else ['侧身靠窗'])))
+                if 'take' in props:
+                    readings = {n: f'单看第{n}稿' for n in props['glimpses']['required']}
+                    item.update(glimpses=readings, take=props['take']['enum'][-1])
                 if 'repeats' in props:
                     item['repeats'] = self.changes.get(group) == '表面变化'
                     item['onTheme'] = self.changes.get(group) != '偏题'
@@ -166,13 +180,13 @@ class PlanBudgetTest(unittest.TestCase):
                 if 'namedEffect' in props:
                     item['namedEffect'] = self.named_effects.get(group, '')
                 if self.scene_detail:
-                    self.assertIn('构思原案', row[2][0])
+                    self.assertIn('构思原案', row[2]['素材1'])
                     item['rendering'][next(iter(item['rendering']))] = self.scene_detail
                 if not last:
                     item.update(self.redraw if action == 'redraw' else dict(locks=[], associate=False))
                 if '可选联想' in data['每组各栏']:
                     item['related'] = [1] if row[3] else []
-                if key in self.incomplete_rendering:
+                if key in self.incomplete_rendering or group in self.incomplete_rendering:
                     item['rendering'][next(iter(item['rendering']))] = ''
                 if self.omit_visual:
                     item['rendering'][list(item['rendering'])[-1]] = ''
@@ -183,6 +197,8 @@ class PlanBudgetTest(unittest.TestCase):
                     group = '组99'
                     self.wrong_group_once.remove(key)
                 decisions[group] = item
+            if '整批' in frame['schema']['properties']:
+                decisions['整批'] = self.batch
             text = json.dumps(decisions)
         self.model.receive(dict(modelResponse=frame['modelRequest'], text=text, usage=self.usage))
 
@@ -190,6 +206,20 @@ class PlanBudgetTest(unittest.TestCase):
         self.model = LauncherModel(self.send)
         return studio.plan(self.root,self.options,lambda _:None,lambda e:self.log.append(e),lambda *a,**kw:self.model.ask(*a,model='test-channel-A',**kw),
                            oc_entries=[],check_stop=check_stop)
+
+    def test_fixed_cast_keeps_props_at_the_end_of_a_profile_without_expanding_random_draws(self):
+        prompt = 'short hair, ' * 40 + 'holding a lantern'
+        self.cast = [dict(id='a', displayName='甲', prompt=prompt)]
+        self.options.update(cast=['a'], noCast=False)
+        self.plan()
+        for frame in self.attempts[:2]:
+            self.assertEqual(frame['input']['角色资料'][1][1], prompt)
+
+        self.attempts.clear()
+        self.options['cast'] = []
+        self.plan()
+        self.assertEqual(self.attempts[0]['input']['角色资料'][1][1], prompt[:160])
+        self.assertIn(prompt, self.attempts[-2]['input']['角色原词'].values())
 
     def test_large_roster_keeps_names_in_scout_and_checks_full_selected_profiles_by_material(self):
         def group_deal(root, op):
@@ -307,6 +337,7 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertNotIn('可抽范围', review)
         self.assertNotIn('可抽范围', writer)
         self.assertEqual(len(scout['候选']['共用']), 24)
+        self.assertNotIn('人像或日常看', self.attempts[1]['instruction'])
         self.assertEqual({row[0] for row in review['候选']}, {f'组{n}' for n in range(1,7)})
         self.assertNotIn('待选方向', review)
         self.assertNotIn('rival', str(self.attempts[1]['schema']))
@@ -326,6 +357,196 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertNotIn('角色资料', writer)
         self.assertNotIn('来源', writing)
         self.assertNotIn('预设参考', writing)
+
+    def test_scout_row_numbers_are_mapped_back_to_the_draw_before_review(self):
+        self.shuffle.side_effect = lambda rows: rows.reverse()
+        self.draw_ids = {n: 25 - n for n in range(1, 25)}
+        cards = self.plan()
+        scout, review, commission = self.attempts
+        rows = scout['input']['候选']['共用']
+        self.assertEqual([row[0] for row in rows], list(range(1, 25)))
+        self.assertEqual(rows[0][2][0], '核心23')
+        self.assertEqual(review['input']['画面草案']['组24'], ['草案1'])
+        self.assertEqual([c['audit']['variant'] for c in cards], [24, 23, 22])
+        self.assertEqual(cards[0]['materials'][0]['id'], '核心23')
+        self.assertIn('A组24 · 初衷1', str(cards[0]['audit']['events']))
+        self.assertNotIn('整批', str(commission))
+
+    def test_a_recommended_strong_draft_can_replace_a_plain_winner(self):
+        self.group_actions = dict(组1='prefer', 组4='strong')
+        self.batch.update(best='组1', keep=['组3','组4','组1'])
+        cards = self.plan()
+        self.assertEqual([c['audit']['variant'] for c in cards], [1, 4, 3])
+        self.assertIn('整批复审', str(cards[1]['audit']['events']))
+        self.assertNotIn('整批复审', str(self.attempts[-1]))
+        self.assertEqual(len(self.attempts), 3)
+
+    def test_no_automatic_swap_for_unclear_support_or_a_good_winner(self):
+        self.group_actions = dict(组1='prefer', 组4='strong', 组6='strong', 组3='prefer')
+        for keep in ([], ['组1'], ['组1','组2','组99'], ['组1','组4','组6'], ['组1','组2','组4']):
+            with self.subTest(keep=keep):
+                self.batch['keep'] = keep
+                self.assertEqual([c['audit']['variant'] for c in self.plan()], [1, 2, 3])
+        self.batch['keep'] = ['组1','组3','组4']
+        self.batch['best'] = '组2'
+        self.assertEqual([c['audit']['variant'] for c in self.plan()], [1, 2, 3])
+
+    def test_multiple_suggestions_do_not_block_an_existing_overlap_repair(self):
+        self.group_actions = dict(组1='prefer', 组2='prefer', 组3='strong', 组4='strong')
+        self.batch = dict(best='组2', keep=['组2', '组4', '组6'],
+                          overlaps=[dict(groups=['组1','组2'], why='都是海边的背影')])
+        cards = self.plan()
+        self.assertEqual([c['audit']['variant'] for c in cards], [4, 2, 3])
+        self.assertIn('海边的背影', str(cards[0]['audit']['events']))
+
+    def test_only_one_redundant_winner_changes_and_the_best_is_kept(self):
+        self.group_actions = dict(组1='prefer', 组2='strong', 组3='prefer', 组4='strong', 组5='strong', 组6='strong')
+        self.batch = dict(best='组1', overlaps=[dict(groups=['组1','组2','组3'], why='端坐托杯')], keep=['组1', '组5', '组3'])
+        cards = self.plan()
+        self.assertEqual([c['audit']['variant'] for c in cards], [1, 5, 3])
+        self.assertEqual(len(self.attempts), 3)
+        self.assertIn('端坐托杯', str(cards[1]['audit']['events']))
+        self.assertNotIn('端坐托杯', str(self.attempts[-1]))
+        self.assertEqual(self.attempts[-1]['input']['已选定']['B']['采用的素材和画法'][0][0], '核心4')
+
+    def test_best_alternative_can_come_from_another_column_of_the_same_pool(self):
+        self.group_actions = dict(组1='prefer', 组2='strong', 组3='prefer', 组4='strong')
+        self.batch = dict(best='组1', overlaps=[dict(groups=['组1','组2'], why='都是捧着杯子')], keep=['组1', '组4', '组3'])
+        cards = self.plan()
+        self.assertEqual([c['audit']['variant'] for c in cards], [1, 4, 3])
+        self.assertEqual(cards[1]['audit']['initial'], 2)
+        self.assertEqual(cards[1]['materials'][0]['id'], '核心3')
+        self.assertEqual(self.attempts[-1]['input']['已选定']['B']['采用的素材和画法'][0][0], '核心3')
+        accepted = [e for e in self.log[-1] if e.get('action') == 'accept']
+        self.assertNotIn('第 4 组', accepted[0]['rejected'])
+        self.assertIn('都是捧着杯子', accepted[1]['rejected'])
+        self.assertNotIn('都是捧着杯子', str(self.attempts[-1]))
+
+    def test_strong_rival_can_rescue_a_duplicate_but_plain_rival_cannot(self):
+        self.group_actions = dict(组1='prefer', 组2='prefer', 组3='prefer', 组4='strong')
+        self.batch = dict(best='组2', overlaps=[dict(groups=['组1','组2'], why='相同的拿杯动作')], keep=['组4', '组2', '组3'])
+        self.assertEqual([c['audit']['variant'] for c in self.plan()], [4, 2, 3])
+        self.group_actions['组4'] = 'accept'
+        self.assertEqual([c['audit']['variant'] for c in self.plan()], [1, 2, 3])
+
+    def test_batch_never_trades_away_a_requested_effect_or_introduces_another_repeat(self):
+        self.group_actions = dict(组1='prefer', 组2='prefer', 组4='strong')
+        self.batch = dict(best='组2', overlaps=[dict(groups=['组1','组2'], why='姿态与趣味雷同')], keep=['组4', '组2', '组3'])
+        self.options['note'] = '保留伸出画框的效果。'
+        self.named_effects['组1'] = '伸出画框'
+        self.assertEqual(self.plan()[0]['audit']['variant'], 1)
+        self.named_effects.clear()
+        self.batch['overlaps'].append(dict(groups=['组4','组3'], why='相同的动作'))
+        self.assertEqual(self.plan()[0]['audit']['variant'], 1)
+        self.batch['overlaps'].pop()
+        self.dependencies['组4'] = '画外解释'
+        self.assertEqual(self.plan()[0]['audit']['variant'], 1)
+
+    def test_unselected_overlap_is_irrelevant_and_empty_evidence_never_swaps(self):
+        self.group_actions = dict.fromkeys(['组1','组2','组4','组5'], 'prefer')
+        self.batch = dict(best='组1',overlaps=[dict(groups=['组2','组4'], why='同样的姿态'),
+                                            dict(groups=['组1','组2'], why=' ')], keep=['组1','组5','组3'])
+        self.assertEqual([c['audit']['variant'] for c in self.plan()], [1, 2, 3])
+
+    def test_batch_favorite_breaks_a_tie_but_cannot_override_a_rejection(self):
+        self.batch['best'] = '组4'
+        self.assertEqual([c['audit']['variant'] for c in self.plan()], [4, 2, 3])
+        self.dependencies['组4'] = '人数不符'
+        self.assertEqual([c['audit']['variant'] for c in self.plan()], [1, 2, 3])
+
+    def test_a_shared_runner_up_cannot_replace_two_winners(self):
+        self.rivals = {'A': 4, 'B': 4}
+        self.group_actions = dict.fromkeys(['组1','组2','组4'], 'prefer')
+        self.batch = dict(best='组1', overlaps=[dict(groups=['组1','组2'], why='同一个动作')], keep=['组1', '组4', '组3'])
+        cards = self.plan()
+        self.assertEqual([c['audit']['variant'] for c in cards], [1, 4, 3])
+        decisions = [e for e in self.log[-1] if e.get('action') == 'accept']
+        self.assertNotIn('与本批另一张', decisions[0]['rejected'])
+        self.assertIn('与本批另一张', decisions[1]['rejected'])
+
+    def test_variety_does_not_reintroduce_the_same_oc_in_a_different_form(self):
+        self.cast = [dict(id='x', name='甲', displayName='甲', prompt='短发')]
+        def deal(root, op):
+            draw = self.engine(root, op)
+            for i, name in enumerate('甲乙丙乙戊己'):
+                draw['cards'][i]['card']['characters'] = [
+                    dict(id=str(i), name=name, displayName=name+str(i), prompt='短发')]
+            return draw
+        studio.engine.side_effect = deal
+        self.group_actions = dict(组1='prefer', 组2='prefer', 组4='strong')
+        self.batch = dict(best='组2', overlaps=[dict(groups=['组1','组2'], why='同样端坐')], keep=['组4', '组2', '组3'])
+        cards = self.plan()
+        self.assertEqual([c['characters'][0]['name'] for c in cards], list('甲乙丙'))
+        scout, review, cast, commission = self.attempts
+        self.assertIn('各组可能换人', scout['instruction'])
+        self.assertIn('各组可能换人', review['instruction'])
+        for key, c in zip(studio.KEYS, cards):
+            name = c['characters'][0]['displayName']
+            self.assertTrue(cast['input']['待核角色'][key]['角色'][0].endswith('·'+name))
+            self.assertEqual(commission['input']['已选定'][key]['角色'], [name])
+
+    def test_action_focus_requires_a_main_action_not_just_an_optional_gesture(self):
+        def deal(root, op):
+            result = self.engine(root, op)
+            for v in result['cards']:
+                v['card']['tokens'][0].update(categoryId='actions', pinned=pinned)
+            return result
+        studio.engine.side_effect = deal
+        for pinned in (True, False):
+            self.plan()
+            scout, review = self.attempts[-3:-1]
+            self.assertEqual('除了摆出动作' in scout['instruction'], pinned)
+            self.assertEqual('退回普通摆拍' in review['instruction'], pinned)
+
+    def test_pair_focus_follows_the_required_materials_and_headcount(self):
+        def deal(root, op):
+            draw = self.engine(root, op)
+            for variant in draw['cards']:
+                variant['card'].update(tokens=[
+                    dict(id=k + variant['signature'], label=k, categoryId=k, pinned=True) for k in categories])
+            return draw
+
+        studio.engine.side_effect = deal
+        for count, categories, hint in [
+            (2, ['interactions'], '没有对方在场'),
+            (2, ['interactions', 'gestures'], '合影可以摆拍'),
+            (2, ['clothing', 'patterns', 'palette'], '双人穿搭'),
+            (3, ['interactions'], '人群像'),
+        ]:
+            with self.subTest(count=count, categories=categories):
+                self.cast = [dict(id=str(i), displayName=str(i), prompt='短发') for i in range(count)]
+                self.plan()
+                scout = self.attempts[-4]['instruction']
+                self.assertIn(hint, scout)
+                if count != 2 or 'gestures' in categories:
+                    self.assertNotIn('没有对方在场', scout)
+
+    def test_outfit_scout_requires_clothing_in_every_group(self):
+        def deal(root, op):
+            draw = self.engine(root, op)
+            for i, v in enumerate(draw['cards']):
+                v['card']['tokens'][0].update(categoryId='clothing', requiredBy=['服饰'] if i or required else [])
+            return draw
+        studio.engine.side_effect = deal
+        for required in (True, False):
+            self.plan()
+            scout = self.attempts[-3]['instruction']
+            self.assertEqual('什么占满画面' in scout, required)
+            self.assertEqual('按用途取舍' in scout, not required)
+
+    def test_turnarounds_are_not_rejected_for_a_shared_layout(self):
+        def deal(root, op):
+            draw = self.engine(root, op)
+            for v in draw['cards']:
+                outfit, layout = v['card']['tokens']
+                outfit['categoryId'] = 'clothing'
+                layout['categoryId'] = 'format'
+            return draw
+        studio.engine.side_effect = deal
+        self.options['note'] = '正侧背并排展示同一款衣服'
+        cards = self.plan()
+        self.assertEqual(len(cards), 3)
+        self.assertNotIn('整批', self.attempts[1]['schema']['properties'])
 
     def test_only_the_reviewers_inferred_impression_reaches_writing(self):
         self.choose_rival = {'B'}
@@ -355,6 +576,10 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertEqual(self.attempts[1]['input']['画面草案'],
                          {'组1':['近景', '远景', '俯拍'], '组3':['另一种画面']})
         self.assertEqual([c['audit']['variant'] for c in cards], [1, 3])
+        groups = self.attempts[1]['schema']['properties']
+        self.assertEqual(groups['组1']['properties']['take']['enum'], ['1', '2', '3'])
+        self.assertNotIn('take', groups['组3']['properties'])
+        self.assertNotIn('glimpses', groups['组3']['properties'])
 
     def test_empty_aim_or_unreadable_winner_cannot_reach_writing(self):
         self.proposals['A'] = [dict(candidate=1, aim=' ', sketch='草案甲')]
@@ -457,6 +682,10 @@ class PlanBudgetTest(unittest.TestCase):
         cards = self.plan()
         review = self.attempts[1]['schema']['properties']
         self.assertNotIn('inSketch', review['组2']['properties'])
+        checks = self.attempts[1]['input']['核对内容']
+        self.assertEqual(checks['组1'], ['备用道具0'])
+        self.assertNotIn('组2', checks)
+        self.assertNotIn('核对内容', str(self.attempts[2:]))
         self.assertEqual([len(c['materials']) for c in cards], [1, 2, 2])
         self.assertNotIn('备用道具0', str([f['input'] for f in self.attempts[2:]]))
         self.assertIn('备用道具1', str(self.attempts[-1]['input']))
@@ -472,6 +701,7 @@ class PlanBudgetTest(unittest.TestCase):
         from constellation_selection import caption
         for category, label, cue in [('interactions', '间接接吻', '先后'),
                                      ('viewpoint', '垂直俯拍', '竖直朝下'),
+                                     ('composition', '正背面展示', '用户要求三视图时'),
                                      ('outfit_ideas', '黑色滚边', '黑色缝边饰条')]:
             token = dict(categoryId=category, label=label)
             self.assertIn(cue, caption(token, {}))
@@ -502,7 +732,9 @@ class PlanBudgetTest(unittest.TestCase):
     def test_rendering_uses_stable_indices_even_when_category_names_overlap(self):
         self.plan()
         review = self.attempts[1]['schema']['properties']
-        self.assertEqual(review['组1']['properties']['rendering']['required'], ['1', '2'])
+        materials = self.attempts[1]['input']['候选'][0][2]
+        self.assertEqual(materials, {'素材1':'核心0', '素材2':'待换0'})
+        self.assertEqual(review['组1']['properties']['rendering']['required'], list(materials))
 
     def test_adopted_scene_reaches_cast_check_card_and_exploration(self):
         variant = self.variant
@@ -526,9 +758,34 @@ class PlanBudgetTest(unittest.TestCase):
         self.batch_size = 1
         cards = self.plan()
         self.assertEqual(len(cards), 1)
+        self.assertEqual(len(self.attempts), 3)
         self.assertEqual(len(self.attempts[1]['input']['候选']), 1)
+        self.assertNotIn('整批', self.attempts[1]['schema']['properties'])
         self.assertEqual(list(self.attempts[-1]['input']['已选定']), ['A'])
         self.assertFalse(self.calls)
+
+    def test_single_draw_can_offer_two_sketches_without_an_extra_card_or_request(self):
+        self.batch_size = 1
+        self.proposals['A'] = [dict(candidate=1, aim='同一份素材', sketch=s) for s in ('近景', '全景')]
+        cards = self.plan()
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(len(self.attempts), 3)
+        self.assertEqual(self.attempts[1]['input']['画面草案'], {'组1': ['近景', '全景']})
+        self.assertNotIn('同一份素材', str(self.attempts[1]['input']))
+        fields = self.attempts[1]['schema']['properties']['组1']['properties']
+        self.assertEqual(fields['glimpses']['required'], ['1', '2'])
+        self.assertEqual(fields['take']['enum'], ['1', '2'])
+        self.assertIn('第2稿', str(cards[0]['audit']['events']))
+        self.assertNotIn('稿', str(self.attempts[-1]['input']))
+
+    def test_identical_sketches_do_not_request_a_comparison(self):
+        self.batch_size = 1
+        self.proposals['A'] = [dict(candidate=1, aim='初衷', sketch=s) for s in ('朝霞', ' 朝霞 ')]
+        self.plan()
+        review = self.attempts[1]
+        self.assertEqual(review['input']['画面草案'], {'组1': ['朝霞']})
+        self.assertNotIn('take', review['schema']['properties']['组1']['properties'])
+        self.assertNotIn('glimpses', review['instruction'])
 
     def test_only_nominated_direction_reaches_review_and_writer(self):
         self.omitted = {'A', 'C'}
@@ -589,12 +846,12 @@ class PlanBudgetTest(unittest.TestCase):
         cards = self.plan()
         self.assertEqual(cards[1]['audit']['variant'], 5)
         self.assertEqual(cards[1]['materials'][0]['label'], '核心4')
-        self.assertEqual(self.attempts[1]['input']['候选'][3][2][0], '核心4')
+        self.assertEqual(self.attempts[1]['input']['候选'][3][2]['素材1'], '核心4')
         self.assertIn('核心4', self.attempts[-1]['input']['已选定']['B']['采用的素材和画法'][0])
         self.assertFalse(self.calls)
 
     def test_same_ratings_keep_the_same_choices_after_reversing_display_order(self):
-        self.shuffle.side_effect = lambda rows: rows.reverse()
+        self.shuffle.side_effect = reverse_review
         self.choose_rival = {'B'}
         cards = self.plan()
         self.assertEqual(self.attempts[1]['input']['候选'][0][0], '组6')
@@ -713,6 +970,14 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertEqual(self.calls[0]['locks'], ['核心4'])
         self.assertEqual(self.attempts[2]['input']['需要改善'], {'B':'评估5'})
 
+    def test_quoted_draw_indices_do_not_cost_an_extra_request(self):
+        self.actions['B'] = 'redraw'
+        self.redraw = dict(locks=['1'], associate=True)
+        cards = self.plan()
+        self.assertEqual(self.calls[0]['locks'], ['核心1'])
+        self.assertEqual(cards[1]['audit']['approvedRound'], 2)
+        self.assertEqual(len(self.attempts), 5)
+
     def test_redraw_with_everything_locked_and_no_association_uses_same_preset_fresh(self):
         self.actions = {'B':'redraw'}
         self.redraw = dict(locks=[1,2], associate=False)
@@ -740,14 +1005,14 @@ class PlanBudgetTest(unittest.TestCase):
     def test_two_refills_have_distinct_groups_even_with_the_same_numbers(self):
         self.actions = {'A':'fresh','B':'redraw'}
         self.group_actions = {'B组9':'skip'}
-        self.shuffle.side_effect = lambda rows: rows.reverse()
+        self.shuffle.side_effect = reverse_review
         cards = self.plan()
         self.assertEqual(set(self.attempts[3]['schema']['properties']), {'A组9','A组1','B组9','B组1'})
         self.assertEqual([c['audit']['variant'] for c in cards], [9,1,3])
         self.assertEqual(cards[1]['materials'][0]['label'], '核心1')
 
     def test_fresh_uses_original_configuration_even_when_review_order_reverses(self):
-        self.shuffle.side_effect = lambda pair: pair.reverse()
+        self.shuffle.side_effect = reverse_review
         self.actions = {'B':'fresh'}
         self.plan()
         self.assertEqual(self.calls[0]['base']['signature'], '1')
@@ -856,6 +1121,18 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertIn('上次的牌', session.public()['message'])
         self.assertEqual(session.state['cards'], previous)
 
+    def test_literal_blank_does_not_reach_the_cast_or_commission(self):
+        self.cast = [dict(id='actor', displayName='甲', prompt='短发')]
+        def deal(root, op):
+            result = self.engine(root, op)
+            result['cards'][0]['card']['tokens'][1]['label'] = '留空'
+            return result
+        studio.engine.side_effect = deal
+        cards = self.plan()
+        self.assertEqual(len(cards[0]['materials']), 1)
+        self.assertNotIn('留空', str(self.attempts[-2]['input']))
+        self.assertNotIn('留空', str(self.attempts[-1]['input']))
+
     def test_unused_visual_stops_before_oc_review_card_and_writer(self):
         self.cast = [dict(id='actor', displayName='甲', prompt='人类')]
         self.omit_visual = True
@@ -865,6 +1142,21 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertNotIn('待换', str(self.attempts[-1]['input']))
         self.assertEqual(self.attempts[-1]['input']['已选定']['A']['采用的素材和画法'], [['核心0', '核心0']])
         self.assertNotIn('待换', str(cards[0]['origin']))
+
+    def test_incomplete_nominee_is_dropped_when_the_same_column_has_a_complete_rival(self):
+        variant = self.variant
+        def protected(name):
+            v = variant(name)
+            v['card']['tokens'][0]['pinned'] = True
+            return v
+        self.variant = protected
+        self.group_actions['组1'] = 'prefer'
+        self.incomplete_rendering = {'组1'}
+        cards = self.plan()
+        self.assertEqual(len(self.attempts), 3)
+        self.assertEqual([c['audit']['variant'] for c in cards], [4, 2, 3])
+        self.assertIn('遗漏必选素材', str(cards[0]['audit']['events']))
+        self.assertNotIn('核心0', str(self.attempts[-1]))
 
     def test_prescribed_and_pinned_materials_cannot_be_omitted(self):
         variant = self.variant
@@ -899,6 +1191,79 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertEqual(self.attempts[-1]['input']['已选定']['B']['角色'], ['甲','乙'])
         self.assertEqual(self.attempts[-1]['input']['已选定']['B']['角色位置'], ['扶住车门','抬手接住滑落的包'])
 
+    def test_resolved_pose_replaces_earlier_blocking_without_losing_materials(self):
+        self.cast = [dict(id=n, displayName=n, prompt='短发', genderHint=g)
+                     for n, g in [('甲', 'girl'), ('乙', 'boy')]]
+        self.shots['A'] = '甲朝乙低下头，乙伸手替她扶住帽子。'
+        self.options['note'] = '两人都系红围巾。'
+        self.cast_edit = False
+
+        def deal(root, op):
+            draw = self.engine(root, op)
+            for v in draw['cards']:
+                pose, camera = v['card']['tokens']
+                pose.update(categoryId='interactions', pinned=True)
+                camera.update(categoryId='viewpoint')
+            return draw
+
+        studio.engine.side_effect = deal
+        cards = self.plan()
+        scout, review, cast, final = self.attempts
+        self.assertEqual([row[0] for row in scout['input']['角色资料'].values()], ['甲（她）', '乙（他）'])
+        self.assertIn('角色位置', cast['input']['待核角色']['A'])
+        self.assertEqual(final['input']['用户要求'], self.options['note'])
+        result = final['input']['已选定']['A']
+        self.assertEqual(result['关键画面'], self.shots['A'])
+        self.assertNotIn('角色位置', result)
+        self.assertNotIn('关键画面A', str(result))
+        self.assertEqual(result['采用的素材和画法'], [['核心0'], ['待换0', '待换0']])
+        self.assertEqual([t['id'] for t in cards[0]['materials']], ['核心0', '待换0'])
+        self.assertNotIn('shot', cards[0])
+        self.assertIn('角色位置', final['input']['已选定']['B'])
+
+    def test_single_pose_review_applies_only_to_relevant_winners(self):
+        self.cast = [dict(id='actor', displayName='甲', prompt='短发')]
+        self.shots = {'A': '微微低头', 'B': '肩上停着小鸟'}
+
+        def deal(root, op):
+            draw = self.engine(root, op)
+            for index, category in enumerate(('expressions', 'object_relations', 'clothing')):
+                draw['cards'][index]['card']['tokens'][0]['categoryId'] = category
+            return draw
+        studio.engine.side_effect = deal
+        self.plan()
+        cast = self.attempts[-2]['schema']['properties']
+        self.assertEqual([k for k, schema in cast.items() if 'shot' in schema['required']], ['A', 'B'])
+        winners = self.attempts[-1]['input']['已选定']
+        self.assertIn('只有A、B要写 shot', self.attempts[-2]['instruction'])
+        self.assertEqual(winners['A']['关键画面'], '微微低头')
+        self.assertEqual(winners['A']['采用的素材和画法'][0], ['核心0'])
+        self.assertEqual(winners['B']['采用的素材和画法'][0], ['核心1'])
+        self.assertIn('角色位置', winners['C'])
+
+    def test_expression_keeps_its_depiction_when_no_shot_replaces_it(self):
+        self.cast = [dict(id='a', displayName='甲', prompt='短发')]
+
+        def deal(root, op):
+            draw = self.engine(root, op)
+            draw['cards'][2]['card']['tokens'][0]['categoryId'] = 'expressions'
+            return draw
+
+        studio.engine.side_effect = deal
+        self.plan()
+        self.assertIn('只有C要写 shot', self.attempts[-2]['instruction'])
+        winner = self.attempts[-1]['input']['已选定']['C']
+        self.assertEqual(winner['采用的素材和画法'][0], ['核心2', '核心2'])
+        self.assertIn('角色位置', winner)
+
+    def test_refill_avoids_the_corrected_scene(self):
+        self.cast = [dict(id=name, displayName=name, prompt='短发') for name in ('甲', '乙')]
+        self.shots['A'] = '甲坐下，让乙给她编头发。'
+        self.incompatible_once = {'C'}
+        self.plan()
+        retry = next(f['input'] for f in self.attempts if '避开已定画面' in f['input'])
+        self.assertEqual(retry['避开已定画面'], [self.shots['A'], '关键画面B'])
+
     def test_incompatible_form_keeps_only_compatible_materials(self):
         self.cast = [dict(id=name, displayName=name, prompt='人类') for name in ('甲', '乙')]
         self.incompatible_once = {'C'}
@@ -909,6 +1274,46 @@ class PlanBudgetTest(unittest.TestCase):
         self.assertEqual(self.calls[0]['locks'], ['核心2'])
         self.assertEqual(len(self.attempts), 7)
         self.assertEqual(self.attempts[-1]['input']['已选定']['C']['角色校订'], '把道具交给乙')
+
+    def test_held_prop_hint_targets_only_the_character_with_the_prop(self):
+        self.cast = [dict(id='a', displayName='甲', prompt='glasses, gloves'),
+                     dict(id='b', displayName='乙', prompt='Holding a book')]
+        self.plan()
+        review = self.attempts[-2]
+        self.assertIn('2·乙', review['instruction'])
+        self.assertNotIn('1·甲', review['instruction'])
+        self.assertEqual(review['input']['角色原词']['2·乙'], 'Holding a book')
+
+    def test_locked_perspective_is_not_a_change_of_identity(self):
+        self.cast = [dict(id='actor', displayName='甲', prompt='短发')]
+
+        def deal(root, op):
+            result = self.engine(root, op)
+            result['cards'][2]['card']['tokens'][1].update(categoryId='perspective', pinned=True)
+            return result
+
+        studio.engine.side_effect = deal
+        self.incompatible_once = {'C'}
+        cards = self.plan()
+        self.assertEqual(cards[2]['audit']['approvedRound'], 1)
+        self.assertIn('待换2', [item['id'] for item in cards[2]['materials']])
+        self.assertFalse(self.calls)
+
+    def test_camera_choice_alone_cannot_change_oc_identity(self):
+        self.cast = [dict(id='actor', displayName='甲', prompt='短发')]
+        def deal(root, op):
+            result = self.engine(root, op)
+            if 'batches' in op:
+                result['cards'][2]['card']['tokens'][1]['categoryId'] = 'viewpoint'
+            return result
+        studio.engine.side_effect = deal
+        self.incompatible_once = {'C'}
+        cards = self.plan()
+        self.assertEqual([c['audit']['approvedRound'] for c in cards], [1, 1, 1])
+        self.assertEqual(len(self.attempts), 4)
+        self.options['note'] = '不要俯拍'
+        self.incompatible_once = {'C'}
+        self.assertEqual(self.plan()[2]['audit']['approvedRound'], 2)
 
     def test_only_changes_or_corrections_reach_the_brief(self):
         self.cast = [dict(id='actor', displayName='甲', prompt='外貌')]
@@ -1171,6 +1576,8 @@ class PlanBudgetTest(unittest.TestCase):
         card, = self.plan()
         theme, scout, review, final = self.attempts
         self.assertEqual(theme['input']['原画面'], original['brief'])
+        self.assertNotIn('行序随机', scout['instruction'])
+        self.assertNotIn('整批', review['schema']['properties'])
         self.assertNotIn('编辑后的原案', str(scout))
         self.assertNotIn('编辑后的原案', str(review))
         self.assertEqual(review['input']['这次探索']['旧办法'], '趴在窗边')
