@@ -48,6 +48,7 @@ const _bundledImages = {
   'guide-pool.png',
   'guide-presets.png',
   'guide-prompt-presets.png',
+  'guide-proxy-modes.png',
   'guide-proxy.png',
   'guide-random.png',
   'guide-references.png',

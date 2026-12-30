@@ -18,6 +18,7 @@ import '../onboarding/welcome_page.dart';
 import '../update/update_sheet.dart' show UpdateRow;
 import 'widgets/settings_ui.dart';
 import 'widgets/diagnostic_settings.dart';
+import 'widgets/telemetry_settings.dart';
 import 'manual/user_manual_entry.dart';
 import '../../l10n/l10n.dart';
 
@@ -188,6 +189,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           if (Platform.isWindows) ...[
             const SizedBox(height: 16),
             const SettingsRowTextTheme(child: DiagnosticSettings()),
+            const SizedBox(height: 16),
+            const SettingsRowTextTheme(child: TelemetrySettings()),
           ],
           const SizedBox(height: 16),
           SettingsLabel(context.l10n.dataResources),

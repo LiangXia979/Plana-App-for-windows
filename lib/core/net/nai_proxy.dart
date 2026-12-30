@@ -17,9 +17,7 @@ final naiProxyProvider = NotifierProvider<NaiProxyNotifier, bool>(
 
 /// 开关底下那行小字。账号页与引导页共用,两处说法不会各写各的。
 const kNaiProxyTitle = 'NovelAI 云端转发';
-const kNaiProxyHint =
-    '没有本机代理且直连 NovelAI 失败时，可通过 Plana 的 Cloudflare 中转访问官方接口。账号令牌与请求内容会经由该服务。'
-    '已有 Clash 等本机代理时通常保持关闭。';
+const kNaiProxyHint = '直连失败且没有本机代理时可开启。账号令牌和请求内容会经过 Plana 的 Cloudflare 中转。';
 
 const _key = 'nai_proxy';
 

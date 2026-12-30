@@ -144,6 +144,79 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final scale in [1.0, 1.4]) {
+    testWidgets(
+      'help and edit permissions follow adjacent settings at $scale',
+      (tester) async {
+        await mount(
+          tester,
+          Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => showAssistantSettings(context),
+                child: const Text('打开设置'),
+              ),
+            ),
+          ),
+          scale,
+          size: Size(scale == 1 ? 480 : 390, 720),
+          dark: scale > 1,
+        );
+        await tester.tap(find.text('打开设置'));
+        await tester.pumpAndSettle();
+        final read = find.text('读取应用偏好');
+        for (final label in ['应用帮助方式', '修改应用偏好']) {
+          final title = find.text(label);
+          expect(tester.getTopLeft(title).dx, tester.getTopLeft(read).dx);
+          expect(
+            tester.widget<Text>(title).style,
+            tester.widget<Text>(read).style,
+          );
+        }
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        final help = find.text('应用帮助方式');
+        await Scrollable.ensureVisible(help.evaluate().single, alignment: .25);
+        await tester.pumpAndSettle();
+        await captureDesktop(tester, capture, 'help-permissions-$scale');
+        expect(find.textContaining('每轮最多请求'), findsNothing);
+        await tap(find.byTooltip('查询范围与用量'));
+        expect(find.textContaining('ChatGPT 订阅 4 次'), findsOneWidget);
+        expect(find.textContaining('不会附带截图'), findsOneWidget);
+        await tap(find.widgetWithText(TextButton, '关闭'));
+        await tap(find.text(AppHelpMode.aiFirst.label));
+        expect(
+          c.read(assistantSettingsProvider).value!.helpMode,
+          AppHelpMode.aiFirst,
+        );
+        expect(find.text(AppHelpMode.aiFirst.description), findsOneWidget);
+
+        final allow = find.widgetWithText(ChoiceChip, '允许');
+        await tap(allow);
+        expect(
+          c.read(assistantSettingsProvider).value!.helpEdit,
+          AppEditAccess.allow,
+        );
+        await tap(read);
+        expect(tester.widget<ChoiceChip>(allow).onSelected, isNull);
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '禁止'))
+              .selected,
+          isTrue,
+        );
+        await tap(read);
+        expect(tester.widget<ChoiceChip>(allow).selected, isTrue);
+        await finish(tester);
+      },
+    );
+  }
+
   testWidgets(
     'English assistant tabs fit a narrow panel at enlarged text size',
     (tester) async {

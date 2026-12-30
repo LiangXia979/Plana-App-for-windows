@@ -3,6 +3,23 @@
 // Values are pairs of old and replacement SHA-256 prefixes (UTF-8, 24 hex).
 // Only known published text is included. Future saves record manualBase.
 const publishedManualChanges = <String, Map<String, String>>{
+  'assistant-entry/feature-map/p': {
+    '62504dc955fd5053a286de9a': '38b1ba858f79ccde34fc3fbc',
+  },
+  'release-notes/local-changes/ul': {
+    '00a4b894ebe1767c652c937a': 'fee64856a36c0866864457e3',
+    '3492237dd699485e666f76b2': 'fee64856a36c0866864457e3',
+    '9a67faf3dd18dadc683e59b6': 'fee64856a36c0866864457e3',
+    '8b185d2be4cc7492ceb8dc94': '84c27b21ef965dcfe0befd7e',
+    'f3c136b00e49111a1607e7e0': '84c27b21ef965dcfe0befd7e',
+    'a5591e0656704ed1269e59cf': '84c27b21ef965dcfe0befd7e',
+  },
+  'workshop-stars/star-budget/p': {
+    'ce8a3fbf93d8df00794f5b99': 'f732df6dc80b5f0d738f28ce',
+  },
+  'assistant-entry/reply-feedback/p': {
+    '7e777839516f7f4613103724': '572dfdf9ab8c5349402b61f1',
+  },
   'appearance-topbar/star-animation/p': {
     'b16e20f72d905071fe4cf1f7': '9e0c49fef1091e379a9148fe',
   },
@@ -18,14 +35,43 @@ const publishedManualChanges = <String, Map<String, String>>{
   'assistant-endpoints/summary/summary': {
     '4e9716ea8ac7b8ad299e4dac': '5840771c3e753f280ca4b7f5',
   },
+  'assistant-entry/app-help-mode/ul': {
+    'f94e7b942da0110594409aba': 'd11d6cb7995be19b9e6c8456',
+  },
+  'assistant-entry/app-help-mode/p': {
+    '1e61d61b582c4c1d9041f920': '936134066f7193571043f512',
+    '0a1f2e8ceeff8939b35c4692': '936134066f7193571043f512',
+  },
   'assistant-entry/local-app-help/p': {
-    '3c03e0113bd4595857960a5e': '31c343dacd5559664700a4ee',
+    '31c343dacd5559664700a4ee': 'fe54d8b9acdaa949607ec1d2',
+    '56351d161409e41a6e48bcc5': 'fe54d8b9acdaa949607ec1d2',
+    '23566174ddb1a870ec6ea650': 'fe54d8b9acdaa949607ec1d2',
+    'f006c0ec3a98d160343ab40d': 'fe54d8b9acdaa949607ec1d2',
+    '36a26f0f1421e7cc6511a297': 'fe54d8b9acdaa949607ec1d2',
+    '3c03e0113bd4595857960a5e': 'fe54d8b9acdaa949607ec1d2',
   },
   'assistant-entry/summary/summary': {
     'a1c3d4e4e02d92d159c973c8': 'c672eb173a4418fe80a9c1d9',
   },
   'assistant-presets/preset-versions/p': {
     '848ee871f3f4ffd523627e23': '44a61e6311168a2d7f05d69e',
+  },
+  'assistant-subscriptions/antigravity-signin/ol': {
+    '0ac30c2a6ec56ed40ada1dfc': 'a21eafcf67936b5e60ad8aa4',
+    'c860e239291edacc80a2ec20': 'a21eafcf67936b5e60ad8aa4',
+    '78b3518f89fc4e289d28a6c3': 'a21eafcf67936b5e60ad8aa4',
+    'dcebfd8d8f49ab8bb0e14463': 'a21eafcf67936b5e60ad8aa4',
+    'c233b3508e322f83d5aa6ce3': '4d34c8b7d62836d468707db3',
+    '7be238a09959cc77e5b2c449': 'a21eafcf67936b5e60ad8aa4',
+  },
+  'assistant-subscriptions/antigravity-signin/p': {
+    'd032299cabe51905a07fa6cf': 'f2762b7fe30ed7d3d77b4c51',
+    '3fbdd12d1e8d3fdce9adfbfe': 'f2762b7fe30ed7d3d77b4c51',
+    '3a7641922937e9bc75123d43': 'f2762b7fe30ed7d3d77b4c51',
+    '234fa74131e8047816f96ba3': 'f2762b7fe30ed7d3d77b4c51',
+    '4a6c51f425cecfb5580e2c96': 'f2762b7fe30ed7d3d77b4c51',
+    '921c4348c57af1a695570402': 'f2762b7fe30ed7d3d77b4c51',
+    '6f0d4aeb37e95936ae3f40d5': 'f2762b7fe30ed7d3d77b4c51',
   },
   'assistant-subscriptions/summary/summary': {
     '6b7be4f9293f978ccab533de': '32fae1bafa7d56ad555bd4a2',
@@ -113,6 +159,12 @@ const publishedManualChanges = <String, Map<String, String>>{
   },
   'layout-switches/summary/summary': {
     '1f1249f6480293b24d1ae911': '9022fed68896511b2a9765a4',
+  },
+  'network-proxy/local-proxy/p': {
+    '33a9ed31c976ee39e3868b3b': '00e7d26551bb39628729ca79',
+  },
+  'network-proxy/route-diagnostic/p': {
+    'bbdc39a8e40138c5fff673bc': 'd2d97e16a593808b11a5f820',
   },
   'prompt-blocks/chip-anatomy/p': {
     '81e24d8099a692c392eb843b': '147ccd4bd18f517b48abcb19',

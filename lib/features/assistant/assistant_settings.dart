@@ -191,12 +191,9 @@ String sectionImportLabel(SectionImport m) => switch (m) {
 const kAssistantIntroVersion = 2;
 
 enum AppHelpMode {
-  localOnly('仅本机', '只在本机查询 Plana 帮助，查不到时直接说明。'),
-  localFirst('本机优先', '优先用本机资料回答，复杂问题或未命中时允许 AI 辅助查询，每轮最多请求 2 次。'),
-  aiFirst(
-    'AI 优先（实验性）',
-    '先附上相关手册资料，AI 可直接回答或补查。每轮 Plana 后端最多请求 2 次，自定义 API 和 ChatGPT 订阅最多 4 次。设置值和修改操作仍由本机处理。',
-  );
+  localOnly('仅本机', '只查本机资料，查不到会直接说明。'),
+  localFirst('本机优先', '先查本机资料，必要时再问 AI，可能消耗额度。'),
+  aiFirst('AI 优先（实验性）', '由 AI 查阅手册并回答，可能消耗额度。');
 
   const AppHelpMode(this.label, this.description);
   final String label, description;

@@ -28,6 +28,13 @@ class AgyEndpoint extends CustomEndpoint implements SubscriptionEndpoint {
   final bool Function() allowed;
 }
 
+/// Scoped to this result, so a cancelled or superseded turn cannot commit
+/// a handle to another chat. Only the controller knows the final replay text.
+class AgyDone extends AgentDone {
+  const AgyDone(super.result, this.commit);
+  final Future<void> Function(String replay) commit;
+}
+
 class AgyRuntime implements AgentRuntime {
   AgyRuntime(this.endpoint);
   final AgyEndpoint endpoint;
@@ -57,23 +64,41 @@ class AgyRuntime implements AgentRuntime {
           throw AgentFailure(agyUnavailable, retryable: false);
         }
         final live = StringBuffer();
+        Future<void> Function(String)? commit;
         final reply = await endpoint.client.chat(
           endpoint.model,
           prepared.request,
           abort: cancel,
           expectedTier: endpoint.tier,
+          temporary: request.temporary,
+          turnNote: request.turnNote,
+          onCommitReady: (save) => commit = save,
+          conversationId: request.conversationId,
+          allowResume:
+              request.canvas == null &&
+              prepared.request.messages.last.content == request.userText,
+          accountId: endpoint.id,
           onText: (delta) {
             if (!request.stream || cancel.aborted) return;
             live.write(delta);
             stream.add(liveDeltaOf((text: live.toString(), reasoning: '')));
           },
         );
-        if (!cancel.aborted) {
-          stream.add(
-            reply.refused
-                ? AgentDone(AgentResult(replyText: reply.text))
-                : prepared.finish(reply.text),
-          );
+        if (cancel.aborted) return;
+        final done = reply.refused
+            ? AgentDone(AgentResult(replyText: reply.text))
+            : prepared.finish(reply.text);
+        final save = commit;
+        if (save != null &&
+            !reply.refused &&
+            canReplayReply(
+              reply.text,
+              done.result.replyText,
+              hasDraw: done.result.hasDraw,
+            )) {
+          stream.add(AgyDone(done.result, save));
+        } else {
+          stream.add(done);
         }
       } on OutputFailure catch (e) {
         stream.addError(

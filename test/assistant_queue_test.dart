@@ -21,6 +21,7 @@ import 'package:plana_app/features/assistant/assistant_settings.dart';
 import 'package:plana_app/features/assistant/assistant_state.dart';
 import 'package:plana_app/features/assistant/custom_endpoint.dart';
 import 'package:plana_app/features/assistant/preset_rules.dart';
+import 'package:plana_app/features/assistant/subscription/agy_account.dart';
 import 'package:plana_app/features/assistant/subscription/plan_accounts.dart';
 import 'package:plana_app/features/assistant/subscription/plan_runtime.dart';
 import 'package:plana_app/features/generate/canvas_state.dart';
@@ -914,6 +915,38 @@ void main() {
     expect(turns.last.body['web_artists'], isEmpty);
     expect(turns.last.body['web_ocs'], isEmpty);
   });
+
+  test(
+    'clearing archived chats keeps the current agy session until deleted',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await start();
+      await completeLast();
+      final archived = order().single;
+      n.archiveCurrent();
+      await n.send('keep this chat');
+      await until(() => turns.length == 2);
+      await completeLast();
+      final current = c.read(assistantProvider).currentSession!.id;
+      const owner = 'test-owner';
+      const first = '10000000-1234-4321-8888-123456789012';
+      const second = '20000000-1234-4321-8888-123456789012';
+      final links = c.read(agyClientProvider).links!;
+      await links.connect(owner);
+      await links.track(owner, archived, first);
+      await links.track(owner, current, second);
+      final resume = (id: second, digest: 'b' * 64);
+      await links.remember(owner, current, resume);
+
+      n.clearSessions();
+      expect(order(), [current]);
+      expect(await links.pending(owner, {}), {first});
+      expect(await links.take(owner, current), resume);
+      n.deleteSession(current);
+      expect(order(), isEmpty);
+      expect(await links.pending(owner, {}), {first, second});
+    },
+  );
 
   test(
     'opening and renaming preserve order; pin and accepted turns order each group',

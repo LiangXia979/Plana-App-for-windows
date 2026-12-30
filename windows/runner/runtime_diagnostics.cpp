@@ -22,6 +22,8 @@ volatile LONG capture_dump = 0;
 HANDLE log_file = INVALID_HANDLE_VALUE;
 wchar_t dump_path[32768] = {};
 wchar_t crash_journal[32768] = {};
+wchar_t telemetry_marker[32768] = {};
+LONG marking_telemetry = 0;
 LONG handling_crash = 0;
 HMODULE dbghelp_module = nullptr;
 using DumpWriter = decltype(&MiniDumpWriteDump);
@@ -36,7 +38,32 @@ void WriteLog(const char* message) {
   FlushFileBuffers(log_file);
 }
 
+// No allocation, log parsing, network or file creation on the faulting thread.
+// The Dart opt-in file starts with "1:v1:". Replace only that first byte.
+void MarkTelemetryCrash(const EXCEPTION_POINTERS* exception) {
+  if (!telemetry_marker[0] ||
+      InterlockedCompareExchange(&marking_telemetry, 1, 0) != 0) return;
+  HANDLE file = CreateFileW(telemetry_marker, GENERIC_READ | GENERIC_WRITE,
+      FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  char prefix[5] = {};
+  DWORD size = 0;
+  if (ReadFile(file, prefix, 5, &size, nullptr) && size == 5 &&
+      std::memcmp(prefix, "1:v1:", 5) == 0 &&
+      SetFilePointer(file, 0, nullptr, FILE_BEGIN) == 0) {
+    const auto* record = exception ? exception->ExceptionRecord : nullptr;
+    const DWORD code = record ? record->ExceptionCode : 0;
+    const char kind = code == EXCEPTION_ACCESS_VIOLATION ? 'A'
+                    : code == EXCEPTION_STACK_OVERFLOW ? 'S'
+                    : code == 0xC0000017u ? 'M' : 'O';
+    WriteFile(file, &kind, 1, &size, nullptr);
+  }
+  CloseHandle(file);
+}
+
 LONG WINAPI RecordCrash(EXCEPTION_POINTERS* exception) {
+  MarkTelemetryCrash(exception);
   if ((RecentSessionsEnabled() || RuntimeDiagnosticsEnabled() || CrashDumpsEnabled()) &&
       InterlockedCompareExchange(&handling_crash, 1, 0) == 0) {
     const auto* record = exception ? exception->ExceptionRecord : nullptr;
@@ -242,6 +269,10 @@ bool InitializeRuntimeDiagnostics(const char* version, const std::wstring& profi
       SetCrashDumpsEnabled(true);
     }
     TrimReports(profile / L"diagnostics", L".dmp", 2);
+    const auto opt_in = profile / L"telemetry-v1" / L"crash";
+    if (opt_in.native().size() < std::size(telemetry_marker)) {
+      std::copy_n(opt_in.c_str(), opt_in.native().size() + 1, telemetry_marker);
+    }
     previous_filter = SetUnhandledExceptionFilter(RecordCrash);
     if (std::filesystem::is_regular_file(PreferencePath())) {
       if (!PrepareLog()) return false;

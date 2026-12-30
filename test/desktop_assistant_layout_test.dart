@@ -15,6 +15,8 @@ import 'package:plana_app/core/net/backend_client.dart';
 import 'package:plana_app/core/net/nai_client.dart';
 import 'package:plana_app/core/platform/desktop.dart';
 import 'package:plana_app/core/store/app_stores.dart';
+import 'package:plana_app/core/ui/image_drop.dart';
+import 'package:plana_app/core/util/image_pick.dart';
 import 'support/automation_notice.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/util/prompt_block.dart';
@@ -47,6 +49,7 @@ class _FixtureAssistant extends AssistantNotifier {
     String text, {
     Uint8List? image,
     List<Uint8List> images = const [],
+    bool askPlana = false,
     bool withCanvas = false,
     void Function()? onAccepted,
   }) {
@@ -55,6 +58,7 @@ class _FixtureAssistant extends AssistantNotifier {
         text,
         image: image,
         images: images,
+        askPlana: askPlana,
         withCanvas: withCanvas,
         onAccepted: onAccepted,
       );
@@ -126,6 +130,7 @@ ArchivedSession _session(int id, String title) => ArchivedSession(
 void main() {
   late AppStores stores;
   late ProviderContainer c;
+  late bool authorized;
   final capture = GlobalKey();
   setUpAll(() async {
     if (!Platform.isWindows) return;
@@ -147,6 +152,7 @@ void main() {
     }
   });
   setUp(() async {
+    authorized = true;
     for (final entry in const {
       '1girl': '单人女性',
       'cat ears': '猫耳',
@@ -165,7 +171,7 @@ void main() {
       overrides: [
         appStoresProvider.overrideWithValue(stores),
         desktopModeProvider.overrideWithValue(true),
-        assistantBotAuthorizedProvider.overrideWithValue(true),
+        assistantBotAuthorizedProvider.overrideWith((ref) => authorized),
         assistantProvider.overrideWith(_FixtureAssistant.new),
         anlasProvider.overrideWith(_FixedAnlas.new),
         naiQuotaProvider.overrideWith(_NoQuota.new),
@@ -353,7 +359,361 @@ void main() {
     });
   }
 
+  for (final embedded in [false, true]) {
+    testWidgets(
+      'Ask Plana toggle accepts typing immediately without a second click, embedded=$embedded',
+      (tester) async {
+        await mount(tester, embedded: embedded, embeddedWidth: 320);
+        final field = key('assistant-input');
+        final editor = find.descendant(
+          of: field,
+          matching: find.byType(EditableText),
+        );
+        Future<void> toggle(Finder target) async {
+          await tester.tap(target, kind: PointerDeviceKind.mouse);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 80));
+          final current = tester.state<EditableTextState>(editor);
+          expect(current.widget.focusNode.hasPrimaryFocus, isTrue);
+          expect(current.widget.controller.selection.isValid, isTrue);
+          expect(
+            tester.testTextInput.hasAnyClients,
+            isTrue,
+            reason: 'typing must reach the visible field',
+          );
+          expect(tester.testTextInput.isVisible, isTrue);
+          expect(
+            current.cursorCurrentlyVisible,
+            isTrue,
+            reason: 'caret should start visible',
+          );
+        }
+
+        for (var cycle = 0; cycle < 3; cycle++) {
+          await toggle(key('ask-plana'));
+          tester.testTextInput.enterText('问功能$cycle');
+          await tester.pumpAndSettle();
+          expect(find.text('问功能$cycle'), findsOneWidget);
+          await toggle(key(embedded ? 'ask-plana' : 'ask-plana-exit'));
+          expect(find.text('问功能$cycle'), findsOneWidget);
+          tester.testTextInput.enterText('');
+          await tester.pumpAndSettle();
+        }
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'Ask Plana can take focus with no chat provider, embedded=$embedded',
+      (tester) async {
+        authorized = false;
+        c.invalidate(assistantBotAuthorizedProvider);
+        await mount(tester, embedded: embedded, embeddedWidth: 320);
+        final field = key('assistant-input');
+        expect(tester.widget<TextField>(field).enabled, isFalse);
+        await tester.tap(key('ask-plana'), kind: PointerDeviceKind.mouse);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(tester.widget<TextField>(field).enabled, isTrue);
+        expect(tester.testTextInput.hasAnyClients, isTrue);
+        tester.testTextInput.enterText('支持什么');
+        await tester.pump();
+        expect(find.text('支持什么'), findsOneWidget);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'Ask Plana keeps an active editing selection, embedded=$embedded',
+      (tester) async {
+        await mount(tester, embedded: embedded, embeddedWidth: 320);
+        final field = key('assistant-input');
+        await tester.tap(field, kind: PointerDeviceKind.mouse);
+        await tester.pump();
+        const draft = TextEditingValue(
+          text: '继续输入',
+          selection: TextSelection.collapsed(offset: 2),
+        );
+        tester.testTextInput.updateEditingValue(draft);
+        await tester.pump();
+        for (final target in [
+          'ask-plana',
+          embedded ? 'ask-plana' : 'ask-plana-exit',
+        ]) {
+          await tester.tap(key(target), kind: PointerDeviceKind.mouse);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(tester.widget<TextField>(field).controller!.value, draft);
+          expect(tester.testTextInput.hasAnyClients, isTrue);
+        }
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'one mouse click focuses Ask Plana including its inner margins, embedded=$embedded',
+      (tester) async {
+        await mount(tester, embedded: embedded, embeddedWidth: 340);
+        await tester.tap(key('ask-plana'), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField).last;
+        final focus = tester.widget<TextField>(field).focusNode!;
+        final composer = tester.getRect(key('assistant-composer'));
+        final box = tester.getRect(field);
+        final send = tester.getRect(key('assistant-send-action'));
+        for (final point in [
+          box.center,
+          Offset(composer.left + 9, box.center.dy),
+          if (!embedded) Offset(box.center.dx, send.center.dy),
+          if (!embedded) Offset(box.center.dx, composer.bottom - 4),
+          if (embedded) Offset(send.left - 4, send.center.dy),
+          if (embedded) Offset(box.center.dx, composer.bottom - 4),
+        ]) {
+          focus.unfocus();
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isFalse);
+          await tester.tapAt(point, kind: PointerDeviceKind.mouse);
+          await tester.pumpAndSettle();
+          expect(
+            focus.hasPrimaryFocus,
+            isTrue,
+            reason: 'single click at $point',
+          );
+          expect(tester.testTextInput.isVisible, isTrue);
+        }
+        tester.testTextInput.enterText('输入测试');
+        await tester.pumpAndSettle();
+        expect(find.text('输入测试'), findsOneWidget);
+        expect(focus.hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('输入测试'), findsOneWidget);
+        expect(key('ask-plana-suggestions'), findsNothing);
+        final normalField = tester.getRect(key('assistant-input'));
+        focus.unfocus();
+        await tester.pumpAndSettle();
+        await tester.tapAt(
+          embedded
+              ? normalField.center
+              : Offset(normalField.center.dx, send.center.dy),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(focus.hasPrimaryFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'Ask Plana survives updates in one conversation, embedded=$embedded',
+      (tester) async {
+        await mount(tester, embedded: embedded);
+        await tester.tap(key('ask-plana'), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField).last;
+        expect(
+          tester.widget<TextField>(field).focusNode!.hasPrimaryFocus,
+          isTrue,
+        );
+        final fixture = c.read(assistantProvider.notifier) as _FixtureAssistant;
+        final current = c.read(assistantProvider);
+        fixture.seed(current.copyWith(changedUnseen: !current.changedUnseen));
+        await tester.pumpAndSettle();
+        expect(key('ask-plana-suggestions'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(field).focusNode!.hasPrimaryFocus,
+          isTrue,
+        );
+        fixture.openSession(100);
+        await tester.pumpAndSettle();
+        expect(key('ask-plana-suggestions'), findsNothing);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'Ask Plana keeps the selected model and draft, embedded=$embedded',
+      (tester) async {
+        await selectComposerModel(tester, image: embedded);
+        final original = c.read(effectiveAssistantModelKeyProvider);
+        (c.read(assistantProvider.notifier) as _FixtureAssistant).seed(
+          const AssistantState(msgs: []),
+        );
+        await mount(
+          tester,
+          size: embedded ? const Size(340, 780) : const Size(1160, 740),
+          embedded: embedded,
+          embeddedWidth: 340,
+          scale: embedded ? 1.4 : 1,
+        );
+        final button = key('ask-plana');
+        final start = embedded
+            ? null
+            : tester.getRect(key('assistant-composer'));
+        final before = tester.getRect(button);
+        final restingSend = tester.getRect(key('assistant-send-action'));
+        if (!embedded) await screenshot(tester, 'ask-plana-off');
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.text('支持范围'), findsOneWidget);
+        expect(find.text('复用提示词'), findsOneWidget);
+        expect(find.text('临时图库'), findsOneWidget);
+        final composer = tester.getRect(key('assistant-composer'));
+        final examples = tester.getRect(key('ask-plana-suggestions'));
+        final field = tester.getRect(key('assistant-input'));
+        final actions = tester.getRect(key('ask-plana-actions'));
+        final send = tester.getRect(key('assistant-send-action'));
+        expect(actions.bottom, lessThanOrEqualTo(field.top));
+        expect(key('assistant-composer-model'), findsNothing);
+        expect(find.text('问 Plana'), findsOneWidget);
+        if (embedded) {
+          expect(composer.bottom - send.bottom, closeTo(8, 1));
+          final status = tester.getRect(key('ask-plana-header'));
+          expect(status.top, greaterThanOrEqualTo(composer.top));
+          expect(status.bottom, lessThanOrEqualTo(examples.top));
+          expect(field.right, lessThanOrEqualTo(send.left));
+          expect(field.bottom, closeTo(composer.bottom, 1));
+          expect(
+            tester.getBottomLeft(key('assistant-paste-image')).dy,
+            lessThanOrEqualTo(field.top),
+          );
+          expect(options, findsNothing);
+          expect(
+            tester.getSize(find.byType(TextField).last).width,
+            greaterThan(220),
+          );
+          expect(find.text('临时图库').hitTestable(), findsOneWidget);
+        } else {
+          expect(composer, start);
+          expect(send, restingSend);
+          expect(key('ask-plana-header'), findsNothing);
+          expect(key('ask-plana-exit').hitTestable(), findsOneWidget);
+          expect(key('ask-plana-status'), findsOneWidget);
+          expectInRow(tester, button);
+          expect(tester.getRect(button).left, closeTo(before.left, 1));
+          expect(
+            tester.getRect(button).bottom,
+            lessThanOrEqualTo(examples.top),
+          );
+          expect(examples.bottom, lessThanOrEqualTo(composer.top));
+          expect(tester.getRect(button).height, closeTo(before.height, 1));
+          expect(tester.getRect(button).width, lessThan(before.width + 40));
+          expect(
+            tester.getTopLeft(key('assistant-paste-image')).dy,
+            greaterThanOrEqualTo(field.bottom),
+          );
+          expect(key('assistant-option-canvas').hitTestable(), findsNothing);
+          expect(key('assistant-option-mode').hitTestable(), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+        await screenshot(tester, embedded ? 'ask-plana-sidebar' : 'ask-plana');
+        if (embedded) {
+          await tester.runAsync(
+            () => c
+                .read(assistantSettingsProvider.notifier)
+                .patch(
+                  (s) => s.copyWith(
+                    showSidebarImagePicker: false,
+                    showSidebarHistoryPicker: false,
+                    showSidebarClipboardButton: false,
+                  ),
+                ),
+          );
+          await tester.pumpAndSettle();
+          expect(key('assistant-paste-image'), findsNothing);
+          expect(
+            tester.getRect(key('assistant-composer')).height,
+            lessThan(composer.height),
+          );
+          await screenshot(tester, 'ask-plana-compact');
+        }
+        final drop = tester
+            .widget<ImageDropRegion>(key('assistant-image-drop'))
+            .onDrop!;
+        final png = File('assets/app_icon.png').readAsBytesSync();
+        if (Platform.environment['PLANA_DESKTOP_CAPTURE'] == '1') {
+          await tester.runAsync(
+            () => precacheImage(
+              ResizeImage(MemoryImage(png), width: 128),
+              tester.element(key('assistant-composer')),
+            ),
+          );
+        }
+        await drop([
+          PickedImage('plana-ui.png', png),
+        ], ImageDropPayload.files(['plana-ui.png']));
+        await tester.pumpAndSettle();
+        expect(find.text('识别截图').hitTestable(), findsOneWidget);
+        expect(find.textContaining('不传原图'), findsOneWidget);
+        expect(find.text('支持范围'), findsNothing);
+        expect(
+          tester.getRect(key('assistant-composer')).bottom,
+          closeTo(composer.bottom, 1),
+        );
+        expect(
+          tester.getBottomLeft(find.text('已添加 1 张图片')).dy,
+          lessThan(
+            tester.getTopLeft(embedded ? key('ask-plana-header') : options).dy,
+          ),
+        );
+        await screenshot(
+          tester,
+          embedded ? 'ask-plana-image-sidebar' : 'ask-plana-image',
+        );
+        await tester.enterText(find.byType(TextField).last, '保留我的草稿');
+        await tester.pumpAndSettle();
+        expect(find.text('支持范围'), findsNothing);
+        if (!embedded) expect(tester.getRect(key('assistant-composer')), start);
+        await tester.tap(
+          embedded ? button : key('ask-plana-exit'),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('保留我的草稿'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextField>(key('assistant-input'))
+              .focusNode!
+              .hasPrimaryFocus,
+          isTrue,
+        );
+        if (!embedded) {
+          expect(key('assistant-option-canvas').hitTestable(), findsOneWidget);
+          expect(key('assistant-composer-model'), findsOneWidget);
+          expect(key('ask-plana-exit'), findsNothing);
+        }
+        expect(c.read(effectiveAssistantModelKeyProvider), original);
+        expect(tester.takeException(), isNull);
+        await finish(tester);
+      },
+    );
+  }
+
   for (final lang in ['en', 'ja']) {
+    testWidgets('compact Ask Plana stays tappable at high text scale ($lang)', (
+      tester,
+    ) async {
+      await selectComposerModel(tester);
+      await mount(
+        tester,
+        size: const Size(520, 540),
+        locale: Locale(lang),
+        scale: 1.4,
+      );
+      final start = tester.getBottomRight(key('assistant-send-action'));
+      await tester.tap(key('ask-plana'));
+      await tester.pumpAndSettle();
+      expect(key('ask-plana-exit').hitTestable(), findsOneWidget);
+      expect(key('ask-plana-suggestions'), findsOneWidget);
+      expect(tester.getBottomRight(key('assistant-send-action')), start);
+      expect(tester.takeException(), isNull);
+      await tester.tap(key('ask-plana-exit'));
+      await tester.pumpAndSettle();
+      expect(key('assistant-composer-model'), findsOneWidget);
+      await finish(tester);
+    });
+
     testWidgets(
       'the $lang sidebar keeps all composer options on one wheel-scrollable row',
       (tester) async {

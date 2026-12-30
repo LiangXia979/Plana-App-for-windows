@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/bot_session_store.dart';
 import '../../core/net/backend_config.dart';
+import '../../core/net/gen_abort.dart';
+import '../assistant/credential_guard.dart';
 import 'workshop_drawing.dart';
 import 'workshop_sources.dart';
 import '../inspiration/tag_models.dart';
@@ -32,6 +34,12 @@ import 'idea_workspace.dart';
 final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
   final support = ref.read(appStoresProvider).prefs.supportDirectory;
   final api = WorkshopDrawing(ref);
+  final pending = <GenAbort>{};
+  ref.onDispose(() {
+    for (final token in pending) {
+      token.abort();
+    }
+  });
   final workspace = IdeaWorkspace(
     dataDirectory: Directory('${support.path}/idea-workshop'),
     readWriterPreset: (writer) async {
@@ -49,14 +57,17 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
           writer = ref.read(assistantModelKeyProvider);
         }
       }
-      _checkWriter(writer);
+      if (agyChoiceOf(writer) case final choice?) {
+        final account = await ref.read(agyAccountProvider.future);
+        if (!account.allows(choice)) throw StateError(agyUnavailable);
+      }
       final library = await ref.read(rulesLibraryProvider.future);
       final custom = library.customRulesFor(family);
       final bundled = custom == null
           ? await ref.read(defaultRulesProvider(family).future)
           : null;
       final main = custom ?? bundled!.rules;
-      final rules = planChoiceOf(writer) == null
+      final rules = planChoiceOf(writer) == null && agyChoiceOf(writer) == null
           ? main
           : planDrawingRules(main);
       final modes = assistantModeKeys(
@@ -94,6 +105,7 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
     readModels: () async {
       final endpoints = await ref.read(customEndpointsProvider.future);
       final plans = await ref.read(planAccountsProvider.future);
+      final agy = await ref.read(agyAccountProvider.future);
       final backend =
           ref.read(agentModelsProvider).value ??
           await ref
@@ -111,6 +123,13 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
           for (final p in plans.profiles.where((p) => p.connected))
             for (final m in p.selected)
               {'id': planModelKey(p.id, m), 'name': 'ChatGPT · $m'},
+        if (agy.enabled && agy.connected)
+          for (final entry in agy.selectedModels.entries)
+            {
+              'id': agy.key(entry.key),
+              'name': 'Antigravity · ${entry.value}',
+              'writerOnly': true,
+            },
         if (backend != null)
           for (final m
               in ref.read(assistantBotAuthorizedProvider)
@@ -119,20 +138,24 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
             {'id': m.key, 'name': 'Plana · ${m.name}'},
       ];
     },
-    completeModel: (frame) => _ask(ref, frame),
+    completeModel: (frame) => _ask(ref, frame, pending),
     native: api.call,
   );
   ref.onDispose(() => unawaited(workspace.close()));
   return workspace;
 });
 
-void _checkWriter(String key) {
-  if (agyChoiceOf(key) != null) {
-    throw StateError('Antigravity 仅用于 AI 助手对话，请在抽牌设置中另选写词模型。');
+String? starPlannerIssue(String key) {
+  if (imageChoiceKeyOf(key) != null) {
+    return '当前选中的是出图模型，请在下方另选对话模型作为「抽卡模型」。';
   }
+  if (agyChoiceOf(key) != null) {
+    return 'Antigravity 接入的模型不支持星座牌多步抽卡，请在下方另选「抽卡模型」。已确认的卡片仍可用 agy 写词。';
+  }
+  return null;
 }
 
-Future<String> _ask(Ref ref, IdeaRow frame) async {
+Future<String> _ask(Ref ref, IdeaRow frame, Set<GenAbort> pending) async {
   await ref.read(assistantModelPrefProvider.future);
   final pinned = frame['model'] as String? ?? '';
   final key = pinned.isEmpty
@@ -141,7 +164,50 @@ Future<String> _ask(Ref ref, IdeaRow frame) async {
   if (imageChoiceKeyOf(key) != null) {
     throw StateError('当前选择的是出图模型，请在抽牌设置中指定对话模型。');
   }
-  _checkWriter(key);
+  if (agyChoiceOf(key) case final choice?) {
+    if (frame['stage'] != 'writer') {
+      throw StateError(starPlannerIssue(key)!);
+    }
+    // readWriterPreset resolves "follow" and filters rules before the
+    // worker sends its writer frame. Never accept an unbound writer frame.
+    if (pinned.isEmpty) {
+      throw StateError('未能确认本次写词模型，请在「抽牌设置」中指定「写词模型」。');
+    }
+    final account = await ref.read(agyAccountProvider.future);
+    if (!ref.mounted || !account.allows(choice)) {
+      throw StateError(agyUnavailable);
+    }
+    final brief = workshopUserMessage(frame);
+    final instruction = frame['instruction'];
+    if (instruction is! String ||
+        frame['schema'] is! Map ||
+        containsAssistantCredential(brief) ||
+        containsAssistantCredential(instruction)) {
+      throw StateError('请检查委托及写词规则的格式，并移除疑似密钥。');
+    }
+    final abort = GenAbort();
+    pending.add(abort);
+    try {
+      final text = await ref
+          .read(agyClientProvider)
+          .writeCard(
+            accountId: account.id,
+            model: choice.model,
+            tier: account.tier,
+            brief: '$brief\n$instruction',
+            format: jsonEncode(frame['schema']),
+            abort: abort,
+          );
+      if (!ref.mounted ||
+          abort.aborted ||
+          ref.read(agyAccountProvider).value?.allows(choice) != true) {
+        throw StateError(agyUnavailable);
+      }
+      return text;
+    } finally {
+      pending.remove(abort);
+    }
+  }
   final plan = planChoiceOf(key);
   final httpClient = http.Client();
   PlanStore? store;

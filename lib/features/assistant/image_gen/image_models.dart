@@ -9,9 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/bot_session_store.dart';
 import '../../../core/net/backend_client.dart';
+import '../../../l10n/l10n.dart';
 import '../agent_model.dart';
 import '../custom_endpoint.dart';
 import '../domain/image_gen.dart';
+import '../subscription/agy_account.dart';
 
 const kPlanaImagePrefix = 'plana:';
 
@@ -33,8 +35,9 @@ class ImageModelChoice {
   /// 后端渠道 key / 接口里的模型 id。
   final String model;
 
-  /// 走哪个接口;null = 后端渠道。
+  /// ACP uses the official local client. Other null endpoints are hosted.
   final CustomEndpoint? endpoint;
+  bool get isAgy => agyChoiceOf(key) != null;
 
   /// 后端渠道没有 Bot 授权时为 false。
   final bool available;
@@ -140,12 +143,28 @@ ImageModelChoice? imageModelOf(List<ImageModelChoice> all, String? key) {
 }
 
 final imageModelChoicesProvider = Provider<List<ImageModelChoice>>(
-  (ref) => imageModelChoices(
-    ref.watch(planaImageChannelsProvider).value,
-    ref.watch(customEndpointsProvider).value ?? const [],
-    authorized: ref.watch(assistantBotAuthorizedProvider),
-  ),
+  (ref) => [
+    ...agyImageChoices(ref.watch(agyAccountProvider).value),
+    ...imageModelChoices(
+      ref.watch(planaImageChannelsProvider).value,
+      ref.watch(customEndpointsProvider).value ?? const [],
+      authorized: ref.watch(assistantBotAuthorizedProvider),
+    ),
+  ],
 );
+
+List<ImageModelChoice> agyImageChoices(AgyAccount? account) => [
+  if (account != null &&
+      account.enabled &&
+      account.connected &&
+      account.allowImages)
+    for (final m in account.selectedModels.entries)
+      ImageModelChoice(
+        key: account.key(m.key),
+        name: '${l10nNow.agyImageChoice} · ${m.value}',
+        model: m.key,
+      ),
+];
 
 /// 选着的图像模型;选的不是图像模型、或者它现在用不了为 null。
 final assistantImageModelProvider = Provider<ImageModelChoice?>((ref) {

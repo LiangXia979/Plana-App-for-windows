@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../app_info.dart';
 import '../util/runtime_diagnostics.dart';
+import 'telemetry.dart';
 
 enum GalleryTiming {
   historyLoad(200),
@@ -52,6 +53,7 @@ class SessionHistory {
     final flutter = FlutterError.onError;
     final platform = WidgetsBinding.instance.platformDispatcher.onError;
     FlutterError.onError = (details) {
+      windowsTelemetry.frameworkError(unhandled: false);
       current?.error(
         'flutter-error',
         details.exception,
@@ -60,6 +62,7 @@ class SessionHistory {
       flutter?.call(details);
     };
     WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+      windowsTelemetry.frameworkError(unhandled: true);
       current?.error('unhandled-error', error, stack);
       return platform?.call(error, stack) ?? false;
     };

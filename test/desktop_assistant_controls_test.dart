@@ -25,6 +25,8 @@ import 'package:plana_app/features/assistant/widgets/settings_sheet.dart';
 import 'package:plana_app/core/ui/setting_row.dart';
 import 'package:plana_app/core/ui/image_drop.dart';
 
+import 'support/pump_until.dart';
+
 class _LoadingRules extends RulesLibraryNotifier {
   _LoadingRules(this.ready);
   final Completer<RulesLibrary> ready;
@@ -230,32 +232,29 @@ void main() {
       await tester.pump();
       expect(find.text('松开以导入规则预设'), findsOneWidget);
       native('drop', ['${dir.path}/不支持.png', yaml.path, json.path]);
-      Future<void> waitFor(bool Function() ready) async {
-        for (var attempts = 0; !ready() && attempts < 60; attempts++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 5)),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        expect(ready(), true);
-        await tester.pumpAndSettle();
-      }
-
+      // The drop reads two real files. Wait for each dialog to be ready,
+      // independently of how many other suites are doing disk I/O.
       for (final name in ['水彩', '风景']) {
-        await waitFor(
+        await pumpUntil(
+          tester,
           () => find
               .byType(TextField)
               .evaluate()
               .any((e) => (e.widget as TextField).controller?.text == name),
+          reason: 'Expected the import dialog for $name',
         );
+        await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(FilledButton, '导入'));
         await tester.pump();
       }
-      await waitFor(
+      await pumpUntil(
+        tester,
         () =>
             c.read(rulesLibraryProvider).requireValue.presets.length ==
             original.presets.length + 2,
+        reason: 'Both presets should finish saving',
       );
+      await tester.pumpAndSettle();
       final result = c.read(rulesLibraryProvider).requireValue;
       expect(
         result.presets.map((p) => p.name),

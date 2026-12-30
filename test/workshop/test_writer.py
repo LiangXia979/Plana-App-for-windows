@@ -1,6 +1,7 @@
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from functools import partial as bind
@@ -49,6 +50,21 @@ class WriterPreviewTest(unittest.TestCase):
 
 
 class WriterRecoveryTest(unittest.TestCase):
+    def test_accepted_agy_card_does_not_retry_an_incomplete_reply(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model, frames = scripted_model(['{"prompt":"blue sky",'])
+            studio = Studio(Path(folder), self.fail, bind(model.ask, stage='writer'), self.fail)
+            studio.update(phase='ready', cards=[dict(id='one', brief='海边', characters=[])])
+            studio.start('write', dict(id='one', brief='天空', writerPreset=dict(
+                name='测试', text='写词', writer='agy:account/fast')))
+            deadline = time.monotonic() + 5
+            while studio.public()['phase'] == 'drawing' and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertEqual(studio.public()['phase'], 'error')
+            self.assertEqual(len(frames), 1)
+            self.assertEqual(frames[0]['model'], 'agy:account/fast')
+            self.assertEqual(frames[0]['stage'], 'writer')
+
     def test_free_characters_keep_their_own_blocks_and_drop_only_rewritten_labels(self):
         card = dict(title='春雨', brief='rain', characters=[], count=1, materials=[], supplements=[])
         free = dict(prompt='rain,\nartist:sample', negative='text', framing='square',

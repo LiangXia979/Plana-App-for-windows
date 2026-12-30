@@ -20,8 +20,22 @@ Future<IdeaRow?> chooseIdeaOptions(
   List<IdeaRow> categories = const [],
   IdeaRow materialNames = const {},
   IdeaWorkspace? workspace,
+  String? plannerError,
 ]) {
   final result = {...current};
+  final modelAnchor = GlobalKey();
+  bool revealed = false;
+  void revealPlanner() {
+    if (plannerError == null || revealed) return;
+    revealed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Wait for the catalog. During loading the bottom of the dialog can
+      // still be too short to scroll both the warning and picker into view.
+      final anchor = modelAnchor.currentContext;
+      if (anchor != null) Scrollable.ensureVisible(anchor, alignment: .08);
+    });
+  }
+
   final hasLibraries = workspace?.readLibraries != null;
   final library = WorkshopCastLibrary(roles);
   Future<List<IdeaRow>>? modelRequest;
@@ -103,39 +117,44 @@ Future<IdeaRow?> chooseIdeaOptions(
               );
             }
 
-            Widget modelSettings(List<IdeaRow> choices) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                modelField(
-                  choices,
-                  '抽卡模型',
-                  'planner',
-                  '通常请求 3 次。算上角色核对、补抽和重试，每批最多请求 7 次。',
-                ),
-                const SizedBox(height: 10),
-                SettingCard(
-                  children: [
-                    SwitchListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+            Widget modelSettings(List<IdeaRow> choices) {
+              revealPlanner();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  modelField(
+                    choices.where((m) => m['writerOnly'] != true).toList(),
+                    '抽卡模型',
+                    'planner',
+                    '通常请求 3 次。算上角色核对、补抽和重试，每批最多请求 7 次。',
+                  ),
+                  const SizedBox(height: 10),
+                  SettingCard(
+                    children: [
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                        ),
+                        title: const Text('抽卡使用流式回复'),
+                        subtitle: const Text('仅影响抽牌，实际接收方式由接口决定。'),
+                        value: result['plannerStream'] == true,
+                        onChanged: (v) =>
+                            update(() => result['plannerStream'] = v),
                       ),
-                      title: const Text('抽卡使用流式回复'),
-                      subtitle: const Text('仅影响抽牌，实际接收方式由接口决定。'),
-                      value: result['plannerStream'] == true,
-                      onChanged: (v) =>
-                          update(() => result['plannerStream'] = v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                modelField(
-                  choices,
-                  '写词模型',
-                  'writer',
-                  '写词填入画布或直接出图时使用。写词模型可能按用量计费。',
-                ),
-              ],
-            );
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  modelField(
+                    choices,
+                    '写词模型',
+                    'writer',
+                    choices.any((m) => m['writerOnly'] == true)
+                        ? 'Antigravity 仅负责写词，每张卡请求一次。抽卡请另选模型，出图仍走原绘图渠道。'
+                        : '写词填入画布或直接出图时使用。写词模型可能按用量计费。',
+                  ),
+                ],
+              );
+            }
 
             final count = rule?['settings']?['count'] as int?;
             final designing = rule?['id'] == designRuleId;
@@ -466,6 +485,7 @@ Future<IdeaRow?> chooseIdeaOptions(
                       ),
                       const SizedBox(height: 6),
                       ExpansionTile(
+                        initiallyExpanded: plannerError != null,
                         tilePadding: EdgeInsets.zero,
                         shape: const Border(),
                         title: Text('模型与回复', style: theme.textTheme.titleSmall),
@@ -479,6 +499,28 @@ Future<IdeaRow?> chooseIdeaOptions(
                           vertical: 8,
                         ),
                         children: [
+                          if (plannerError != null &&
+                              result['planner'] == current['planner'])
+                            Container(
+                              key: modelAnchor,
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.errorContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Semantics(
+                                key: const ValueKey('workshop-planner-error'),
+                                liveRegion: true,
+                                child: Text(
+                                  plannerError,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (workspace == null || models.isNotEmpty)
                             modelSettings(models)
                           else
@@ -490,6 +532,7 @@ Future<IdeaRow?> chooseIdeaOptions(
                                     .then(ideaRows),
                                 builder: (context, snapshot) {
                                   if (snapshot.hasError) {
+                                    revealPlanner();
                                     return TextButton(
                                       onPressed: () =>
                                           update(() => modelRequest = null),

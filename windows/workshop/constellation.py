@@ -701,7 +701,15 @@ class Studio:
                 self.update(active=card['id'], phase='drawing',
                             message='正在应用已缓存的提示词' if reuse else f"正在写词 · {preset['name']}")
 
+                agy_sent = False
+
                 def write(instruction, data, schema, **kwargs):
+                    nonlocal agy_sent
+                    if isinstance(writer, str) and writer.startswith('agy:'):
+                        if agy_sent:
+                            raise ModelReplyError('本张卡已请求过 Antigravity，请检查写词结果后手动重试。')
+                        agy_sent = True
+                        kwargs.update(attempts=1, recover_fields=False)
                     system = '\n\n'.join(filter(None, (preset['text'], preset.get('apiSupplement'), instruction)))
                     return self.writer(system, data, schema, model=writer, **kwargs)
 

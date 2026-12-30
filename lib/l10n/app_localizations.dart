@@ -973,26 +973,8 @@ abstract class AppLocalizations {
   /// No description provided for @relayUiHint.
   ///
   /// In zh, this message translates to:
-  /// **'没有本机代理且直连 NovelAI 失败时，可通过 Plana 的 Cloudflare 中转访问官方接口。账号令牌与请求内容会经由该服务。已有 Clash 等本机代理时通常保持关闭。'**
+  /// **'直连失败且没有本机代理时可开启。账号令牌和请求内容会经过 Plana 的 Cloudflare 中转。'**
   String get relayUiHint;
-
-  /// No description provided for @relayActiveUi.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前通过 Cloudflare 云端转发访问 NovelAI 官方接口。'**
-  String get relayActiveUi;
-
-  /// No description provided for @systemProxyUi.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前正使用运行环境提供的系统代理。'**
-  String get systemProxyUi;
-
-  /// No description provided for @directActiveUi.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前为直连模式（未启用应用内本机代理与云端转发）。'**
-  String get directActiveUi;
 
   /// No description provided for @rulesSettingsTab.
   ///
@@ -1165,7 +1147,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyEmptyHint.
   ///
   /// In zh, this message translates to:
-  /// **'还没有历史会话\\n普通聊天开始后会显示在这里。'**
+  /// **'还没有历史会话\n普通聊天开始后会显示在这里。'**
   String get historyEmptyHint;
 
   /// No description provided for @unpinUi.
@@ -2809,19 +2791,25 @@ abstract class AppLocalizations {
   /// No description provided for @agyInfo.
   ///
   /// In zh, this message translates to:
-  /// **'通过本机 agy 使用个人套餐额度，可对话、附图和整理提示词。请先安装官方 CLI，重启 Plana 后登录。'**
+  /// **'Plana 通过本机官方 agy 连接个人套餐。请先安装 CLI，再重启 Plana 登录。'**
   String get agyInfo;
+
+  /// No description provided for @agyPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容政策'**
+  String get agyPolicy;
 
   /// No description provided for @agyDisclosure.
   ///
   /// In zh, this message translates to:
-  /// **'请仅使用个人账号和个人套餐。官方 agy 可能沿用 Windows 中的登录，若在外部切换账号，请在 Plana 中重新连接。Plana 使用专用配置关闭超额扣点。实际计费以 Google 为准。'**
+  /// **'Plana 是独立的第三方客户端。请仅用本人的 Google 个人套餐，遵守 Google 内容政策，勿发送敏感信息或露骨色情内容。官方 agy 可能沿用 Windows 登录，切换账号后请重新连接。专用配置要求关闭超额扣点，实际计费以 Google 为准。'**
   String get agyDisclosure;
 
   /// No description provided for @agyPrivacy.
   ///
   /// In zh, this message translates to:
-  /// **'官方 CLI 管理登录，可能在本机保留会话。发送时会按助手设置带上对话上下文、附图和绘图参考。临时聊天、工坊和直接出图不使用此订阅。'**
+  /// **'官方 agy 负责登录，可能保存普通对话。Plana 在本机加密存储登录标记、会话编号和上下文摘要，用于重启后续接普通文字对话。删除对话时保留加密的编号，方便稍后手动清理对应的本机 agy 记录。按设置发送上下文、附图和绘图参考。应用帮助只发送问题、公开资料及获准的界面线索。工坊写词会发送所选卡片和绘图规则。Google 可能保留数据。'**
   String get agyPrivacy;
 
   /// No description provided for @agyStatus.
@@ -2829,6 +2817,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'本机 agy · 关闭开关仅停用 Plana 内的订阅'**
   String get agyStatus;
+
+  /// No description provided for @agyTemporary.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许用于临时聊天'**
+  String get agyTemporary;
+
+  /// No description provided for @agyOtherGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他模型'**
+  String get agyOtherGroup;
+
+  /// No description provided for @askPlana.
+  ///
+  /// In zh, this message translates to:
+  /// **'问 Plana'**
+  String get askPlana;
+
+  /// No description provided for @askPlanaPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'平时会自动判断。开启后，这一条只查 Plana 帮助，不绘图、不反推、不改设置。截图只在本机识别，查不到也不转普通聊天。'**
+  String get askPlanaPrivacy;
+
+  /// No description provided for @askPlanaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'问功能，或贴截图…'**
+  String get askPlanaHint;
+
+  /// No description provided for @askPlanaLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅查帮助 · 仅本机'**
+  String get askPlanaLocal;
+
+  /// No description provided for @askPlanaLocalFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅查帮助 · 本机优先'**
+  String get askPlanaLocalFirst;
+
+  /// No description provided for @askPlanaAiFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅查帮助 · AI 优先'**
+  String get askPlanaAiFirst;
+
+  /// No description provided for @askPlanaImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机识图 · 不传原图'**
+  String get askPlanaImage;
+
+  /// No description provided for @askPlanaSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次限一张截图'**
+  String get askPlanaSingle;
+
+  /// No description provided for @askPlanaDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'手册权限已关闭'**
+  String get askPlanaDisabled;
+
+  /// No description provided for @askPlanaExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出问 Plana'**
+  String get askPlanaExit;
+
+  /// No description provided for @askPlanaFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'反馈未解决的问题'**
+  String get askPlanaFeedback;
+
+  /// No description provided for @askPlanaReuse.
+  ///
+  /// In zh, this message translates to:
+  /// **'复用提示词'**
+  String get askPlanaReuse;
+
+  /// No description provided for @askPlanaTemp.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时图库'**
+  String get askPlanaTemp;
+
+  /// No description provided for @askPlanaScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'识别截图'**
+  String get askPlanaScreen;
+
+  /// No description provided for @askPlanaScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持范围'**
+  String get askPlanaScope;
+
+  /// No description provided for @agyAutoUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开面板时复用五分钟内成功查询的额度，重置后失效。查询失败可重新打开面板或手动刷新。完成 agy 请求后更新，空闲时不轮询。'**
+  String get agyAutoUsage;
+
+  /// No description provided for @agyTemporaryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时聊天使用独立临时目录，Plana 不保存该对话。Google 仍可能保留数据，生成的图片会保存到图库。'**
+  String get agyTemporaryHint;
+
+  /// No description provided for @agyImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许 agy 调用纳米香蕉出图（实验性）'**
+  String get agyImages;
+
+  /// No description provided for @agyImagesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认关闭。开启后在助手中选择「agy 出图」，由 Google 图片子代理生成，无需调用 NovelAI。实际模型由 Google 决定，可能多次尝试并消耗额度。'**
+  String get agyImagesHint;
+
+  /// No description provided for @agyImageChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'agy 出图'**
+  String get agyImageChoice;
 
   /// No description provided for @agyWait.
   ///
@@ -2848,16 +2968,64 @@ abstract class AppLocalizations {
   /// **'未连接'**
   String get agyEmpty;
 
+  /// No description provided for @agyCleanup.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理已删记录'**
+  String get agyCleanup;
+
+  /// No description provided for @agyCleanupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理本机 agy 记录？'**
+  String get agyCleanupTitle;
+
+  /// No description provided for @agyCleanupBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将永久删除 {count} 条本机 agy 记录。对应对话已在 Plana 中删除。\n现有对话、未关联的旧记录、登录、设置和 Google 端数据不受影响。'**
+  String agyCleanupBody(int count);
+
+  /// No description provided for @agyCleanupAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认清理'**
+  String get agyCleanupAction;
+
+  /// No description provided for @agyCleanupEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有可确认的已删对话记录。未关联的旧记录会保留。'**
+  String get agyCleanupEmpty;
+
+  /// No description provided for @agyCleanupDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清理 {count} 条本机 agy 记录。'**
+  String agyCleanupDone(int count);
+
+  /// No description provided for @agyCleanupWait.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在核对本机记录…'**
+  String get agyCleanupWait;
+
   /// No description provided for @agySignOut.
   ///
   /// In zh, this message translates to:
   /// **'断开 Plana 连接'**
   String get agySignOut;
 
+  /// No description provided for @agyBeforeReconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开连接或重新登录前，如需清理已删对话的本机 agy 记录，请先点「清理已删记录」。'**
+  String get agyBeforeReconnect;
+
   /// No description provided for @agySignOutConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'清除 Plana 中的模型选择并停用这份连接？保留聊天记录和官方 CLI 登录。'**
+  /// **'断开后会清除 Plana 中的模型选择，保留聊天记录和官方 CLI 登录。如需清理已删对话的本机记录，请先取消并点「清理已删记录」。确认断开？'**
   String get agySignOutConfirm;
 
   /// No description provided for @agyCredits.
@@ -2865,6 +3033,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Plana 的专用配置要求关闭超额扣点，实际额度以 Google 为准。'**
   String get agyCredits;
+
+  /// No description provided for @agyQuotaUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能读取额度，请刷新或查看「套餐与用量」。'**
+  String get agyQuotaUnavailable;
+
+  /// No description provided for @planQuotaDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'日额度'**
+  String get planQuotaDaily;
+
+  /// No description provided for @planQuotaMonthly.
+  ///
+  /// In zh, this message translates to:
+  /// **'月额度'**
+  String get planQuotaMonthly;
 
   /// No description provided for @planSection.
   ///
@@ -16645,7 +16831,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopConnectThroughClashOrAnotherProxyAppStart.
   ///
   /// In zh, this message translates to:
-  /// **'让 Plana 经由 Clash 等本机代理软件联网（请先启动代理软件；已开启系统 TUN 全局接管时通常无需额外配置）。'**
+  /// **'先启动代理软件。系统已启用 TUN 时通常无需再开代理。'**
   String get desktopConnectThroughClashOrAnotherProxyAppStart;
 
   /// No description provided for @desktopUseLocalHTTPProxy.
@@ -16657,7 +16843,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopTakesEffectImmediatelyUsingTheSavedAddress.
   ///
   /// In zh, this message translates to:
-  /// **'立即启用或关闭，按下方已保存的代理地址生效'**
+  /// **'按已保存的地址立即生效。'**
   String get desktopTakesEffectImmediatelyUsingTheSavedAddress;
 
   /// No description provided for @desktopRetrySavingProxyToggle.
@@ -16675,7 +16861,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktop7890IsAnExampleUseYourProxyApp.
   ///
   /// In zh, this message translates to:
-  /// **'请填写代理软件中的 HTTP / Mixed 端口（7890 仅为常见示例，勿填订阅链接、控制端口或 SOCKS 端口）；也可点击上方「本机代理」展开，直接粘贴或拖入设置截图自动识别。'**
+  /// **'手动填写 HTTP / Mixed 地址，例如 http://127.0.0.1:7890。请核对实际端口，勿填订阅链接、控制端口或 SOCKS 端口。'**
   String get desktop7890IsAnExampleUseYourProxyApp;
 
   /// No description provided for @desktopUnsavedChangesExpandToSave.
@@ -16693,13 +16879,13 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCopyAScreenshotOrAddressThenChoosePaste.
   ///
   /// In zh, this message translates to:
-  /// **'复制代理设置截图或端口文字后点「粘贴识别」，也可在本页直接 Ctrl+V 或拖入截图；识别全程在本机完成，不会上传。'**
+  /// **'Ctrl+V 或拖入截图，仅在本机识别。'**
   String get desktopCopyAScreenshotOrAddressThenChoosePaste;
 
   /// No description provided for @desktopAppNameForTheConnectionPath.
   ///
   /// In zh, this message translates to:
-  /// **'软件名称（用于路线显示）'**
+  /// **'软件名称'**
   String get desktopAppNameForTheConnectionPath;
 
   /// No description provided for @desktopProxyApplication.
@@ -16717,7 +16903,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopBypassLocalhostLocalNamesAndPrivateIPAddresses.
   ///
   /// In zh, this message translates to:
-  /// **'访问本机（localhost）、.local 与局域网设备时不走代理，避免本地服务无法连接'**
+  /// **'开启局域网直连后，访问本机、.local 和局域网设备会绕过代理。'**
   String get desktopBypassLocalhostLocalNamesAndPrivateIPAddresses;
 
   /// No description provided for @desktopUnappliedChanges.
@@ -16729,13 +16915,13 @@ abstract class AppLocalizations {
   /// No description provided for @desktopSaveAndApplyUpdatesTheAddressAppName.
   ///
   /// In zh, this message translates to:
-  /// **'「保存并应用」会更新代理地址、软件名称与直连规则，不会改动上方代理开关。'**
+  /// **'保存设置不会改变代理开关。「软件名称」只影响路线显示。'**
   String get desktopSaveAndApplyUpdatesTheAddressAppName;
 
   /// No description provided for @desktopTestTheEnteredProxyWithNovelAITestingDoes.
   ///
   /// In zh, this message translates to:
-  /// **'「测试代理」仅检测当前所填地址能否连通 NovelAI，不发送账号令牌、不消耗点数，也不会自动保存或启用代理。'**
+  /// **'测试仅检查 NovelAI 连接，不发送令牌、不消耗点数，也不保存或启用代理。'**
   String get desktopTestTheEnteredProxyWithNovelAITestingDoes;
 
   /// No description provided for @desktopActiveConnectionPath.
@@ -16753,13 +16939,13 @@ abstract class AppLocalizations {
   /// No description provided for @desktopTheLocalProxyAppliesToPlanaNetworkRequests.
   ///
   /// In zh, this message translates to:
-  /// **'本机代理适用于 Plana 的联网请求，包括 NovelAI、AI 助手与资源下载。云端转发仅作用于 NovelAI 官方接口。'**
+  /// **'本机代理可用于助手、下载和 NovelAI。云端转发仅用于 NovelAI 官方接口。'**
   String get desktopTheLocalProxyAppliesToPlanaNetworkRequests;
 
   /// No description provided for @desktopThePathAboveIsForOfficialNovelAIRequests.
   ///
   /// In zh, this message translates to:
-  /// **'• 路线说明：上方路线仅反映 Plana 应用内设置（系统 TUN 等外部接管不在识别范围）；同时开启两项时，请求会先经过本机代理，再经过云端转发。'**
+  /// **'路线不含系统 TUN。两项都开启时，先走本机代理，再走云端转发。'**
   String get desktopThePathAboveIsForOfficialNovelAIRequests;
 
   /// No description provided for @desktopClearAllGalleryData.
@@ -18819,6 +19005,252 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'请将此模型填入对应的模型栏。'**
   String get endpointModelTypeMismatch;
+
+  /// No description provided for @assistantFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'反馈这条回答'**
+  String get assistantFeedback;
+
+  /// No description provided for @assistantSecretTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'疑似包含密钥或令牌'**
+  String get assistantSecretTitle;
+
+  /// No description provided for @assistantSecretWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拦截这次操作。请删掉密钥，只保留服务商名称和问题。AI 接口的 Key 可在助手的模型菜单中打开「管理接口与订阅」后填写。'**
+  String get assistantSecretWarning;
+
+  /// No description provided for @fbTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'反馈 AI 助手回答'**
+  String get fbTitle;
+
+  /// No description provided for @fbWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐了错误的功能'**
+  String get fbWrong;
+
+  /// No description provided for @fbMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到已有功能'**
+  String get fbMissing;
+
+  /// No description provided for @fbIntent.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有理解我的意思'**
+  String get fbIntent;
+
+  /// No description provided for @fbSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作说明不准确'**
+  String get fbSteps;
+
+  /// No description provided for @fbOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他问题'**
+  String get fbOther;
+
+  /// No description provided for @fbNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'补充说明（可选）'**
+  String get fbNote;
+
+  /// No description provided for @fbAttach.
+  ///
+  /// In zh, this message translates to:
+  /// **'附带本轮问题与回答'**
+  String get fbAttach;
+
+  /// No description provided for @fbPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅本次发送，不会开启自动统计。不会附带图片、画布或其他对话。'**
+  String get fbPrivacy;
+
+  /// No description provided for @fbEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以删改下方文字，不影响原对话。请先移除私人信息。'**
+  String get fbEdit;
+
+  /// No description provided for @fbQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'本轮问题'**
+  String get fbQuestion;
+
+  /// No description provided for @fbAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手回答'**
+  String get fbAnswer;
+
+  /// No description provided for @fbCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'预览反馈'**
+  String get fbCheck;
+
+  /// No description provided for @fbSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认发送'**
+  String get fbSend;
+
+  /// No description provided for @fbReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回修改'**
+  String get fbReturn;
+
+  /// No description provided for @fbNoPair.
+  ///
+  /// In zh, this message translates to:
+  /// **'未附带问答内容'**
+  String get fbNoPair;
+
+  /// No description provided for @fbTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'下方内容将发到 Plana Windows 独立服务，开发者可查看，反馈表保留 14 天。'**
+  String get fbTarget;
+
+  /// No description provided for @fbThanks.
+  ///
+  /// In zh, this message translates to:
+  /// **'已发送反馈，谢谢你！'**
+  String get fbThanks;
+
+  /// No description provided for @fbSensitive.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现疑似凭据、邮箱、链接、路径或编码内容。请删改后再预览。'**
+  String get fbSensitive;
+
+  /// No description provided for @fbLength.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查长度。附带问答时，两段文字都要保留内容。'**
+  String get fbLength;
+
+  /// No description provided for @fbFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能确认送达，请检查网络。不会自动重发。'**
+  String get fbFailed;
+
+  /// No description provided for @fbLimited.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交次数达到限制，请稍后再试。'**
+  String get fbLimited;
+
+  /// No description provided for @fbChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'普通对话'**
+  String get fbChat;
+
+  /// No description provided for @fbHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用帮助'**
+  String get fbHelp;
+
+  /// No description provided for @fbBuild.
+  ///
+  /// In zh, this message translates to:
+  /// **'构建号'**
+  String get fbBuild;
+
+  /// No description provided for @telemetryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'帮助改进 Plana（可选）'**
+  String get telemetryTitle;
+
+  /// No description provided for @telemetryCrash.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享崩溃报告'**
+  String get telemetryCrash;
+
+  /// No description provided for @telemetryCrashHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只统计异常类别和次数。原生崩溃在下次启动时计入，不上传日志或转储。'**
+  String get telemetryCrashHint;
+
+  /// No description provided for @telemetryPerformance.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享性能统计'**
+  String get telemetryPerformance;
+
+  /// No description provided for @telemetryPerformanceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按耗时区间统计启动速度和界面帧数。'**
+  String get telemetryPerformanceHint;
+
+  /// No description provided for @telemetryHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享 AI 助手查询统计'**
+  String get telemetryHelp;
+
+  /// No description provided for @telemetryHelpHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'统计应用帮助的命中、部分回答、未命中、错误和耗时。跳过临时对话。'**
+  String get telemetryHelpHint;
+
+  /// No description provided for @telemetryPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看发送内容'**
+  String get telemetryPreview;
+
+  /// No description provided for @telemetryPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认全关。开启后向 Plana Windows 独立服务发送构建号和分类计数，保留 30 天。'**
+  String get telemetryPreviewHint;
+
+  /// No description provided for @telemetryPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'不发送对话、提示词、图片、账号、密钥、文件路径或设备标识。Cloudflare 处理网络连接时可见来源 IP，统计表不保存 IP。关闭某项会清空其待发送计数，已汇总的数据无法按人撤回。'**
+  String get telemetryPrivacy;
+
+  /// No description provided for @telemetryPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前待发送的汇总'**
+  String get telemetryPending;
+
+  /// No description provided for @telemetryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无待发送数据'**
+  String get telemetryEmpty;
+
+  /// No description provided for @telemetryWriteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能保存选择。本次运行已停止发送该项，请检查本机目录权限后重试。'**
+  String get telemetryWriteFailed;
 
   /// No description provided for @diagnosticLogs.
   ///
@@ -22792,10 +23224,16 @@ abstract class AppLocalizations {
   /// **'「{name}」已占用这个快捷键。'**
   String shortcutConflict(String name);
 
+  /// No description provided for @proxyGuide.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理说明'**
+  String get proxyGuide;
+
   /// No description provided for @proxyAddressMode.
   ///
   /// In zh, this message translates to:
-  /// **'代理地址'**
+  /// **'代理模式'**
   String get proxyAddressMode;
 
   /// No description provided for @proxyAutoSystem.
@@ -22807,19 +23245,19 @@ abstract class AppLocalizations {
   /// No description provided for @proxySystemHint.
   ///
   /// In zh, this message translates to:
-  /// **'读取 Windows 中启用的 HTTP / Mixed 代理地址。启动或返回 Plana 时重新检测。仅支持固定地址，不执行 PAC 脚本。'**
+  /// **'跟随 Windows 固定代理，启动或返回时刷新。不支持 PAC。'**
   String get proxySystemHint;
 
   /// No description provided for @proxySystemMissing.
   ///
   /// In zh, this message translates to:
-  /// **'未检测到可用的系统代理地址。请检查 Windows 代理设置或切换为手动。启用自动代理后，检测失败不会转为直连。'**
+  /// **'未检测到可用的系统代理地址。请检查 Windows 设置或切换到手动。启用后不会回退到直连。'**
   String get proxySystemMissing;
 
   /// No description provided for @proxyAutoApplyHint.
   ///
   /// In zh, this message translates to:
-  /// **'保存并应用会更新代理模式，保留原手动地址。上方开关仍控制是否启用。'**
+  /// **'保存自动模式后，原手动地址仍会保留。'**
   String get proxyAutoApplyHint;
 }
 

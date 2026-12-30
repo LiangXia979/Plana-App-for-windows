@@ -255,7 +255,7 @@ class _CodexCatalogState extends ConsumerState<CodexCatalog> {
           widget.bookPicker,
           if (byline.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(5, 6, 5, 3),
+              padding: const EdgeInsets.only(top: 6, bottom: 3),
               child: Text(
                 byline,
                 maxLines: 1,
@@ -281,7 +281,7 @@ class _CodexCatalogState extends ConsumerState<CodexCatalog> {
           ),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(12, 12, 10, 3),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 3),
     );
   }
 

@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/auth/secure_storage.dart';
 import '../../../core/net/gen_abort.dart';
 import '../../../core/store/app_stores.dart';
 import '../domain/agent_event.dart';
 import 'agy_acp.dart';
+import 'agy_session_links.dart';
 
 const agyHubId = '@antigravity';
 const agyTitle = 'Google Antigravity';
@@ -38,11 +40,14 @@ class AgyAccount {
     this.models = const {},
     this.selected = const {},
     this.enabled = false,
+    this.allowTemporary = false,
+    this.allowImages = false,
   });
   final String id, tier;
   final Map<String, String> models;
   final Set<String> selected;
   final bool enabled;
+  final bool allowTemporary, allowImages;
   bool get connected => id.isNotEmpty;
   String key(String model) => 'agy:$id/${Uri.encodeComponent(model)}';
 
@@ -59,7 +64,16 @@ class AgyAccount {
 }
 
 final agyClientProvider = Provider<AgyClient>((ref) {
-  final client = AgyClient();
+  const key = 'plana_agy_conversations_v1';
+  final storage = ref.watch(secureStorageProvider);
+  final client = AgyClient(
+    links: AgySessionLinks(
+      read: () => storage.read(key: key),
+      write: (value) => value == null
+          ? storage.delete(key: key)
+          : storage.write(key: key, value: value),
+    ),
+  );
   ref.onDispose(client.cancelAll);
   return client;
 });
@@ -84,6 +98,8 @@ class AgyAccountNotifier extends AsyncNotifier<AgyAccount> {
           id: data['id'] as String,
           tier: data['tier'] as String,
           enabled: data['enabled'] == true,
+          allowTemporary: data['allowTemporary'] == true,
+          allowImages: data['allowImages'] == true,
           models: Map<String, String>.from(data['models'] as Map),
           selected: Set<String>.from(data['selected'] as List),
         );
@@ -100,6 +116,8 @@ class AgyAccountNotifier extends AsyncNotifier<AgyAccount> {
         'id': account.id,
         'tier': account.tier,
         'enabled': account.enabled,
+        'allowTemporary': account.allowTemporary,
+        'allowImages': account.allowImages,
         'models': account.models,
         'selected': account.selected.toList(),
       }),
@@ -109,9 +127,14 @@ class AgyAccountNotifier extends AsyncNotifier<AgyAccount> {
 
   Future<AgyAccount> login(GenAbort abort) async {
     final client = ref.read(agyClientProvider);
+    final old = await future;
+    if (client.busy || abort.aborted) {
+      throw AgentFailure('登录未开始，请先结束正在进行的 Antigravity 请求。', retryable: false);
+    }
     // The browser can switch identities even if the user cancels the dialog.
     // Drop the old binding before requesting any new credentials.
-    if ((await future).connected) {
+    client.forgetConversations();
+    if (old.connected) {
       await _save(const AgyAccount());
     }
     if (abort.aborted) throw AgentFailure('登录已取消', retryable: false);
@@ -129,27 +152,38 @@ class AgyAccountNotifier extends AsyncNotifier<AgyAccount> {
             : catalog.models.keys.first,
       },
     );
+    await client.bindLogin(account.id);
+    if (abort.aborted) throw AgentFailure('登录已取消', retryable: false);
     await _save(account);
     return account;
   }
 
   Future<void> disconnect() async {
     // agy logout would also affect other clients using the Windows keyring.
-    ref.read(agyClientProvider).cancelAll();
+    final client = ref.read(agyClientProvider)..cancelAll();
     await _save(const AgyAccount());
+    await client.links?.disconnect();
   }
 
-  Future<void> enable(bool value) async {
+  Future<void> enable(bool value) => configure(enabled: value);
+
+  Future<void> configure({bool? enabled, bool? temporary, bool? images}) async {
     final old = await future;
     if (!old.connected) return;
-    if (!value) ref.read(agyClientProvider).cancelAll();
+    if (enabled == false) {
+      ref.read(agyClientProvider)
+        ..cancelAll()
+        ..forgetConversations();
+    }
     await _save(
       AgyAccount(
         id: old.id,
         tier: old.tier,
         models: old.models,
         selected: old.selected,
-        enabled: value,
+        enabled: enabled ?? old.enabled,
+        allowTemporary: temporary ?? old.allowTemporary,
+        allowImages: images ?? old.allowImages,
       ),
     );
   }
@@ -163,6 +197,7 @@ class AgyAccountNotifier extends AsyncNotifier<AgyAccount> {
     if (!old.connected || old.id != id) {
       throw AgentFailure(agyUnavailable, retryable: false);
     }
+    ref.read(agyClientProvider).forgetConversations();
     await _save(
       AgyAccount(
         id: id,
@@ -170,6 +205,8 @@ class AgyAccountNotifier extends AsyncNotifier<AgyAccount> {
         tier: catalog.tier,
         selected: selected.where(catalog.models.containsKey).toSet(),
         enabled: old.enabled,
+        allowTemporary: catalog.tier == old.tier && old.allowTemporary,
+        allowImages: catalog.tier == old.tier && old.allowImages,
       ),
     );
   }

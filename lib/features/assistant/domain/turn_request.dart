@@ -30,11 +30,14 @@ class AgentTurnRequest {
     required this.userText,
     required this.imageModel,
     this.images = const [],
+    this.temporary = false,
+    this.conversationId,
     this.history = const [],
     this.canvas,
     this.customRules,
     this.apiSupplement = '',
     this.importNote = '',
+    this.turnNote,
     this.modeKeys = const [],
     this.tools = const ToolSettings(),
     this.artists = const [],
@@ -50,7 +53,14 @@ class AgentTurnRequest {
   });
 
   final String userText;
+  final bool temporary;
+
+  /// Local routing key only. Never included in provider messages.
+  final int? conversationId;
   final String importNote;
+
+  /// One-turn guidance for a resumable ACP chat, never part of its preset.
+  final String? turnNote;
 
   /// 用户这轮附的图(原始字节)。
   final List<Uint8List> images;

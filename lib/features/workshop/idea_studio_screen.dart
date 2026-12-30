@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/store/ui_prefs.dart';
 import '../../core/theme/theme_settings.dart';
 import '../generate/canvas_state.dart';
+import '../assistant/agent_model.dart';
 import 'idea_workspace_provider.dart';
 import 'idea_library_view.dart';
 import 'manual_draw_view.dart';
@@ -358,6 +359,20 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       error = '';
     });
     try {
+      if (name == 'plan' || name == 'explore') {
+        final planner = options['planner'] as String? ?? '';
+        if (planner.isEmpty) await ref.read(assistantModelPrefProvider.future);
+        if (!mounted) return;
+        final issue = starPlannerIssue(
+          planner.isEmpty
+              ? ref.read(effectiveAssistantModelKeyProvider)
+              : planner,
+        );
+        if (issue != null) {
+          await _showOptions(plannerError: issue);
+          return;
+        }
+      }
       if (name != 'stop-plan' && !await _flushBriefs()) return;
       if (name == 'plan' && await api.manualSave == false) {
         throw StateError('手动抽取的修改未能保存，请先核对设置。');
@@ -391,29 +406,35 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
     if (catalog == null || pending) return;
     setState(() => pending = true);
     try {
-      final roles = api.readLibraries == null
-          ? ideaRows((await api.request('ideas/ocs'))['records'])
-          : const <IdeaRow>[];
-      if (!mounted) return;
-      final result = await chooseIdeaOptions(
-        context,
-        {...options},
-        ideaRows(catalog!['rulePresets']),
-        roles,
-        const [],
-        ideaRows(catalog!['categories']),
-        catalog!['ruleMaterials'] ?? const <String, dynamic>{},
-        api,
-      );
-      if (result != null && mounted) {
-        final saved = await api.request('constellation/options', body: result);
-        if (!mounted) return;
-        setState(() => options = saved['options'] as IdeaRow);
-      }
+      await _showOptions();
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     } finally {
       if (mounted) setState(() => pending = false);
+    }
+  }
+
+  Future<void> _showOptions({String? plannerError}) async {
+    if (catalog == null) return;
+    final roles = api.readLibraries == null
+        ? ideaRows((await api.request('ideas/ocs'))['records'])
+        : const <IdeaRow>[];
+    if (!mounted) return;
+    final result = await chooseIdeaOptions(
+      context,
+      {...options},
+      ideaRows(catalog!['rulePresets']),
+      roles,
+      const [],
+      ideaRows(catalog!['categories']),
+      catalog!['ruleMaterials'] ?? const <String, dynamic>{},
+      api,
+      plannerError,
+    );
+    if (result != null && mounted) {
+      final saved = await api.request('constellation/options', body: result);
+      if (!mounted) return;
+      setState(() => options = saved['options'] as IdeaRow);
     }
   }
 

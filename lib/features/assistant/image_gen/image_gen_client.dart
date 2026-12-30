@@ -57,6 +57,7 @@ ImageGenClient imageGenClientFor(
   required String backendBase,
   required String sessionId,
 }) {
+  if (c.isAgy) throw AgentFailure('agy 出图仅能通过官方客户端使用。', retryable: false);
   final e = c.endpoint;
   if (e == null) {
     return PlanaImageClient(

@@ -245,6 +245,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('法典浏览与抽取的侧栏共用同一条左边线', (tester) async {
+    await mount(tester);
+    for (final drawing in [false, true]) {
+      if (drawing) {
+        await tester.tap(key('codex-main-draw-toggle'));
+        await tester.pumpAndSettle();
+        expect(key('desktop-codex-random-workspace'), findsOneWidget);
+      }
+      final rail = key('desktop-codex-categories');
+      double left(Finder child) =>
+          tester.getTopLeft(find.descendant(of: rail, matching: child)).dx;
+      final edge = left(key('codex-picker-button'));
+      expect(left(find.text(meta.author)), edge);
+      expect(left(find.textContaining('全部词条 ·')), edge);
+      await captureDesktop(
+        tester,
+        capture,
+        drawing ? 'codex-rail-draw' : 'codex-rail-browse',
+      );
+      expect(tester.takeException(), isNull);
+    }
+    await finish(tester);
+  });
+
   testWidgets('法典的三个布局共用一个圆角分段按钮', (tester) async {
     await mount(tester);
     final group = find.ancestor(
@@ -802,6 +826,11 @@ void main() {
       await tester.tap(rowStar);
       await tester.pumpAndSettle();
       expect(container.read(codexFavKeysProvider), contains('styles/long58'));
+      // Favorites update in memory before their independent atomic write.
+      // Let the widget clock run until the rename, before deleting the fixture.
+      final favorites = File('${temp.path}/codex_favorites.json');
+      await pumpUntil(tester, favorites.existsSync);
+      expect(favorites.readAsStringSync(), contains('"long58"'));
       expect(list().offset, before);
       await tester.tap(key('desktop-codex-favorites'));
       await tester.pumpAndSettle();

@@ -24,6 +24,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/clipboard_image.dart';
+import 'assistant_feedback.dart';
+import 'credential_guard.dart';
+import 'widgets/feedback_dialog.dart';
 import '../../core/platform/desktop.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/ai_automation_notice.dart';
@@ -91,8 +94,12 @@ class AssistantPage extends ConsumerStatefulWidget {
 class AssistantPageState extends ConsumerState<AssistantPage> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
+  // The sidebar moves its field into a different row for Ask Plana. Keep
+  // EditableText alive so the outgoing field cannot close the focused IME.
+  final _sidebarEditor = GlobalKey(debugLabel: 'assistant-sidebar-editor');
   final _scroll = ScrollController();
   final _optionScroll = ScrollController();
+  final _suggestionScroll = ScrollController();
   late final _navigation = ConversationNavigationController(_scroll);
   final _pending = <PickedImage>[];
   bool _sending = false;
@@ -107,11 +114,19 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
   /// 和自动导入咬起来 —— 自动写进去的词下一轮又被自动读回来当基底,用户改的和
   /// AI 改的分不清谁覆盖谁。每轮现按一次,AI 看见的就是你此刻想给它看的。
   bool _withCanvas = false;
+  bool _askPlana = false;
 
   @override
   void initState() {
     super.initState();
     _inputFocus.onKeyEvent = (_, event) {
+      if (_askPlana &&
+          event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape &&
+          !_input.value.isComposingRangeValid) {
+        setState(() => _askPlana = false);
+        return KeyEventResult.handled;
+      }
       if (!ref.read(desktopModeProvider) ||
           (event.logicalKey != LogicalKeyboardKey.enter &&
               event.logicalKey != LogicalKeyboardKey.numpadEnter) ||
@@ -149,6 +164,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     _navigation.dispose();
     _scroll.dispose();
     _optionScroll.dispose();
+    _suggestionScroll.dispose();
     super.dispose();
   }
 
@@ -170,13 +186,20 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
       return;
     }
     final text = preset ?? _input.text;
+    if (containsAssistantCredential(text)) {
+      await _showCredentialWarning(context);
+      if (mounted) _inputFocus.requestFocus();
+      return;
+    }
     if (text.trim().isEmpty && _pending.isEmpty) {
       _toBottom();
       await ref.read(assistantProvider.notifier).resumeQueue();
       return;
     }
     final images = List<PickedImage>.of(_pending);
-    final withCanvas = canvas ?? _withCanvas;
+    if (_askPlana && preset != null) return;
+    final askPlana = _askPlana;
+    final withCanvas = !askPlana && (canvas ?? _withCanvas);
     var accepted = false;
     setState(() => _sending = true);
     _toBottom();
@@ -191,6 +214,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
           .submit(
             text,
             images: [for (final image in images) image.bytes],
+            askPlana: askPlana,
             withCanvas: withCanvas,
             onAccepted: () {
               if (!mounted) return;
@@ -198,6 +222,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
               _input.clear();
               setState(() {
                 _pending.removeWhere(images.contains);
+                _askPlana = false;
                 _withCanvas = false;
                 _sending = false;
               });
@@ -426,6 +451,13 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
   Widget build(BuildContext context) {
     final scheme = context.scheme;
     ref.listen(assistantProvider, (previous, next) {
+      // currentSession materializes a new snapshot on each read, including
+      // when only a progress indicator or an unread badge has changed.
+      if (_askPlana &&
+          (previous?.temporary != next.temporary ||
+              previous?.currentSession?.id != next.currentSession?.id)) {
+        setState(() => _askPlana = false);
+      }
       if (previous?.temporary == true &&
           !next.temporary &&
           (previous!.msgs.isNotEmpty || next.currentSession != null)) {
@@ -452,12 +484,14 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
 
     final desktop = ref.watch(desktopModeProvider);
     final desktopMain = desktop && !widget.embedded;
+    final showingHelp =
+        desktop && (_askPlana || st.msgs.lastOrNull?.appHelp != null);
     if (desktop) _navigation.update(st, _kLiveKey);
     final body = AnimatedSwitcher(
       duration: Motion.medium,
-      child: !supported
+      child: !supported && !showingHelp
           ? const _ModelGate(key: ValueKey('model-gate'))
-          : !usable
+          : !usable && !showingHelp
           ? const _Gate(key: ValueKey('gate'))
           : st.isEmpty && !st.running && st.queue.isEmpty
           ? KeyedSubtree(key: const ValueKey('empty'), child: _empty(scheme))
@@ -477,7 +511,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
                 )
               : body,
         ),
-        if (desktopMain ||
+        if (desktop ||
             (supported && usable) ||
             (widget.embedded && _input.text.isNotEmpty))
           Center(
@@ -489,7 +523,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
                 scheme,
                 st,
                 desktopMain: desktopMain,
-                enabled: supported && usable,
+                chatEnabled: supported && usable,
               ),
             ),
           ),
@@ -504,8 +538,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
       accept: (payload) =>
           payload.source != AssistantAttachmentDrag.draftSource,
       pasteDefault: !widget.embedded,
-      enabled:
-          ref.watch(desktopModeProvider) && usable && supported && !_sending,
+      enabled: desktop && (usable && supported || _askPlana) && !_sending,
       onDrop: (images, _) async => _addImages(images),
       child: CallbackShortcuts(
         bindings: {
@@ -722,17 +755,18 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-            child: Text(
-              ref.watch(assistantProvider).temporary
-                  ? context.l10n.desktopTemporaryChat
-                  : context.l10n.askAnything,
-              style: context.texts.titleSmall!.copyWith(
-                color: scheme.onSurfaceVariant,
+          if (!_askPlana || ref.watch(assistantProvider).temporary)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: Text(
+                ref.watch(assistantProvider).temporary
+                    ? context.l10n.desktopTemporaryChat
+                    : context.l10n.askAnything,
+                style: context.texts.titleSmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
           if (ref.watch(assistantProvider).temporary)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
@@ -745,26 +779,27 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
                 ),
               ),
             ),
-          for (final s in _suggests(context.l10n))
-            if (!s.canvas || canvasHasContent(ref.watch(generateProvider)))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => _send(preset: s.text, canvas: s.canvas),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 13,
+          if (!_askPlana)
+            for (final s in _suggests(context.l10n))
+              if (!s.canvas || canvasHasContent(ref.watch(generateProvider)))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _send(preset: s.text, canvas: s.canvas),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        child: Text(s.text, style: context.texts.bodyMedium),
                       ),
-                      child: Text(s.text, style: context.texts.bodyMedium),
                     ),
                   ),
                 ),
-              ),
         ],
       ),
     ),
@@ -902,6 +937,15 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
               inlineDetails: ref.watch(desktopModeProvider) && !widget.embedded,
               fontSize: fontSize,
               onMenu: (position) => _menu(m, position),
+              onFeedback:
+                  !st.temporary &&
+                      !running &&
+                      ref.watch(desktopModeProvider) &&
+                      m.role == MsgRole.ai &&
+                      ask?.role == MsgRole.user &&
+                      (m.appHelp?.missed == true || m.appHelp?.partial == true)
+                  ? () => _feedback(m, ask!)
+                  : null,
               onRetry: retryable
                   ? () => _retryFrom(
                       ask!.id,
@@ -970,10 +1014,26 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     final desktop = ref.read(desktopModeProvider);
     final n = ref.read(assistantProvider.notifier);
     final isUser = m.role == MsgRole.user;
-    final running = ref.read(assistantProvider).running;
+    final conversation = ref.read(assistantProvider);
+    final running = conversation.running;
     final ask = isUser ? m : n.askOf(m.id);
+    final at = conversation.msgs.indexOf(m);
+    final canGiveFeedback =
+        desktop &&
+        !conversation.temporary &&
+        m.role == MsgRole.ai &&
+        at > 0 &&
+        ask != null &&
+        identical(conversation.msgs[at - 1], ask);
     final choices = [
       ('copy', context.l10n.copyContent, Icons.copy_outlined, true),
+      if (canGiveFeedback)
+        (
+          'feedback',
+          context.l10n.assistantFeedback,
+          Icons.feedback_outlined,
+          !running,
+        ),
       if (m.canRecoverDraw)
         (
           'recover',
@@ -1003,6 +1063,8 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     switch (action) {
       case 'copy':
         await copyText(context, replayText(m));
+      case 'feedback':
+        if (canGiveFeedback) await _feedback(m, ask);
       case 'recover':
         if (!n.recoverDrawProposal(m.id)) {
           hintSnack(context, context.l10n.invalidDrawProposal);
@@ -1078,9 +1140,35 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
+  Future<void> _feedback(AssistantMsg reply, AssistantMsg ask) async {
+    final latest = ref.read(assistantProvider);
+    final at = latest.msgs.indexOf(reply);
+    if (latest.temporary ||
+        at < 1 ||
+        !identical(latest.msgs[at], reply) ||
+        !identical(latest.msgs[at - 1], ask) ||
+        ask.role != MsgRole.user ||
+        reply.role != MsgRole.ai) {
+      return;
+    }
+    final send = ref.read(sendFeedbackProvider);
+    final sent = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AssistantFeedbackDialog(
+        question: ask.text,
+        answer: reply.text,
+        help: reply.appHelp != null,
+        send: send,
+      ),
+    );
+    if (mounted && sent == true) hintSnack(context, context.l10n.fbThanks);
+  }
+
   void _restoreAsk(QueuedAsk q) {
     _prependDraft(q.text);
     setState(() {
+      _askPlana = q.askPlana;
       _pending.insertAll(0, [
         for (var i = 0; i < q.images.length; i++)
           PickedImage(context.l10n.assistantImageNumber(i + 1), q.images[i]),
@@ -1097,6 +1185,15 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     String? text,
     String? helpReplyId,
   }) async {
+    final original = ref
+        .read(assistantProvider)
+        .msgs
+        .where((m) => m.id == askId)
+        .firstOrNull;
+    if (containsAssistantCredential(text ?? original?.text ?? '')) {
+      await _showCredentialWarning(context);
+      return;
+    }
     if (!await confirmAiAutomation(context) || !mounted) return;
     await showAssistantIntro(context);
     if (!mounted ||
@@ -1122,6 +1219,156 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
       title: context.l10n.discardAfterQ,
       message: context.l10n.discardAfterBody,
       confirmLabel: context.l10n.discard,
+    );
+  }
+
+  void _toggleAsk(bool value) {
+    setState(() => _askPlana = value);
+    if (_inputFocus.canRequestFocus) {
+      _inputFocus.requestFocus();
+    } else if (value) {
+      // Without a chat provider the field is disabled until help is built.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _askPlana) _inputFocus.requestFocus();
+      });
+    }
+  }
+
+  Widget _askChip() => FilterChip(
+    key: const ValueKey('ask-plana'),
+    avatar: const Icon(Icons.help_outline, size: 16),
+    selected: _askPlana,
+    label: Text(context.l10n.askPlana),
+    tooltip: context.l10n.askPlanaPrivacy,
+    deleteIcon: const Icon(
+      Icons.close,
+      key: ValueKey('ask-plana-exit'),
+      size: 16,
+    ),
+    deleteButtonTooltipMessage: context.l10n.askPlanaExit,
+    onDeleted: _askPlana && !_sending ? () => _toggleAsk(false) : null,
+    showCheckmark: false,
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    onSelected: _sending ? null : _toggleAsk,
+  );
+
+  String _askStatus(AssistantSettings settings) {
+    final l = context.l10n;
+    return switch (_pending.length) {
+      _ when !settings.helpManual => l.askPlanaDisabled,
+      0 => switch (settings.helpMode) {
+        AppHelpMode.localOnly => l.askPlanaLocal,
+        AppHelpMode.localFirst => l.askPlanaLocalFirst,
+        AppHelpMode.aiFirst => l.askPlanaAiFirst,
+      },
+      1 => l.askPlanaImage,
+      _ => l.askPlanaSingle,
+    };
+  }
+
+  Widget _askHeader(ColorScheme scheme, AssistantSettings settings) {
+    final l = context.l10n;
+    final status = _askStatus(settings);
+    final border = scheme.primary.withValues(alpha: .19);
+    return DecoratedBox(
+      key: const ValueKey('ask-plana-header'),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: .07),
+        border: Border(bottom: BorderSide(color: border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 2, 6, 2),
+        child: Row(
+          children: [
+            Icon(Icons.help_outline, color: scheme.primary, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              l.askPlana,
+              style: context.texts.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Tooltip(
+                message: l.askPlanaPrivacy,
+                child: LayoutBuilder(
+                  builder: (context, space) {
+                    final style = context.texts.bodySmall;
+                    final em = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(style?.fontSize ?? 12);
+                    return Text(
+                      space.maxWidth < 10 * em
+                          ? status.replaceFirst(' · ', '\n')
+                          : status,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: style?.copyWith(color: scheme.onSurfaceVariant),
+                    );
+                  },
+                ),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('ask-plana'),
+              tooltip: l.askPlanaExit,
+              onPressed: _sending ? null : () => _toggleAsk(false),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _askSuggestions(ColorScheme scheme) {
+    final l = context.l10n;
+    final examples = [
+      if (_pending.isEmpty) ...[
+        (l.askPlanaScope, 'Plana 支持范围'),
+        (l.askPlanaReuse, '怎么复用原图的提示词？'),
+        (l.askPlanaTemp, '临时图库和普通图库有什么区别？'),
+      ] else if (_pending.length == 1)
+        (l.askPlanaScreen, '这个按钮有什么用？'),
+    ];
+    if (examples.isEmpty) return const SizedBox.shrink();
+    return Listener(
+      onPointerSignal: (event) =>
+          scrollHorizontallyWithWheel(event, _suggestionScroll),
+      child: SingleChildScrollView(
+        primary: false,
+        scrollDirection: Axis.horizontal,
+        controller: _suggestionScroll,
+        key: const ValueKey('ask-plana-suggestions'),
+        child: Row(
+          spacing: 6,
+          children: [
+            for (final example in examples)
+              TextButton(
+                onPressed: _sending
+                    ? null
+                    : () {
+                        setState(() => _prependDraft(example.$2));
+                        _inputFocus.requestFocus();
+                      },
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 30),
+                  backgroundColor: scheme.primary.withValues(alpha: .08),
+                  foregroundColor: scheme.onSurfaceVariant,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: context.texts.labelMedium,
+                ),
+                child: Text(example.$1),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1222,7 +1469,23 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
             primary: false,
             controller: _optionScroll,
             scrollDirection: Axis.horizontal,
-            child: Row(spacing: sidebar ? 6 : 8, children: buttons),
+            child: Row(
+              spacing: sidebar ? 6 : 8,
+              children: [
+                if (ref.watch(desktopModeProvider)) _askChip(),
+                if (_askPlana && buttons.isNotEmpty)
+                  ExcludeFocus(
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: .42,
+                        child: Row(spacing: 8, children: buttons),
+                      ),
+                    ),
+                  )
+                else
+                  ...buttons,
+              ],
+            ),
           ),
         ),
       );
@@ -1270,9 +1533,9 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
       ),
       _imageOptionChip(
         icon: Icons.burst_mode_outlined,
-        label: context.l10n.imagesN(s.imageCount),
-        on: s.imageCount > 1,
-        enabled: true,
+        label: context.l10n.imagesN(m.isAgy ? 1 : s.imageCount),
+        on: !m.isAgy && s.imageCount > 1,
+        enabled: !m.isAgy,
         onTap: (anchor) async {
           final v = await showImageOptionMenu(
             anchor,
@@ -1464,15 +1727,78 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
+  Widget _mainComposerBar(
+    AssistantSettings settings, {
+    required List<Widget> attachments,
+    required Widget send,
+    required bool editable,
+  }) {
+    final mode = _askPlana
+        ? Tooltip(
+            message: context.l10n.askPlanaPrivacy,
+            child: Text(
+              _askStatus(settings),
+              key: const ValueKey('ask-plana-status'),
+              style: context.texts.bodySmall?.copyWith(
+                color: context.scheme.onSurfaceVariant,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        : ConstrainedBox(
+            key: const ValueKey('assistant-composer-model'),
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: const AssistantModelDropdown(compact: true),
+          );
+    return Stack(
+      children: [
+        // Only the unoccupied part of the card acts like the input field.
+        // Controls above this layer keep their own hit tests and focus.
+        if (editable)
+          Positioned.fill(
+            child: TextFieldTapRegion(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.text,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: _inputFocus.requestFocus,
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: Row(
+            children: [
+              ...attachments,
+              Expanded(
+                child: Align(alignment: Alignment.centerRight, child: mode),
+              ),
+              const SizedBox(width: 8),
+              send,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _inputBar(
     ColorScheme scheme,
     AssistantState st, {
     bool desktopMain = false,
-    bool enabled = true,
+    bool chatEnabled = true,
   }) {
     final running = _sending;
     final desktop = ref.watch(desktopModeProvider);
     final sidebar = desktop && widget.embedded;
+    final sidebarHelp = sidebar && _askPlana;
+    final stackedComposer = desktopMain || sidebarHelp;
+    final enabled = chatEnabled || _askPlana;
+    final showExamples =
+        _askPlana && _input.text.trim().isEmpty && _pending.length <= 1;
     final settings =
         ref.watch(assistantSettingsProvider).value ?? const AssistantSettings();
     final hasDraft = _input.text.trim().isNotEmpty || _pending.isNotEmpty;
@@ -1511,37 +1837,54 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
       onPressed: !enabled || running ? null : _pasteImage,
       icon: const Icon(Icons.content_paste),
     );
-    final input = TextField(
+    final attachmentButtons = [
+      if (!sidebar || settings.showSidebarImagePicker) attachment,
+      if (!sidebar || settings.showSidebarHistoryPicker) historyAttachment,
+      if (desktop && (!sidebar || settings.showSidebarClipboardButton))
+        pasteAttachment,
+    ];
+    final field = TextField(
+      key: const ValueKey('assistant-input'),
       controller: _input,
       focusNode: _inputFocus,
       enabled: enabled && !running,
       minLines: 1,
-      maxLines: 5,
+      maxLines: _askPlana && MediaQuery.sizeOf(context).height < 560 ? 2 : 5,
       textInputAction: TextInputAction.newline,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         isDense: true,
         hintText: _sending
             ? context.l10n.preparingImages
+            : _askPlana
+            ? context.l10n.askPlanaHint
             : context.l10n.inputHint,
-        filled: !desktopMain,
+        filled: !stackedComposer,
         fillColor: running
             ? scheme.surfaceContainer
             : scheme.surfaceContainerLowest,
-        contentPadding: EdgeInsets.fromLTRB(16, desktopMain ? 16 : 12, 16, 12),
-        border: desktopMain
+        // The whole white writing area must hit the editable, including the
+        // inset before the hint and the strip alongside the send button.
+        contentPadding: sidebarHelp
+            ? const EdgeInsets.fromLTRB(16, 15, 8, 17)
+            : EdgeInsets.fromLTRB(16, stackedComposer ? 16 : 12, 16, 12),
+        border: stackedComposer
             ? InputBorder.none
             : OutlineInputBorder(
                 borderRadius: BorderRadius.circular(22),
                 borderSide: BorderSide.none,
               ),
-        enabledBorder: desktopMain ? InputBorder.none : null,
-        focusedBorder: desktopMain ? InputBorder.none : null,
-        disabledBorder: desktopMain ? InputBorder.none : null,
+        enabledBorder: stackedComposer ? InputBorder.none : null,
+        focusedBorder: stackedComposer ? InputBorder.none : null,
+        disabledBorder: stackedComposer ? InputBorder.none : null,
       ),
     );
+    final input = sidebar
+        ? KeyedSubtree(key: _sidebarEditor, child: field)
+        : field;
     // 空输入显示停止；有草稿时可继续发送到队列。
     final send = SizedBox(
+      key: const ValueKey('assistant-send-action'),
       width: 44,
       height: 44,
       child: st.running && !hasDraft
@@ -1616,7 +1959,8 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
                       },
                     ),
                   ),
-                  if (_pending.length > 1 &&
+                  if (!_askPlana &&
+                      _pending.length > 1 &&
                       ref.watch(assistantEndpointProvider) == null)
                     Text(
                       context
@@ -1629,46 +1973,82 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
                 ],
               ),
             ),
-          if (enabled) _optionRow(st, hasCanvas: hasCanvas, sidebar: sidebar),
-          if (desktopMain)
+          if (!sidebarHelp) ...[
+            if (chatEnabled)
+              _optionRow(st, hasCanvas: hasCanvas, sidebar: sidebar)
+            else if (desktop)
+              _optionLayout(const [], sidebar: sidebar),
+            if (desktopMain && showExamples)
+              Padding(
+                key: const ValueKey('ask-plana-actions'),
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: _askSuggestions(scheme),
+              ),
+          ],
+          if (stackedComposer)
             Material(
               key: const ValueKey('assistant-composer'),
               color: scheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
                 side: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: .5),
+                  color: sidebarHelp
+                      ? scheme.primary.withValues(alpha: .32)
+                      : scheme.outlineVariant.withValues(alpha: .5),
                 ),
               ),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  input,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                    child: Row(
-                      children: [
-                        attachment,
-                        historyAttachment,
-                        pasteAttachment,
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: ConstrainedBox(
-                              key: const ValueKey('assistant-composer-model'),
-                              constraints: const BoxConstraints(maxWidth: 240),
-                              child: const AssistantModelDropdown(
-                                compact: true,
-                              ),
-                            ),
+                  if (sidebarHelp) ...[
+                    _askHeader(scheme, settings),
+                    if (attachmentButtons.isNotEmpty || showExamples)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 10, 0),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            key: const ValueKey('ask-plana-actions'),
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 2,
+                            children: [
+                              if (showExamples) _askSuggestions(scheme),
+                              if (attachmentButtons.isNotEmpty)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: attachmentButtons,
+                                ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        send,
+                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 58),
+                            child: input,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8, bottom: 8),
+                          child: send,
+                        ),
                       ],
                     ),
-                  ),
+                  ] else ...[
+                    input,
+                    _mainComposerBar(
+                      settings,
+                      attachments: attachmentButtons,
+                      send: send,
+                      editable: enabled && !running,
+                    ),
+                  ],
                 ],
               ),
             )
@@ -1676,12 +2056,7 @@ class AssistantPageState extends ConsumerState<AssistantPage> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (!sidebar || settings.showSidebarImagePicker) attachment,
-                if (!sidebar || settings.showSidebarHistoryPicker)
-                  historyAttachment,
-                if (desktop &&
-                    (!sidebar || settings.showSidebarClipboardButton))
-                  pasteAttachment,
+                ...attachmentButtons,
                 const SizedBox(width: 1),
                 Expanded(child: input),
                 const SizedBox(width: 8),
@@ -1845,6 +2220,20 @@ class _Gate extends ConsumerWidget {
   }
 }
 
+Future<void> _showCredentialWarning(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (ctx) => AlertDialog(
+    title: Text(ctx.l10n.assistantSecretTitle),
+    content: SizedBox(width: 420, child: Text(ctx.l10n.assistantSecretWarning)),
+    actions: [
+      FilledButton(
+        onPressed: () => Navigator.pop(ctx),
+        child: Text(ctx.l10n.gotIt),
+      ),
+    ],
+  ),
+);
+
 class _MessageEditDialog extends StatefulWidget {
   const _MessageEditDialog({
     required this.message,
@@ -1916,7 +2305,13 @@ class _MessageEditDialogState extends State<_MessageEditDialog> {
                 value.text.trim().isEmpty &&
                     (!isUser || widget.message.imageHashes.isEmpty)
                 ? null
-                : () => Navigator.pop(context, _text.text),
+                : () {
+                    if (containsAssistantCredential(_text.text)) {
+                      _showCredentialWarning(context);
+                      return;
+                    }
+                    Navigator.pop(context, _text.text);
+                  },
             child: Text(
               isUser ? context.l10n.saveAndAnswer : context.l10n.save,
             ),
@@ -1937,6 +2332,7 @@ class _MsgTile extends ConsumerWidget {
     this.live = false,
     this.inlineDetails = false,
     this.onRetry,
+    this.onFeedback,
     this.handoffSecs,
     this.queued = false,
     this.queuedImages = const [],
@@ -1956,6 +2352,7 @@ class _MsgTile extends ConsumerWidget {
 
   /// 报错上那颗「重试」。null = 不给(见 `_list` 里的条件)。
   final VoidCallback? onRetry;
+  final VoidCallback? onFeedback;
 
   /// 这是不是**最后一份提议**。是就在气泡里、结果条下面带一排处置按钮。
   final bool live;
@@ -2196,6 +2593,13 @@ class _MsgTile extends ConsumerWidget {
                       msg: msg,
                       fontSize: fontSize,
                     ),
+                    if (onFeedback != null)
+                      TextButton.icon(
+                        key: ValueKey('miss-feedback-${msg.id}'),
+                        onPressed: onFeedback,
+                        icon: const Icon(Icons.feedback_outlined, size: 16),
+                        label: Text(context.l10n.askPlanaFeedback),
+                      ),
                     if (onRetry != null)
                       TextButton.icon(
                         key: const ValueKey('retry-app-help'),

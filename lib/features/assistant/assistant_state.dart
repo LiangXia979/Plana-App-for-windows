@@ -19,6 +19,7 @@ import 'dart:math' show max;
 import 'package:http/http.dart' as http;
 import '../../core/util/image_ops.dart' show decodeImageSize, ensurePng;
 import '../../core/platform/session_history.dart';
+import '../../core/platform/telemetry.dart';
 import '../../core/platform/generation_trace.dart';
 import '../../core/util/prompt_block.dart';
 import '../../core/theme/theme_settings.dart';
@@ -81,6 +82,7 @@ import '../generate/models.dart'
 import '../inspiration/tag_library.dart';
 import '../inspiration/tag_models.dart';
 import 'agent_model.dart';
+import 'credential_guard.dart';
 import 'agent_trace.dart';
 import 'assistant_mode.dart';
 import 'semantic_blocks.dart';
@@ -89,6 +91,7 @@ import 'assistant_models.dart';
 import 'assistant_settings.dart';
 import '../../core/platform/desktop.dart';
 import 'app_help.dart';
+import 'app_help_model.dart' show HelpFailure;
 import 'app_help_trace.dart';
 import 'app_preferences.dart';
 import 'custom_endpoint.dart' show CustomEndpoint, customEndpointsProvider;
@@ -113,6 +116,7 @@ class QueuedAsk {
     required this.at,
     this.images = const [],
     this.withCanvas = false,
+    this.askPlana = false,
     required this.sourceCanvasId,
     required this.sourceState,
     required this.mode,
@@ -128,6 +132,7 @@ class QueuedAsk {
 
   /// 排队时冻结来源与内容，等待期间切画布不会改变引用或自动导入目标。
   final bool withCanvas;
+  final bool askPlana;
   final String sourceCanvasId;
   final GenerateState sourceState;
   final AssistantMode mode;
@@ -789,6 +794,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
   final _imageClients = <http.Client>{};
   http.Client? _activeImage;
+  final _agyImageRequests = <http.Client, GenAbort>{};
   bool _preparing = false;
 
   /// 发号作废:取消 / 又发了一次时,回来的旧事件对不上号,整轮丢弃。
@@ -820,6 +826,10 @@ class AssistantNotifier extends Notifier<AssistantState> {
         client.close();
       }
       _imageClients.clear();
+      for (final token in _agyImageRequests.values) {
+        token.abort();
+      }
+      _agyImageRequests.clear();
       _cancelTurn();
       _sub?.cancel();
       _sub = null;
@@ -898,17 +908,21 @@ class AssistantNotifier extends Notifier<AssistantState> {
   /// 发一句。正在跑或前面还排着别的,就排到队尾,按顺序一句句发。
   Future<void> submit(
     String text, {
+    bool askPlana = false,
     Uint8List? image,
     List<Uint8List> images = const [],
     bool withCanvas = false,
     void Function()? onAccepted,
   }) {
+    // Guard non-UI callers before even a busy turn can capture the draft.
+    if (containsAssistantCredential(text)) return Future.value();
     final attachments = [?image, ...images];
     if (text.trim().isEmpty && attachments.isEmpty) return Future.value();
     // 空闲时沿用即时发送的接纳点：校验/存图失败仍保留输入框。
     if (!_busy && state.queue.isEmpty) {
       return send(
         text,
+        askPlana: askPlana,
         images: attachments,
         withCanvas: withCanvas,
         onAccepted: onAccepted,
@@ -923,6 +937,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     ref.read(editorSessionsProvider).flushPending();
     final ask = QueuedAsk(
       id: _newId(),
+      askPlana: askPlana,
       text: text,
       at: _now,
       images: List.unmodifiable([
@@ -945,7 +960,8 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
   String? _selectedPlan() {
     final key = ref.read(effectiveAssistantModelKeyProvider);
-    return planChoiceOf(key) == null && agyChoiceOf(key) == null ? null : key;
+    if (agyChoiceOf(imageChoiceKeyOf(key) ?? key) != null) return key;
+    return planChoiceOf(key) == null ? null : key;
   }
 
   void unqueue(String id) {
@@ -974,6 +990,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
       next.text,
       images: next.images,
       withCanvas: next.withCanvas,
+      askPlana: next.askPlana,
       queued: next,
     );
   }
@@ -1016,11 +1033,19 @@ class AssistantNotifier extends Notifier<AssistantState> {
         case MsgRole.user:
           pendingUser = m.text;
         case MsgRole.ai:
+          final replay = withFence.contains(m.id) ? replayText(m) : m.text;
+          // Old conversations can predate the guard. Leave them untouched on
+          // disk but never replay either half of a sensitive exchange.
+          if ((pendingUser != null &&
+                  containsAssistantCredential(pendingUser)) ||
+              containsAssistantCredential(replay)) {
+            pendingUser = null;
+            continue;
+          }
           if (pendingUser != null) {
             out.add({'role': 'user', 'content': pendingUser});
             pendingUser = null;
           }
-          final replay = withFence.contains(m.id) ? replayText(m) : m.text;
           if (replay.trim().isNotEmpty) {
             out.add({'role': 'assistant', 'content': replay});
           }
@@ -1077,12 +1102,14 @@ class AssistantNotifier extends Notifier<AssistantState> {
   /// 什么就按什么发。「纯文本格式」看助手设置里现在的开关。
   Future<void> send(
     String text, {
+    bool askPlana = false,
     Uint8List? image,
     List<Uint8List> images = const [],
     bool withCanvas = false,
     void Function()? onAccepted,
   }) => _send(
     text,
+    askPlana: askPlana,
     images: [?image, ...images],
     withCanvas: withCanvas,
     onAccepted: onAccepted,
@@ -1090,6 +1117,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
   Future<void> _send(
     String text, {
+    bool askPlana = false,
     List<Uint8List> images = const [],
     bool withCanvas = false,
     AssistantMsg? replacing,
@@ -1097,8 +1125,11 @@ class AssistantNotifier extends Notifier<AssistantState> {
     void Function()? onAccepted,
   }) async {
     if (state.running || _preparing) return;
-    final trimmed = text.trim();
+    final trimmed = askPlana && text.trim().isEmpty && images.isNotEmpty
+        ? '这个有什么用？'
+        : text.trim();
     if (trimmed.isEmpty && images.isEmpty) return;
+    if (containsAssistantCredential(trimmed)) return;
     final original = state.msgs;
     final temporary = state.temporary;
     final replaceAt = replacing == null
@@ -1122,9 +1153,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
     try {
       // Check the actual manual and preferences first. A clean miss may
       // let the model request a read-only lookup outside the drawing agent.
-      if (ref.read(desktopModeProvider) && trimmed.isNotEmpty) {
+      if ((askPlana || ref.read(desktopModeProvider)) && trimmed.isNotEmpty) {
         HelpAnswer? answer;
         HelpMiss? miss;
+        final sample = temporary
+            ? null
+            : ref.read(telemetryProvider).beginHelp();
+        QueryFault? fault;
         final trace = ref.read(helpTraceProvider.notifier).start();
         try {
           // Only contiguous, completed help pairs. Edits and regenerations
@@ -1151,6 +1186,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
           answer = await answerAppQuestion(
             ref,
             trimmed,
+            askPlana: askPlana,
             // Only the immediately preceding assistant turn can provide a
             // target. A new topic, a failed request or another chat clears it.
             context: replaceAt > 0 && original[replaceAt - 1].role == MsgRole.ai
@@ -1168,9 +1204,15 @@ class AssistantNotifier extends Notifier<AssistantState> {
           );
         } catch (_) {
           miss = null;
+          fault = QueryFault.other;
           answer = (text: helpUnavailable, help: const AppHelp());
         }
         if (!valid()) return;
+        // The explicit route must fail closed, including attachment misses.
+        if (askPlana && answer == null) {
+          miss = null;
+          answer = (text: helpUnavailable, help: const AppHelp());
+        }
         // Retrying an unedited help question stays read-only even when the
         // saved screenshot can no longer be identified or access changed.
         if (answer == null &&
@@ -1202,6 +1244,33 @@ class AssistantNotifier extends Notifier<AssistantState> {
                   queued.planSelection != _selectedPlan()
               ? null
               : miss;
+          void recordHelp(AppHelp help) {
+            if (sample == null || help.change != null) return;
+            final hasSource =
+                help.featureId != null ||
+                help.articles.isNotEmpty ||
+                help.setting != null ||
+                help.area != null;
+            final outcome = help.choices.isNotEmpty
+                ? QueryOutcome.clarify
+                : help.partial
+                ? QueryOutcome.partial
+                : hasSource
+                ? QueryOutcome.hit
+                : fault != null
+                ? QueryOutcome.failed
+                : QueryOutcome.miss;
+            sample.finish(
+              outcome,
+              assisted:
+                  pending != null ||
+                  help.aiAttempted ||
+                  help.matched ||
+                  help.organized,
+              fault: fault,
+            );
+          }
+
           AssistantMsg response(HelpAnswer result) {
             if (trace != null) {
               final h = result.help;
@@ -1230,6 +1299,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
                 queued ??
                 QueuedAsk(
                   id: askId,
+                  askPlana: askPlana,
                   text: trimmed,
                   at: _now,
                   images: images,
@@ -1251,7 +1321,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
                   at: _now,
                   mode: mode,
                   imageHashes: hashes,
-                  appHelp: const AppHelp(),
+                  appHelp: AppHelp(explicitAsk: askPlana),
                 ),
                 if (pending == null) response(answer),
               ],
@@ -1268,6 +1338,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
           );
           _preparing = false;
           _preparingQueueId = null;
+          if (pending == null) recordHelp(answer.help);
           onAccepted?.call();
           if (pending != null && abort != null) {
             final result = await matchAppQuestion(
@@ -1276,6 +1347,16 @@ class AssistantNotifier extends Notifier<AssistantState> {
               pending,
               answer,
               abort,
+              temporary: temporary,
+              onFailure: (issue) {
+                fault = switch (issue) {
+                  HelpFailure.limited ||
+                  HelpFailure.limited429 => QueryFault.limit,
+                  HelpFailure.timeout => QueryFault.timeout,
+                  HelpFailure.network => QueryFault.network,
+                  _ => QueryFault.other,
+                };
+              },
               onStage: (label) {
                 if (ref.mounted &&
                     seq == _seq &&
@@ -1295,6 +1376,9 @@ class AssistantNotifier extends Notifier<AssistantState> {
                 stage: '',
               ),
             );
+            // Cancellation already left via the sequence guard. The help
+            // deadline can also abort the transport and still yield a reply.
+            recordHelp(result.help);
           }
           unawaited(_drain());
           return;
@@ -1323,7 +1407,8 @@ class AssistantNotifier extends Notifier<AssistantState> {
 
       final subscription = _selectedPlan();
       if (subscription != null) {
-        if (agyChoiceOf(subscription) != null) {
+        if (agyChoiceOf(imageChoiceKeyOf(subscription) ?? subscription) !=
+            null) {
           await ref.read(agyAccountProvider.future);
         } else {
           await ref.read(planAccountsProvider.future);
@@ -1335,14 +1420,25 @@ class AssistantNotifier extends Notifier<AssistantState> {
         }
       }
       final endpoint = ref.read(assistantEndpointProvider);
-      if (endpoint is AgyEndpoint && (temporary || !endpoint.allowed())) {
-        _pushError(
-          temporary ? 'Antigravity CLI 可能保留会话，请使用普通聊天或切换模型。' : agyUnavailable,
-          AssistErrorKind.auth,
-        );
-        return;
+      final agyImage = agyChoiceOf(imageKey ?? '');
+      if (endpoint is AgyEndpoint || agyImage != null) {
+        final account = ref.read(agyAccountProvider).value;
+        if (account == null ||
+            (endpoint is AgyEndpoint && !endpoint.allowed()) ||
+            (agyImage != null &&
+                (!account.allowImages || !account.allows(agyImage)))) {
+          _pushError(agyUnavailable, AssistErrorKind.auth);
+          return;
+        }
+        if (temporary && !account.allowTemporary) {
+          _pushError(
+            '请在「接口与订阅 → Antigravity」了解数据保留范围并开启「允许用于临时聊天」。',
+            AssistErrorKind.auth,
+          );
+          return;
+        }
       }
-      final plan = endpoint is SubscriptionEndpoint;
+      final plan = endpoint is SubscriptionEndpoint || agyImage != null;
       final modelKey = ref.read(effectiveAssistantModelKeyProvider);
       final acceptsApiSupplement =
           endpoint != null &&
@@ -1789,8 +1885,11 @@ class AssistantNotifier extends Notifier<AssistantState> {
                 sessionId: sid,
               ),
       );
+      final factual = ref.read(desktopModeProvider)
+          ? factualAnswerNote(trimmed)
+          : null;
       final note = [
-        if (ref.read(desktopModeProvider)) ?factualAnswerNote(trimmed),
+        if (runtime is! AgyRuntime) ?factual,
         if (settings.allowEditNegative)
           '画师库负面是初始参考。续改时以当前提议或引用画布的负面为准，保留未改动的权重与分块。删除时返回修改后的完整 negative，清空时返回空字符串。',
         if (settings.allowEditNegative && useBlocks)
@@ -1823,7 +1922,10 @@ class AssistantNotifier extends Notifier<AssistantState> {
       };
       final request = AgentTurnRequest(
         userText: trimmed,
+        temporary: temporary,
+        conversationId: temporary ? null : state.currentMeta?.id,
         importNote: note,
+        turnNote: runtime is AgyRuntime ? factual : null,
         imageModel: imageModel,
         images: images,
         history: history,
@@ -2068,6 +2170,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
                 previousPositives: previousPositives,
                 previousDraw: sourceDraw,
                 useBlocks: useBlocks,
+                agy: ev is AgyDone ? ev : null,
               );
           }
         },
@@ -2121,21 +2224,41 @@ class AssistantNotifier extends Notifier<AssistantState> {
     try {
       if (prompt.isEmpty) throw AgentFailure(l10nNow.imagePromptEmpty);
       final target = ref.read(gallerySaveTargetProvider);
-      final backendBase = ref.read(backendBaseProvider).value ?? '';
-      final sid = (await ref.read(botSessionProvider.future))?.sessionId ?? '';
-      if (!ref.mounted || !_imageClients.contains(client)) return;
-      PlanaImageChannels? channels;
-      if (key.startsWith(kPlanaImagePrefix)) {
-        channels = await ref
-            .read(planaImageChannelsProvider.future)
-            .timeout(const Duration(seconds: 5));
+      final agy = agyChoiceOf(key);
+      String backendBase = '', sid = '';
+      ImageModelChoice? choice;
+      if (agy != null) {
+        final account = await ref.read(agyAccountProvider.future);
+        if (!ref.mounted || !_imageClients.contains(client)) return;
+        if (!account.allowImages ||
+            !account.allows(agy) ||
+            (state.temporary && !account.allowTemporary)) {
+          throw AgentFailure(
+            '请先在「接口与订阅 → Antigravity」确认出图和临时聊天权限。',
+            retryable: false,
+          );
+        }
+        choice = imageModelOf(agyImageChoices(account), key);
+        if (choice == null) {
+          throw AgentFailure(agyUnavailable, retryable: false);
+        }
+      } else {
+        backendBase = ref.read(backendBaseProvider).value ?? '';
+        sid = (await ref.read(botSessionProvider.future))?.sessionId ?? '';
+        if (!ref.mounted || !_imageClients.contains(client)) return;
+        PlanaImageChannels? channels;
+        if (key.startsWith(kPlanaImagePrefix)) {
+          channels = await ref
+              .read(planaImageChannelsProvider.future)
+              .timeout(const Duration(seconds: 5));
+        }
+        if (!ref.mounted || !_imageClients.contains(client)) return;
+        final endpoints = key.startsWith(kPlanaImagePrefix)
+            ? const <CustomEndpoint>[]
+            : await ref.read(customEndpointsProvider.future);
+        choice = imageModelOf(imageModelChoices(channels, endpoints), key);
+        if (choice == null) throw AgentFailure(l10nNow.imageGenNoModel);
       }
-      if (!ref.mounted || !_imageClients.contains(client)) return;
-      final endpoints = key.startsWith(kPlanaImagePrefix)
-          ? const <CustomEndpoint>[]
-          : await ref.read(customEndpointsProvider.future);
-      final choice = imageModelOf(imageModelChoices(channels, endpoints), key);
-      if (choice == null) throw AgentFailure(l10nNow.imageGenNoModel);
       endpoint = choice.endpoint;
       final settings = assistantSettingsOf(ref);
       final spec =
@@ -2149,7 +2272,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
             aspect: choice.aspects.contains(settings.imageAspect)
                 ? settings.imageAspect
                 : '',
-            count: settings.imageCount,
+            count: agy == null ? settings.imageCount : 1,
           );
       final input = (
         prompt: spec.prompt,
@@ -2158,28 +2281,54 @@ class AssistantNotifier extends Notifier<AssistantState> {
         aspect: spec.aspect,
       );
       if (!ref.mounted || !_imageClients.contains(client)) return;
-      final gen = imageGenClientFor(
-        choice,
-        backendBase: backendBase,
-        sessionId: sid,
+      Future<Uint8List> generate() async {
+        if (agy != null) {
+          final account = ref.read(agyAccountProvider).requireValue;
+          if (!account.allowImages ||
+              !account.allows(agy) ||
+              (state.temporary && !account.allowTemporary)) {
+            throw AgentFailure(agyUnavailable, retryable: false);
+          }
+          final abort = _agyImageRequests[client] = GenAbort();
+          return ref
+              .read(agyClientProvider)
+              .generateImage(
+                accountId: account.id,
+                model: agy.model,
+                tier: account.tier,
+                prompt: spec.prompt,
+                images: input.images,
+                abort: abort,
+              );
+        }
+        final gen = imageGenClientFor(
+          choice!,
+          backendBase: backendBase,
+          sessionId: sid,
+        );
+        return gen.generate(input, client: client);
+      }
+
+      final (ids, error) = await drawBatch(
+        agy == null ? spec.count : 1,
+        () async {
+          final png = await ensurePng(await generate());
+          if (!ref.mounted || !_imageClients.contains(client)) return null;
+          final (w, h) = imageSizeOf(png) ?? await decodeImageSize(png);
+          if (!ref.mounted || !_imageClients.contains(client)) return null;
+          final result = await ref
+              .read(galleryProvider.notifier)
+              .addResultToGallery(
+                bytes: png,
+                width: w,
+                height: h,
+                seed: 0,
+                target: target,
+                canSelect: () => ref.mounted && seq == _seq,
+              );
+          return result.id;
+        },
       );
-      final (ids, error) = await drawBatch(spec.count, () async {
-        final png = await ensurePng(await gen.generate(input, client: client));
-        if (!ref.mounted || !_imageClients.contains(client)) return null;
-        final (w, h) = imageSizeOf(png) ?? await decodeImageSize(png);
-        if (!ref.mounted || !_imageClients.contains(client)) return null;
-        final result = await ref
-            .read(galleryProvider.notifier)
-            .addResultToGallery(
-              bytes: png,
-              width: w,
-              height: h,
-              seed: 0,
-              target: target,
-              canSelect: () => ref.mounted && seq == _seq,
-            );
-        return result.id;
-      });
       if (!ref.mounted || seq != _seq) return;
       if (ids.isEmpty) throw error ?? AgentFailure(l10nNow.imageGenNoImage);
       final detail = error == null
@@ -2219,6 +2368,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     } finally {
       client.close();
       _imageClients.remove(client);
+      _agyImageRequests.remove(client);
       if (identical(_activeImage, client)) _activeImage = null;
     }
   }
@@ -2338,6 +2488,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     required List<String> previousPositives,
     required DrawProposal? previousDraw,
     required bool useBlocks,
+    AgyDone? agy,
   }) {
     _finishTrace(null);
     // **不写创作页**。AI 的产出先当成一份「提议」挂在这条消息上,用户在结果卡上
@@ -2433,6 +2584,13 @@ class AssistantNotifier extends Notifier<AssistantState> {
         liveReasoning: '',
       ),
     );
+    if (agy != null && !state.temporary) {
+      final committed = _msg(id);
+      if (committed != null) {
+        final replay = replayText(committed);
+        if (!containsAssistantCredential(replay)) unawaited(agy.commit(replay));
+      }
+    }
     // 纯文本那种只给复制:不自动导入、不自动出图
     if (draw != null && !noDraw) _autoAfterDraw(id, sourceCanvasId);
     unawaited(_drain());
@@ -2628,6 +2786,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
       _activeImage = null;
       if (!keepImages) {
         _imageClients.remove(image);
+        _agyImageRequests.remove(image)?.abort();
         image.close();
       }
     }
@@ -2909,6 +3068,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
   /// 保存 AI 回复正文，保留提议、附件和之后的对话。
   bool editReply(String msgId, String text) {
     if (state.running || _preparing || text.trim().isEmpty) return false;
+    if (containsAssistantCredential(text)) return false;
     final i = state.msgs.indexWhere(
       (m) => m.id == msgId && m.role == MsgRole.ai,
     );
@@ -2927,6 +3087,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
     );
     if (i < 0) return;
     final m = state.msgs[i];
+    if (containsAssistantCredential(text ?? m.text)) return;
     final images = <Uint8List>[];
     for (final hash in m.imageHashes) {
       final image = await _store.image(hash);
@@ -2948,6 +3109,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
       text ?? m.text,
       images: images,
       withCanvas: m.withCanvas,
+      askPlana: m.appHelp?.explicitAsk ?? false,
       replacing: m,
     );
   }
@@ -3094,6 +3256,8 @@ class AssistantNotifier extends Notifier<AssistantState> {
   );
 
   void deleteSession(int id) {
+    if (!state.history.any((s) => s.id == id)) return;
+    ref.read(agyClientProvider).markDeleted([id]);
     if (state.currentSession?.id == id) {
       stop();
       _clearTraces();
@@ -3118,5 +3282,8 @@ class AssistantNotifier extends Notifier<AssistantState> {
     }
   }
 
-  void clearSessions() => _set(state.copyWith(sessions: const []));
+  void clearSessions() {
+    ref.read(agyClientProvider).markDeleted(state.sessions.map((s) => s.id));
+    _set(state.copyWith(sessions: const []));
+  }
 }

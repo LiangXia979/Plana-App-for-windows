@@ -73,6 +73,7 @@ class PlanAccountsPanel extends ConsumerStatefulWidget {
 
 class _AccountsState extends ConsumerState<PlanAccountsPanel> {
   bool busy = false;
+  bool? _savingEnabled;
   String message = '';
   Completer<void>? cancel;
   PlanStore get store => ref.read(planStoreProvider);
@@ -96,8 +97,32 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
     if (cancel != null && !cancel!.isCompleted) cancel!.complete();
   }
 
+  // A local write should not switch every action to its disabled color or
+  // insert a progress bar above the account list for a single frame.
+  Future<void> _setEnabled(bool enabled) async {
+    if (busy || _savingEnabled != null) return;
+    setState(() {
+      _savingEnabled = enabled;
+      message = '';
+    });
+    try {
+      final accountsStore = store;
+      await accountsStore.setEnabled(enabled);
+      if (mounted) {
+        if (accountsStore.onChanged == null) {
+          ref.invalidate(planAccountsProvider);
+        }
+        await ref.read(planAccountsProvider.future);
+      }
+    } catch (e) {
+      if (mounted) setState(() => message = '$e');
+    } finally {
+      if (mounted) setState(() => _savingEnabled = null);
+    }
+  }
+
   Future<void> _work(Future<void> Function() action) async {
-    if (busy) return;
+    if (busy || _savingEnabled != null) return;
     setState(() {
       busy = true;
       message = '';
@@ -475,10 +500,11 @@ class _AccountsState extends ConsumerState<PlanAccountsPanel> {
           ? Tooltip(
               message: accounts?.enabled == false ? l.enable : l.disable,
               child: Switch(
-                value: accounts?.enabled ?? true,
+                key: const ValueKey('plan-enabled'),
+                value: _savingEnabled ?? accounts?.enabled ?? true,
                 onChanged: busy || !profiles.any((p) => p.connected)
                     ? null
-                    : (v) => _work(() => store.setEnabled(v)),
+                    : _setEnabled,
               ),
             )
           : IconButton(

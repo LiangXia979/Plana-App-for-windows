@@ -60,6 +60,11 @@ int wmain(int argc, wchar_t** argv) {
     SetUnhandledExceptionFilter(PreviousFilter);
     const bool opened = InitializeRuntimeDiagnostics("fixture", argv[2]);
     const std::wstring mode = argv[1];
+    if (mode == L"telemetry-only") {
+      if (RuntimeDiagnosticsEnabled() || CrashDumpsEnabled() || RecentSessionsEnabled()) return 1;
+      RaiseException(0xE000504C, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+      return 1;
+    }
     if (mode == L"blocked") return opened && SetRuntimeDiagnosticsEnabled(true) ? 1 : 0;
     if (!opened) return 1;
     if (mode == L"observed-exit") {
@@ -183,6 +188,17 @@ int wmain(int argc, wchar_t** argv) {
     std::ofstream(unrelated) << "keep";
     wchar_t executable[32768] = {};
     Require(GetModuleFileNameW(nullptr, executable, 32768) > 0, "fixture executable");
+    const auto isolated = directory / "opt-in";
+    const auto marker = isolated / "telemetry-v1" / "crash";
+    fs::create_directories(isolated);
+    std::ofstream(isolated / "session-history.disabled") << "off";
+    Require(RunChild(executable, isolated, L"telemetry-only") == 0xE000504C &&
+            !fs::exists(marker.parent_path()), "no telemetry before opt-in");
+    fs::create_directories(marker.parent_path());
+    std::ofstream(marker) << "1:v1:92";
+    Require(RunChild(executable, isolated, L"telemetry-only") == 0xE000504C &&
+            Read(marker) == "O:v1:92" && !fs::exists(isolated / "logs"),
+            "only a fixed category survives a native crash without local logging");
     Require(RunChild(executable, directory / L"overlap", L"overlap") == 0,
             "two live instances never report one another as incomplete");
     const auto incidents = directory / L"incidents";

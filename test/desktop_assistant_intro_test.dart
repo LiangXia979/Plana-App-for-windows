@@ -26,6 +26,7 @@ class _Recorder extends AssistantNotifier {
     String text, {
     Uint8List? image,
     List<Uint8List> images = const [],
+    bool askPlana = false,
     bool withCanvas = false,
     void Function()? onAccepted,
   }) async {

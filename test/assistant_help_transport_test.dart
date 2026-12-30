@@ -158,7 +158,7 @@ void main() {
   );
 
   group('AI-first transport errors', () {
-    const question = '目前plana支持上传自己的图片做app背景吗喵？';
+    const question = '目前plana支持上传自己的录音做提示音吗喵？';
     const private = 'DO_NOT_DISPLAY_FIXTURE';
     http.Response streamFrame(String name, Map<String, Object> data) =>
         http.Response(

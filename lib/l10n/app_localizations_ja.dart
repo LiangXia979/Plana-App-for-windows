@@ -466,16 +466,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get relayUiHint =>
-      'ローカルプロキシがなく NovelAI に直接接続できない場合は、Plana の Cloudflare 中継を利用できます。トークンとリクエスト内容は中継サービスを経由します。Clash などのプロキシを利用する場合は通常オフのままで構いません。';
-
-  @override
-  String get relayActiveUi => 'Cloudflare 中継経由で NovelAI 公式 API に接続しています。';
-
-  @override
-  String get systemProxyUi => 'システムのプロキシを使用しています。';
-
-  @override
-  String get directActiveUi => '直接接続中です。アプリ内プロキシとクラウド中継はオフです。';
+      '直接接続できず、ローカルプロキシがない場合に使います。トークンとリクエスト内容は Plana の Cloudflare 中継を経由します。';
 
   @override
   String get rulesSettingsTab => '資料とルール';
@@ -1528,18 +1519,91 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get agyInfo =>
-      '個人プランでチャット、画像の添付、プロンプト作成ができます。公式 CLI をインストールし、Plana を再起動してログインしてください。';
+      '公式 agy CLI で個人プランに接続します。インストール後に Plana を再起動し、ログインしてください。';
+
+  @override
+  String get agyPolicy => 'コンテンツ ポリシー';
 
   @override
   String get agyDisclosure =>
-      '個人アカウントと個人プランを選択してください。CLI は Windows のログイン状態を使用する場合があります。アカウント変更後は再接続してください。専用設定では超過課金を無効にします。課金は Google に従います。';
+      'Plana は独立したサードパーティ製アプリです。ご本人の個人プランを使用し、Google のポリシーに従ってください。機密情報や露骨な性的内容は送信しないでください。公式 CLI は Windows のログインを引き継ぐ場合があります。アカウント変更後は再接続してください。超過課金を無効にする設定を使いますが、実際の請求は Google が決定します。';
 
   @override
   String get agyPrivacy =>
-      'ログインは公式 CLI が管理し、会話を端末に保存する場合があります。設定に応じて履歴、添付画像、描画資料を送信します。一時チャット、工房、直接の画像生成には使えません。';
+      '公式 CLI がログインを処理し、通常の会話を保存する場合があります。Plana は再起動後にテキスト会話を再開するため、ログインの識別情報とセッション ID、文脈のハッシュを端末内に暗号化して保存します。会話を削除しても、該当する端末内の agy 履歴を手動で整理できるように暗号化した識別子を保持します。設定に応じて文脈、添付画像、描画の参考情報を送信します。ヘルプでは質問、公開資料、許可された画面情報を、工房では選択したカードと描画ルールを送信します。Google がデータを保持する場合があります。';
 
   @override
   String get agyStatus => 'ローカル agy · オフにすると Plana でのみ無効になります';
+
+  @override
+  String get agyTemporary => '一時チャットで agy を許可';
+
+  @override
+  String get agyOtherGroup => 'その他のモデル';
+
+  @override
+  String get askPlana => 'Plana に質問';
+
+  @override
+  String get askPlanaPrivacy =>
+      '通常は質問の内容を自動判定します。オンにすると次の1件はヘルプのみです。画像生成、プロンプト抽出、設定変更は行いません。スクリーンショットは端末内で認識し、見つからなくても通常のチャットには送りません。';
+
+  @override
+  String get askPlanaHint => '機能や設定について質問、または画面の画像を貼り付け…';
+
+  @override
+  String get askPlanaLocal => 'ヘルプのみ · 端末内';
+
+  @override
+  String get askPlanaLocalFirst => 'ヘルプのみ · 端末優先';
+
+  @override
+  String get askPlanaAiFirst => 'ヘルプのみ · AI 優先';
+
+  @override
+  String get askPlanaImage => '端末で認識 · 画像は送信しません';
+
+  @override
+  String get askPlanaSingle => '画像は 1 枚まで';
+
+  @override
+  String get askPlanaDisabled => 'マニュアルの参照はオフです';
+
+  @override
+  String get askPlanaExit => 'Plana への質問を終了';
+
+  @override
+  String get askPlanaFeedback => '解決しなかった質問を報告';
+
+  @override
+  String get askPlanaReuse => 'プロンプトの再利用';
+
+  @override
+  String get askPlanaTemp => '一時ギャラリー';
+
+  @override
+  String get askPlanaScreen => '画面の認識';
+
+  @override
+  String get askPlanaScope => '対応範囲';
+
+  @override
+  String get agyAutoUsage =>
+      '取得できた残量は最長 5 分間、またはリセットまで再利用します。失敗時はパネルを開き直すか手動で更新してください。agy の処理後にも更新します。待機中は更新しません。';
+
+  @override
+  String get agyTemporaryHint =>
+      '一時チャットでは専用の一時フォルダを使い、Plana は会話を保存しません。Google がデータを保持する場合があります。生成画像はギャラリーに保存されます。';
+
+  @override
+  String get agyImages => 'agy で Nano Banana の画像生成を許可（試験版）';
+
+  @override
+  String get agyImagesHint =>
+      '初期設定はオフです。アシスタントの「agy 画像生成」で NovelAI を使わずに Google の画像サブエージェントを呼び出します。モデルは Google が決定し、再試行で利用枠を消費する場合があります。';
+
+  @override
+  String get agyImageChoice => 'agy 画像生成';
 
   @override
   String get agyWait => 'agy に接続しています。必要に応じてログインしてください。';
@@ -1551,13 +1615,52 @@ class AppLocalizationsJa extends AppLocalizations {
   String get agyEmpty => '未接続';
 
   @override
+  String get agyCleanup => '削除済みの履歴を整理';
+
+  @override
+  String get agyCleanupTitle => '端末内の agy 履歴を整理しますか？';
+
+  @override
+  String agyCleanupBody(int count) {
+    return 'Plana で削除済みの会話に対応する agy の記録 $count 件を端末から完全に削除します。現在の会話、ログイン、設定、関連付けが不明な履歴は残ります。Google 側のデータは削除しません。';
+  }
+
+  @override
+  String get agyCleanupAction => '削除する';
+
+  @override
+  String get agyCleanupEmpty => '整理対象の履歴がありません。未確認の記録は残ります。';
+
+  @override
+  String agyCleanupDone(int count) {
+    return '端末内の agy の記録を $count 件削除しました。';
+  }
+
+  @override
+  String get agyCleanupWait => '履歴を確認中…';
+
+  @override
   String get agySignOut => 'Plana の接続を解除';
 
   @override
-  String get agySignOutConfirm => '接続とモデル選択を解除しますか？会話と公式 CLI のログインは残ります。';
+  String get agyBeforeReconnect =>
+      '削除した会話のローカル履歴を消す場合は、接続解除や再ログインの前に「削除済みの履歴を整理」を選んでください。';
+
+  @override
+  String get agySignOutConfirm =>
+      '接続とモデル選択を解除しますか？会話と公式 CLI のログインは残ります。削除した会話のローカル履歴も消す場合は、いったんキャンセルして先にクリーンアップしてください。';
 
   @override
   String get agyCredits => '専用設定では超過課金を無効にします。利用枠は Google に従います。';
+
+  @override
+  String get agyQuotaUnavailable => '利用枠を取得できません。再読み込みするか、プランと使用状況を確認してください。';
+
+  @override
+  String get planQuotaDaily => '1 日枠';
+
+  @override
+  String get planQuotaMonthly => '月間枠';
 
   @override
   String get planSection => 'ChatGPT プラン';
@@ -9324,14 +9427,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopConnectThroughClashOrAnotherProxyAppStart =>
-      'Clash などのプロキシアプリを起動し、HTTP または Mixed ポートを指定します。';
+      '先に Clash などを起動します。システムの TUN が有効なら通常は設定不要です。';
 
   @override
   String get desktopUseLocalHTTPProxy => 'ローカル HTTP プロキシを使用';
 
   @override
   String get desktopTakesEffectImmediatelyUsingTheSavedAddress =>
-      '保存したアドレスですぐに有効になります。';
+      '保存済みのアドレスですぐに切り替わります。';
 
   @override
   String get desktopRetrySavingProxyToggle => 'プロキシ設定の保存を再試行';
@@ -9341,7 +9444,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktop7890IsAnExampleUseYourProxyApp =>
-      '7890 は例です。お使いのプロキシアプリの HTTP または Mixed ポートを入力してください。';
+      'HTTP / Mixed アドレス（例 http://127.0.0.1:7890）を入力します。購読リンク、制御ポート、SOCKS ポートは使えません。';
 
   @override
   String get desktopUnsavedChangesExpandToSave => '未保存の変更があります。展開して保存してください。';
@@ -9351,10 +9454,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopCopyAScreenshotOrAddressThenChoosePaste =>
-      'スクリーンショットまたはアドレスをコピーして「貼り付けて検出」を選択します。';
+      'Ctrl+V または画像をドロップ。端末内で認識します。';
 
   @override
-  String get desktopAppNameForTheConnectionPath => '接続経路に表示するアプリ名';
+  String get desktopAppNameForTheConnectionPath => 'アプリ名';
 
   @override
   String get desktopProxyApplication => 'プロキシ';
@@ -9365,18 +9468,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopBypassLocalhostLocalNamesAndPrivateIPAddresses =>
-      'localhost、ローカル名、プライベート IP アドレスは直接接続します。';
+      '直接接続を有効にすると localhost、.local、LAN 内の機器はプロキシを経由しません。';
 
   @override
   String get desktopUnappliedChanges => '未適用の変更';
 
   @override
   String get desktopSaveAndApplyUpdatesTheAddressAppName =>
-      '「保存して適用」でアドレス、アプリ名、LAN の直接接続設定を更新します。オン・オフは個別に設定できます。';
+      '保存してもスイッチは切り替わりません。アプリ名は経路表示にだけ使います。';
 
   @override
   String get desktopTestTheEnteredProxyWithNovelAITestingDoes =>
-      '入力したプロキシで NovelAI への接続をテストします。テストで設定は変更されません。';
+      '接続テストではトークンを送信せず、ポイントも消費しません。設定の保存や有効化も行いません。';
 
   @override
   String get desktopActiveConnectionPath => '現在の接続経路';
@@ -9386,11 +9489,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get desktopTheLocalProxyAppliesToPlanaNetworkRequests =>
-      'ローカルプロキシは NovelAI、AI アシスタント、ダウンロードなどの通信に適用されます。クラウド中継は NovelAI 公式エンドポイントへの接続にのみ適用されます。';
+      'ローカルプロキシは NovelAI、AI アシスタント、ダウンロードなどに適用されます。中継は NovelAI 公式 API のみが対象です。';
 
   @override
   String get desktopThePathAboveIsForOfficialNovelAIRequests =>
-      '上の経路は Plana の公式 NovelAI 接続設定です。外部の TUN 設定は検出しません。両方有効な場合はローカルプロキシ、中継の順に接続します。';
+      'システムの TUN は経路に表示されません。両方有効な場合はローカルプロキシ、中継の順に接続します。';
 
   @override
   String get desktopClearAllGalleryData => 'すべてのギャラリーデータを消去';
@@ -10521,6 +10624,136 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get endpointModelTypeMismatch => 'このモデルは対応する欄に入力してください。';
+
+  @override
+  String get assistantFeedback => 'この回答にフィードバック';
+
+  @override
+  String get assistantSecretTitle => 'キーまたはトークンが含まれている可能性があります';
+
+  @override
+  String get assistantSecretWarning =>
+      '操作を中止しました。キーを削除し、サービス名と質問だけを残してください。AI のキーはアシスタントのモデルメニューから接続先とサブスクリプションの管理を開いて入力できます。';
+
+  @override
+  String get fbTitle => 'AI アシスタントへのフィードバック';
+
+  @override
+  String get fbWrong => '誤った機能を提案した';
+
+  @override
+  String get fbMissing => '既存の機能を見つけられなかった';
+
+  @override
+  String get fbIntent => '意図を理解できなかった';
+
+  @override
+  String get fbSteps => '操作手順が不正確だった';
+
+  @override
+  String get fbOther => 'その他';
+
+  @override
+  String get fbNote => '補足（任意）';
+
+  @override
+  String get fbAttach => '今回の質問と回答を含める';
+
+  @override
+  String get fbPrivacy => '今回のみ送信します。自動統計は有効になりません。画像、キャンバス、他の会話は含めません。';
+
+  @override
+  String get fbEdit => '以下のコピーから個人情報を削除してください。元の会話は変わりません。';
+
+  @override
+  String get fbQuestion => '今回の質問';
+
+  @override
+  String get fbAnswer => 'アシスタントの回答';
+
+  @override
+  String get fbCheck => '送信内容を確認';
+
+  @override
+  String get fbSend => '確認して送信';
+
+  @override
+  String get fbReturn => '編集に戻る';
+
+  @override
+  String get fbNoPair => '質問と回答は含まれません';
+
+  @override
+  String get fbTarget =>
+      '以下の内容を Plana Windows 専用サービスに送信します。開発者が確認でき、フィードバック表に 14 日間保存します。';
+
+  @override
+  String get fbThanks => '送信しました。ありがとうございます。';
+
+  @override
+  String get fbSensitive => '認証情報、メールアドレス、リンク、パス、エンコードされたデータを削除してから確認してください。';
+
+  @override
+  String get fbLength => '文字数を確認してください。質問と回答を含める場合は両方に入力が必要です。';
+
+  @override
+  String get fbFailed => '送信を確認できません。接続を確認してください。自動再送はしません。';
+
+  @override
+  String get fbLimited => '送信上限に達しました。後でもう一度お試しください。';
+
+  @override
+  String get fbChat => '通常の会話';
+
+  @override
+  String get fbHelp => 'アプリのヘルプ';
+
+  @override
+  String get fbBuild => 'ビルド番号';
+
+  @override
+  String get telemetryTitle => 'Plana の改善に協力（任意）';
+
+  @override
+  String get telemetryCrash => 'クラッシュ報告を共有';
+
+  @override
+  String get telemetryCrashHint =>
+      '例外の種類と件数のみ。ネイティブクラッシュは次回の起動時に集計します。ログやダンプは送りません。';
+
+  @override
+  String get telemetryPerformance => 'パフォーマンス統計を共有';
+
+  @override
+  String get telemetryPerformanceHint => '起動と画面描画にかかった時間を区間ごとに集計します。';
+
+  @override
+  String get telemetryHelp => 'AI アシスタントのヘルプ統計を共有';
+
+  @override
+  String get telemetryHelpHint =>
+      'アプリのヘルプの検索結果、一部回答、該当なし、エラー、所要時間を集計。一時チャットは除外します。';
+
+  @override
+  String get telemetryPreview => '送信内容を確認';
+
+  @override
+  String get telemetryPreviewHint =>
+      '初期状態ではすべてオフ。ビルド番号と件数を Plana Windows の独立したサービスに送り、30 日間保存します。';
+
+  @override
+  String get telemetryPrivacy =>
+      '会話、プロンプト、画像、アカウント、鍵、パス、端末 ID は送りません。Cloudflare は接続元 IP を処理しますが、統計表には保存しません。オフにすると未送信の件数を消去します。集計済みのデータは個人別に取り消せません。';
+
+  @override
+  String get telemetryPending => '未送信の集計';
+
+  @override
+  String get telemetryEmpty => '未送信のデータはありません';
+
+  @override
+  String get telemetryWriteFailed =>
+      '設定を保存できませんでした。今回はこの項目の送信を停止しました。フォルダーの権限を確認してください。';
 
   @override
   String get diagnosticLogs => '診断ログ';
@@ -12856,20 +13089,21 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get proxyAddressMode => 'プロキシアドレス';
+  String get proxyGuide => 'プロキシの使い方';
+
+  @override
+  String get proxyAddressMode => 'プロキシモード';
 
   @override
   String get proxyAutoSystem => '自動（システム）';
 
   @override
-  String get proxySystemHint =>
-      '起動時と Plana に戻ったときに Windows の HTTP / Mixed プロキシを検出します。固定アドレスのみ対応し、PAC スクリプトは実行しません。';
+  String get proxySystemHint => '起動時と復帰時に Windows の固定プロキシを確認します。PAC は非対応です。';
 
   @override
   String get proxySystemMissing =>
-      '対応するシステムプロキシが見つかりません。Windows の設定を確認するか手動に切り替えてください。自動モードの検出失敗時に直接接続へ切り替わることはありません。';
+      'システムプロキシが見つかりません。Windows の設定を確認するか、手動に切り替えてください。有効時は直接接続に戻りません。';
 
   @override
-  String get proxyAutoApplyHint =>
-      '保存して適用するとモードが更新され、手動アドレスは保持されます。上のスイッチで有効にしてください。';
+  String get proxyAutoApplyHint => '自動モードにしても手動アドレスは保持されます。';
 }

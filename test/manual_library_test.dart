@@ -1,9 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:plana_app/core/platform/diagnostic_service.dart';
+import 'package:plana_app/features/assistant/app_help.dart';
+import 'package:plana_app/features/desktop/settings_catalog.dart';
+import 'package:plana_app/l10n/l10n.dart';
 import 'package:plana_app/features/profile/manual/manual_library.dart';
+import 'package:plana_app/features/profile/manual/manual_history.dart';
 import 'package:plana_app/features/profile/manual/manual_sync.dart';
 import 'package:plana_app/features/profile/manual/manual_search.dart';
 
@@ -30,6 +36,182 @@ void main() {
     await library.close();
     await temp.delete(recursive: true);
   });
+
+  test(
+    'public help destinations, screen links and setting labels stay current',
+    () async {
+      final sections = decodeManual(
+        await File('assets/user_manual/docs-data.js').readAsString(),
+      );
+      final topics = publicManualTopics(sections);
+      final ids = {for (final t in topics) t.id};
+      final settings = {
+        for (final item in settingsCatalog(
+          l10nNow,
+          retry: true,
+          jpg: true,
+          blocklist: true,
+          external: true,
+        ))
+          item.id.name: item.label,
+      };
+      final linked = <String>{};
+      for (final f in HelpFeature.values) {
+        expect(ids, contains('${f.page}#${f.anchor}'), reason: f.name);
+      }
+      for (final t in topics) {
+        expect(ids, containsAll(t.follows), reason: t.id);
+        if (t.screen?.over case final over?) {
+          expect(ids, contains(over), reason: t.id);
+        }
+      }
+      final pages = sections.expand((s) => (s['pages'] as List).cast<Map>());
+      for (final page in pages.where((p) => p['id'] != 'extended-access')) {
+        final seen = <String>{};
+        for (final b in (page['blocks'] as List).cast<Map>()) {
+          if (!const {'h2', 'h3'}.contains(b['type'])) continue;
+          final id = "${page['id']}#${b['id']}";
+          expect(seen.add(id), isTrue, reason: id);
+          if (b['feature'] == null &&
+              b['screen'] == null &&
+              b['settingIds'] == null) {
+            continue;
+          }
+          final topic = topics.singleWhere((t) => t.id == id);
+          if (b['screen'] != null) expect(topic.screen, isNotNull, reason: id);
+          for (final key in (b['settingIds'] as List? ?? []).cast<String>()) {
+            expect(settings, contains(key), reason: id);
+            expect(topic.body, contains(settings[key]), reason: '$id → $key');
+            linked.add(key);
+          }
+        }
+      }
+      expect(linked, containsAll(['themeMode', 'themeColor', 'textScale']));
+      final entry = topics.singleWhere((t) => t.anchor == 'local-app-help');
+      expect(entry.body, contains(l10nNow.askPlana.toLowerCase()));
+      expect(
+        topics.singleWhere((t) => t.anchor == 'reply-feedback').body,
+        contains(l10nNow.askPlanaFeedback),
+      );
+      final agy = topics.singleWhere((t) => t.anchor == 'antigravity-signin');
+      for (final label in [l10nNow.agyTemporary, l10nNow.agyImages]) {
+        expect(agy.body, contains(label.toLowerCase()));
+      }
+    },
+  );
+
+  test(
+    'each legacy manual update still resolves to one published replacement',
+    () async {
+      final sections = decodeManual(
+        await File('assets/user_manual/docs-data.js').readAsString(),
+      );
+      final stamps = <String, List<String>>{};
+      void record(String key, String text) {
+        if (!publishedManualChanges.containsKey(key)) return;
+        (stamps[key] ??= []).add(
+          sha256.convert(utf8.encode(text)).toString().substring(0, 24),
+        );
+      }
+
+      for (final page in sections.expand(
+        (s) => (s['pages'] as List).cast<Map>(),
+      )) {
+        final id = page['id'];
+        for (final key in ['title', 'summary']) {
+          record('$id/$key/$key', page[key]);
+        }
+        var anchor = '';
+        for (final b in (page['blocks'] as List).cast<Map>()) {
+          final type = b['type'];
+          if (type == 'h2' || type == 'h3') anchor = b['id'];
+          final key = '$id/$anchor/$type';
+          if (type == 'ul' || type == 'ol') {
+            for (final item in (b['items'] as List).cast<String>()) {
+              record(key, item);
+            }
+          } else if (b['text'] is String) {
+            record(key, b['text']);
+          }
+        }
+      }
+      for (final entry in publishedManualChanges.entries) {
+        for (final target in entry.value.values.toSet()) {
+          expect(
+            stamps[entry.key]?.where((s) => s == target),
+            hasLength(1),
+            reason: entry.key,
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'help index and shipped release notes cover the private feedback flow',
+    () async {
+      final sections = decodeManual(
+        await File('assets/user_manual/docs-data.js').readAsString(),
+      );
+      final topics = publicManualTopics(sections);
+      final stats = topics.singleWhere((t) => t.anchor == 'optional-telemetry');
+      expect(stats.aliases, contains('遥测'));
+      expect(stats.body, contains(healthUrl));
+      expect(stats.body, contains('默认全关'));
+      final feedback = topics.singleWhere((t) => t.anchor == 'reply-feedback');
+      expect(feedback.body, contains('默认不附带问答'));
+      expect(feedback.body, contains('确认发送'));
+      final updates = sections
+          .expand((s) => (s['pages'] as List).cast<Map>())
+          .singleWhere((p) => p['id'] == 'release-notes');
+      final content = jsonEncode(updates['blocks']);
+      for (final label in ['反馈这条回答', '查看发送内容', '密钥误贴']) {
+        expect(content, contains(label));
+      }
+    },
+  );
+
+  test(
+    'proxy and agy instructions update without overwriting personal notes',
+    () async {
+      final sections = decodeManual(
+        await File('assets/user_manual/docs-data.js').readAsString(),
+      );
+      final pages = sections.expand((s) => (s['pages'] as List).cast<Map>());
+      final proxy = pages.singleWhere((p) => p['id'] == 'network-proxy');
+      const old =
+          '展开「本机代理」，点「软件名称（用于路线显示）」，从下拉栏选择「自动识别」「Clash」或「代理软件」。点「保存并应用」后，路线卡片会使用所选名称。';
+      final saved = <String, dynamic>{
+        ...proxy.cast<String, dynamic>(),
+        'blocks': [
+          {'type': 'h2', 'id': 'route-diagnostic', 'text': '我的路线'},
+          {'type': 'p', 'text': old},
+          {'type': 'p', 'text': '自用说明'},
+        ],
+      };
+      final merged = syncedManualPage(saved, proxy)['blocks'] as List;
+      expect(merged[1]['text'], contains('「软件名称」'));
+      expect(merged[2]['text'], '自用说明');
+      final topics = publicManualTopics(sections);
+      expect(
+        topics.singleWhere((t) => t.anchor == 'local-proxy').body,
+        contains('代理说明'),
+      );
+      final agy = topics
+          .singleWhere((t) => t.anchor == 'antigravity-signin')
+          .body;
+      for (final phrase in [
+        r'%localappdata%\agy\bin',
+        '即使套餐相同',
+        '重新打开面板即可重试',
+        '普通文字对话和绘图方案',
+        '临时目录',
+        '断开连接或重新登录前',
+      ]) {
+        expect(agy, contains(phrase));
+      }
+    },
+  );
 
   test(
     'legacy import options use the new selective instructions but edited steps stay private',
@@ -247,13 +429,18 @@ void main() {
         }
       }
       expect(illustrations, contains('guide-chip-empty.png'));
+      expect(illustrations, contains('guide-proxy-modes.png'));
+      // Older personal copies carry callouts positioned on the original image.
+      const legacyProxy = 'guide-proxy.png';
+      expect(illustrations, isNot(contains(legacyProxy)));
+      blocks.add({'type': 'image', 'file': legacyProxy, 'caption': '旧版代理设置'});
       final assets = Directory(p.join(root.path, 'assets'));
       expect(
         assets
             .listSync()
             .map((f) => p.basename(f.path))
             .where((name) => name.startsWith('guide-')),
-        unorderedEquals(illustrations),
+        unorderedEquals([...illustrations, legacyProxy]),
       );
       blocks.add(imported);
       final saved = await library.save(article);

@@ -38,6 +38,7 @@ Future<void> main(List<String> args) async {
           'agentInfo': {'name': 'Antigravity ACP Server', 'version': 'fixture'},
           'agentCapabilities': {
             'promptCapabilities': {'image': scenario != 'text'},
+            if (scenario != 'legacy') 'sessionCapabilities': {'resume': {}},
           },
           'authMethods': [
             if (scenario != 'api') {'id': 'oauth-personal'},
@@ -47,12 +48,17 @@ Future<void> main(List<String> args) async {
       case 'authenticate':
         result({});
       case 'session/new':
+      case 'session/resume':
+        if (msg['method'] == 'session/resume' && scenario == 'missing') {
+          error(-32002);
+          continue;
+        }
         if (scenario == 'unauthorized') {
           error(-32000);
           continue;
         }
         result({
-          'sessionId': 'current',
+          'sessionId': scenario == 'wrong' ? 'other' : 'current',
           if (scenario != 'unknown')
             '_meta': {
               'antigravity': {
@@ -95,8 +101,54 @@ Future<void> main(List<String> args) async {
           continue;
         }
         if (scenario == 'exit') return;
-        if (params['prompt'][0]['text'] == '/usage') {
-          chunk('Remaining 60%');
+        final message = params['prompt'][0]['text'] as String;
+        if (message.startsWith('Delegate one image')) {
+          const data =
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+          if (scenario == 'inline') {
+            send({
+              'method': 'session/update',
+              'params': {
+                'sessionId': 'current',
+                'update': {
+                  'sessionUpdate': 'agent_message_chunk',
+                  'content': {
+                    'type': 'image',
+                    'data': data,
+                    'mimeType': 'image/png',
+                  },
+                },
+              },
+            });
+          } else if (scenario == 'artifact') {
+            final file = File(
+              '${args[2]}/.gemini/antigravity-cli/brain/current/blue.png',
+            );
+            file.parent.createSync(recursive: true);
+            file.writeAsBytesSync(base64Decode(data));
+            chunk('Created blue.png');
+          } else if (scenario == 'capacity') {
+            chunk('Image unavailable: no capacity');
+          } else {
+            chunk('See ${args[0]}.png');
+          }
+        } else if (message.startsWith('Help this Plana user') &&
+            !message.contains('这是最后一次请求')) {
+          chunk(
+            scenario == 'miss'
+                ? '{"name":"search_manual","arguments":{"query":"假想星际航行器"}}'
+                : '{"name":"search_manual","arguments":{"query":"图片比对"}}',
+          );
+        } else if (message.startsWith('Here is the requested public') ||
+            message.startsWith('Help this Plana user')) {
+          chunk('{"sources":[1],"answer":"图片比对能让你并排查看两张原图。"}');
+        } else if (message.startsWith('Write the drawing prompts')) {
+          chunk('{"prompt":"blue sky"}');
+        } else if (message == '/usage') {
+          chunk('### Session\n- Context: 0 / 1048576 tokens (0%)\n');
+          chunk(
+            '### Quota\n- **Gemini Models**\n  - Weekly Limit Remaining: 60% (resets 2027-01-06 10:47 CST)',
+          );
         } else {
           send({
             'method': 'session/request_permission',
@@ -109,6 +161,12 @@ Future<void> main(List<String> args) async {
           chunk('你好');
           if (scenario == 'hang') continue;
           chunk('，Plana');
+          if (scenario == 'padded') {
+            chunk(
+              '\n```nai_draw\n{\n  "negative": "blur", "characters": [],\n  "positive": "sky"\n}\n```',
+            );
+          }
+          if (scenario == 'hidden') chunk('<Think>not replayed</Think>');
           if (scenario == 'draw' || scenario == 'refuse') {
             chunk(
               '\n```nai_draw\n{"positive":"sky","negative":"blur","characters":[]}\n```',

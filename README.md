@@ -10,7 +10,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64-3572A5)](#下载与安装)
-[![Status](https://img.shields.io/badge/状态-v1.2.6--windows.72-6A5ACD)](#项目状态)
+[![Status](https://img.shields.io/badge/状态-v1.2.6--windows.74-6A5ACD)](#项目状态)
 [![Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 
 [下载与安装](#下载与安装) · [界面预览](#界面预览) · [灵感工坊](#灵感工坊) · [桌面版亮点](#桌面版亮点) · [更新日志](CHANGELOG.md) · [来源与致谢](#来源与致谢) · [贡献者](#贡献者) · [问题反馈](#反馈与上游) · [上游项目](https://github.com/mc5024/Plana-App)
@@ -21,19 +21,18 @@
 
 这是 [Plana App](https://github.com/mc5024/Plana-App) 的非官方 Windows 桌面版。项目已选择性同步上游至 v1.2.6，整合了 [shenghuo2 的桌面改进](https://github.com/shenghuo2/Plana-App-Desktop)和 [Kusakiya-Koimu 设计的灵感工坊](https://github.com/Kusakiya-Koimu/Plana-App-for-windows)。
 
-最新正式版为 **1.2.6-windows.72（构建 92）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.72) · [完整更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.74（构建 94）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.74/Plana-Windows-1.2.6-windows.74-x64-build94-setup.exe) · [下载便携 ZIP](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.74/Plana-Windows-1.2.6-windows.74-x64-build94.zip) · [校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.74/Plana-Windows-1.2.6-windows.74-x64-build94-SHA256.txt) · [更新说明](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.74)
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
 - Android 原版介绍与下载请前往[上游仓库](https://github.com/mc5024/Plana-App)。
 
-## 本次更新 · windows.72
+## 本次更新 · windows.74
 
-- 安装版和便携版都内置了工坊需要的 Python 和 Node.js。完整解压后保留主程序旁的 `tools` 文件夹，即可离线手动抽取。
-- 手动抽取和星座牌支持本地库、公共库和外部库。可以跟随 AI 助手的选择，也可为两种抽取分别设置范围和顺序。
-- 星座牌增加星轨动画、可调整的 Token 预算，以及保存多角色场景的「存为灵感库」。停止后可直接重新抽牌。
-- 外部角色库优先读取可见卡片，大图库限制同时读取的原图。改进钱包、回收站和法典详情的桌面布局。
-- 补充 AI 自动化使用须知和工坊中断恢复，诊断报告可查看连接失败与恢复经过。[完整更新说明](CHANGELOG.md)
+- 在助手里点「问 Plana」，可查功能用法、找设置或在本机识别界面截图。普通对话仍会自动判断是否查手册。
+- 支持在独立窗口编辑提示词，重绘时按住鼠标中键拖动画面。图库分组、快捷键和存储管理也有改进。
+- 新增 Grok 接口和可选的 Google Antigravity 接入。Antigravity 仍在测试，默认关闭。
+- 崩溃、性能与助手查询统计均默认关闭。单条回答可以主动反馈，默认不附问答，发送前可以预览。[完整更新说明](CHANGELOG.md)
 
 ## 灵感工坊
 
@@ -45,9 +44,11 @@
 
 ## 下载与安装
 
-- [中文安装包（Windows x64，构建 92）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-setup.exe)
-- [便携版 ZIP（构建 92）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92.zip)
-- [SHA-256 校验清单（构建 92）](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-SHA256.txt)
+在 [windows.74 发布页](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.74) 选择与使用方式匹配的文件。
+
+- 常规安装请选择以 `-setup.exe` 结尾的中文安装包。
+- 便携版请完整解压 `.zip`，再运行主程序。
+- 下载 `-SHA256.txt` 可核对安装包或便携版的完整性。
 
 升级前请关闭旧版。作品自动保存到程序旁的 `output` 文件夹，卸载保留个人数据。发布包不附带个人账号、API/Bot/Web 授权、提示词草稿或私人 tag 库，首次使用请自行配置。当前安装包未进行代码签名。
 
@@ -55,7 +56,7 @@
 
 ## 桌面版亮点
 
-以下功能汇总截至 **windows.72** 的主要桌面特性：
+以下为 **windows.74** 的主要桌面功能。
 
 - **三栏桌面工作台与多画布**：左右侧栏与底部历史栏可折叠并记住宽度；多画布独立保存提示词、分区、角色、参考图、LoRA、底图与参数；支持全屏三栏提示词工作台、语义折叠块、拼音快插以及跨应用原生复制／拖出／粘贴图片。
 - **灵感工坊（独立页 + 创作侧栏）**：内置 7.1 万+ 已审核素材库与 43 套抽取规则，提供纯本地「手动抽取」与 AI 辅助「星座牌」构思，并可在创作页右侧栏边抽灵感边实时写入当前画布。
@@ -98,7 +99,14 @@
 更详细的逐版记录与技术说明见 [CHANGELOG.md](CHANGELOG.md) 和 [Windows 使用说明](WINDOWS-README.md)。
 
 <details>
-<summary>展开历史版本更新摘要（windows.69 → windows.47）</summary>
+<summary>展开历史版本更新摘要（windows.72 → windows.47）</summary>
+
+### windows.72
+- 安装版和便携版都内置了工坊需要的 Python 和 Node.js。完整解压后保留主程序旁的 `tools` 文件夹，即可离线手动抽取。
+- 手动抽取和星座牌支持本地库、公共库和外部库。可以跟随 AI 助手的选择，也可为两种抽取分别设置范围和顺序。
+- 星座牌增加星轨动画、可调整的 Token 预算，以及保存多角色场景的「存为灵感库」。停止后可直接重新抽牌。
+- 外部角色库优先读取可见卡片，大图库限制同时读取的原图。改进钱包、回收站和法典详情的桌面布局。
+- 补充 AI 自动化使用须知和工坊中断恢复，诊断报告可查看连接失败与恢复经过。[完整更新说明](CHANGELOG.md)
 
 ### windows.69
 图库支持分组与拖动排序。公共库和外部库可批量打标签或收藏。可在「我的」设置回收站保留时长、紧凑比例预设和自定义元数据导出模板。助手支持切换工作区并查看订阅额度。本批还修复了双参考图闪退、账号额度显示和中文补全等问题。
@@ -138,10 +146,15 @@
 
 ## 账号与使用
 
+- 查操作时可点「问 Plana」。此时附带的界面截图只在本机识别。普通对话中的图片可能发送给所选模型。
+- Google 云盘备份可从「我的 → 备份与导入」打开系统浏览器授权。Google Antigravity 是单独的可选测试功能，通过本机官方 agy 连接。两者分别登录。
+
 绘图需使用者自行配置 NovelAI 等相应服务；AI 助手需自行配置可用接口或相应服务授权。
 发布包不附带开发者的 API 密钥、Web／Bot 授权、会话 Cookie 或个人图库。
 
 ## 反馈与上游
+
+「我的 → 关于 Plana → 帮助改进 Plana（可选）」里的三项统计默认关闭，可先预览待发送的计数。反馈单条回答时，打开助手回复的「… → 反馈这条回答」，默认不附带问答。主动勾选后，可在发送前删改并确认。临时聊天没有此入口。
 
 反馈 Windows 版问题时，请注明版本号、复现步骤和出错时间。可在「我的 → 关于 Plana → 日志诊断」选择对应会话，导出诊断报告。分享截图或报告前，请遮挡账号、密钥和私人内容。
 

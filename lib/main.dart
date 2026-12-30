@@ -1,4 +1,5 @@
 import 'l10n/l10n.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'core/platform/desktop.dart';
 import 'core/platform/windows_diagnostics.dart';
 import 'core/platform/diagnostic_environment.dart';
 import 'core/platform/session_history.dart';
+import 'core/platform/telemetry.dart';
 import 'core/platform/windows_semantics.dart';
 import 'core/store/app_stores.dart';
 import 'core/store/gen_settings.dart';
@@ -23,15 +25,18 @@ import 'core/ui/input_focus_guard.dart';
 import 'core/ui/image_drop.dart';
 import 'core/ui/desktop_text_selection.dart';
 import 'features/import/desktop_image_drop.dart';
+import 'features/assistant/subscription/agy_quota_monitor.dart';
 import 'features/onboarding/welcome_page.dart';
 import 'features/shell/app_shell.dart';
 import 'features/gallery/temporary_gallery_actions.dart';
+import 'features/generate/generation_controller.dart' show generationProvider;
 import 'core/util/haptics.dart';
 import 'core/util/runtime_diagnostics.dart';
 import 'features/editor/data/local_tag_db.dart';
 import 'features/editor/studio_window.dart';
 
 Future<void> main() async {
+  final startup = Stopwatch()..start();
   if (Platform.isWindows) {
     PlanaWindowsBinding();
     SessionHistory.installErrorHandlers();
@@ -41,7 +46,7 @@ Future<void> main() async {
     RuntimeDiagnostics.initialize();
   }
   try {
-    await _startApplication();
+    await _startApplication(startup);
   } catch (error, stack) {
     SessionHistory.current?.error('startup-error', error, stack);
     RuntimeDiagnostics.current?.error('startup-error', error, stack);
@@ -49,7 +54,7 @@ Future<void> main() async {
   }
 }
 
-Future<void> _startApplication() async {
+Future<void> _startApplication(Stopwatch startup) async {
   // 离线词库索引与存档并行读:它不压缩存、引擎直接 mmap,几毫秒就好。装好后
   // 注音 / 热度反查从第一帧起就是同步可用的,不再有开机「灌注」这一步。
   final tagDb = LocalTagDb();
@@ -89,6 +94,11 @@ Future<void> _startApplication() async {
       child: const PlanaApp(),
     ),
   );
+  if (Platform.isWindows) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_startTelemetry(startup.elapsed));
+    });
+  }
   // 注册即挂到 binding 观察者列表(强引用,不会被 GC):
   // 退后台/失焦即刻冲刷防抖存档，桌面正常退出还会等待所有存储写入完成。
   createStorageLifecycleListener(
@@ -108,6 +118,25 @@ Future<void> _startApplication() async {
 final _inputFocusGuard = InputFocusGuard();
 final _rootNavigator = GlobalKey<NavigatorState>();
 
+Future<void> _startTelemetry(Duration startup) async {
+  try {
+    final profile = (await windowsDiagnostics.logDirectory()).parent;
+    await windowsTelemetry.initialize(
+      profile,
+      startup: startup,
+      busy: () {
+        final context = _rootNavigator.currentContext;
+        if (context == null) return true;
+        final container = ProviderScope.containerOf(context, listen: false);
+        return container.exists(generationProvider) &&
+            container.read(generationProvider).busy;
+      },
+    );
+  } catch (_) {
+    // Missing native profile or shutting down: stay off.
+  }
+}
+
 class PlanaApp extends ConsumerWidget {
   const PlanaApp({super.key});
 
@@ -116,6 +145,7 @@ class PlanaApp extends ConsumerWidget {
     final ts = ref.watch(themeSettingsProvider);
     if (Platform.isWindows) ref.watch(recordDiagnosticEnvironmentProvider);
     if (Platform.isWindows) ref.watch(systemProxyLifecycleProvider);
+    if (Platform.isWindows) ref.watch(agyQuotaMonitorProvider.notifier);
     final desktop = ref.watch(desktopModeProvider);
     ThemeData adapt(ThemeData theme) => !desktop
         ? theme

@@ -366,6 +366,9 @@ final assistantModelProvider = Provider<AgentModelChoice?>((ref) {
   if (ref.watch(assistantImageModelProvider) case final m?) {
     return AgentModelChoice(key: pinned, name: m.name);
   }
+  if (agyChoiceOf(imageChoiceKeyOf(pinned) ?? '') != null) {
+    return AgentModelChoice(key: pinned, name: 'agy 出图 · 未启用');
+  }
   // 自定义接口不在后端那张表里,名字从本机的接口列表取
   if (customEndpointIdOf(pinned) != null) {
     for (final e in ref.watch(customEndpointsProvider).value ?? const []) {

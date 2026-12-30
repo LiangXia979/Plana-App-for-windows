@@ -27,6 +27,7 @@ import '../assistant/widgets/intro_dialog.dart';
 import '../workshop/idea_studio_screen.dart';
 import '../../core/store/ui_prefs.dart';
 import '../assistant/assistant_state.dart';
+import '../assistant/credential_guard.dart';
 import '../desktop/desktop_workspace.dart';
 import '../desktop/desktop_gallery_page.dart';
 import '../desktop/desktop_profile_page.dart';
@@ -300,6 +301,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Future<void> _sendWorkshopBrief(String brief) async {
+    if (containsAssistantCredential(brief)) {
+      hintSnack(context, context.l10n.assistantSecretWarning);
+      return;
+    }
     await showAssistantIntro(context);
     if (!mounted ||
         ref.read(assistantSettingsProvider).value?.introDone != true) {

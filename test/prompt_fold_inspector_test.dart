@@ -206,7 +206,8 @@ void main() {
       container
           .read(themeSettingsProvider.notifier)
           .patch((s) => s.copyWith(blockEditorFixedToSide: true));
-      await mount(tester, width: 360);
+      // Leave enough scroll range with real desktop fonts as well as Ahem.
+      await mount(tester, width: 360, topPadding: 120);
       await inspect(tester);
       final popup = find.byKey(const ValueKey('desktop-tag-popover'));
       final pinned = tester.getTopLeft(popup);

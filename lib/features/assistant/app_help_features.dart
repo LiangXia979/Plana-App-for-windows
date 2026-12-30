@@ -34,8 +34,18 @@ bool _metadataSubject(String text) => RegExp(
   '元数据|隐写|图片(?:的)?(?:生成信息|生成参数|参数)|图像(?:信息|参数)|图里(?:的)?(?:参数|生成信息)',
 ).hasMatch(text);
 
+// A constraint on the assistant is not a request to find an app tool.
+// Strip it only for intent detection, preserving the original question.
+final _toolRestriction = RegExp(
+  r'(?:不要|不用|不需要|无需|不必|别|禁止|不许|不准|不)'
+  r'(?:再)?(?:[\u4e00-\u9fff]{1,12}(?:或|和|也别))?'
+  r'(?:调用|使用|用|借助|启用|通过|运行)?(?:任何|其它|其他|外部|额外|搜索|联网|的)*工具(?!栏|箱)',
+);
+
 bool _asksForTool(String text) =>
-    RegExp('工具(?!栏)|处理器|转换器|比对器|编辑器在哪|有.{0,10}处理功能').hasMatch(text) &&
+    RegExp(
+      '工具(?!栏)|处理器|转换器|比对器|编辑器在哪|有.{0,10}处理功能',
+    ).hasMatch(text.replaceAll(_toolRestriction, '')) &&
     !RegExp('工具箱(?:入口|开关|设置)|显示工具箱|隐藏工具箱|关闭工具箱').hasMatch(text);
 
 // Resolve the whole opaque ID against the published catalog, including on

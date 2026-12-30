@@ -249,6 +249,26 @@ void main() {
         (w) => w is LinearProgressIndicator && w.value == value,
       );
       await mount();
+      final toggle = find.byKey(const ValueKey('plan-enabled'));
+      final accountRowY = tester.getTopLeft(row('team')).dy;
+      for (final enabled in [false, true]) {
+        await tester.tap(toggle);
+        await tester.pump();
+        expect(tester.widget<Switch>(toggle).value, enabled);
+        expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
+        expect(tester.getTopLeft(row('team')).dy, accountRowY);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is LinearProgressIndicator && w.value == null,
+          ),
+          findsNothing,
+        );
+        await pumpUntil(
+          tester,
+          () => c.read(planAccountsProvider).value?.enabled == enabled,
+        );
+        await tester.pumpAndSettle();
+      }
       expect(reads, 0);
       final link = find.byKey(const ValueKey('link-codex-quota'));
       expect(find.descendant(of: row('team'), matching: link), findsOneWidget);
@@ -273,6 +293,7 @@ void main() {
       expect(reads, 1);
       final fiveHour = find.text('5 小时额度');
       final week = find.text('周额度');
+      expect(tester.getSize(bar(.18)).width, 80);
       expect(
         tester.getCenter(fiveHour).dy,
         closeTo(tester.getCenter(week).dy, 1),

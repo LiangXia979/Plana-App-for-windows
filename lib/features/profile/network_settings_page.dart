@@ -262,6 +262,73 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
     return picked == null ? null : _recognize(picked.bytes);
   });
 
+  void _showProxyHelp() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final l = ctx.l10n;
+        final topics = [
+          (
+            l.desktopLocalProxy,
+            [
+              l.desktopConnectThroughClashOrAnotherProxyAppStart,
+              l.desktop7890IsAnExampleUseYourProxyApp,
+            ],
+          ),
+          (
+            l.proxySaveApply,
+            [
+              if (Platform.isWindows) l.proxyAutoApplyHint,
+              l.desktopSaveAndApplyUpdatesTheAddressAppName,
+              l.desktopTestTheEnteredProxyWithNovelAITestingDoes,
+            ],
+          ),
+          (
+            l.desktopActiveConnectionPath,
+            [
+              l.desktopTheLocalProxyAppliesToPlanaNetworkRequests,
+              l.desktopThePathAboveIsForOfficialNovelAIRequests,
+              l.desktopBypassLocalhostLocalNamesAndPrivateIPAddresses,
+            ],
+          ),
+        ];
+        return AlertDialog(
+          title: Text(l.proxyGuide),
+          scrollable: true,
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (index, (heading, lines)) in topics.indexed) ...[
+                  if (index > 0) const SizedBox(height: 16),
+                  Text(
+                    heading,
+                    style: ctx.texts.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  for (final line in lines)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Text(line),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.close),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _test() async {
     if (!_form.currentState!.validate()) return;
     if (_automatic) {
@@ -371,14 +438,21 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         borderRadius: BorderRadius.circular(10),
                         onTap: () => setState(() => _expanded = !_expanded),
                         child: Padding(
-                          padding: const EdgeInsets.only(left: 4),
+                          padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Text(
                                   context.l10n.desktopLocalProxy,
-                                  style: context.texts.titleMedium,
+                                  style: context.texts.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
+                              ),
+                              IconButton(
+                                tooltip: context.l10n.proxyGuide,
+                                icon: const Icon(Icons.info_outline, size: 19),
+                                onPressed: _showProxyHelp,
                               ),
                               Tooltip(
                                 message: _expanded
@@ -401,13 +475,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      context
-                          .l10n
-                          .desktopConnectThroughClashOrAnotherProxyAppStart,
-                      style: small,
-                    ),
+                    const Divider(height: 1),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(context.l10n.desktopUseLocalHTTPProxy),
@@ -442,7 +510,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         children: [
                           Text(
                             context.l10n.proxyAddressMode,
-                            style: context.texts.labelMedium,
+                            style: context.texts.bodyMedium,
                           ),
                           SegmentedButton<bool>(
                             showSelectedIcon: false,
@@ -521,11 +589,6 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           _changed();
                         }),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        context.l10n.desktop7890IsAnExampleUseYourProxyApp,
-                        style: small,
-                      ),
                     ],
                     if (!_expanded && dirty)
                       TextButton(
@@ -540,6 +603,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             OutlinedButton.icon(
                               onPressed: _saving || _importing ? null : _paste,
@@ -557,14 +621,13 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                               icon: const Icon(Icons.image_search, size: 18),
                               label: Text(context.l10n.desktopSelectScreenshot),
                             ),
+                            Text(
+                              context
+                                  .l10n
+                                  .desktopCopyAScreenshotOrAddressThenChoosePaste,
+                              style: small,
+                            ),
                           ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          context
-                              .l10n
-                              .desktopCopyAScreenshotOrAddressThenChoosePaste,
-                          style: small,
                         ),
                         if (_importMessage != null)
                           Padding(
@@ -573,28 +636,38 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           ),
                       ],
                       const SizedBox(height: 12),
-                      Text(
-                        context.l10n.desktopAppNameForTheConnectionPath,
-                        style: context.texts.labelMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 320),
-                        child: DesktopSettingsDropdown<ProxySoftware>(
-                          id: 'network-proxy-software',
-                          label:
-                              context.l10n.desktopAppNameForTheConnectionPath,
-                          value: _software,
-                          options: ProxySoftware.values,
-                          labelOf: (value) => value == ProxySoftware.auto
-                              ? context.l10n.autoDetect
-                              : proxySoftwareLabel(value, labels: context.l10n),
-                          enabled: !_saving,
-                          onChanged: (value) => setState(() {
-                            _software = value;
-                            _changed();
-                          }),
-                        ),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            context.l10n.desktopAppNameForTheConnectionPath,
+                            style: context.texts.bodyMedium,
+                          ),
+                          SizedBox(
+                            width: 320,
+                            child: DesktopSettingsDropdown<ProxySoftware>(
+                              id: 'network-proxy-software',
+                              label: context
+                                  .l10n
+                                  .desktopAppNameForTheConnectionPath,
+                              value: _software,
+                              options: ProxySoftware.values,
+                              labelOf: (value) => value == ProxySoftware.auto
+                                  ? context.l10n.autoDetect
+                                  : proxySoftwareLabel(
+                                      value,
+                                      labels: context.l10n,
+                                    ),
+                              enabled: !_saving,
+                              onChanged: (value) => setState(() {
+                                _software = value;
+                                _changed();
+                              }),
+                            ),
+                          ),
+                        ],
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
@@ -603,11 +676,6 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           context
                               .l10n
                               .desktopConnectDirectlyToLocalNetworkAddresses,
-                        ),
-                        subtitle: Text(
-                          context
-                              .l10n
-                              .desktopBypassLocalhostLocalNamesAndPrivateIPAddresses,
                         ),
                         value: _bypassLocal,
                         onChanged: _saving
@@ -649,22 +717,6 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        _automatic
-                            ? context.l10n.proxyAutoApplyHint
-                            : context
-                                  .l10n
-                                  .desktopSaveAndApplyUpdatesTheAddressAppName,
-                        style: small,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        context
-                            .l10n
-                            .desktopTestTheEnteredProxyWithNovelAITestingDoes,
-                        style: small,
-                      ),
                       if (_saveMessage != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
@@ -689,7 +741,9 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                 children: [
                   Text(
                     context.l10n.desktopActiveConnectionPath,
-                    style: context.texts.titleSmall,
+                    style: context.texts.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -703,19 +757,9 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                             environmentProxy: environmentProxy,
                           ),
                   ),
-                  const SizedBox(height: 8),
-                  if (!saved.enabled || active != null)
-                    Text(
-                      saved.enabled
-                          ? context.l10n.localProxyAddress(active!)
-                          : relay
-                          ? context.l10n.relayActiveUi
-                          : environmentProxy
-                          ? context.l10n.systemProxyUi
-                          : context.l10n.directActiveUi,
-                      style: small,
-                    ),
-                  if (saved.enabled && active != null)
+                  if (saved.enabled && active != null) ...[
+                    const SizedBox(height: 8),
+                    Text(context.l10n.localProxyAddress(active), style: small),
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
@@ -741,20 +785,7 @@ class _NetworkSettingsPageState extends ConsumerState<NetworkSettingsPage> {
                           ),
                       ],
                     ),
-                  const SizedBox(height: 8),
-                  Text(
-                    context
-                        .l10n
-                        .desktopTheLocalProxyAppliesToPlanaNetworkRequests,
-                    style: small,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    context
-                        .l10n
-                        .desktopThePathAboveIsForOfficialNovelAIRequests,
-                    style: small,
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -772,7 +803,10 @@ class NaiRelayCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => _NetworkCard(
     child: SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(context.l10n.relayUiTitle, style: context.texts.titleSmall),
+      title: Text(
+        context.l10n.relayUiTitle,
+        style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+      ),
       subtitle: Text(context.l10n.relayUiHint),
       value: ref.watch(naiProxyProvider),
       onChanged: (value) => ref.read(naiProxyProvider.notifier).set(value),

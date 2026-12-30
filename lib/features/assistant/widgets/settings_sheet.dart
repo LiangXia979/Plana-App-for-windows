@@ -334,8 +334,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                       SettingRow(
                                         icon: Icons.menu_book_outlined,
                                         title: '查阅使用手册',
-                                        desc:
-                                            '在本机查步骤和手册修订。附一张图问「这个有什么用」时，先在本机识别 Plana 界面。未识别的图片按普通对话发送。',
+                                        desc: '在本机查手册、识别截图。未识别的图片按普通对话发送。',
                                         value: s.helpManual,
                                         onChanged: (v) => n.patch(
                                           (o) => o.copyWith(helpManual: v),
@@ -357,47 +356,24 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         ),
                                       ),
                                       const HelpTraceSettings(),
-                                      Padding(
-                                        padding: const EdgeInsets.all(12),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            Text(
-                                              '修改应用偏好',
-                                              style: theme.textTheme.titleSmall,
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              '「允许」仅对明确的单项外观和布局指令生效。其他设置请前往「我的」调整。',
-                                              style: theme.textTheme.bodySmall,
-                                            ),
-                                            const SizedBox(height: 8),
-                                            SegmentedButton<AppEditAccess>(
-                                              showSelectedIcon: false,
-                                              segments: [
-                                                for (final access
-                                                    in AppEditAccess.values)
-                                                  ButtonSegment(
-                                                    value: access,
-                                                    label: Text(access.label),
-                                                  ),
-                                              ],
-                                              selected: {
-                                                s.helpRead
-                                                    ? s.helpEdit
-                                                    : AppEditAccess.deny,
-                                              },
-                                              onSelectionChanged: s.helpRead
-                                                  ? (v) => n.patch(
-                                                      (o) => o.copyWith(
-                                                        helpEdit: v.single,
-                                                      ),
-                                                    )
-                                                  : null,
-                                            ),
-                                          ],
-                                        ),
+                                      _PermissionChoice<AppEditAccess>(
+                                        icon: Icons.edit_note_outlined,
+                                        title: '修改应用偏好',
+                                        desc: s.helpRead
+                                            ? '「允许」仅限单项外观或布局修改，其他请到「我的」调整。'
+                                            : '已关闭「读取应用偏好」，无法修改设置。',
+                                        options: AppEditAccess.values,
+                                        labelOf: (option) => option.label,
+                                        value: s.helpRead
+                                            ? s.helpEdit
+                                            : AppEditAccess.deny,
+                                        onChanged: s.helpRead
+                                            ? (access) => n.patch(
+                                                (o) => o.copyWith(
+                                                  helpEdit: access,
+                                                ),
+                                              )
+                                            : null,
                                       ),
                                     ]),
                                     section(context.l10n.chatMemoryUi, [
@@ -607,37 +583,113 @@ class AppHelpModeSelector extends StatelessWidget {
   final ValueChanged<AppHelpMode> onChanged;
 
   @override
+  Widget build(BuildContext context) => _PermissionChoice<AppHelpMode>(
+    icon: Icons.help_outline,
+    title: '应用帮助方式',
+    desc: mode.description,
+    options: AppHelpMode.values,
+    labelOf: (option) => option.label,
+    value: mode,
+    onChanged: onChanged,
+    info: IconButton(
+      tooltip: '查询范围与用量',
+      icon: const Icon(Icons.info_outline, size: 18),
+      onPressed: () => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('查询范围与用量'),
+          scrollable: true,
+          content: const SizedBox(
+            width: 370,
+            child: Text(
+              '仅本机不调用 AI。设置值的查询和修改始终在本机完成。\n\n'
+              '本机优先每轮最多请求 AI 2 次。AI 优先每轮最多请求 Plana 后端 2 次，或请求自定义 API、ChatGPT 订阅 4 次。Antigravity 在同一次会话中最多请求 2 次。\n\n'
+              'AI 查询会发送问题文字、公开资料和相关编号。AI 优先还可按需获取当前页面和布局类型。帮助查询不会附带截图、画布或偏好值。\n\n'
+              '这些选项只影响应用帮助。未识别的图片仍按普通对话发送。',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _PermissionChoice<T> extends StatelessWidget {
+  const _PermissionChoice({
+    required this.icon,
+    required this.title,
+    required this.desc,
+    required this.options,
+    required this.labelOf,
+    required this.value,
+    required this.onChanged,
+    this.info,
+  });
+
+  final IconData icon;
+  final String title;
+  final String desc;
+  final List<T> options;
+  final String Function(T) labelOf;
+  final T value;
+  final ValueChanged<T>? onChanged;
+  final Widget? info;
+
+  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(20, 12, 14, 12),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('应用帮助方式', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final option in AppHelpMode.values)
-                ChoiceChip(
-                  label: Text(option.label),
-                  selected: option == mode,
-                  showCheckmark: false,
-                  onSelected: (selected) {
-                    if (selected) onChanged(option);
-                  },
-                ),
-            ],
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              icon,
+              size: 20,
+              color: onChanged == null ? scheme.outline : scheme.primary,
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(mode.description, style: theme.textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Text(
-            mode == AppHelpMode.localOnly
-                ? '只影响应用帮助。未识别的图片仍按普通对话发送。'
-                : 'AI 查询可能消耗额度。会发送本次文字问题、公开资料和相关编号，实验模式还可按需查询页面与布局类型。不会附带截图、画布或偏好值。未识别的图片仍按普通对话发送。',
-            style: theme.textTheme.bodySmall,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: SettingRowTexts(title: title, desc: desc),
+                    ),
+                    ?info,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final option in options)
+                      ChoiceChip(
+                        label: Text(labelOf(option)),
+                        selected: option == value,
+                        showCheckmark: false,
+                        onSelected: onChanged == null
+                            ? null
+                            : (selected) {
+                                if (selected) onChanged!(option);
+                              },
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

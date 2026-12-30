@@ -40,6 +40,7 @@ enum HelpChannel {
   plana('Plana 后端', 2),
   custom('自定义 API', 4),
   subscription('ChatGPT 订阅', 4),
+  antigravity('Antigravity 订阅', 2),
   unsupported('当前模型', 0);
 
   const HelpChannel(this.label, this.requestLimit);
@@ -47,7 +48,8 @@ enum HelpChannel {
   final int requestLimit;
 
   static HelpChannel forModel(String key) {
-    if (imageChoiceKeyOf(key) != null || agyChoiceOf(key) != null) {
+    if (agyChoiceOf(key) != null) return antigravity;
+    if (imageChoiceKeyOf(key) != null) {
       return unsupported;
     }
     if (planChoiceOf(key) != null) return subscription;

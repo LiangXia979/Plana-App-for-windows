@@ -402,8 +402,9 @@ Future<HelpAnswer> _runHelpAgent(
   Future<String?> Function(LlmRequest) request,
   bool Function() allowed,
   void Function(_Guide guide) onResolved,
-  void Function(String label)? onStage,
-) async {
+  void Function(String label)? onStage, {
+  required bool preferDirect,
+}) async {
   final screen = plan.screen;
   // Build the optional screenshot context once, before the async loop. The
   // Windows AOT compiler can hoist an inlined ManualTopic.id (anchor.length)
@@ -485,6 +486,12 @@ Future<HelpAnswer> _runHelpAgent(
             if (h.score >= 90) h.topic,
         ], compareTopics),
       );
+      if (preferDirect &&
+          sources.isEmpty &&
+          target == null &&
+          plan.hint == null) {
+        await addSources(_searchPublicManual(_lookupTerms(input), topics));
+      }
     }
     if (!allowed()) return _answer(_helpChanged);
     if (sources.isNotEmpty && trace != null) {
@@ -556,7 +563,7 @@ Future<HelpAnswer> _runHelpAgent(
     for (final hit in _rankSettings(
       _searchKey(_lookupTerms(term)),
       rows,
-    ).where((hit) => hit.score >= 25).take(6)) {
+    ).where((hit) => hit.score >= 25).take(preferDirect ? 3 : 6)) {
       final r = hit.row;
       settingIds[r.id.name] = '${r.group} / ${r.label}';
       hits.add(r.id.name);
@@ -571,10 +578,24 @@ Future<HelpAnswer> _runHelpAgent(
   };
   final answers = <String, Object>{};
   bool uiRead = false, revise = false;
+  // For ACP a second turn is reserved for genuinely new public evidence.
+  // A known topic + its own summary is sufficient for a purpose question.
+  final overview = target ?? plan.hint ?? confirmed;
+  final direct =
+      preferDirect &&
+      !compareTopics &&
+      sources.isNotEmpty &&
+      (fallback != null ||
+          stepFallback != null ||
+          (goal.need == _Need.overview &&
+              overview != null &&
+              sources.any(
+                (s) => s.topic.page == overview.page && s.topic.anchor.isEmpty,
+              )));
   while (attempts() < limit) {
     final turn = attempts() + 1;
     if (!allowed()) return _answer(_helpChanged);
-    final last = turn == limit || revise;
+    final last = direct || turn == limit || revise;
     // A final manual-only prompt has no legal answer without a citation.
     if (last && !scope.settings && sources.isEmpty) return _answer(_noMatch);
     final tools = [
@@ -623,7 +644,7 @@ Future<HelpAnswer> _runHelpAgent(
       jsonEncode(context),
     ];
     onStage?.call(
-      '${sources.isEmpty ? "正在查找 Plana 资料" : "正在核对手册并整理回答"} · $turn/$limit',
+      '${sources.isEmpty ? "正在查找 Plana 资料" : "正在核对手册并整理回答"} · $turn/${direct ? 1 : limit}',
     );
     final reply = await request(
       LlmRequest(
@@ -729,6 +750,7 @@ Future<HelpAnswer> _runHelpAgent(
       // One wording repair is allowed, within the original budget. Never
       // retry an empty result, invalid citation, command or explicit miss.
       if (unsupported &&
+          !preferDirect &&
           !last &&
           !RegExp(
             r'已(?:经)?(?:打开|关闭|开启|修改|执行|生成)|https?://|[<>{}]',
@@ -743,7 +765,7 @@ Future<HelpAnswer> _runHelpAgent(
     final name = call.name, value = call.value;
     if (revise ||
         !seen.add((name: name, value: _compact(value))) ||
-        attempts() >= limit &&
+        (direct || attempts() >= limit) &&
             name != 'read_setting' &&
             name != 'locate_page') {
       return _answer(_noMatch);
@@ -764,7 +786,10 @@ Future<HelpAnswer> _runHelpAgent(
         directory.addAll(_headings(hits));
         trace?.candidates = hits.take(5).map((t) => t.id).toList();
         answers[key] = hits.map((t) => t.id).toList();
-        if (hits.isEmpty) continue;
+        if (hits.isEmpty) {
+          if (preferDirect) return _answer(_noMatch);
+          continue;
+        }
         if (name == 'search_features') {
           answers[key] = {
             for (final t in hits)
@@ -778,13 +803,19 @@ Future<HelpAnswer> _runHelpAgent(
         }
         // Feature search also returns passages, so the very next response
         // can cite the result without spending a second turn opening it.
+        final before = sources.length;
         await addSources(
           hits,
           focus: name == 'search_manual' ? value : null,
           reserve: limit - attempts() - 1,
         );
+        if (preferDirect && sources.length == before) return _answer(_noMatch);
       case 'search_settings' when scope.settings:
+        final before = settingIds.length;
         answers[key] = findSettings(value);
+        if (preferDirect && settingIds.length == before) {
+          return _answer(_noMatch);
+        }
       case 'locate_page' when scope.settings && pages.containsKey(value):
         return _pageAnswer(
           SettingsArea.values.byName(value),

@@ -145,6 +145,22 @@ ParsedReply parseReply(String raw, PromptTexts texts) {
   );
 }
 
+/// A resumed session would also remember filtered text and discarded drafts.
+/// Only replay ordinary prose or one complete, visible proposal. Reuse the
+/// parser's fences so formatting changes cannot turn two proposals into one.
+bool canReplayReply(String raw, String prose, {required bool hasDraw}) {
+  if (stripHiddenTags(raw) != raw ||
+      nativeToolProse(raw) != raw ||
+      toolFence.hasMatch(raw)) {
+    return false;
+  }
+  if (!hasDraw) return raw.trim() == prose.trim();
+  if (_drawOpen.allMatches(raw).length != 1) return false;
+  final fence = _drawFence.firstMatch(raw);
+  return fence != null &&
+      raw.replaceRange(fence.start, fence.end, '').trim() == prose.trim();
+}
+
 Map<String, dynamic> _decodeDraw(String body, PromptTexts texts) {
   Object? v;
   try {

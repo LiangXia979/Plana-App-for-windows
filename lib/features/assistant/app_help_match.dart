@@ -155,7 +155,9 @@ Future<HelpAnswer> matchAppQuestion(
   HelpMiss scope,
   HelpAnswer local,
   GenAbort abort, {
+  bool temporary = false,
   void Function(String label)? onStage,
+  void Function(HelpFailure issue)? onFailure,
 }) async {
   var model = ref.read(assistantModelPrefProvider).value;
   bool currentScope() {
@@ -191,6 +193,7 @@ Future<HelpAnswer> matchAppQuestion(
     (issue) => failure = issue,
     (guide) => offlineGuide = guide,
     onStage,
+    temporary,
   );
   if (!currentScope()) return _answer(_helpChanged);
   String? notice;
@@ -200,6 +203,7 @@ Future<HelpAnswer> matchAppQuestion(
     final issue = result.text == _badHelpFormat
         ? HelpFailure.format
         : failure ?? HelpFailure.unavailable;
+    onFailure?.call(issue);
     notice = 'AI 查询未完成（${channel.label}）。${issue.description}';
     canRetry = switch (issue) {
       HelpFailure.network ||
@@ -283,6 +287,7 @@ Future<HelpAnswer> matchAppQuestion(
     AppHelp(
       aiAttempted: true,
       canRetry: canRetry,
+      missed: notice == null && result.text == _noMatch,
       pending: allowed() ? local.help.pending : null,
     ),
   );
@@ -298,6 +303,7 @@ Future<HelpAnswer> _runHelpMatch(
   void Function(HelpFailure issue) onFailure,
   void Function(_Guide guide) onResolved,
   void Function(String label)? onStage,
+  bool temporary,
 ) async {
   const failed = _matchFailed;
   const unknown = _noMatch;
@@ -321,206 +327,262 @@ Future<HelpAnswer> _runHelpMatch(
     if (!allowed()) return _answer(_helpChanged);
     final channel = HelpChannel.forModel(pinned);
     if (channel == HelpChannel.unsupported) return _answer(failed);
-    final limit = agent == null ? 2 : channel.requestLimit;
-    var requests = 0;
-    var retried = false;
-    Future<String?> request(LlmRequest req) async {
-      String? response;
-      while (true) {
-        if (!allowed() || requests >= limit) return null;
-        final left = budget - clock.elapsed;
-        if (left <= Duration.zero) expired();
-        requests++;
-        scope.trace?.calls++;
-        try {
-          response = await Future.any([
-            ref.read(helpModelProvider)(req, abort, allowed),
-            cancelled.future,
-          ]).timeout(left, onTimeout: expired);
-          break;
-        } catch (error) {
-          if (retried ||
-              requests >= limit ||
-              !allowed() ||
-              budget - clock.elapsed < const Duration(seconds: 3) ||
-              !canRetryHelp(error)) {
-            rethrow;
+    final agy = agyChoiceOf(pinned);
+    Future<HelpAnswer> consult([
+      Future<String?> Function(String)? askAgy,
+    ]) async {
+      final limit = agent == null ? 2 : channel.requestLimit;
+      var requests = 0;
+      var retried = false;
+      Future<String?> request(LlmRequest req) async {
+        String? response;
+        while (true) {
+          if (!allowed() || requests >= limit) return null;
+          final left = budget - clock.elapsed;
+          if (left <= Duration.zero) expired();
+          requests++;
+          scope.trace?.calls++;
+          try {
+            response = await Future.any([
+              if (askAgy != null)
+                askAgy(req.system)
+              else
+                ref.read(helpModelProvider)(req, abort, allowed),
+              cancelled.future,
+            ]).timeout(left, onTimeout: expired);
+            break;
+          } catch (error) {
+            if (askAgy != null ||
+                retried ||
+                requests >= limit ||
+                !allowed() ||
+                budget - clock.elapsed < const Duration(seconds: 3) ||
+                !canRetryHelp(error)) {
+              rethrow;
+            }
+            retried = true;
+            onStage?.call('连接暂时中断，正在重试 · ${requests + 1}/$limit');
+            if (scope.trace case final trace?) trace.retried = true;
+            await Future.any([
+              cancelled.future,
+              Future<String?>.delayed(
+                const Duration(milliseconds: 750),
+                () => null,
+              ),
+            ]);
           }
-          retried = true;
-          onStage?.call('连接暂时中断，正在重试 · ${requests + 1}/$limit');
-          if (scope.trace case final trace?) trace.retried = true;
-          await Future.any([
-            cancelled.future,
-            Future<String?>.delayed(
-              const Duration(milliseconds: 750),
-              () => null,
-            ),
-          ]);
         }
+        final body = response?.trim();
+        if (body != null &&
+            (body.isEmpty ||
+                body.startsWith('{') &&
+                    !body.endsWith('}') &&
+                    (agent == null || !body.contains('}')))) {
+          onFailure(HelpFailure.incomplete);
+          return null;
+        }
+        return response;
       }
-      final body = response?.trim();
-      if (body != null &&
-          (body.isEmpty ||
-              body.startsWith('{') &&
-                  !body.endsWith('}') &&
-                  (agent == null || !body.contains('}')))) {
-        onFailure(HelpFailure.incomplete);
-        return null;
-      }
-      return response;
-    }
 
-    final topics = scope.manual ? await manualTopics() : const <ManualTopic>[];
-    if (!allowed()) return _answer(_helpChanged);
-    if (agent != null) {
-      final result = await _runHelpAgent(
-        ref,
-        input,
-        scope,
-        agent,
-        limit,
-        () => requests,
-        topics,
-        request,
-        allowed,
-        onResolved,
-        onStage,
-      ).timeout(budget - clock.elapsed, onTimeout: expired);
-      return result;
-    }
-    if (scope._guide case final guide?) {
-      return await _organizeHelp(
-        ref,
-        input,
-        guide.sources,
-        request,
-        allowed,
-        scope.trace,
-        guide: guide,
-      );
-    }
-    final reply = await request(_matchRequest(input, scope, topics));
-    if (reply == null) return _answer(failed);
-    if (!allowed()) return _answer(_helpChanged);
-    final candidate = _selection(reply);
-    final goal = _HelpIntent(_compact(_lookupTerms(input)));
-    scope.trace?.method = candidate?.keys.firstOrNull ?? '未确认';
-    // The lookup may have selected a page, even though answering needs a
-    // different passage than its default entry. Use the same policy whether
-    // the topic was found here or locally, within the same two-call budget.
-    Future<HelpAnswer> readTopic(ManualTopic topic, {String? focus}) async {
-      if (!goal.verifies(topic)) return _answer(unknown);
-      final guide = _guideFor(goal, topics, topic);
-      if (guide != null || _needsExplanation(goal, topic)) {
-        return _organizeHelp(
+      final topics = scope.manual
+          ? await manualTopics()
+          : const <ManualTopic>[];
+      if (!allowed()) return _answer(_helpChanged);
+      if (agent != null) {
+        final result = await _runHelpAgent(
           ref,
           input,
-          guide?.sources ?? _articleEvidence(topic, topics, goal),
+          scope,
+          agent,
+          limit,
+          () => requests,
+          topics,
+          request,
+          allowed,
+          onResolved,
+          onStage,
+          preferDirect: askAgy != null,
+        ).timeout(budget - clock.elapsed, onTimeout: expired);
+        return result;
+      }
+      if (scope._guide case final guide?) {
+        return await _organizeHelp(
+          ref,
+          input,
+          guide.sources,
           request,
           allowed,
           scope.trace,
           guide: guide,
         );
       }
-      final answer = await _topicReply(
-        ref,
-        topic,
-        ref.read(assistantSettingsProvider).requireValue,
-        matched: true,
-        focus: focus,
-      );
-      return allowed() ? answer : _answer(_helpChanged);
-    }
-
-    if (candidate?['feature'] case final String id when scope.manual) {
-      final topic = _resolveTopic(topics, id);
-      if (topic == null) return _answer(unknown);
-      return await readTopic(topic);
-    }
-    if (candidate?['search'] case final String query when scope.manual) {
-      if (!_validHelpQuery(query)) return _answer(unknown);
-      final results = _findTopics(query, topics).where(goal.verifies).toList();
-      return await _organizeHelp(
-        ref,
-        input,
-        results,
-        request,
-        allowed,
-        scope.trace,
-      );
-    }
-    final prefs = ref.read(assistantSettingsProvider).requireValue;
-    if (candidate?['area'] case final String page when scope.settings) {
-      final area = SettingsArea.values.asNameMap()[page];
-      if (area == null) return _answer(unknown);
-      return _pageAnswer(area, helpCatalog(ref, read: true), matched: true);
-    }
-    if (candidate?['settings'] case final List ids when scope.settings) {
-      final rows = helpCatalog(ref, read: true);
-      final selected = [
-        for (final id in ids) ...rows.where((r) => r.id.name == id),
-      ];
-      // Do not silently promote the only valid suggestion to a confident hit.
-      if (selected.length != ids.length || ids.toSet().length != ids.length) {
-        return _answer(unknown);
-      }
-      return _choicesAnswer(selected, matched: true);
-    }
-    if (candidate?['setting'] case final String id when scope.settings) {
-      final row = helpCatalog(
-        ref,
-        read: true,
-      ).where((r) => r.id.name == id).firstOrNull;
-      if (row == null) return _answer(unknown);
-      // A candidate must never become a command, even in immediate mode.
-      final verified = await _settingReply(
-        ref,
-        '',
-        row,
-        prefs,
-        allowDirect: false,
-      );
+      final reply = await request(_matchRequest(input, scope, topics));
+      if (reply == null) return _answer(failed);
       if (!allowed()) return _answer(_helpChanged);
-      return (
-        text: '可能是「${row.label}」。${verified.text}',
-        help: AppHelp(setting: row.id, matched: true),
-      );
-    }
-    if (candidate?['manual'] case final String term when scope.manual) {
-      final query = _lookupTerms(term.trim());
-      if (!_validHelpQuery(query)) return _answer(unknown);
-      final feature = _rankFeatures(query, topics).confident;
-      if (feature != null) {
-        return await readTopic(
-          feature,
-          focus: feature.operationId == null ? null : query,
+      final candidate = _selection(reply);
+      final goal = _HelpIntent(_compact(_lookupTerms(input)));
+      scope.trace?.method = candidate?.keys.firstOrNull ?? '未确认';
+      // The lookup may have selected a page, even though answering needs a
+      // different passage than its default entry. Use the same policy whether
+      // the topic was found here or locally, within the same two-call budget.
+      Future<HelpAnswer> readTopic(ManualTopic topic, {String? focus}) async {
+        if (!goal.verifies(topic)) return _answer(unknown);
+        final guide = _guideFor(goal, topics, topic);
+        if (guide != null || _needsExplanation(goal, topic)) {
+          return _organizeHelp(
+            ref,
+            input,
+            guide?.sources ?? _articleEvidence(topic, topics, goal),
+            request,
+            allowed,
+            scope.trace,
+            guide: guide,
+          );
+        }
+        final answer = await _topicReply(
+          ref,
+          topic,
+          ref.read(assistantSettingsProvider).requireValue,
+          matched: true,
+          focus: focus,
+        );
+        return allowed() ? answer : _answer(_helpChanged);
+      }
+
+      if (candidate?['feature'] case final String id when scope.manual) {
+        final topic = _resolveTopic(topics, id);
+        if (topic == null) return _answer(unknown);
+        return await readTopic(topic);
+      }
+      if (candidate?['search'] case final String query when scope.manual) {
+        if (!_validHelpQuery(query)) return _answer(unknown);
+        final results = _findTopics(
+          query,
+          topics,
+        ).where(goal.verifies).toList();
+        return await _organizeHelp(
+          ref,
+          input,
+          results,
+          request,
+          allowed,
+          scope.trace,
         );
       }
-      var empty = false;
-      final verified = await _manualReply(
-        ref,
-        query,
-        prefs,
-        onMiss: () => empty = true,
-      );
-      if (!allowed()) return _answer(_helpChanged);
-      if (verified.help.articles.isEmpty) {
-        return empty ? _answer(unknown) : verified;
+      final prefs = ref.read(assistantSettingsProvider).requireValue;
+      if (candidate?['area'] case final String page when scope.settings) {
+        final area = SettingsArea.values.asNameMap()[page];
+        if (area == null) return _answer(unknown);
+        return _pageAnswer(area, helpCatalog(ref, read: true), matched: true);
       }
-      for (final article in verified.help.articles) {
-        final topic = _resolveTopic(topics, article.id);
-        if (topic != null && !goal.verifies(topic)) return _answer(unknown);
+      if (candidate?['settings'] case final List ids when scope.settings) {
+        final rows = helpCatalog(ref, read: true);
+        final selected = [
+          for (final id in ids) ...rows.where((r) => r.id.name == id),
+        ];
+        // Do not silently promote the only valid suggestion to a confident hit.
+        if (selected.length != ids.length || ids.toSet().length != ids.length) {
+          return _answer(unknown);
+        }
+        return _choicesAnswer(selected, matched: true);
       }
-      return (
-        text: verified.text,
-        help: AppHelp(
-          topicId: verified.help.topicId,
-          articles: verified.help.articles,
-          matched: true,
-        ),
-      );
+      if (candidate?['setting'] case final String id when scope.settings) {
+        final row = helpCatalog(
+          ref,
+          read: true,
+        ).where((r) => r.id.name == id).firstOrNull;
+        if (row == null) return _answer(unknown);
+        // A candidate must never become a command, even in immediate mode.
+        final verified = await _settingReply(
+          ref,
+          '',
+          row,
+          prefs,
+          allowDirect: false,
+        );
+        if (!allowed()) return _answer(_helpChanged);
+        return (
+          text: '可能是「${row.label}」。${verified.text}',
+          help: AppHelp(setting: row.id, matched: true),
+        );
+      }
+      if (candidate?['manual'] case final String term when scope.manual) {
+        final query = _lookupTerms(term.trim());
+        if (!_validHelpQuery(query)) return _answer(unknown);
+        final feature = _rankFeatures(query, topics).confident;
+        if (feature != null) {
+          return await readTopic(
+            feature,
+            focus: feature.operationId == null ? null : query,
+          );
+        }
+        var empty = false;
+        final verified = await _manualReply(
+          ref,
+          query,
+          prefs,
+          onMiss: () => empty = true,
+        );
+        if (!allowed()) return _answer(_helpChanged);
+        if (verified.help.articles.isEmpty) {
+          return empty ? _answer(unknown) : verified;
+        }
+        for (final article in verified.help.articles) {
+          final topic = _resolveTopic(topics, article.id);
+          if (topic != null && !goal.verifies(topic)) return _answer(unknown);
+        }
+        return (
+          text: verified.text,
+          help: AppHelp(
+            topicId: verified.help.topicId,
+            articles: verified.help.articles,
+            matched: true,
+          ),
+        );
+      }
+      return _answer(unknown);
     }
-    return _answer(unknown);
+
+    if (agy == null) return await consult();
+    final account = await ref
+        .read(agyAccountProvider.future)
+        .timeout(budget - clock.elapsed, onTimeout: expired);
+    if (!allowed() ||
+        !account.allows(agy) ||
+        (temporary && !account.allowTemporary)) {
+      return _answer(failed);
+    }
+    bool stillConnected() {
+      if (!allowed() ||
+          ref.read(effectiveAssistantModelKeyProvider) != pinned) {
+        return false;
+      }
+      final current = ref.read(agyAccountProvider).value;
+      return current != null &&
+          current.allows(agy) &&
+          current.tier == account.tier &&
+          (!temporary || current.allowTemporary);
+    }
+
+    if (!stillConnected()) return _answer(_helpChanged);
+    // Keep both sides of a read-only lookup in the same visible ACP task.
+    // The generic HelpModel transport never receives an agy credential or prompt.
+    final answer = await ref
+        .read(agyClientProvider)
+        .handbook<HelpAnswer>(
+          model: agy.model,
+          tier: account.tier,
+          question: input,
+          accountId: account.id,
+          abort: abort,
+          consult: (ask) => consult((instructions) async {
+            if (!stillConnected()) return null;
+            final result = await ask(instructions);
+            return stillConnected() ? result : null;
+          }),
+        )
+        .timeout(budget - clock.elapsed, onTimeout: expired);
+    return stillConnected() ? answer : _answer(_helpChanged);
   } catch (error) {
     onFailure(HelpFailure.classify(error));
     return _answer(failed);

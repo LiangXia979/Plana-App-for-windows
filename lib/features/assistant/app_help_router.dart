@@ -67,17 +67,25 @@ final _visualRequest = RegExp(
 );
 
 class _TurnRoute {
-  _TurnRoute(this.raw, {required this.hasImages, required this.withCanvas});
+  _TurnRoute(
+    this.raw, {
+    required this.hasImages,
+    required this.withCanvas,
+    this.askPlana = false,
+  });
+  final bool askPlana;
   final String raw;
   final bool hasImages, withCanvas;
   late final normalized = _lookupTerms(raw);
   late final text = _compact(normalized);
-  late final manual = _manual.hasMatch(raw);
+  late final manual = askPlana || _manual.hasMatch(raw);
   late final setting = _setting.hasMatch(raw);
-  late final explicit = RegExp(
-    r'^/(手册|设置|帮助|manual|settings?)',
-    caseSensitive: false,
-  ).hasMatch(raw);
+  late final explicit =
+      askPlana ||
+      RegExp(
+        r'^/(手册|设置|帮助|manual|settings?)',
+        caseSensitive: false,
+      ).hasMatch(raw);
   late final export = _metadataExport(text);
   late final metadataLookup =
       _readMetadata(text) || text.contains('元数据') && text.contains('模板');

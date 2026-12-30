@@ -487,18 +487,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get relayUiHint =>
-      'If a direct connection to NovelAI fails and you have no local proxy, you can use Plana’s Cloudflare relay. Your account token and request pass through the relay. You can usually leave this off when using a local proxy such as Clash.';
-
-  @override
-  String get relayActiveUi =>
-      'Connected to the NovelAI API via the Cloudflare relay.';
-
-  @override
-  String get systemProxyUi => 'Using the system proxy.';
-
-  @override
-  String get directActiveUi =>
-      'Connected directly. The in-app proxy and cloud relay are off.';
+      'Use if direct access fails and you have no local proxy. Your token and requests pass through Plana’s Cloudflare relay.';
 
   @override
   String get rulesSettingsTab => 'Rules';
@@ -1609,18 +1598,93 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agyInfo =>
-      'Use a personal plan with the local agy CLI for chat, images and prompts. Install the official CLI, then restart Plana to sign in.';
+      'Plana connects to your personal plan through the official agy CLI. Install it and restart Plana to sign in.';
+
+  @override
+  String get agyPolicy => 'Content policy';
 
   @override
   String get agyDisclosure =>
-      'Use a personal account and plan. The CLI may reuse your Windows sign-in. Reconnect after switching accounts outside Plana. The dedicated configuration disables credit overages. Google controls billing.';
+      'Plana is an independent third-party client. Use only your own personal Google plan and follow Google’s content policy. Avoid sensitive or sexually explicit material. The official CLI may reuse your Windows sign-in. Reconnect after switching accounts. Plana requests no credit overages. Google determines billing.';
 
   @override
   String get agyPrivacy =>
-      'The CLI manages login and may retain local transcripts. Messages include conversation context, attachments and drawing references according to your settings. Temporary chat, Workshop and image generation are excluded.';
+      'The official CLI handles sign-in and may save normal chats. Plana securely stores a login marker, session ID and context digest locally to resume text chats after restart. After deleting a chat, Plana keeps its encrypted identifiers so you can clean up the matching local agy records. Context, attachments and drawing references depend on your settings. Help sends the question, public references and permitted interface hints. Workshop sends the selected card and drawing rules. Google may retain data.';
 
   @override
   String get agyStatus => 'Local agy · Turning off disables use in Plana only';
+
+  @override
+  String get agyTemporary => 'Allow agy in temporary chats';
+
+  @override
+  String get agyOtherGroup => 'Other models';
+
+  @override
+  String get askPlana => 'Ask Plana';
+
+  @override
+  String get askPlanaPrivacy =>
+      'Normally Plana detects help questions automatically. Turn this on for help only on the next message. Screenshots stay on this device. No image generation, prompt extraction, settings changes or fallback to regular chat.';
+
+  @override
+  String get askPlanaHint =>
+      'Ask about a feature, find a setting, or paste a screenshot…';
+
+  @override
+  String get askPlanaLocal => 'Help only · On device';
+
+  @override
+  String get askPlanaLocalFirst => 'Help only · Local first';
+
+  @override
+  String get askPlanaAiFirst => 'Help only · AI first';
+
+  @override
+  String get askPlanaImage => 'Local recognition · No upload';
+
+  @override
+  String get askPlanaSingle => 'One screenshot at a time';
+
+  @override
+  String get askPlanaDisabled => 'Manual access is off';
+
+  @override
+  String get askPlanaExit => 'Exit Ask Plana';
+
+  @override
+  String get askPlanaFeedback => 'Report an unanswered question';
+
+  @override
+  String get askPlanaReuse => 'Reuse prompts';
+
+  @override
+  String get askPlanaTemp => 'Temporary gallery';
+
+  @override
+  String get askPlanaScreen => 'Identify a control';
+
+  @override
+  String get askPlanaScope => 'Supported features';
+
+  @override
+  String get agyAutoUsage =>
+      'Reopening reuses successful quota results for up to 5 minutes or until reset. After a failure, reopen the panel or refresh manually. Usage also refreshes after agy tasks. No idle polling.';
+
+  @override
+  String get agyTemporaryHint =>
+      'Temporary chats use an isolated folder. Plana does not save those conversations. Google may retain data. Generated images are saved in the gallery.';
+
+  @override
+  String get agyImages =>
+      'Allow agy to generate images with Nano Banana (experimental)';
+
+  @override
+  String get agyImagesHint =>
+      'Off by default. Select “agy Image” in the assistant to use Google’s image subagent without NovelAI. Google chooses the model. Retries may use quota.';
+
+  @override
+  String get agyImageChoice => 'agy Image';
 
   @override
   String get agyWait => 'Connecting to agy. Sign in if prompted.';
@@ -1632,15 +1696,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agyEmpty => 'Not connected';
 
   @override
+  String get agyCleanup => 'Clean deleted chats';
+
+  @override
+  String get agyCleanupTitle => 'Remove local agy records?';
+
+  @override
+  String agyCleanupBody(int count) {
+    return 'Permanently remove $count local agy records linked to chats deleted in Plana? Existing chats, sign-in, settings and unverified records will be kept. This does not delete data at Google.';
+  }
+
+  @override
+  String get agyCleanupAction => 'Remove records';
+
+  @override
+  String get agyCleanupEmpty =>
+      'No verified deleted chats to clean. Unlinked records are kept.';
+
+  @override
+  String agyCleanupDone(int count) {
+    return 'Removed $count local agy records.';
+  }
+
+  @override
+  String get agyCleanupWait => 'Checking local records…';
+
+  @override
   String get agySignOut => 'Disconnect from Plana';
 
   @override
+  String get agyBeforeReconnect =>
+      'To remove local agy records for deleted chats, use “Clean deleted chats” before disconnecting or signing in again.';
+
+  @override
   String get agySignOutConfirm =>
-      'Remove this connection and its model selection? Your chat history and official CLI sign-in will be kept.';
+      'Disconnect and clear the selected models? Chat history and the official CLI sign-in will be kept. To clean up deleted chats first, cancel and use the cleanup button.';
 
   @override
   String get agyCredits =>
       'Plana requires credit overages to be off. Google determines your quota.';
+
+  @override
+  String get agyQuotaUnavailable =>
+      'Quota unavailable. Refresh or check your plan and usage.';
+
+  @override
+  String get planQuotaDaily => 'Daily';
+
+  @override
+  String get planQuotaMonthly => 'Monthly';
 
   @override
   String get planSection => 'ChatGPT plan';
@@ -9949,14 +10053,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopConnectThroughClashOrAnotherProxyAppStart =>
-      'Route Plana traffic through a local proxy app such as Clash (start the proxy app first; usually unnecessary if system TUN mode is already active).';
+      'Start your proxy app first. With system TUN active, a local proxy is usually unnecessary.';
 
   @override
   String get desktopUseLocalHTTPProxy => 'Use local HTTP proxy';
 
   @override
   String get desktopTakesEffectImmediatelyUsingTheSavedAddress =>
-      'Toggles immediately using the saved proxy address below';
+      'Applies immediately using the saved address.';
 
   @override
   String get desktopRetrySavingProxyToggle => 'Retry saving proxy toggle';
@@ -9966,7 +10070,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktop7890IsAnExampleUseYourProxyApp =>
-      'Enter your proxy app\'s HTTP or mixed port (7890 is an example; do not use subscription links, control ports, or SOCKS ports). Click Local proxy above to expand screenshot OCR import.';
+      'Enter the actual HTTP / Mixed address, e.g. http://127.0.0.1:7890. Avoid subscription links, control ports and SOCKS ports.';
 
   @override
   String get desktopUnsavedChangesExpandToSave =>
@@ -9977,11 +10081,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopCopyAScreenshotOrAddressThenChoosePaste =>
-      'Copy a proxy settings screenshot or address and click Paste and detect, or press Ctrl+V / drop a screenshot on this page. Recognition runs locally and never uploads images.';
+      'Paste with Ctrl+V or drop a screenshot. Detection stays on this device.';
 
   @override
-  String get desktopAppNameForTheConnectionPath =>
-      'App name for the connection path';
+  String get desktopAppNameForTheConnectionPath => 'App name';
 
   @override
   String get desktopProxyApplication => 'Proxy application';
@@ -9992,18 +10095,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopBypassLocalhostLocalNamesAndPrivateIPAddresses =>
-      'Bypass the proxy for localhost, .local hosts, and LAN addresses so local services stay reachable';
+      'Local bypass skips the proxy for localhost, .local names and LAN devices.';
 
   @override
   String get desktopUnappliedChanges => 'Unapplied changes';
 
   @override
   String get desktopSaveAndApplyUpdatesTheAddressAppName =>
-      'Save and apply updates the address, app name, and direct-LAN rule without changing the proxy switch.';
+      'Saving leaves the switch unchanged. App name only affects the route label.';
 
   @override
   String get desktopTestTheEnteredProxyWithNovelAITestingDoes =>
-      'Test proxy only checks connectivity to NovelAI using the entered address. It sends no token, costs no points, and does not save or enable the proxy.';
+      'Test proxy checks NovelAI access without sending your token, using points, saving or enabling the proxy.';
 
   @override
   String get desktopActiveConnectionPath => 'Active connection path';
@@ -10013,11 +10116,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopTheLocalProxyAppliesToPlanaNetworkRequests =>
-      'The local proxy applies to Plana network requests, including NovelAI, assistants and downloads. The cloud relay applies only to official NovelAI endpoints.';
+      'The local proxy covers NovelAI, assistants and downloads. The relay only handles official NovelAI requests.';
 
   @override
   String get desktopThePathAboveIsForOfficialNovelAIRequests =>
-      '• Route note: The path above reflects Plana\'s own settings for official NovelAI requests (external routing such as system TUN is not detected). When both are enabled, requests go through the local proxy before the cloud relay.';
+      'The route excludes system TUN. With both enabled, the local proxy comes before the relay.';
 
   @override
   String get desktopClearAllGalleryData => 'Clear all gallery data';
@@ -11192,6 +11295,142 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get endpointModelTypeMismatch =>
       'Enter this model in the matching model field.';
+
+  @override
+  String get assistantFeedback => 'Give feedback on this reply';
+
+  @override
+  String get assistantSecretTitle => 'Possible API key or token';
+
+  @override
+  String get assistantSecretWarning =>
+      'This action was blocked. Remove the key and keep only the provider name and your question. To enter an AI key, open the assistant’s model menu and manage endpoints and subscriptions.';
+
+  @override
+  String get fbTitle => 'Assistant feedback';
+
+  @override
+  String get fbWrong => 'Suggested the wrong feature';
+
+  @override
+  String get fbMissing => 'Missed an existing feature';
+
+  @override
+  String get fbIntent => 'Misunderstood my request';
+
+  @override
+  String get fbSteps => 'Inaccurate instructions';
+
+  @override
+  String get fbOther => 'Other issue';
+
+  @override
+  String get fbNote => 'Additional details (optional)';
+
+  @override
+  String get fbAttach => 'Include this question and reply';
+
+  @override
+  String get fbPrivacy =>
+      'One submission only. This does not enable telemetry. No images, canvas or other turns.';
+
+  @override
+  String get fbEdit =>
+      'Edit the copies below to remove private information. The original chat stays unchanged.';
+
+  @override
+  String get fbQuestion => 'Question';
+
+  @override
+  String get fbAnswer => 'Reply';
+
+  @override
+  String get fbCheck => 'Preview feedback';
+
+  @override
+  String get fbSend => 'Confirm and send';
+
+  @override
+  String get fbReturn => 'Back to edit';
+
+  @override
+  String get fbNoPair => 'Question and reply excluded';
+
+  @override
+  String get fbTarget =>
+      'Only the following data goes to the Plana Windows service. The developer can read it. Feedback is kept for 14 days.';
+
+  @override
+  String get fbThanks => 'Feedback sent. Thank you!';
+
+  @override
+  String get fbSensitive =>
+      'Remove potential credentials, email addresses, links, file paths or encoded data before previewing.';
+
+  @override
+  String get fbLength =>
+      'Check lengths. Both fields must contain text when including the exchange.';
+
+  @override
+  String get fbFailed =>
+      'Delivery unconfirmed. Check your connection. No automatic retries.';
+
+  @override
+  String get fbLimited => 'Submission limit reached. Try again later.';
+
+  @override
+  String get fbChat => 'Chat';
+
+  @override
+  String get fbHelp => 'App help';
+
+  @override
+  String get fbBuild => 'Build';
+
+  @override
+  String get telemetryTitle => 'Help improve Plana (optional)';
+
+  @override
+  String get telemetryCrash => 'Share crash reports';
+
+  @override
+  String get telemetryCrashHint =>
+      'Only error categories and counts. Native crashes count at next launch. No logs or dumps.';
+
+  @override
+  String get telemetryPerformance => 'Share performance statistics';
+
+  @override
+  String get telemetryPerformanceHint =>
+      'Startup and UI frame times grouped into ranges.';
+
+  @override
+  String get telemetryHelp => 'Share assistant help statistics';
+
+  @override
+  String get telemetryHelpHint =>
+      'App help results, partial answers, misses, errors and time ranges. Temporary chats are excluded.';
+
+  @override
+  String get telemetryPreview => 'Review shared data';
+
+  @override
+  String get telemetryPreviewHint =>
+      'All off by default. Shares build number and counts with the separate Plana Windows service for 30 days.';
+
+  @override
+  String get telemetryPrivacy =>
+      'No chats, prompts, images, accounts, keys, paths or device IDs. Cloudflare sees the source IP in transit. The statistics table does not store IPs. Turning a category off clears its pending counts. Aggregates cannot be removed by person.';
+
+  @override
+  String get telemetryPending => 'Pending totals';
+
+  @override
+  String get telemetryEmpty => 'Nothing pending';
+
+  @override
+  String get telemetryWriteFailed =>
+      'Could not save the choice. Sharing for this category is off for this run. Check local directory permissions.';
 
   @override
   String get diagnosticLogs => 'Diagnostic logs';
@@ -13746,20 +13985,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get proxyAddressMode => 'Proxy address';
+  String get proxyGuide => 'Proxy guide';
+
+  @override
+  String get proxyAddressMode => 'Proxy mode';
 
   @override
   String get proxyAutoSystem => 'Auto (system)';
 
   @override
   String get proxySystemHint =>
-      'Reads the HTTP or mixed proxy set in Windows at startup and on return to Plana. Only fixed addresses are supported. PAC scripts are not run.';
+      'Follows the fixed Windows proxy at startup and on return. PAC is unsupported.';
 
   @override
   String get proxySystemMissing =>
-      'No supported system proxy found. Check Windows settings or switch to manual mode. An enabled automatic proxy will not fall back to direct connections.';
+      'No system proxy found. Check Windows settings or switch to manual. No direct fallback when enabled.';
 
   @override
-  String get proxyAutoApplyHint =>
-      'Save and apply updates the mode and keeps the manual address. Use the switch above to enable the proxy.';
+  String get proxyAutoApplyHint => 'Automatic mode keeps your manual address.';
 }

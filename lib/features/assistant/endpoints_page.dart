@@ -68,7 +68,7 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
     implements PopEntry<Object?> {
   /// 当前编辑的接口 id，或新建表单 [_kAdd]。
   late String _open = widget.editId ?? planHubId;
-  final _pending = <String>{};
+  final _pending = <String, bool>{};
   final _editorKey = GlobalKey();
   int _revision = 0;
 
@@ -182,8 +182,8 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
   }
 
   Future<void> _setEnabled(CustomEndpoint e, bool enabled) async {
-    if (!_pending.add(e.id)) return;
-    setState(() {});
+    if (_pending.containsKey(e.id)) return;
+    setState(() => _pending[e.id] = enabled);
     try {
       await ref
           .read(customEndpointsProvider.notifier)
@@ -325,7 +325,7 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      leading: const _ProviderMark('Gemini'),
+                      leading: const Icon(Icons.terminal_rounded),
                       title: const Text('Antigravity'),
                       subtitle: Text(
                         agy?.connected == true
@@ -422,10 +422,8 @@ class _EndpointsPageState extends ConsumerState<EndpointsPage>
                               ? context.l10n.disable
                               : context.l10n.enable,
                           child: Switch(
-                            value: source.enabled,
-                            onChanged: _pending.contains(source.id)
-                                ? null
-                                : (v) => _setEnabled(source, v),
+                            value: _pending[source.id] ?? source.enabled,
+                            onChanged: (v) => _setEnabled(source, v),
                           ),
                         ),
                         IconButton(

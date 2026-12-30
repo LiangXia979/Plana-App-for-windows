@@ -25,6 +25,7 @@ import 'agent_model.dart'
         effectiveAssistantModelKeyProvider,
         imageChoiceKeyOf;
 import 'app_preferences.dart';
+import 'subscription/agy_account.dart';
 import 'app_help_model.dart';
 import 'app_help_trace.dart';
 import 'assistant_settings.dart';
@@ -81,6 +82,8 @@ class AppHelp {
     this.topicControl,
     this.pending,
     this.aiAttempted = false,
+    this.explicitAsk = false,
+    this.missed = false,
     this.partial = false,
     this.canRetry = false,
     this.limits = const {},
@@ -102,6 +105,10 @@ class AppHelp {
   final String? topicControl;
   String? get featureId => topicId ?? feature?.id;
   final bool aiAttempted;
+  // Persist the user turn's route for edits/retries and the reply's outcome
+  // for the opt-in feedback link. Neither is inferred from localized prose.
+  final bool explicitAsk;
+  final bool missed;
   final bool partial;
   // Transient, and only exposed for the last completed help pair.
   final bool canRetry;
@@ -140,6 +147,8 @@ class AppHelp {
     topicHeading: topicHeading,
     pending: pending,
     aiAttempted: aiAttempted,
+    explicitAsk: explicitAsk,
+    missed: missed,
     choices: choices,
     articles: articles,
     change: change,
@@ -159,6 +168,8 @@ class AppHelp {
     if (topicControl != null) 'topicControl': topicControl,
     if (pending != null) 'pending': pending,
     if (aiAttempted) 'aiAttempted': true,
+    if (explicitAsk) 'explicitAsk': true,
+    if (missed) 'missed': true,
     if (partial) 'partial': true,
     if (limits.isNotEmpty) 'limits': [for (final l in limits) l.name],
     if (choices.isNotEmpty) 'choices': [for (final c in choices) c.key],
@@ -179,6 +190,8 @@ class AppHelp {
     topicHeading: _parseId(data['topicHeading'])?.split('#').first,
     topicControl: data['topicControl'] is String ? data['topicControl'] : null,
     aiAttempted: data['aiAttempted'] == true,
+    explicitAsk: data['explicitAsk'] == true,
+    missed: data['missed'] == true,
     partial: data['partial'] == true,
     limits: {
       if (data['limits'] case final List saved)
@@ -455,7 +468,10 @@ Future<HelpAnswer> _manualReply(
       if (!answer.incomplete) onMiss?.call();
       return _answer(
         '我在使用手册里没查到「$query」，不知道确切答案。$warning',
-        AppHelp(pending: answer.incomplete ? null : pending),
+        AppHelp(
+          missed: !answer.incomplete,
+          pending: answer.incomplete ? null : pending,
+        ),
       );
     }
     final best = hits.first;
@@ -635,6 +651,7 @@ Future<HelpAnswer?> answerAppQuestion(
   AppHelp? context,
   List<AppHelp> recent = const [],
   bool hasImages = false,
+  bool askPlana = false,
   Uint8List? singleImage,
   bool allowDirect = false,
   bool withCanvas = false,
@@ -644,9 +661,33 @@ Future<HelpAnswer?> answerAppQuestion(
 }) async {
   final route = _TurnRoute(
     input.trim(),
+    askPlana: askPlana,
     hasImages: hasImages,
-    withCanvas: withCanvas,
+    withCanvas: !askPlana && withCanvas,
   );
+  if (askPlana) {
+    final prefs = await ref.read(assistantSettingsProvider.future);
+    if (!ref.mounted) return null;
+    if (!prefs.helpManual) {
+      return _answer('查阅使用手册的权限已关闭。可在「$_permissions」中开启。');
+    }
+    if (hasImages) {
+      if (singleImage == null) return _answer('问 Plana 每次只能识别一张界面截图，请单独附图再问。');
+      final screen = await _screenshotHelp(
+        ref,
+        singleImage,
+        route.raw,
+        stillCurrent,
+        trace,
+        onMiss,
+      );
+      return screen ??
+          _answer(
+            '没有识别出 Plana 界面，图片未发送给模型。请补充页面或按钮名称。',
+            const AppHelp(missed: true),
+          );
+    }
+  }
   final prior = route.illustrated
       ? null
       : context ?? (previous == null ? null : AppHelp(setting: previous));
@@ -656,11 +697,14 @@ Future<HelpAnswer?> answerAppQuestion(
     prior,
     recent,
     singleImage,
-    allowDirect,
+    !askPlana && allowDirect,
     stillCurrent,
     onMiss,
     trace,
   );
+  if (result == null && askPlana) {
+    return _answer(_noMatch, const AppHelp(missed: true));
+  }
   if (result == null || result.help.articles.isEmpty) return result;
   final repeat =
       prior?.featureId != null &&
@@ -787,6 +831,17 @@ Future<HelpAnswer?> _lookupQuestion(
   final best =
       found.confident ??
       (askAgain ? _resolveTopic(topics, prior?.featureId) : null);
+  // These limits are explicitly documented, not inferred from an empty
+  // search. Re-read the installed article just like any other local answer.
+  if (best?.page == 'support-scope' &&
+      !route.illustrated &&
+      (manual || route.question || text.contains('plana')) &&
+      !_draw.hasMatch(raw) &&
+      !task.comparison &&
+      !RegExp('以及|同时|还有|另外|并且').hasMatch(text)) {
+    trace?.intent = '支持范围';
+    return _topicReply(ref, best!, prefs);
+  }
   final instruction =
       best?.operationId != null || task.reuse || task.convert || task.wordEdit;
   if (instruction && !asksOperation && !explicitSetting && !explicit) {
@@ -1066,7 +1121,10 @@ Future<HelpAnswer?> _lookupQuestion(
       ).hasMatch(text)) {
     if (continuation && key.length <= 2 && prefs.helpManual) {
       miss();
-      return _answer('还没查到具体功能。可以补充一下想处理的对象。', AppHelp(pending: priorHints));
+      return _answer(
+        '还没查到具体功能。可以补充一下想处理的对象。',
+        AppHelp(missed: true, pending: priorHints),
+      );
     }
     return _manualReply(
       ref,
@@ -1167,7 +1225,10 @@ Future<HelpAnswer?> _lookupQuestion(
       }
     }
     if (term.length >= 2 && prefs.helpRead) miss();
-    return _answer('我没查到对应的设置，不知道它的当前状态，也没有改动。可以告诉我你想在哪个页面做什么。');
+    return _answer(
+      '我没查到对应的设置，不知道它的当前状态，也没有改动。可以告诉我你想在哪个页面做什么。',
+      const AppHelp(missed: true),
+    );
   }
   if (!_question.hasMatch(raw) && !app && !continuation) return null;
   return _manualReply(

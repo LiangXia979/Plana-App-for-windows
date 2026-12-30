@@ -206,6 +206,13 @@ void main() {
       expect(compareSemver(b, a), lessThan(0), reason: '$b 应比 $a 旧');
     }
 
+    test('Windows 后续正式版同时高于已发布版本和试用构建', () {
+      const next = 'v1.2.6-windows.74';
+      newer(next, '1.2.6-windows.72+92');
+      newer(next, '1.2.6-windows.73+93');
+      expect(isPrereleaseVersion(next), isFalse);
+    });
+
     test('主次修订逐段按数字比', () {
       newer('1.0.1', '1.0.0');
       newer('1.1.0', '1.0.9');

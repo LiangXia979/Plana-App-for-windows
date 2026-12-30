@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/platform/desktop.dart';
+import 'package:plana_app/core/platform/telemetry.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/ui_prefs.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
@@ -41,6 +42,7 @@ void main() {
     File('assets/user_manual/docs-data.js').readAsStringSync(),
   );
   late ProviderContainer c;
+  late Telemetry telemetry;
   late AppStores stores;
   late AssistantNotifier assistant;
   late ManualQuery search;
@@ -49,6 +51,7 @@ void main() {
   final queries = <String>[];
   setUp(() async {
     stores = AppStores.ephemeral();
+    telemetry = Telemetry();
     queries.clear();
     calls.clear();
     match = (request, abort, allowed) async => '{}';
@@ -62,6 +65,7 @@ void main() {
     c = ProviderContainer(
       overrides: [
         desktopModeProvider.overrideWithValue(true),
+        telemetryProvider.overrideWithValue(telemetry),
         agentModelsProvider.overrideWith((_) async => const AgentModelList()),
         appStoresProvider.overrideWithValue(stores),
         themeInitProvider.overrideWithValue(
@@ -82,13 +86,14 @@ void main() {
   });
   tearDown(() async {
     c.dispose();
+    telemetry.dispose();
     await stores.flushForExit();
     await stores.desktopOutput.root.parent.delete(recursive: true);
   });
-  Future<AssistantMsg> ask(String text) async {
+  Future<AssistantMsg> ask(String text, {bool explicit = false}) async {
     var accepted = false;
     await assistant
-        .submit(text, onAccepted: () => accepted = true)
+        .submit(text, askPlana: explicit, onAccepted: () => accepted = true)
         .timeout(
           const Duration(seconds: 8),
           onTimeout: () => fail('Help did not finish for $text'),
@@ -106,6 +111,48 @@ void main() {
 
   Future<void> rules(AssistantSettings Function(AssistantSettings) patch) =>
       c.read(assistantSettingsProvider.notifier).patch(patch);
+
+  // A likely pasted credential must be stopped before local help even starts.
+  Future<void> expectCredentialBlocked(String text) async {
+    final before = c.read(assistantProvider);
+    final trace = c.read(helpTraceProvider);
+    final requests = calls.length;
+    var accepted = false;
+    await assistant.submit(text, onAccepted: () => accepted = true);
+    expect(accepted, isFalse);
+    expect(c.read(assistantProvider), same(before));
+    expect(c.read(helpTraceProvider), same(trace));
+    expect(calls, hasLength(requests));
+  }
+
+  test(
+    'telemetry counts final help results, not raw input, replies or temporary chats',
+    () async {
+      await telemetry.initialize(
+        stores.desktopOutput.root.parent,
+        startup: Duration.zero,
+      );
+      await telemetry.setEnabled(TelemetryKind.help, true);
+      await rules((s) => s.copyWith(helpMode: AppHelpMode.localOnly));
+      assistant.setTemporary(true);
+      await ask('图片比对有什么用？');
+      expect(telemetry.preview, isEmpty);
+      assistant.archiveCurrent();
+      await ask('图片比对有什么用？');
+      await rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst));
+      match = (_, _, _) async => throw AgentFailure.http(429, 'PRIVATE');
+      await ask('图片比对有什么用？');
+      final body = telemetry.preview.single;
+      final counts = jsonDecode(body)['counts'] as Map;
+      expect(counts['local_hit'], 1);
+      expect(counts['err_limit'], 1);
+      expect(
+        counts.keys.where((k) => k.toString().startsWith('assist_')),
+        hasLength(1),
+      );
+      expect(body, isNot(matches('PRIVATE|图片|compare|429|api|http|token')));
+    },
+  );
 
   test(
     'legacy settings retain privacy and never automatically enable AI-first',
@@ -198,13 +245,69 @@ void main() {
     });
   }
 
+  test(
+    'scope answers use installed evidence and no model in all help modes',
+    () async {
+      for (final mode in AppHelpMode.values) {
+        await rules((s) => s.copyWith(helpMode: mode));
+        for (final row in [
+          ('猫猫想知道plana里面可以切换字体吗喵？', 'typeface', '全局字体大小'),
+          ('目前plana支持上传自己的图片做app背景吗喵？', 'background', '主题色'),
+          ('Plana 支持范围', 'overview', 'Windows'),
+          ('图库可以拖动多选吗？', 'gallery-selection', '按住作品拖动'),
+          ('能在本地跑 ComfyUI 吗？', 'engines', '没有内置'),
+          ('agy能抽卡吗？', 'agy-cards', '写词'),
+        ]) {
+          final m = await ask(row.$1, explicit: !row.$1.contains('plana'));
+          expect(
+            m.appHelp!.topicId,
+            'support-scope#${row.$2}',
+            reason: row.$1 + m.text,
+          );
+          expect(m.text, contains(row.$3));
+          expect(m.appHelp!.change, isNull);
+        }
+      }
+      expect(calls, isEmpty);
+    },
+  );
+
+  test(
+    'Ask Plana never writes or falls back to chat on a miss, edit or denied permission',
+    () async {
+      await rules((s) => s.copyWith(helpMode: AppHelpMode.localOnly));
+      final m = await ask('帮我画一个星际航行器', explicit: true);
+      expect(m.appHelp!.missed, isTrue, reason: m.text);
+      final original = c.read(assistantProvider).msgs.first;
+      expect(AppHelp.fromJson(original.appHelp!.toJson()).explicitAsk, isTrue);
+      expect(AppHelp.fromJson(m.appHelp!.toJson()).missed, isTrue);
+      await assistant.retryFrom(original.id, text: '帮我打开工具箱');
+      expect(c.read(assistantProvider).msgs.last.appHelp!.change, isNull);
+      await rules((s) => s.copyWith(helpManual: false));
+      final denied = await ask('帮我反推这张图', explicit: true);
+      expect(denied.text, contains('权限已关闭'));
+      expect(denied.appHelp!.missed, isFalse);
+      expect(calls, isEmpty);
+    },
+  );
+
+  test('Ask Plana examples lead to real manual material offline', () async {
+    await rules((s) => s.copyWith(helpMode: AppHelpMode.localOnly));
+    for (final row in [('怎么复用原图的提示词？', '提示词'), ('临时图库和普通图库有什么区别？', '临时图库')]) {
+      final answer = await ask(row.$1, explicit: true);
+      expect(answer.appHelp!.articles, isNotEmpty, reason: answer.text);
+      expect(answer.text, contains(row.$2));
+    }
+    expect(calls, isEmpty);
+  });
+
   group('Experimental read-only manual agent', () {
     setUp(() => rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst)));
 
     test(
       'a named control is useful adjacent evidence without claiming the requested action',
       () async {
-        final related = await ask('猫猫想知道plana里面可以切换字体吗喵？');
+        final related = await ask('猫猫想知道plana里面可以切换全局字体吗喵？');
         expect(related.appHelp!.partial, isTrue, reason: related.text);
         expect(related.appHelp!.articles.single.id, 'appearance-topbar');
         expect(related.text, contains('没查到'));
@@ -216,7 +319,7 @@ void main() {
         final restored = AppHelp.fromJson(related.appHelp!.toJson());
         expect(restored.partial, isTrue);
         expect(restored.change, isNull);
-        final next = await ask('目前plana支持上传自己的图片做app背景吗喵？');
+        final next = await ask('目前plana支持上传自己的录音做提示音吗喵？');
         expect(next.appHelp!.articles, isEmpty);
         expect(calls.last.system, isNot(contains('最近提及的公开编号')));
       },
@@ -228,14 +331,14 @@ void main() {
         match = (r, _, _) async => cite(r, [
           'appearance-topbar#theme-accents',
         ], '可以在 80% ~ 140% 之间调整字号。').replaceFirst('"answer"', '"partial"');
-        final related = await ask('猫猫想知道plana里面可以切换字体吗喵？');
+        final related = await ask('猫猫想知道plana里面可以切换全局字体吗喵？');
         expect(related.appHelp!.partial, isTrue, reason: related.text);
         expect(related.appHelp!.topicControl, '全局字体大小');
         expect(related.text, contains('140%'));
         expect(related.text, contains('没查到'));
         expect(calls, hasLength(1));
         scripted(['{"sources":[9],"partial":"可以切换字体。"}']);
-        expect((await ask('怎么切换字体？')).appHelp!.articles, isEmpty);
+        expect((await ask('怎么切换全局字体？')).appHelp!.articles, isEmpty);
       },
     );
 
@@ -265,7 +368,7 @@ void main() {
       () async {
         search = (q, {required extended, topic}) async =>
             (hits: <ManualHit>[], incomplete: false);
-        final missing = await ask('Plana 可以换字体吗？');
+        final missing = await ask('Plana 可以换全局字体吗？');
         expect(missing.appHelp!.articles, isEmpty);
         expect(missing.text, isNot(contains('140%')));
       },
@@ -504,7 +607,7 @@ void main() {
     test(
       'a broad control question can be narrowed to the actual documented adjustment',
       () async {
-        final related = await ask('怎么切换字体？');
+        final related = await ask('怎么切换全局字体？');
         expect(related.appHelp!.partial, isTrue, reason: related.text);
         expect(related.appHelp!.topicControl, '全局字体大小');
         match = (r, _, _) async => cite(r, [
@@ -637,7 +740,7 @@ void main() {
       tester,
     ) async {
       await showHelpPage(tester);
-      const question = '猫猫想知道plana里面可以切换字体吗喵？';
+      const question = '猫猫想知道plana里面可以切换全局字体吗喵？';
       final input = find.widgetWithText(TextField, '想画什么、想改哪里…');
       await tester.enterText(input, question);
       await tester.runAsync(() async {
@@ -871,7 +974,7 @@ void main() {
       'a malformed reply is distinct from a deliberate no-evidence response',
       () async {
         scripted(['PRIVATE_TEXT', '没有资料可引用。\n{}', 'PRIVATE_VALUE']);
-        const question = '目前plana支持上传自己的图片做app背景吗喵？';
+        const question = '目前plana支持上传自己的录音做提示音吗喵？';
         final failed = await ask(question);
         expect(failed.text, contains('回复格式异常'));
         expect(failed.text, isNot(contains('PRIVATE_TEXT')));
@@ -999,7 +1102,7 @@ void main() {
     test(
       'insufficient evidence is a miss, not a connection error or a second request',
       () async {
-        final result = await ask('目前plana支持上传自己的图片做app背景吗喵？');
+        final result = await ask('目前plana支持上传自己的录音做提示音吗喵？');
         expect(calls, hasLength(1));
         expect(result.text, contains('没查到'));
         expect(result.text, isNot(contains('未完成')));
@@ -1025,7 +1128,7 @@ void main() {
           '{"name":"search_manual","arguments":{"query":"外观"}}',
           '{"name":"search_manual","arguments":{"query":"主题色"}}',
         ]);
-        final result = await ask('目前plana支持上传自己的图片做app背景吗喵？');
+        final result = await ask('目前plana支持上传自己的录音做提示音吗喵？');
         expect(calls, hasLength(2));
         expect(calls.last.system, contains('最后一次请求'));
         expect(calls.last.system, isNot(contains('search_manual 用 query')));
@@ -1422,6 +1525,35 @@ void main() {
       });
     });
     tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    test(
+      'Ask Plana screenshot failures are local even with a creative request',
+      () async {
+        await rules((s) => s.copyWith(helpMode: AppHelpMode.aiFirst));
+        reading = 'not a Plana control';
+        await assistant.submit('反推这张图', image: bytes, askPlana: true);
+        final miss = c.read(assistantProvider).msgs.last;
+        expect(miss.appHelp!.missed, isTrue);
+        expect(miss.text, contains('图片未发送'));
+        expect(reads, 1);
+        await assistant.submit(
+          '这两个有什么用？',
+          images: [bytes, bytes],
+          askPlana: true,
+        );
+        expect(c.read(assistantProvider).msgs.last.text, contains('一张'));
+        expect(reads, 1);
+        expect(calls, isEmpty);
+        reading = converter;
+        await rules((s) => s.copyWith(helpMode: AppHelpMode.localOnly));
+        await assistant.submit('', image: bytes, askPlana: true);
+        expect(
+          c.read(assistantProvider).msgs.last.appHelp!.feature,
+          HelpFeature.weights,
+        );
+        expect(calls, isEmpty);
+      },
+    );
 
     test(
       'the local guide cites the active tool, not a sibling tab, and keeps follow-ups',
@@ -1854,6 +1986,34 @@ void main() {
       expect(c.read(themeSettingsProvider).showTools, isTrue);
     },
   );
+  for (final mode in AppHelpMode.values) {
+    test(
+      'tool constraints stay in normal chat, explicit help wins (${mode.name})',
+      () async {
+        await rules((s) => s.copyWith(helpMode: mode));
+        for (final input in [
+          '给这个故事起个名字，不要调用工具。',
+          '请把这句译成英文：不用工具也可以做。',
+          '只回复一个英文单词 green，不用工具，不附带其他内容。',
+          '刚才最后定的茶壶是什么颜色？只用中文回答颜色，不使用工具。',
+          '刚才最后定的茶壶是什么颜色？不要再写提示词或使用工具。',
+          '不要使用任何外部工具，帮我写一条祝福语。',
+          '不用工具，帮我画一棵树',
+        ]) {
+          final answer = await c.read(
+            Provider((ref) => answerAppQuestion(ref, input)),
+          );
+          expect(answer, isNull, reason: input);
+        }
+        expect(calls, isEmpty);
+        await ask('Plana 的工具箱在哪？');
+        await ask('不要调用工具，怎么切换 Plana 的深色模式？');
+        await ask('这个工具怎么用？');
+        await ask('不要调用工具，帮我写一首诗', explicit: true);
+      },
+    );
+  }
+
   test('nonlocal facts get a transient reminder without changing presets', () {
     expect(factualAnswerNote('这个说法有什么依据？'), contains('不知道'));
     expect(factualAnswerNote('请问为什么会这样'), contains('没查到'));
@@ -2087,7 +2247,7 @@ void main() {
       await ask('查手册 月球夜景');
       await rules((s) => s.copyWith(helpRead: true, helpManual: true));
       await ask('查手册 我的密钥是 abcde 怎么办');
-      await ask('查设置 登录码 secret=abc');
+      await expectCredentialBlocked('查设置 登录码 secret=abc');
       await ask('查手册 https://example.org/private');
       expect(calls, isEmpty);
       match = (r, abort, allowed) async {
@@ -3472,7 +3632,8 @@ void main() {
       expect(log, contains('有没有对比元数据的工具喵？'));
       expect(log, contains('image-compare#read-diff ('));
       expect(log, contains('未调用 AI'));
-      await ask('查设置 token=some-secret');
+      await expectCredentialBlocked('查设置 token=some-secret');
+      await expectCredentialBlocked('这个txxapi在哪填？sk-proj-test_FAKE_123456');
       expect(c.read(helpTraceProvider)!.join(), isNot(contains('some-secret')));
       match = (r, a, ok) async => '{"feature":"image-compare"}';
       await ask(toolQuestion);

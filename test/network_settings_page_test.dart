@@ -751,12 +751,56 @@ void main() {
     },
   );
 
+  testWidgets(
+    'proxy guidance is on demand and leaves draft and toggle intact',
+    (tester) async {
+      await mount(tester, expanded: false);
+      final help = find.byTooltip('代理说明');
+      expect(find.textContaining('SOCKS'), findsNothing);
+      expect(find.textContaining('账号令牌'), findsOneWidget);
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SOCKS'), findsOneWidget);
+      expect(find.textContaining('TUN'), findsWidgets);
+      expect(find.textContaining('不消耗点数'), findsOneWidget);
+      await captureDesktop(tester, capture, 'network-proxy-help');
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('保存并应用'), findsNothing);
+      final field = find.byKey(const ValueKey('network-proxy-address'));
+      await tester.enterText(field, 'http://localhost:7711');
+      await tester.pumpAndSettle();
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(field).controller!.text,
+        'http://localhost:7711',
+      );
+      expect(find.text('有未应用的修改'), findsOneWidget);
+      expect(container.read(networkProxyProvider).enabled, isFalse);
+      expect(clipboardReads, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('light desktop settings explain both routes without overflow', (
     tester,
   ) async {
     await mount(tester);
     expect(find.text(kNaiProxyTitle), findsOneWidget);
     expect(find.text(kNaiProxyHint), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('代理模式')).dx,
+      tester.getTopLeft(find.text('软件名称')).dx,
+    );
+    expect(
+      tester
+          .getTopLeft(find.byWidgetPredicate((w) => w is SegmentedButton<bool>))
+          .dx,
+      tester.getTopLeft(softwareSelector).dx,
+    );
     expect(find.text('代理访问 NovelAI'), findsNothing);
     await captureDesktop(tester, capture, 'network-proxy-light');
     expect(tester.takeException(), isNull);

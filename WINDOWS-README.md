@@ -1,10 +1,13 @@
 # Plana app for windows
 
-最新正式版为 **1.2.6-windows.72（构建 92）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.72/Plana-Windows-1.2.6-windows.72-x64-build92-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.72) · [更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.74（构建 94）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.74/Plana-Windows-1.2.6-windows.74-x64-build94-setup.exe) · [下载便携 ZIP](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.74/Plana-Windows-1.2.6-windows.74-x64-build94.zip) · [校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.74/Plana-Windows-1.2.6-windows.74-x64-build94-SHA256.txt) · [更新说明](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.74)
 
-## 本次更新 · windows.72
+## 本次更新 · windows.74
 
-灵感工坊支持跨库选角、星座牌抽牌动画、自定义 Token 预算和多角色场景回用。改进外部角色库加载及大图库内存占用，增加工坊中断恢复和诊断记录。[查看更新说明](CHANGELOG.md)
+- 在助手里点「问 Plana」，可查功能用法、找设置或在本机识别界面截图。普通对话仍会自动判断是否查手册。
+- 支持在独立窗口编辑提示词，重绘时按住鼠标中键拖动画面。图库分组、快捷键和存储管理也有改进。
+- 新增 Grok 接口和可选的 Google Antigravity 接入。Antigravity 仍在测试，默认关闭。
+- 崩溃、性能与助手查询统计均默认关闭。单条回答可以主动反馈，默认不附问答，发送前可以预览。[完整更新说明](CHANGELOG.md)
 
 安装版和便携版已内置 Python 与 Node.js。安装或完整解压后，保留主程序旁的 `tools` 文件夹即可。手动抽取无需在线模型。
 
@@ -314,7 +317,7 @@ windows.19 继续修复图库右侧栏：图片与保存的参数一起预读、
 
 开发电脑需先配置 Flutter SDK 和 Visual Studio Windows C++ 工具链。脚本依次查找 `FLUTTER_ROOT`、PATH 和项目现有 SDK 配置，不会下载或升级 Flutter。启动脚本可附加 `-BuildOnly` 只构建、`-Rebuild` 强制重建、`-Offline` 禁止依赖下载。
 
-首次打开直接进入创作工作台。生成服务在「我的 → 账号与接入」中配置；AI 助手需要 Bot 授权或自己的模型接口。本次更新沿用 Windows 版的数据目录，保留已经设置的账号、图库和工作台。不要同时运行新旧两版程序。
+首次打开直接进入创作工作台。生成服务在「我的 → 账号与接入」中配置；AI 助手的本机帮助可离线使用。在线对话需要 Bot 授权、模型接口或支持的订阅。本次更新沿用 Windows 版的数据目录，保留已经设置的账号、图库和工作台。不要同时运行新旧两版程序。
 
 ## 循环生成与灵感条目导入
 
@@ -467,3 +470,7 @@ Windows 加密凭据、100% 默认字号、安装身份和作品目录继续保�
 本版安装包和便携版沿用上一正式版的 Google 桌面客户端。打开「我的 → 备份与导入 → Google 云端硬盘」，点击「使用 Google 账号登录」，在浏览器选择账号并授权即可。Plana 仅申请 `drive.appdata` 备份权限。自己的桌面客户端仍可在「高级设置」中导入，旧备份需连接原来的账号和 Cloud 项目。[Google Drive 应用数据说明](https://developers.google.com/workspace/drive/api/guides/appdata)
 
 开发时可将桌面客户端配置保存在 `tool/local/google-drive-desktop.json`。发行者可用 `tool/package_windows.ps1 -GoogleDriveDesktopClientFile <文件路径>` 明确选择随包分发的桌面客户端。只可选用可随应用分发的桌面客户端。构建时仅将客户端 ID 和客户端密钥打包为一份压缩数据，避免在安装目录和二进制中直接暴露明文。压缩可逆，桌面客户端无法保守机密，请勿使用 Web 应用密钥、个人令牌或服务账号凭据。登录采用 PKCE。原始 JSON 留在构建机，用户的刷新令牌在完成授权后由 Windows 加密存储。省略该参数时，构建出的应用支持从高级设置导入客户端。[Google 桌面应用授权说明](https://developers.google.com/identity/protocols/oauth2/native-app)
+
+## 可选诊断服务
+
+三项统计均默认关闭，主动反馈单独确认。请勿在报告中填写密钥或个人信息。独立部署的 [Worker 源码、数据结构与测试](https://github.com/LiangXia979/Plana-App-for-windows/tree/v1.2.6-windows.74/telemetry-worker) 位于 GitHub 仓库，不随桌面包分发。部署时使用自己的配置和管理凭据。

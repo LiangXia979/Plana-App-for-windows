@@ -75,7 +75,9 @@ class _AssistantModelDropdownState
     final images = ref.watch(imageModelChoicesProvider);
     final authorized = ref.watch(assistantBotAuthorizedProvider);
     final imageLive = !ref.watch(planaImageChannelsProvider).hasError;
-    final hostedImages = images.where((m) => m.endpoint == null && m.available);
+    final hostedImages = images.where(
+      (m) => !m.isAgy && m.endpoint == null && m.available,
+    );
     void manage(String id) {
       menu.close();
       if (widget.onManage case final select?) {
@@ -255,6 +257,13 @@ class _AssistantModelDropdownState
           settingSection(context, agyTitle),
           for (final m in agy.selectedModels.entries)
             choice(agy.key(m.key), m.value, subtitle: agyTitle),
+          for (final image in images.where((m) => m.isAgy))
+            choice(
+              '$kImageKeyPrefix${image.key}',
+              image.name,
+              image: true,
+              subtitle: context.l10n.agyImages,
+            ),
         ],
         MenuItemButton(
           onPressed: () => manage(planHubId),
@@ -402,7 +411,9 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
       health: m.available && imageLive ? m.health : ModelHealth.unknown,
       selected: imageKey(m) == currentKey,
       onTap: m.available ? () => _pick(context, ref, imageKey(m)) : () {},
-      onEdit: m.endpoint == null
+      onEdit: m.isAgy
+          ? () => openEndpointsPage(context, editId: agyHubId)
+          : m.endpoint == null
           ? null
           : () => openEndpointsPage(context, editId: m.endpoint!.id),
     );
@@ -448,7 +459,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
             ),
           },
           for (final m in images)
-            if (m.endpoint == null) imageRow(m),
+            if (!m.isAgy && m.endpoint == null) imageRow(m),
         ],
         settingSection(context, context.l10n.myEndpoints),
         if (endpointState.hasError)
@@ -517,6 +528,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
               onTap: () => _pick(context, ref, agy.key(m.key)),
               onEdit: () => openEndpointsPage(context, editId: agyHubId),
             ),
+          for (final image in images.where((m) => m.isAgy)) imageRow(image),
         ],
         _row(
           context,

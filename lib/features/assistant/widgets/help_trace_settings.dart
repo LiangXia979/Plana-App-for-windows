@@ -16,7 +16,7 @@ class HelpTraceSettings extends ConsumerWidget {
         SettingRow(
           icon: Icons.troubleshoot_outlined,
           title: '查询调试日志',
-          desc: '仅在本次运行中保留最近 20 条查询。截图查询只记识别状态和候选功能，不保存图片或识别文字。关闭后清空。',
+          desc: '仅临时保留最近 20 条，关闭即清空。不保存截图或识别文字。',
           value: entries != null,
           onChanged: ref.read(helpTraceProvider.notifier).enable,
         ),
