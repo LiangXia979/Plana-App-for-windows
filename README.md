@@ -166,7 +166,7 @@
 
 - [mc5024/Plana-App](https://github.com/mc5024/Plana-App)：原版应用与 Android 上游，提供核心绘图、提示词、图库及助手基础；本分支持续选择性适配其功能与修复至 v1.2.6。
 - [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop)：基于 Windows 重构版衍生的桌面项目；分批选择性同步其多画布、提示词分区、编辑器、助手、账号调度与图库缓存等稳定性改进。
-- [Kusakiya-Koimu/Plana-App-for-windows](https://github.com/Kusakiya-Koimu/Plana-App-for-windows)：下游协作者仓库，完成了 **「灵感工坊」的整体设计与核心实现**（手动抽取、内置素材库与抽取规则、星座牌构思／随机 OC／再构思／写词前预览）、本地角色管理、透明背景及画布与图库改进（[PR #2](https://github.com/LiangXia979/Plana-App-for-windows/pull/2)、[PR #3](https://github.com/LiangXia979/Plana-App-for-windows/pull/3)）；本仓库在其工作基础上进一步优化了桌面前端交互，并将其精简嵌入创作页右侧边栏。
+- [Kusakiya-Koimu/Plana-App-for-windows](https://github.com/Kusakiya-Koimu/Plana-App-for-windows) 的作者 Kusakiya-Koimu 负责 **「灵感工坊」的整体设计与核心实现**（手动抽取、内置素材库与抽取规则、星座牌构思／随机 OC／再构思／写词前预览），还贡献了本地角色管理、透明背景以及画布和图库改进（[PR #2](https://github.com/LiangXia979/Plana-App-for-windows/pull/2)、[PR #3](https://github.com/LiangXia979/Plana-App-for-windows/pull/3)）。后续的 [PR #4](https://github.com/LiangXia979/Plana-App-for-windows/pull/4) 优化了星座牌的构思筛选、同批去重、人物互动和中文委托。本仓库在此基础上改进了桌面交互，并将精简版工坊嵌入创作页右侧边栏。
 - [LiangXia979/Plana-App-for-windows](https://github.com/LiangXia979/Plana-App-for-windows)：Windows 桌面重构、前端交互与侧栏工坊整合、图库优化与 Windows 安装包维护。
 
 ### 美术与插画致谢
